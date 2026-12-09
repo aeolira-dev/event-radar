@@ -161,6 +161,14 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     .bar-row:hover { background: var(--card-2); }
     .bar-row.selected { background: var(--card-2); border-color: var(--accent); }
+    .bar-row.pinned { background: var(--card-2); border-color: var(--border); }
+    .bar-row.pinned.selected { border-color: var(--accent); }
+    .pin-tag {
+      display: inline-block; font-size: 10px; font-weight: 700; padding: 0 5px;
+      border-radius: 4px; background: var(--accent); color: var(--accent-fg);
+      margin-right: 4px; vertical-align: 1px;
+    }
+    .macro-divider { height: 1px; background: var(--border); margin: 6px 8px 8px; }
     .sec-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sec-etf { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .dual-track { display: grid; grid-template-columns: 1fr 1px 1fr; align-items: center; gap: 2px; }
@@ -416,9 +424,11 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.getElementById("kpi-net-sub").textContent = `多头 +${Math.round(snap.bull_total)} ｜ 空头 -${Math.round(snap.bear_total)}`;
 
       const active = snap.sectors.filter(s => s.bull_score > 0 || s.bear_score > 0);
-      if (active.length) {
-        const topBull = [...active].sort((a, b) => b.net_score - a.net_score)[0];
-        const topBear = [...active].sort((a, b) => a.net_score - b.net_score)[0];
+      const industryActive = active.filter(s => s.sector !== "宏观与全市场");
+      const leaderPool = industryActive.length ? industryActive : active;
+      if (leaderPool.length) {
+        const topBull = [...leaderPool].sort((a, b) => b.net_score - a.net_score)[0];
+        const topBear = [...leaderPool].sort((a, b) => a.net_score - b.net_score)[0];
         document.getElementById("kpi-leaders").innerHTML =
           `<span class="c-bull">${esc(topBull.sector)}</span>` +
           (topBear.sector !== topBull.sector ? ` / <span class="c-bear">${esc(topBear.sector)}</span>` : "");
@@ -439,7 +449,10 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       const active = snap.sectors.filter(s => s.bull_score > 0 || s.bear_score > 0);
-      const rowsData = active.length ? active : snap.sectors;
+      const baseRows = active.length ? active : snap.sectors;
+      const macroRow = baseRows.find(s => s.sector === "宏观与全市场") || null;
+      const industryRows = baseRows.filter(s => s.sector !== "宏观与全市场");
+      const rowsData = macroRow ? [macroRow, ...industryRows] : industryRows;
 
       if (state.chartMode === "donut") {
         const total = Math.max(1, snap.pos_total + snap.neg_total + snap.mixed_total + snap.neu_total);
@@ -453,15 +466,18 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         const lMix = (mixPct / 100) * c;
         const lNeu = Math.max(0, c - lPos - lNeg - lMix);
 
-        const listHtml = rowsData.map(s => {
+        const listHtml = rowsData.map((s, idx) => {
+          const isMacro = s.sector === "宏观与全市场";
           const isSel = state.selectedSector === s.sector;
           const sign = s.net_score > 0 ? "+" : "";
           const cls = s.net_score > 10 ? "c-bull" : (s.net_score < -10 ? "c-bear" : "c-warn");
-          return `<button type="button" class="bar-row ${isSel ? "selected" : ""}" style="grid-template-columns:1fr auto auto;" onclick="selectSector(${esc(JSON.stringify(s.sector))})">
-            <span class="sec-name">${esc(s.sector)} <span class="sec-etf">${esc(s.etf_symbol)}</span></span>
+          const pinBadge = isMacro ? `<span class="pin-tag">置顶</span>` : "";
+          const divider = (isMacro && idx === 0 && industryRows.length) ? `<div class="macro-divider"></div>` : "";
+          return `<button type="button" class="bar-row ${isMacro ? "pinned" : ""} ${isSel ? "selected" : ""}" style="grid-template-columns:1fr auto auto;" onclick="selectSector(${esc(JSON.stringify(s.sector))})">
+            <span class="sec-name">${pinBadge}${esc(s.sector)} <span class="sec-etf">${esc(s.etf_symbol)}</span></span>
             <span class="badge ${regimeClass(s.net_score, s.bull_score, s.bear_score)}">${esc(s.regime)}</span>
             <span class="num ${cls}">${sign}${Math.round(s.net_score)}</span>
-          </button>`;
+          </button>${divider}`;
         }).join("");
 
         stage.innerHTML = `<div class="donut-grid">
@@ -487,19 +503,23 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         return;
       }
 
-      const nonMacro = rowsData.filter(s => s.sector !== "宏观与全市场");
-      const scalePool = nonMacro.length ? nonMacro : rowsData;
-      const maxScale = Math.max(40, ...scalePool.map(s => Math.max(s.bull_score, s.bear_score)));
-      const rowsHtml = rowsData.map(s => {
+      const scalePool = industryRows.length ? industryRows : rowsData;
+      const industryMaxScale = Math.max(40, ...scalePool.map(s => Math.max(s.bull_score, s.bear_score)));
+      const rowsHtml = rowsData.map((s, idx) => {
+        const isMacro = s.sector === "宏观与全市场";
         const isSel = state.selectedSector === s.sector;
-        const leftPct = Math.min(100, Math.round((s.bear_score / maxScale) * 100));
-        const rightPct = Math.min(100, Math.round((s.bull_score / maxScale) * 100));
+        const rowScale = isMacro ? Math.max(40, s.bull_score, s.bear_score) : industryMaxScale;
+        const leftPct = Math.min(100, Math.round((s.bear_score / rowScale) * 100));
+        const rightPct = Math.min(100, Math.round((s.bull_score / rowScale) * 100));
         const sign = s.net_score > 0 ? "+" : "";
         const cls = s.net_score > 10 ? "c-bull" : (s.net_score < -10 ? "c-bear" : "c-warn");
-        return `<button type="button" class="bar-row ${isSel ? "selected" : ""}" onclick="selectSector(${esc(JSON.stringify(s.sector))})">
+        const pinBadge = isMacro ? `<span class="pin-tag">置顶</span>` : "";
+        const subMeta = isMacro ? `全市场大盘 · ${s.pos_count}多/${s.neg_count}空` : `${esc(s.etf_symbol)} · ${s.pos_count}多/${s.neg_count}空`;
+        const divider = (isMacro && idx === 0 && industryRows.length) ? `<div class="macro-divider"></div>` : "";
+        return `<button type="button" class="bar-row ${isMacro ? "pinned" : ""} ${isSel ? "selected" : ""}" onclick="selectSector(${esc(JSON.stringify(s.sector))})">
           <div>
-            <div class="sec-name">${esc(s.sector)}</div>
-            <div class="sec-etf">${esc(s.etf_symbol)} · ${s.pos_count}多/${s.neg_count}空</div>
+            <div class="sec-name">${pinBadge}${esc(s.sector)}</div>
+            <div class="sec-etf">${subMeta}</div>
           </div>
           <div class="dual-track">
             <div class="track-left"><div class="fill-bear" style="width:${leftPct}%"></div></div>
@@ -508,7 +528,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
           </div>
           <div class="num ${cls}">${sign}${Math.round(s.net_score)}</div>
           <div class="hide-sm" style="text-align:right;"><span class="badge ${regimeClass(s.net_score, s.bull_score, s.bear_score)}">${esc(s.regime)}</span></div>
-        </button>`;
+        </button>${divider}`;
       }).join("");
 
       stage.innerHTML = `

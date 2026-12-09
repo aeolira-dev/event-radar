@@ -346,14 +346,43 @@ class TestDigestMcpAndCli(unittest.TestCase):
             impact_scope="industry",
         )
 
+        ev_macro = RawFeedItem(
+            source="rss:fed_monetary",
+            url="https://example.com/sent/4",
+            title="Fed signals cautious stance on rate path",
+            snippet="Federal Reserve keeps policy rate steady amid inflation watch",
+        ).to_l0_event(captured_at="2026-12-09T11:30:00+08:00")
+        f_macro = L1Fact(
+            event_id=ev_macro.event_id,
+            extracted_at="2026-12-09T11:31:00+08:00",
+            model_version="rule-fallback-v2",
+            schema_version="l1.v2",
+            is_noise=False,
+            event_type="policy_macro",
+            is_unexpected=False,
+            origin_market="Global_macro",
+            entities=["Federal Reserve"],
+            a_share_link_level="theme_only",
+            linked_targets=[],
+            key_numbers=[],
+            fact_summary="美联储释放谨慎利率路径信号",
+            sectors=[],
+            tags=["宏观政策"],
+            fact_polarity="mixed",
+            confirmation_level="official",
+            impact_scope="macro",
+        )
+
         snap = compute_market_sentiment(
-            [(ev_bull, f_bull), (ev_bear, f_bear), (ev_mix, f_mix)],
+            [(ev_bull, f_bull), (ev_bear, f_bear), (ev_mix, f_mix), (ev_macro, f_macro)],
             date_str="2026-12-09",
             window="morning",
         )
         self.assertEqual(snap.pos_total, 1)
         self.assertEqual(snap.neg_total, 1)
-        self.assertEqual(snap.mixed_total, 1)
+        self.assertEqual(snap.mixed_total, 2)
+        # 宏观与全市场 must always be pinned at index 0 regardless of net_score
+        self.assertEqual(snap.sectors[0].sector, "宏观与全市场")
         by_sec = {r.sector: r for r in snap.sectors}
         self.assertGreater(by_sec["半导体"].net_score, 45.0)
         self.assertEqual(by_sec["半导体"].regime, "多头主线")
@@ -365,12 +394,15 @@ class TestDigestMcpAndCli(unittest.TestCase):
 
         bar_html = render_telegram_sentiment_bar_html(snap)
         self.assertIn("<pre>", bar_html)
-        self.assertIn("半导体", bar_html)
+        self.assertIn("宏观全盘", bar_html)
+        self.assertIn("──────────", bar_html)
+        self.assertLess(bar_html.index("宏观全盘"), bar_html.index("半导体"))
         self.assertIn("金融券商", bar_html)
         self.assertIn("🟩", bar_html)
         self.assertIn("🟥", bar_html)
 
         md_table = render_sentiment_markdown_table(snap)
+        self.assertLess(md_table.index("| 宏观与全市场 |"), md_table.index("| 半导体 |"))
         self.assertIn("| 半导体 | `512480.SH` |", md_table)
         self.assertIn("多头主线", md_table)
 

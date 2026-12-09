@@ -323,9 +323,10 @@ def compute_market_sentiment(
             )
         )
 
-    # Order sectors by net impact prominence: strong bullish first, then active/divergent, then bearish
+    # Pin macro/market-wide overview first, then order industry sectors by net impact prominence
     sector_rows.sort(
         key=lambda r: (
+            0 if r.sector == MACRO_FALLBACK_SECTOR else 1,
             0 if (r.bull_score > 0 or r.bear_score > 0) else 1,
             -r.net_score,
             -r.total_count,
@@ -389,36 +390,42 @@ def render_telegram_sentiment_bar_html(
     if not active:
         return ""
 
-    # Pick top bullish + top bearish sectors so both sides are always visible
-    if len(active) > max_sectors:
-        by_bull = sorted(active, key=lambda r: (-r.net_score, -r.bull_score))
-        by_bear = sorted(active, key=lambda r: (r.net_score, -r.bear_score))
+    macro_row = next((s for s in active if s.sector == MACRO_FALLBACK_SECTOR), None)
+    industry_active = [s for s in active if s.sector != MACRO_FALLBACK_SECTOR]
+    industry_budget = max(1, max_sectors - (1 if macro_row is not None else 0))
+
+    # Pick top bullish + top bearish industry sectors so both sides are always visible
+    if len(industry_active) > industry_budget:
+        by_bull = sorted(industry_active, key=lambda r: (-r.net_score, -r.bull_score))
+        by_bear = sorted(industry_active, key=lambda r: (r.net_score, -r.bear_score))
         chosen_map: dict[str, SectorSentimentRow] = {}
-        for r in by_bull[: max(1, max_sectors - 2)]:
+        for r in by_bull[: max(1, industry_budget - 2)]:
             chosen_map[r.sector] = r
         for r in by_bear[:2]:
             chosen_map[r.sector] = r
         for r in by_bull:
-            if len(chosen_map) >= max_sectors:
+            if len(chosen_map) >= industry_budget:
                 break
             chosen_map[r.sector] = r
-        chosen = sorted(chosen_map.values(), key=lambda r: (-r.net_score, -r.total_count, r.sector))
+        chosen_industries = sorted(
+            chosen_map.values(),
+            key=lambda r: (-r.net_score, -r.total_count, r.sector),
+        )
     else:
-        chosen = active
+        chosen_industries = industry_active
 
-    non_macro = [r for r in chosen if r.sector != MACRO_FALLBACK_SECTOR]
-    scale_pool = non_macro or chosen
-    scale = max([40.0] + [max(r.bull_score, r.bear_score) for r in scale_pool])
+    industry_scale = max(
+        [40.0] + [max(r.bull_score, r.bear_score) for r in (chosen_industries or active)]
+    )
 
-    lines = ["行业\u3000\u3000    ◀利空│利多▶    净值"]
-    for row in chosen:
+    def _fmt_row(row: SectorSentimentRow, row_scale: float) -> str:
         left_n = (
-            max(1, min(half_slots, round((row.bear_score / scale) * half_slots)))
+            max(1, min(half_slots, round((row.bear_score / row_scale) * half_slots)))
             if row.bear_score > 0
             else 0
         )
         right_n = (
-            max(1, min(half_slots, round((row.bull_score / scale) * half_slots)))
+            max(1, min(half_slots, round((row.bull_score / row_scale) * half_slots)))
             if row.bull_score > 0
             else 0
         )
@@ -426,7 +433,16 @@ def render_telegram_sentiment_bar_html(
         right_bar = "🟩" * right_n + "⬜" * (half_slots - right_n)
         net_int = int(round(row.net_score))
         net_str = f"{net_int:+d}" if net_int != 0 else " 0"
-        lines.append(f"{_compact_label(row.sector)} {left_bar}│{right_bar} {net_str:>4}")
+        return f"{_compact_label(row.sector)} {left_bar}│{right_bar} {net_str:>4}"
+
+    lines = ["行业\u3000\u3000    ◀利空│利多▶    净值"]
+    if macro_row is not None:
+        macro_scale = max(40.0, macro_row.bull_score, macro_row.bear_score)
+        lines.append(_fmt_row(macro_row, macro_scale))
+        if chosen_industries:
+            lines.append("──────────────────────────")
+    for row in chosen_industries:
+        lines.append(_fmt_row(row, industry_scale))
 
     header = (
         f"<b>📊 分行业多空催化（{html.escape(snapshot.market_regime)} · "
