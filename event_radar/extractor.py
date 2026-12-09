@@ -398,6 +398,7 @@ class LlmConfig:
     reasoning_effort: str = "low"
     timeout_sec: int = 35
     max_items_per_run: int = 100
+    concurrency: int = 6
 
     @property
     def is_enabled(self) -> bool:
@@ -405,6 +406,7 @@ class LlmConfig:
 
     @classmethod
     def from_env(cls) -> LlmConfig:
+        raw_conc = int(os.environ.get("LLM_CONCURRENCY", "6"))
         return cls(
             base_url=os.environ.get("LLM_BASE_URL", "https://api.deepseek.com/v1").strip(),
             api_key=os.environ.get("LLM_API_KEY", "").strip(),
@@ -412,6 +414,7 @@ class LlmConfig:
             reasoning_effort=os.environ.get("LLM_REASONING_EFFORT", "low").strip().lower(),
             timeout_sec=int(os.environ.get("LLM_TIMEOUT_SEC", "35")),
             max_items_per_run=int(os.environ.get("LLM_MAX_ITEMS_PER_RUN", "100")),
+            concurrency=max(1, min(16, raw_conc)),
         )
 
 
@@ -424,10 +427,13 @@ class L1Extractor:
         fallback: RuleFallbackExtractor | None = None,
         http_post: LlmHttpPostFn | None = None,
     ) -> None:
+        import threading
+
         self.llm_config = llm_config or LlmConfig.from_env()
         self.fallback = fallback or RuleFallbackExtractor()
         self.http_post = http_post or _default_llm_post
         self._llm_calls_used = 0
+        self._lock = threading.Lock()
 
     def extract_one(
         self,
@@ -449,12 +455,16 @@ class L1Extractor:
         if not self.llm_config.is_enabled:
             return rule_fact
 
-        if self._llm_calls_used >= self.llm_config.max_items_per_run:
-            logger.info("LLM per-run cap (%d) reached; falling back to rules", self.llm_config.max_items_per_run)
-            return rule_fact
+        with self._lock:
+            if self._llm_calls_used >= self.llm_config.max_items_per_run:
+                logger.info(
+                    "LLM per-run cap (%d) reached; falling back to rules",
+                    self.llm_config.max_items_per_run,
+                )
+                return rule_fact
+            self._llm_calls_used += 1
 
         try:
-            self._llm_calls_used += 1
             return self._call_openai_compatible(event=event, extra_text=extra_text)
         except Exception as exc:  # noqa: BLE001 — graceful fallback guaranteed
             logger.warning("LLM extraction failed for %s (%s); using rule fallback", event.event_id, exc)

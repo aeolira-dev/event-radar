@@ -114,7 +114,8 @@ def run_collect_pipeline(
     l1_facts = []
     event_dates: dict[str, str] = {}
     pairs = []
-    for ev in prioritized_l0:
+
+    def _run_one(ev: L0Event) -> tuple[L0Event, Any]:
         extra_text, metadata, market_hint = extra_by_id.get(ev.event_id, ("", {}, "A_share"))
         fact = extractor.extract_one(
             event=ev,
@@ -122,6 +123,22 @@ def run_collect_pipeline(
             metadata=metadata,
             origin_market_hint=market_hint,
         )
+        return ev, fact
+
+    if (
+        extractor.llm_config.is_enabled
+        and extractor.llm_config.concurrency > 1
+        and len(prioritized_l0) > 1
+    ):
+        from concurrent.futures import ThreadPoolExecutor
+
+        workers = min(extractor.llm_config.concurrency, len(prioritized_l0))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            extracted_pairs = list(pool.map(_run_one, prioritized_l0))
+    else:
+        extracted_pairs = [_run_one(ev) for ev in prioritized_l0]
+
+    for ev, fact in extracted_pairs:
         l1_facts.append(fact)
         event_dates[ev.event_id] = ev.date_shard()
         pairs.append((ev, fact))

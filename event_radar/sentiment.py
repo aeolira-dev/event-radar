@@ -406,7 +406,9 @@ def render_telegram_sentiment_bar_html(
     else:
         chosen = active
 
-    scale = max([40.0] + [max(r.bull_score, r.bear_score) for r in chosen])
+    non_macro = [r for r in chosen if r.sector != MACRO_FALLBACK_SECTOR]
+    scale_pool = non_macro or chosen
+    scale = max([40.0] + [max(r.bull_score, r.bear_score) for r in scale_pool])
 
     lines = ["行业\u3000\u3000    ◀利空│利多▶    净值"]
     for row in chosen:

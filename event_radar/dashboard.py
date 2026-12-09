@@ -487,7 +487,9 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         return;
       }
 
-      const maxScale = Math.max(40, ...rowsData.map(s => Math.max(s.bull_score, s.bear_score)));
+      const nonMacro = rowsData.filter(s => s.sector !== "宏观与全市场");
+      const scalePool = nonMacro.length ? nonMacro : rowsData;
+      const maxScale = Math.max(40, ...scalePool.map(s => Math.max(s.bull_score, s.bear_score)));
       const rowsHtml = rowsData.map(s => {
         const isSel = state.selectedSector === s.sector;
         const leftPct = Math.min(100, Math.round((s.bear_score / maxScale) * 100));
