@@ -1,0 +1,25 @@
+# Python & env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets & local configs (NEVER commit)
+.env
+.env.*
+*.key
+*.pem
+credentials*.json
+token*.json
+
+# Local runtime cache / temp / binary DBs (keep public git repo lean)
+*.sqlite
+*.sqlite-*
+*.db
+*.tmp
+*.log
+.cache/
+local_raw_fulltext/
