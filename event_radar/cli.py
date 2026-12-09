@@ -41,7 +41,7 @@ def _source_llm_priority(source_id: str) -> int:
             "rss:apple",
             "rss:hkex_",
             "rss:bloomberg_",
-            "rss:blockbeats",
+            "rss:odaily",
             "rss:panews",
         )
     ):
@@ -114,7 +114,8 @@ def run_collect_pipeline(
     l1_facts = []
     event_dates: dict[str, str] = {}
     pairs = []
-    for ev in prioritized_l0:
+
+    def _run_one(ev: L0Event) -> tuple[L0Event, Any]:
         extra_text, metadata, market_hint = extra_by_id.get(ev.event_id, ("", {}, "A_share"))
         fact = extractor.extract_one(
             event=ev,
@@ -122,6 +123,22 @@ def run_collect_pipeline(
             metadata=metadata,
             origin_market_hint=market_hint,
         )
+        return ev, fact
+
+    if (
+        extractor.llm_config.is_enabled
+        and extractor.llm_config.concurrency > 1
+        and len(prioritized_l0) > 1
+    ):
+        from concurrent.futures import ThreadPoolExecutor
+
+        workers = min(extractor.llm_config.concurrency, len(prioritized_l0))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            extracted_pairs = list(pool.map(_run_one, prioritized_l0))
+    else:
+        extracted_pairs = [_run_one(ev) for ev in prioritized_l0]
+
+    for ev, fact in extracted_pairs:
         l1_facts.append(fact)
         event_dates[ev.event_id] = ev.date_shard()
         pairs.append((ev, fact))
@@ -218,11 +235,24 @@ def _cmd_digest(args: argparse.Namespace) -> int:
         out_path.write_text(markdown, encoding="utf-8")
 
     if args.notify:
-        tg_pages, tg_stats, tg_markup = render_telegram_digest_html(
+        from event_radar.digest import render_telegram_sentiment_photo
+
+        photo_png, photo_caption, photo_markup = render_telegram_sentiment_photo(
             store=store,
             date_str=args.date,
             window=args.window,
         )
+        tg_pages, tg_stats, tg_markup = render_telegram_digest_html(
+            store=store,
+            date_str=args.date,
+            window=args.window,
+            include_sentiment_block=(photo_png is None),
+        )
+        # If the photo message already displays the dashboard button, keep only daily/sector links on follow-up text
+        text_markup = tg_markup
+        if photo_png is not None and photo_markup and tg_markup and len(tg_markup.get("inline_keyboard", [])) > 1:
+            text_markup = {"inline_keyboard": tg_markup["inline_keyboard"][1:]}
+
         dispatcher = NotificationDispatcher()
         title = f"Event Radar 简报 ({args.date or now_utc8().strftime('%Y-%m-%d')} · {args.window})"
         notify_res = dispatcher.send_text(
@@ -230,7 +260,10 @@ def _cmd_digest(args: argparse.Namespace) -> int:
             text=markdown,
             dry_run=bool(args.dry_run),
             telegram_html_pages=tg_pages,
-            telegram_reply_markup=tg_markup,
+            telegram_reply_markup=text_markup,
+            telegram_photo_png=photo_png,
+            telegram_photo_caption=photo_caption if photo_png else None,
+            telegram_photo_reply_markup=photo_markup if photo_png else None,
         )
         print(
             json.dumps({"stats": tg_stats, "notify": notify_res}, ensure_ascii=False, indent=2),
@@ -325,6 +358,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/sector_etf_map.toml",
         "rules/l1_fallback_rules.toml",
         "rules/scoring_v1.toml",
+        "rules/sentiment_v1.toml",
     ):
         fpath = root / rel
         if fpath.is_file():
@@ -429,7 +463,7 @@ def build_parser() -> argparse.ArgumentParser:
     # build-views
     p_views = sub.add_parser(
         "build-views",
-        help="Generate zero-LLM deterministic Markdown category views (views/daily, views/by_sector, views/by_type).",
+        help="Generate zero-LLM Markdown category views and interactive HTML sentiment dashboard (views/ & docs/).",
     )
     p_views.add_argument("--data-dir", default=default_data_dir)
     p_views.add_argument("--sector-map", default=None)

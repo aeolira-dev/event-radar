@@ -66,6 +66,8 @@ jobs:
       FEISHU_WEBHOOK_SECRET: ${{ secrets.FEISHU_WEBHOOK_SECRET }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
+      TELEGRAM_USE_WEBAPP: ${{ vars.TELEGRAM_USE_WEBAPP }}
       WATCHLIST_CODES: ${{ secrets.WATCHLIST_CODES }}
       TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
 
@@ -141,27 +143,34 @@ jobs:
             --state-dir ./.cache/event-radar-state \
             $DRY_FLAG
 
-      - name: Build zero-LLM Markdown category views (views/daily, views/by_sector, views/by_type)
+      - name: Build zero-LLM Markdown views & interactive HTML sentiment dashboard
         if: steps.check_cfg.outputs.ready == 'true'
         run: |
           python3 -m event_radar build-views --data-dir ./_data_repo
 
-      - name: Commit and push append-only JSONL + derived views to data repository (only if changed)
+      - name: Commit and push append-only JSONL + derived views/dashboard to data repository (only if changed)
         if: steps.check_cfg.outputs.ready == 'true'
         run: |
-          if [ ! -d "_data_repo/data" ] && [ ! -d "_data_repo/views" ]; then
-            echo "No data or views changes to commit."
+          if [ ! -d "_data_repo/data" ] && [ ! -d "_data_repo/views" ] && [ ! -d "_data_repo/docs" ]; then
+            echo "No data, views, or dashboard changes to commit."
             exit 0
           fi
-          if [ -z "$(git -C _data_repo status --porcelain data/ views/)" ]; then
+          if [ -z "$(git -C _data_repo status --porcelain data/ views/ docs/)" ]; then
             echo "No new records or view updates; skipping commit."
             exit 0
           fi
-          git -C _data_repo add data/ views/
+          git -C _data_repo add data/ views/ docs/
           TS_UTC8=$(TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S +0800")
           git -C _data_repo commit -m "chore(data): append event-radar records & refresh views (${TS_UTC8})"
           git -C _data_repo pull --rebase origin main
           git -C _data_repo push origin main
+
+      - name: Install optional HD chart renderer (digest mode only; core remains zero-dep)
+        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
+          python3 -m pip install --quiet pillow
 
       - name: Run morning/evening digest (after views pushed so Telegram buttons open live pages)
         if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')

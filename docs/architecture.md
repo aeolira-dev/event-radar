@@ -139,7 +139,7 @@ flowchart LR
 - `collect_all_sources()` 对每个数据源独立 `try/except`，单源超时、403/500、网络受限或格式变化仅记录诊断摘要，绝不阻断其余数据源；
 - **全市场与跨资产源覆盖**：
   - A 股核心：`cninfo`（沪/深/北三市公告 + 内存 PDF 轻量摘句）、`flash_cls`（财联社 v1 官方接口 + 纯本地 `md5(sha1(sorted_query))` 零密钥签名）、`flash_wallstreetcn`（华尔街见闻 A 股/全球 7×24 频道）、`flash_eastmoney`、`flash_sina`；
-  - 全球央行/监管/科技/加密：`rss`（美联储、SEC 声明、港交所、NVIDIA/OpenAI/Google DeepMind/Apple、Bloomberg、CNBC、Google News 定向搜索、BlockBeats/PANews/CoinDesk/Cointelegraph/The Block）与 `sec_edgar`（美股核心科技与加密龙头 8-K/6-K 官方 Atom）；
+  - 全球央行/监管/科技/加密：`rss`（美联储、SEC 声明、港交所、NVIDIA/OpenAI/Google DeepMind/Apple、Bloomberg、CNBC、Google News 定向搜索、Odaily/PANews/CoinDesk/Cointelegraph/The Block/Decrypt）与 `sec_edgar`（美股核心科技与加密龙头 8-K/6-K 官方 Atom，使用符合 SEC 规范的联系邮箱 `User-Agent`）；
   - 定向补盲：`deepseek_search`（支持 `schedule_hours_utc8` 按北京时间关键整点窗口门控触发，窗外自动 `SourceSkippedError` 跳过以严控搜索成本）。
 - **巨潮 PDF 内存轻量摘句**：`cninfo.py` 在可选启用 `fetch_pdf_preview = true` 时，仅在内存中下载小体积公告 PDF 并提取前 1~2 页纯文本关键句（优先 `pypdf`，无该可选包时使用纯标准库流解析并静默降级），抽取客观数字/摘要片段供 L1 使用后立刻丢弃字节流，绝不写磁盘、绝不入 Git。
 
@@ -171,6 +171,11 @@ flowchart LR
   - `score_replay`：传入任意 `rules/scoring_*.toml` 路径即时重放 L1+L2 统计；
   - `collect_now`：触发单次采集（支持 `dry_run=true`）。
 
-### 3.6 零大模型分类视图与单条精选 Telegram 简报（`views.py` & `digest.py`）
-- `event-radar build-views` 纯本地读 `data/l0 + data/l1`（**0 次大模型 API 调用**），在数据仓派生人类易读的 Markdown 分类导航：`views/README.md`、`views/daily/YYYY/YYYY-MM-DD.md`、`views/by_sector/<行业>.md`、`views/by_type/<类型>.md`，且绝不改动 `data/` 不可篡改底稿；
-- Telegram 简报通过渐进收紧上限强制合并为**单条消息（≤ 3800 字符）**，热门行业明细置于原生 `<blockquote expandable>` 折叠块内，底部附带 2 个直达 GitHub 渲染页的原生按钮：`📰 今日完整日报` 与 `📂 行业分类日报`。
+### 3.6 零大模型分类视图、分行业情绪与交互式 HTML 面板（`sentiment.py`、`chart_card.py`、`dashboard.py`、`views.py`、`digest.py`）
+- **严格零 L1 主观打分**：分行业多空情绪由 `event_radar/sentiment.py` 读取外置 `rules/sentiment_v1.toml` 权重表，先做**跨源同事件聚类去重**（避免同一快讯被多家媒体转发重复计分），再纯确定性聚合 L1 冻存客观字段（`fact_polarity` × `event_type` × `confirmation_level` × `a_share_link_level` × `impact_scope` × `is_unexpected` × `key_numbers` × 非对称校正 × 单行业校准系数），`宏观与全市场` 固定置顶且独立缩放；
+- **零大模型派生视图与 HTML 交互面板**：`event-radar build-views` 纯本地读 `data/l0 + data/l1`（**0 次大模型 API 调用**），在数据仓派生：
+  - Markdown 分类导航：`views/README.md`、`views/daily/YYYY/YYYY-MM-DD.md`（含分行业多空催化表）、`views/by_sector/<行业>.md`、`views/by_type/<类型>.md`；
+  - 零外部 CDN 依赖的单文件交互式 HTML 面板：`views/dashboard.html` 与 GitHub Pages 入口 `docs/index.html`（配套 `docs/.nojekyll`），支持日期/时段切换（兼容 `?date=&window=` 深链）、双向柱状图 / 全市场环形图切换、点击行业行即时下钻事件拆解、极性/突发/关键词筛选及明暗主题与 Telegram WebApp 自动配色；绝不改动 `data/` 不可篡改底稿；
+- **Telegram 双形态高清简报**：
+  - 存在可选 `Pillow` 环境时（如 Actions 简报任务），`event_radar/chart_card.py` 在**纯内存中渲染 2x 高清深色双向柱状图卡片 PNG（零落盘、零入 Git）**，由纯标准库 `multipart/form-data` 通过 `sendPhoto` 推送并附 `📊 打开交互情绪面板` 按钮，紧随一条静音（`disable_notification=true`）无代码框精选简报 + 日报/行业按钮；
+  - 无 `Pillow` 依赖时自动优雅降级为单条原生 `<blockquote>` 清爽文字卡片简报（≤ 3800 字符），保持核心零强制第三方依赖。

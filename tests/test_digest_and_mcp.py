@@ -50,6 +50,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertEqual(stats["total"], 5)
             self.assertEqual(stats["noise"], 1)
             self.assertIn("# Event Radar", md)
+            self.assertIn("分行业多空催化温度", md)
             self.assertIn("突发高关联线索", md)
             self.assertIn("中芯国际", md)
 
@@ -91,7 +92,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertIn("NVIDIA", list_payload["events"][0]["l0"]["title"])
             self.assertIn("# Event Radar", responses[3]["result"]["content"][0]["text"])
 
-    def test_telegram_html_digest_single_message_and_two_buttons(self) -> None:
+    def test_telegram_html_digest_single_message_bar_and_buttons(self) -> None:
         from event_radar.digest import render_telegram_digest_html, split_telegram_html_blocks
         from event_radar.models import L1Fact, RawFeedItem
 
@@ -112,15 +113,41 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertEqual(len(pages), 1)
             self.assertEqual(stats["telegram_pages"], 1)
             self.assertLessEqual(len(pages[0]), 3800)
+            self.assertNotIn("<pre>", pages[0])
+            self.assertIn("<blockquote>", pages[0])
+            self.assertIn("分行业多空催化", pages[0])
             self.assertIn("<blockquote expandable>", pages[0])
             self.assertIn("<a href=", pages[0])
             self.assertIsNotNone(markup)
-            buttons = markup["inline_keyboard"][0]
-            self.assertEqual(len(buttons), 2)
-            self.assertEqual(buttons[0]["text"], "📰 今日完整日报")
-            self.assertIn("/views/daily/", buttons[0]["url"])
-            self.assertEqual(buttons[1]["text"], "📂 行业分类日报")
-            self.assertTrue(buttons[1]["url"].endswith("/views/README.md"))
+            rows = markup["inline_keyboard"]
+            self.assertEqual(len(rows), 2)
+            # Row 0: Interactive HTML sentiment dashboard button
+            self.assertEqual(len(rows[0]), 1)
+            self.assertEqual(rows[0][0]["text"], "📊 打开交互情绪面板")
+            self.assertTrue(
+                rows[0][0]["url"].startswith("https://aeolira-dev.github.io/event-radar-data/?date=")
+            )
+            self.assertIn("&window=full", rows[0][0]["url"])
+            # Row 1: GitHub Markdown views
+            self.assertEqual(len(rows[1]), 2)
+            self.assertEqual(rows[1][0]["text"], "📰 今日完整日报")
+            self.assertIn("/views/daily/", rows[1][0]["url"])
+            self.assertEqual(rows[1][1]["text"], "📂 行业分类日报")
+            self.assertTrue(rows[1][1]["url"].endswith("/views/README.md"))
+
+            # Optional Telegram native WebApp Mini App button mode
+            _, _, webapp_markup = render_telegram_digest_html(
+                store=store,
+                data_repo="aeolira-dev/event-radar-data",
+                use_webapp=True,
+            )
+            self.assertIsNotNone(webapp_markup)
+            self.assertIn("web_app", webapp_markup["inline_keyboard"][0][0])
+            self.assertTrue(
+                webapp_markup["inline_keyboard"][0][0]["web_app"]["url"].startswith(
+                    "https://aeolira-dev.github.io/event-radar-data/?date="
+                )
+            )
 
             # Stress test: 50 dense high-signal items must STILL collapse into 1 single Telegram message <= 3800 chars
             l0_bulk = []
@@ -129,6 +156,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             sectors = ["半导体", "AI算力", "机器人", "消费电子", "新能源储能", "医药生物"]
             for i in range(50):
                 sec = sectors[i % len(sectors)]
+                is_risk = i % 7 == 0
                 ev = RawFeedItem(
                     source="flash:eastmoney",
                     url=f"https://example.com/bulk/{i}",
@@ -143,17 +171,17 @@ class TestDigestMcpAndCli(unittest.TestCase):
                         model_version="deepseek-flash",
                         schema_version="l1.v2",
                         is_noise=False,
-                        event_type="major_order",
+                        event_type="risk_negative" if is_risk else "major_order",
                         is_unexpected=True,
                         origin_market="A_share",
                         entities=[f"公司{i}"],
                         a_share_link_level="core_supply_chain",
                         linked_targets=[sec],
                         key_numbers=[f"{i + 1}亿元"],
-                        fact_summary=f"{sec}产业链核心企业签订{i + 1}亿元重大供货协议，产能全面拉满。",
+                        fact_summary=f"{sec}产业链核心企业{'遭遇监管问询' if is_risk else f'签订{i + 1}亿元重大供货协议'}。",
                         sectors=[sec],
-                        tags=["订单落地", sec],
-                        fact_polarity="positive",
+                        tags=["风险警示" if is_risk else "订单落地", sec],
+                        fact_polarity="negative" if is_risk else "positive",
                         confirmation_level="official",
                         impact_scope="industry",
                     )
@@ -170,13 +198,15 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertEqual(len(heavy_pages), 1)
             self.assertEqual(heavy_stats["telegram_pages"], 1)
             self.assertLessEqual(len(heavy_pages[0]), 3800)
+            self.assertIn("🟢", heavy_pages[0])
+            self.assertIn("🔴", heavy_pages[0])
 
         # Verify split helper still splits cleanly when invoked directly
         big_blocks = [f"<b>区块 {i}</b>\n" + ("客观内容" * 300) for i in range(4)]
         split_pages = split_telegram_html_blocks(big_blocks, max_chars=2000)
         self.assertGreater(len(split_pages), 1)
 
-    def test_build_archive_views_zero_llm_and_preserves_jsonl(self) -> None:
+    def test_build_archive_views_and_html_dashboard_preserves_jsonl(self) -> None:
         from event_radar.views import build_archive_views
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -198,6 +228,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertEqual(summary["daily_files"], 1)
             self.assertGreaterEqual(summary["sector_files"], 2)
             self.assertGreaterEqual(summary["type_files"], 2)
+            self.assertEqual(summary["dashboard"]["dates_included"], 1)
 
             # Immutable L0/L1 files MUST remain untouched byte-for-byte
             self.assertEqual(store.layer_path("l0", dates[0]).read_bytes(), l0_before)
@@ -205,11 +236,211 @@ class TestDigestMcpAndCli(unittest.TestCase):
 
             readme = (data_dir / "views" / "README.md").read_text(encoding="utf-8")
             self.assertIn("Event Radar 分类浏览总导航", readme)
+            self.assertIn("views/dashboard.html", readme)
             self.assertIn("by_sector/", readme)
             self.assertIn(f"daily/{dates[0][:4]}/{dates[0]}.md", readme)
             self.assertTrue((data_dir / "views" / "by_sector" / "半导体.md").is_file())
             self.assertTrue((data_dir / "views" / "by_sector" / "AI算力.md").is_file())
             self.assertTrue((data_dir / "views" / "daily" / dates[0][:4] / f"{dates[0]}.md").is_file())
+
+            # Zero-CDN standalone HTML dashboard + GitHub Pages mirror + .nojekyll
+            views_html = data_dir / "views" / "dashboard.html"
+            pages_html = data_dir / "docs" / "index.html"
+            nojekyll = data_dir / "docs" / ".nojekyll"
+            self.assertTrue(views_html.is_file())
+            self.assertTrue(pages_html.is_file())
+            self.assertTrue(nojekyll.is_file())
+            html_text = pages_html.read_text(encoding="utf-8")
+            self.assertEqual(views_html.read_text(encoding="utf-8"), html_text)
+            self.assertNotIn("__EVENT_RADAR_DATA__", html_text)
+            self.assertIn("Event Radar · 分行业情绪面板", html_text)
+            self.assertIn(dates[0], html_text)
+            self.assertNotIn("https://cdn.", html_text)
+
+    def test_sentiment_engine_deterministic_scoring_and_bars(self) -> None:
+        from event_radar.chart_card import render_sentiment_card_png
+        from event_radar.models import L1Fact, RawFeedItem
+        from event_radar.sentiment import (
+            compute_market_sentiment,
+            render_sentiment_markdown_table,
+            render_telegram_sentiment_bar_html,
+        )
+
+        ev_bull = RawFeedItem(
+            source="cninfo:announcements",
+            url="https://example.com/sent/1",
+            title="某半导体龙头签订 50 亿元大单",
+            snippet="公司签订 50 亿元供货协议",
+        ).to_l0_event(captured_at="2026-12-09T09:00:00+08:00")
+        f_bull = L1Fact(
+            event_id=ev_bull.event_id,
+            extracted_at="2026-12-09T09:01:00+08:00",
+            model_version="rule-fallback-v2",
+            schema_version="l1.v2",
+            is_noise=False,
+            event_type="major_order",
+            is_unexpected=True,
+            origin_market="A_share",
+            entities=["中芯国际"],
+            a_share_link_level="direct_company",
+            linked_targets=["688981.SH", "半导体"],
+            key_numbers=["50亿元"],
+            fact_summary="半导体龙头签订50亿元重大供货协议",
+            sectors=["半导体"],
+            tags=["订单落地"],
+            fact_polarity="positive",
+            confirmation_level="official",
+            impact_scope="industry",
+        )
+
+        # Cross-source duplicate of the exact same semiconductor order must merge instead of 2x double-counting
+        ev_bull_dup = RawFeedItem(
+            source="flash:cls",
+            url="https://example.com/sent/1-repost",
+            title="快讯：某半导体龙头签订50亿元供货大单",
+            snippet="财联社电：某半导体龙头签订50亿元重大供货协议",
+        ).to_l0_event(captured_at="2026-12-09T09:02:00+08:00")
+        f_bull_dup = L1Fact(
+            event_id=ev_bull_dup.event_id,
+            extracted_at="2026-12-09T09:02:05+08:00",
+            model_version="rule-fallback-v2",
+            schema_version="l1.v2",
+            is_noise=False,
+            event_type="major_order",
+            is_unexpected=True,
+            origin_market="A_share",
+            entities=["中芯国际"],
+            a_share_link_level="direct_company",
+            linked_targets=["688981.SH", "半导体"],
+            key_numbers=["50亿元"],
+            fact_summary="半导体龙头签订50亿元重大供货协议",
+            sectors=["半导体"],
+            tags=["订单落地"],
+            fact_polarity="positive",
+            confirmation_level="media_reported",
+            impact_scope="industry",
+        )
+
+        ev_bear = RawFeedItem(
+            source="flash:cls",
+            url="https://example.com/sent/2",
+            title="某金融公司遭证监会立案调查",
+            snippet="因涉嫌信息披露违法违规被立案",
+        ).to_l0_event(captured_at="2026-12-09T10:00:00+08:00")
+        f_bear = L1Fact(
+            event_id=ev_bear.event_id,
+            extracted_at="2026-12-09T10:01:00+08:00",
+            model_version="rule-fallback-v2",
+            schema_version="l1.v2",
+            is_noise=False,
+            event_type="risk_negative",
+            is_unexpected=True,
+            origin_market="A_share",
+            entities=["测试券商"],
+            a_share_link_level="direct_company",
+            linked_targets=["金融券商"],
+            key_numbers=[],
+            fact_summary="某券商因信披违规遭证监会立案调查",
+            sectors=["金融券商"],
+            tags=["监管立案"],
+            fact_polarity="negative",
+            confirmation_level="official",
+            impact_scope="company",
+        )
+
+        ev_mix = RawFeedItem(
+            source="rss:coindesk",
+            url="https://example.com/sent/3",
+            title="BTC ETF sees mixed institutional flows",
+            snippet="Inflows in US offset outflows in Europe",
+        ).to_l0_event(captured_at="2026-12-09T11:00:00+08:00")
+        f_mix = L1Fact(
+            event_id=ev_mix.event_id,
+            extracted_at="2026-12-09T11:01:00+08:00",
+            model_version="rule-fallback-v2",
+            schema_version="l1.v2",
+            is_noise=False,
+            event_type="policy_macro",
+            is_unexpected=False,
+            origin_market="Global_macro",
+            entities=["Bitcoin ETF"],
+            a_share_link_level="core_supply_chain",
+            linked_targets=["加密与流动性"],
+            key_numbers=[],
+            fact_summary="比特币ETF资金流出现多空分化",
+            sectors=["加密与流动性"],
+            tags=["流动性"],
+            fact_polarity="mixed",
+            confirmation_level="media_reported",
+            impact_scope="industry",
+        )
+
+        ev_macro = RawFeedItem(
+            source="rss:fed_monetary",
+            url="https://example.com/sent/4",
+            title="Fed signals cautious stance on rate path",
+            snippet="Federal Reserve keeps policy rate steady amid inflation watch",
+        ).to_l0_event(captured_at="2026-12-09T11:30:00+08:00")
+        f_macro = L1Fact(
+            event_id=ev_macro.event_id,
+            extracted_at="2026-12-09T11:31:00+08:00",
+            model_version="rule-fallback-v2",
+            schema_version="l1.v2",
+            is_noise=False,
+            event_type="policy_macro",
+            is_unexpected=False,
+            origin_market="Global_macro",
+            entities=["Federal Reserve"],
+            a_share_link_level="theme_only",
+            linked_targets=[],
+            key_numbers=[],
+            fact_summary="美联储释放谨慎利率路径信号",
+            sectors=[],
+            tags=["宏观政策"],
+            fact_polarity="mixed",
+            confirmation_level="official",
+            impact_scope="macro",
+        )
+
+        snap = compute_market_sentiment(
+            [(ev_bull, f_bull), (ev_bull_dup, f_bull_dup), (ev_bear, f_bear), (ev_mix, f_mix), (ev_macro, f_macro)],
+            date_str="2026-12-09",
+            window="morning",
+        )
+        self.assertEqual(snap.dedup_merged, 1)
+        self.assertEqual(snap.pos_total, 1)
+        self.assertEqual(snap.neg_total, 1)
+        self.assertEqual(snap.mixed_total, 2)
+        # 宏观与全市场 must always be pinned at index 0 regardless of net_score
+        self.assertEqual(snap.sectors[0].sector, "宏观与全市场")
+        by_sec = {r.sector: r for r in snap.sectors}
+        self.assertEqual(by_sec["半导体"].pos_count, 1)
+        self.assertEqual(by_sec["半导体"].events[0].source_count, 2)
+        self.assertGreater(by_sec["半导体"].net_score, 45.0)
+        self.assertEqual(by_sec["半导体"].regime, "多头主线")
+        self.assertLess(by_sec["金融券商"].net_score, -45.0)
+        self.assertEqual(by_sec["金融券商"].regime, "风险密集")
+        self.assertGreater(by_sec["加密与流动性"].bull_score, 0.0)
+        self.assertGreater(by_sec["加密与流动性"].bear_score, 0.0)
+
+        bar_html = render_telegram_sentiment_bar_html(snap)
+        self.assertIn("<blockquote>", bar_html)
+        self.assertNotIn("<pre>", bar_html)
+        self.assertIn("宏观全盘", bar_html)
+        self.assertIn("┄┄┄┄┄", bar_html)
+        self.assertLess(bar_html.index("宏观全盘"), bar_html.index("半导体"))
+        self.assertIn("金融券商", bar_html)
+
+        md_table = render_sentiment_markdown_table(snap)
+        self.assertLess(md_table.index("| 宏观与全市场 |"), md_table.index("| 半导体 |"))
+        self.assertIn("| 半导体 | `512480.SH` |", md_table)
+        self.assertIn("跨源同事件合并 **1** 条", md_table)
+
+        # Optional Pillow HD PNG card: returns valid PNG magic bytes when Pillow is installed, or None cleanly
+        png_bytes = render_sentiment_card_png(snap)
+        if png_bytes is not None:
+            self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertGreater(len(png_bytes), 5000)
 
     def test_cli_doctor_and_extract_pit_guard(self) -> None:
         self.assertEqual(cli_main(["doctor"]), 0)

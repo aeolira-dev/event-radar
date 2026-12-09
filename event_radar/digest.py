@@ -9,6 +9,11 @@ from datetime import time
 from typing import Any
 
 from event_radar.models import UTC_PLUS_8, L0Event, L1Fact, now_utc8, parse_iso_datetime
+from event_radar.sentiment import (
+    compute_market_sentiment,
+    render_sentiment_markdown_table,
+    render_telegram_sentiment_bar_html,
+)
 from event_radar.storage import JsonlArchiveStore
 
 _POLARITY_ICON = {
@@ -118,6 +123,9 @@ def render_daily_digest(
     high_signal.sort(key=_rank_pair)
     risk_items.sort(key=_rank_pair)
 
+    sentiment = compute_market_sentiment(filtered_pairs, date_str=target_date, window=window)
+    sentiment_table = render_sentiment_markdown_table(sentiment)
+
     window_label = {"full": "全天日报", "morning": "早间简报", "evening": "晚间简报"}.get(
         window, window
     )
@@ -127,6 +135,8 @@ def render_daily_digest(
         f"> 归档总数: **{total}** | 有效事件: **{len(valid_pairs)}** | 噪点过滤: **{noise_count}** | 突发线索: **{len(high_signal)}** | 风险排雷: **{len(risk_items)}**",
         "",
     ]
+    if sentiment_table:
+        lines.append(sentiment_table)
 
     lines.append("## 1. 突发高关联线索")
     if not high_signal:
@@ -251,6 +261,27 @@ def _trim_oversized_block(block: str, max_chars: int) -> str:
     return prefix + "\n".join(kept_lines) + suffix
 
 
+def _resolve_dashboard_url(
+    repo: str,
+    explicit_url: str | None,
+    target_date: str,
+    window: str,
+) -> str:
+    base = (
+        explicit_url
+        if explicit_url is not None
+        else os.environ.get("DASHBOARD_URL", "")
+    ).strip()
+    if not base and repo and "/" in repo:
+        owner, name = repo.split("/", 1)
+        if owner and name:
+            base = f"https://{owner}.github.io/{name}/"
+    if not base:
+        return ""
+    sep = "&" if "?" in base else "?"
+    return f"{base}{sep}date={target_date}&window={window}"
+
+
 def render_telegram_digest_html(
     store: JsonlArchiveStore,
     date_str: str | None = None,
@@ -259,10 +290,14 @@ def render_telegram_digest_html(
     max_risk: int = 4,
     max_sectors: int = 5,
     max_per_sector: int = 3,
+    max_sentiment_bars: int = 6,
+    include_sentiment_block: bool = True,
     data_repo: str | None = None,
+    dashboard_url: str | None = None,
+    use_webapp: bool | None = None,
     max_chars: int = 3800,
 ) -> tuple[list[str], dict[str, int], dict[str, Any] | None]:
-    """Render a strictly single-message curated Telegram HTML briefing with collapsible blocks & 2 URL buttons."""
+    """Render a strictly single-message curated Telegram HTML briefing with clean native card & buttons."""
     target_date, filtered_pairs = _load_window_pairs(store, date_str=date_str, window=window)
 
     total = len(filtered_pairs)
@@ -286,12 +321,20 @@ def render_telegram_digest_html(
     high_signal.sort(key=_rank_pair)
     risk_items.sort(key=_rank_pair)
 
+    sentiment = compute_market_sentiment(filtered_pairs, date_str=target_date, window=window)
+
     window_label = {"full": "全天日报", "morning": "早间简报", "evening": "晚间简报"}.get(
         window, window
     )
     ranked_sectors = sorted(by_sector.items(), key=lambda kv: (-len(kv[1]), kv[0]))
 
-    def _compose(lim_high: int, lim_risk: int, lim_sec: int, lim_per_sec: int) -> str:
+    def _compose(
+        lim_high: int,
+        lim_risk: int,
+        lim_sec: int,
+        lim_per_sec: int,
+        lim_sent_bars: int,
+    ) -> str:
         blocks: list[str] = [
             (
                 f"<b>📡 Event Radar · {html.escape(target_date)}（{html.escape(window_label)}）</b>\n"
@@ -299,6 +342,11 @@ def render_telegram_digest_html(
                 f"突发 <b>{len(high_signal)}</b> · 风险 <b>{len(risk_items)}</b> · 滤噪 {noise_count}"
             )
         ]
+
+        if include_sentiment_block and lim_sent_bars > 0:
+            bar_block = render_telegram_sentiment_bar_html(sentiment, max_sectors=lim_sent_bars)
+            if bar_block:
+                blocks.append(bar_block)
 
         if high_signal:
             lead_lines = [
@@ -354,14 +402,33 @@ def render_telegram_digest_html(
     # Progressively tighten counts if an unusually busy day exceeds max_chars -> ALWAYS 1 single message!
     single_message = ""
     tiers = [
-        (max_high_signal, max_risk, max_sectors, max_per_sector),
-        (min(max_high_signal, 5), min(max_risk, 3), min(max_sectors, 4), min(max_per_sector, 2)),
-        (min(max_high_signal, 4), min(max_risk, 2), min(max_sectors, 3), 2),
-        (min(max_high_signal, 3), min(max_risk, 2), min(max_sectors, 2), 1),
-        (min(max_high_signal, 3), 1, 0, 0),
+        (max_high_signal, max_risk, max_sectors, max_per_sector, max_sentiment_bars),
+        (
+            min(max_high_signal, 5),
+            min(max_risk, 3),
+            min(max_sectors, 4),
+            min(max_per_sector, 2),
+            min(max_sentiment_bars, 5),
+        ),
+        (
+            min(max_high_signal, 4),
+            min(max_risk, 2),
+            min(max_sectors, 3),
+            2,
+            min(max_sentiment_bars, 4),
+        ),
+        (
+            min(max_high_signal, 3),
+            min(max_risk, 2),
+            min(max_sectors, 2),
+            1,
+            min(max_sentiment_bars, 3),
+        ),
+        (min(max_high_signal, 3), 1, 0, 0, min(max_sentiment_bars, 3)),
+        (min(max_high_signal, 2), 1, 0, 0, 0),
     ]
-    for lim_h, lim_r, lim_s, lim_ps in tiers:
-        candidate = _compose(lim_h, lim_r, lim_s, lim_ps)
+    for lim_h, lim_r, lim_s, lim_ps, lim_sb in tiers:
+        candidate = _compose(lim_h, lim_r, lim_s, lim_ps, lim_sb)
         single_message = candidate
         if len(candidate) <= max_chars:
             break
@@ -370,19 +437,42 @@ def render_telegram_digest_html(
         single_message = _trim_oversized_block(single_message, max_chars)
 
     repo = (data_repo if data_repo is not None else os.environ.get("DATA_REPO", "")).strip()
-    reply_markup: dict[str, Any] | None = None
+    resolved_dashboard_url = _resolve_dashboard_url(
+        repo=repo,
+        explicit_url=dashboard_url,
+        target_date=target_date,
+        window=window,
+    )
+    webapp_flag = (
+        use_webapp
+        if use_webapp is not None
+        else os.environ.get("TELEGRAM_USE_WEBAPP", "").strip().lower() in ("1", "true", "yes")
+    )
+
+    keyboard_rows: list[list[dict[str, Any]]] = []
+    if resolved_dashboard_url:
+        if webapp_flag:
+            keyboard_rows.append(
+                [{"text": "📊 打开交互情绪面板", "web_app": {"url": resolved_dashboard_url}}]
+            )
+        else:
+            keyboard_rows.append(
+                [{"text": "📊 打开交互情绪面板", "url": resolved_dashboard_url}]
+            )
     if repo:
         year = target_date[:4]
         daily_view_url = f"https://github.com/{repo}/blob/main/views/daily/{year}/{target_date}.md"
         sector_view_url = f"https://github.com/{repo}/blob/main/views/README.md"
-        reply_markup = {
-            "inline_keyboard": [
-                [
-                    {"text": "📰 今日完整日报", "url": daily_view_url},
-                    {"text": "📂 行业分类日报", "url": sector_view_url},
-                ]
+        keyboard_rows.append(
+            [
+                {"text": "📰 今日完整日报", "url": daily_view_url},
+                {"text": "📂 行业分类日报", "url": sector_view_url},
             ]
-        }
+        )
+
+    reply_markup: dict[str, Any] | None = (
+        {"inline_keyboard": keyboard_rows} if keyboard_rows else None
+    )
 
     stats = {
         "total": total,
@@ -394,3 +484,52 @@ def render_telegram_digest_html(
         "telegram_chars": len(single_message),
     }
     return [single_message], stats, reply_markup
+
+
+def render_telegram_sentiment_photo(
+    store: JsonlArchiveStore,
+    date_str: str | None = None,
+    window: str = "full",
+    data_repo: str | None = None,
+    dashboard_url: str | None = None,
+    use_webapp: bool | None = None,
+) -> tuple[bytes | None, str, dict[str, Any] | None]:
+    """Render optional in-memory HD diverging bar card PNG + concise caption + dashboard button."""
+    from event_radar.chart_card import render_sentiment_card_png
+
+    target_date, filtered_pairs = _load_window_pairs(store, date_str=date_str, window=window)
+    sentiment = compute_market_sentiment(filtered_pairs, date_str=target_date, window=window)
+    png_bytes = render_sentiment_card_png(sentiment)
+    if not png_bytes:
+        return None, "", None
+
+    window_label = {"full": "全天简报", "morning": "早间简报", "evening": "晚间简报"}.get(
+        window, window
+    )
+    caption = (
+        f"<b>📊 Event Radar · {html.escape(target_date)}（{html.escape(window_label)}）</b>\n"
+        f"全市场状态：<b>{html.escape(sentiment.market_regime)}</b> · "
+        f"🟢 利多 {sentiment.pos_total} · 🔴 利空 {sentiment.neg_total} · 🟡 混合 {sentiment.mixed_total}"
+    )
+
+    repo = (data_repo if data_repo is not None else os.environ.get("DATA_REPO", "")).strip()
+    resolved_url = _resolve_dashboard_url(
+        repo=repo,
+        explicit_url=dashboard_url,
+        target_date=target_date,
+        window=window,
+    )
+    webapp_flag = (
+        use_webapp
+        if use_webapp is not None
+        else os.environ.get("TELEGRAM_USE_WEBAPP", "").strip().lower() in ("1", "true", "yes")
+    )
+    markup: dict[str, Any] | None = None
+    if resolved_url:
+        btn = (
+            {"text": "📊 打开交互情绪面板（点击行业下钻明细）", "web_app": {"url": resolved_url}}
+            if webapp_flag
+            else {"text": "📊 打开交互情绪面板（点击行业下钻明细）", "url": resolved_url}
+        )
+        markup = {"inline_keyboard": [[btn]]}
+    return png_bytes, caption, markup

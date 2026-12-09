@@ -119,7 +119,7 @@ origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
 max_items = 15
-user_agent = "event-radar/0.3 (https://github.com/aeolira-dev/event-radar)"
+user_agent = "EventRadar Research contact@eventradar.org"
 
 [[sources]]
 id = "rss:hkex_news"
@@ -188,14 +188,14 @@ max_items = 15
 id = "sec_edgar:bigtech"
 type = "sec_edgar"
 enabled = true
-url = "https://www.sec.gov/cgi-bin/browse-edgar"
+url = "https://data.sec.gov/submissions"
 origin_market = "US_tech"
 lang = "en"
 timeout_sec = 15
 max_items = 25
 count_per_company = 2
 delay_sec = 0.15
-sec_user_agent = "event-radar/0.3 (https://github.com/aeolira-dev/event-radar)"
+sec_user_agent = "EventRadar Research contact@eventradar.org"
 companies = [
   { name = "NVIDIA", ticker = "NVDA", cik = "0001045810", form = "8-K" },
   { name = "Apple", ticker = "AAPL", cik = "0000320193", form = "8-K" },
@@ -276,17 +276,16 @@ max_items = 15
 
 # ==================== 6. 币圈 / 加密与全球美元流动性风向标 ====================
 
-# 律动 BlockBeats 官方中文 7x24 快讯 RSS（BTC/ETH/ETF流入/稳定币/预测市场/宏观）
+# Odaily 星球日报官方中文 7x24 快讯 RSS（BTC/ETH/ETF流入/稳定币/宏观）
 [[sources]]
-id = "rss:blockbeats"
+id = "rss:odaily"
 type = "rss"
 enabled = true
-url = "https://api.theblockbeats.news/v2/rss/newsflash"
+url = "https://rss.odaily.news/rss/newsflash"
 origin_market = "Global_macro"
 lang = "zh"
 timeout_sec = 12
 max_items = 25
-headers = { language = "cn" }
 
 # PANews 官方中文精选 RSS（Web3 / RWA / 监管 / 机构动态）
 [[sources]]
@@ -327,6 +326,17 @@ id = "rss:theblock"
 type = "rss"
 enabled = true
 url = "https://www.theblock.co/rss.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 15
+
+# Decrypt 官方 RSS（加密/AI/监管）
+[[sources]]
+id = "rss:decrypt"
+type = "rss"
+enabled = true
+url = "https://decrypt.co/feed"
 origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12

@@ -389,6 +389,62 @@ class TestSourcesIsolation(unittest.TestCase):
         self.assertIn("NVIDIA (NVDA)", sec_items[0].title)
         self.assertEqual(seen_headers[0]["User-Agent"], "event-radar/0.3 (contact@example.com)")
 
+        # Modern SEC data.sec.gov/submissions JSON API parsing (including 8-K item mapping)
+        sec_json_payload = json.dumps(
+            {
+                "name": "NVIDIA CORP",
+                "filings": {
+                    "recent": {
+                        "form": ["4", "8-K", "10-Q"],
+                        "accessionNumber": [
+                            "0001045810-26-000010",
+                            "0001045810-26-000099",
+                            "0001045810-26-000050",
+                        ],
+                        "filingDate": ["2026-12-08", "2026-12-09", "2026-11-20"],
+                        "acceptanceDateTime": [
+                            "2026-12-08T17:00:00.000Z",
+                            "2026-12-09T01:30:00.000Z",
+                            "2026-11-20T21:00:00.000Z",
+                        ],
+                        "primaryDocument": ["form4.xml", "nvda-20261209.htm", "nvda-10q.htm"],
+                        "primaryDocDescription": ["FORM 4", "8-K", "10-Q"],
+                        "items": [[], ["2.02", "9.01"], []],
+                    }
+                },
+            }
+        ).encode("utf-8")
+        json_cfg = SourceConfig(
+            id="sec_edgar:bigtech",
+            type="sec_edgar",
+            enabled=True,
+            url="https://data.sec.gov/submissions",
+            origin_market="US_tech",
+            lang="en",
+            extra={
+                "delay_sec": 0,
+                "sec_user_agent": "EventRadar Research contact@example.com",
+                "companies": [
+                    {"name": "NVIDIA", "ticker": "NVDA", "cik": "0001045810", "form": "8-K"},
+                ],
+            },
+        )
+        json_urls: list[str] = []
+
+        def fake_json_fetch(url: str, _headers: dict[str, str], _body: bytes | None, _timeout: int) -> bytes:
+            json_urls.append(url)
+            return sec_json_payload
+
+        json_items = SecEdgarAdapter(json_cfg, http_fetch=fake_json_fetch).fetch()
+        self.assertEqual(json_urls[0], "https://data.sec.gov/submissions/CIK0001045810.json")
+        self.assertEqual(len(json_items), 1)
+        self.assertIn("SEC 8-K · NVIDIA (NVDA)", json_items[0].title)
+        self.assertIn("Results of Operations", json_items[0].title)
+        self.assertEqual(
+            json_items[0].url,
+            "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000099/nvda-20261209.htm",
+        )
+
         # DeepSeek schedule gate skips outside window without calling HTTP
         called = False
 
