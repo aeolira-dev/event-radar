@@ -19,6 +19,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Event Radar · 分行业多空情绪面板（UTC+8）</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>📡</text></svg>" />
   <style>
     :root {
       --bg: #f6f8fa;
@@ -174,7 +175,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .hint { font-size: 12px; color: var(--muted); }
     .bar-head, .bar-row {
       display: grid;
-      grid-template-columns: 124px 1fr 68px 72px;
+      grid-template-columns: 144px 1fr 68px 72px;
       align-items: center;
       gap: 10px;
     }
