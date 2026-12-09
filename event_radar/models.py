@@ -6,7 +6,7 @@ import hashlib
 import html
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -91,6 +91,34 @@ def truncate_snippet(raw: str | None, max_len: int = SNIPPET_MAX_LEN) -> str:
     return cleaned[: max_len - 1].rstrip() + "…"
 
 
+_TZ_ABBREV_OFFSETS: dict[str, int] = {
+    "UTC": 0,
+    "GMT": 0,
+    "Z": 0,
+    "EST": -5,
+    "EDT": -4,
+    "CST": -6,
+    "CDT": -5,
+    "MST": -7,
+    "MDT": -6,
+    "PST": -8,
+    "PDT": -7,
+    "CET": 1,
+    "CEST": 2,
+    "BST": 1,
+    "JST": 9,
+    "KST": 9,
+    "HKT": 8,
+    "SGT": 8,
+    "BJT": 8,
+}
+
+_TRAILING_TZ_ABBREV_RE = re.compile(
+    r"^(?P<prefix>.+?)\s+(?P<abbr>UTC|GMT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|CET|CEST|BST|JST|KST|HKT|SGT|BJT)$",
+    re.IGNORECASE,
+)
+
+
 def parse_iso_datetime(value: str) -> datetime:
     """Parse timezone-aware ISO 8601 string into datetime."""
     normalized = value.strip()
@@ -102,8 +130,17 @@ def parse_iso_datetime(value: str) -> datetime:
     return dt
 
 
-def normalize_timestamp_iso(raw: str | int | float | None, fallback_iso: str) -> str:
-    """Normalize source timestamps (ISO, RFC 2822, CN datetime, epoch) to tz-aware ISO 8601."""
+def parse_iso_utc8(value: str) -> datetime:
+    """Parse timezone-aware ISO 8601 string and convert strictly to UTC+08:00."""
+    return parse_iso_datetime(value).astimezone(UTC_PLUS_8)
+
+
+def normalize_timestamp_iso(
+    raw: str | int | float | None,
+    fallback_iso: str,
+    default_tz: timezone = UTC_PLUS_8,
+) -> str:
+    """Normalize any source timestamp (ISO, RFC 2822, tz abbrevs, CN datetime, epoch) strictly to UTC+08:00."""
     if raw is None or raw == "":
         return fallback_iso
 
@@ -128,25 +165,48 @@ def normalize_timestamp_iso(raw: str | int | float | None, fallback_iso: str) ->
     try:
         dt = datetime.fromisoformat(iso_candidate)
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=UTC_PLUS_8)
-        return dt.replace(microsecond=0).isoformat()
+            dt = dt.replace(tzinfo=default_tz)
+        return dt.astimezone(UTC_PLUS_8).replace(microsecond=0).isoformat()
     except ValueError:
         pass
 
-    # Try RFC 2822 (common in RSS feeds)
+    # Normalize trailing timezone abbreviations (e.g. EST/EDT/PST/HKT) into numeric offsets for RFC 2822 / strptime
+    rfc_candidate = text
+    m_abbr = _TRAILING_TZ_ABBREV_RE.match(text)
+    if m_abbr:
+        abbr = m_abbr.group("abbr").upper()
+        # Disambiguate CST: China Standard Time (+0800) when default_tz is UTC+8, US Central (-0600) otherwise
+        if abbr == "CST" and default_tz == UTC_PLUS_8:
+            off_h = 8
+        else:
+            off_h = _TZ_ABBREV_OFFSETS[abbr]
+        sign = "+" if off_h >= 0 else "-"
+        rfc_candidate = f"{m_abbr.group('prefix')} {sign}{abs(off_h):02d}00"
+
+    # Try RFC 2822 (common in RSS/Atom feeds)
     try:
-        dt = parsedate_to_datetime(text)
+        dt = parsedate_to_datetime(rfc_candidate)
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=UTC_PLUS_8)
-        return dt.replace(microsecond=0).isoformat()
+            dt = dt.replace(tzinfo=default_tz)
+        return dt.astimezone(UTC_PLUS_8).replace(microsecond=0).isoformat()
     except (TypeError, ValueError):
         pass
 
-    # Try common Chinese date formats (assumed UTC+8)
-    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M:%S", "%Y-%m-%d"):
+    # Try common datetime formats (with or without explicit trailing numeric offset)
+    for fmt in (
+        "%Y-%m-%d %H:%M:%S %z",
+        "%Y-%m-%d %H:%M %z",
+        "%Y/%m/%d %H:%M:%S %z",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+        "%Y/%m/%d %H:%M:%S",
+        "%Y-%m-%d",
+    ):
         try:
-            dt = datetime.strptime(text, fmt).replace(tzinfo=UTC_PLUS_8)
-            return dt.isoformat()
+            dt = datetime.strptime(rfc_candidate, fmt)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=default_tz)
+            return dt.astimezone(UTC_PLUS_8).replace(microsecond=0).isoformat()
         except ValueError:
             continue
 
@@ -207,7 +267,14 @@ class RawFeedItem:
         # Prefer explicit snippet; fall back to extra_text_for_l1 or title
         snippet_source = self.snippet or self.extra_text_for_l1 or clean_title
         short_snippet = truncate_snippet(snippet_source, SNIPPET_MAX_LEN)
-        pub_iso = normalize_timestamp_iso(self.published_at, fallback_iso=cap_iso)
+        # Naive English/overseas timestamps default to UTC; Chinese feeds default to UTC+8; all output UTC+8
+        lang_norm = (self.lang or "zh").strip().lower()
+        default_tz = UTC if lang_norm.startswith("en") else UTC_PLUS_8
+        pub_iso = normalize_timestamp_iso(
+            self.published_at,
+            fallback_iso=cap_iso,
+            default_tz=default_tz,
+        )
         event_id = compute_event_id(self.source, canon_url, clean_title)
         sha = compute_content_sha256(clean_title, short_snippet)
         media = sanitize_media_urls(self.media_urls)

@@ -37,9 +37,13 @@ _REGULAR_CJK_FONT_CANDIDATES: tuple[tuple[str, int], ...] = (
 )
 
 _WINDOW_ZH = {
-    "full": "全天简报",
-    "morning": "早间简报",
-    "evening": "晚间简报",
+    "rolling": "综合存续",
+    "pre_open": "盘前增量",
+    "session_day": "今日盘面",
+    "post_close": "盘后增量",
+    "full": "综合存续",
+    "morning": "早间盘前",
+    "evening": "晚间盘后预演",
 }
 
 # Institutional Dark Terminal Palette (crisp inside both light & dark Telegram bubbles)
@@ -165,7 +169,7 @@ def render_sentiment_card_png(
     width = 1200
     outer_pad = 24
     inner_pad = 34
-    header_h = 126
+    header_h = 148
     col_head_h = 44
     macro_h = 84 if macro_row is not None else 0
     divider_h = 22 if (macro_row is not None and industry_rows) else 0
@@ -209,12 +213,22 @@ def render_sentiment_card_png(
     title_text = f"Event Radar · {snapshot.date}（{win_zh}）"
     draw.text((x_left, y), title_text, font=f_title, fill=_TEXT_MAIN)
 
-    dedup_part = f" · 合并跨源重复 {snapshot.dedup_merged} 条" if snapshot.dedup_merged else ""
-    sub_text = (
-        f"归档 {snapshot.total_events} 条 · 有效 {snapshot.valid_events} 条{dedup_part} · "
-        f"规则 {snapshot.rules_version}"
-    )
-    draw.text((x_left, y + 48), sub_text, font=f_sub, fill=_TEXT_SUB)
+    # Row 2 left: explicit target trading session (fits cleanly left of polarity counters)
+    target_txt = snapshot.target_session_label or f"规则 {snapshot.rules_version}"
+    draw.text((x_left, y + 48), f"目标：{target_txt}", font=f_sub, fill=_TEXT_SUB)
+
+    # Row 3 full-width subtle stats strip (zero collision risk)
+    meta_parts = [f"新增 {snapshot.fresh_events}"]
+    if snapshot.carried_events:
+        meta_parts.append(f"存续 {snapshot.carried_events}")
+    if snapshot.dedup_merged:
+        meta_parts.append(f"跨源去重 {snapshot.dedup_merged}")
+    if snapshot.stale_skipped:
+        meta_parts.append(f"滤除>48h旧闻 {snapshot.stale_skipped}")
+    if snapshot.superseded_count:
+        meta_parts.append(f"反转覆盖 {snapshot.superseded_count}")
+    meta_parts.append("统一时区 UTC+8")
+    draw.text((x_left, y + 84), "  ·  ".join(meta_parts), font=f_meta, fill=_TEXT_MUTED)
 
     # Top-right market regime pill + polarity breakdown
     r_bg, r_fg = _regime_style(snapshot.market_regime)
@@ -231,7 +245,7 @@ def render_sentiment_card_png(
         right_align=True,
     )
 
-    # Colored polarity counters aligned right under the regime pill
+    # Colored polarity counters aligned right under the regime pill (Row 2 right)
     pol_parts = [
         (f"利多 {snapshot.pos_total}", _BULL_TEXT),
         ("  ·  ", _TEXT_MUTED),
@@ -392,7 +406,7 @@ def render_sentiment_card_png(
     # ---- Footer ----
     y += 22
     draw.line((x_left, y, x_right, y), fill=_DIVIDER, width=1)
-    footer_left = "零大模型主观打分 · 基于冻存 L1 客观事实去重聚合（宏观行独立缩放）"
+    footer_left = "零大模型主观打分 · L1 客观事实去重 + 交易日衰减 & 反转覆盖（宏观行独立缩放）"
     footer_right = "点击下方按钮下钻逐条事件明细"
     draw.text((x_left + 4, y + 16), footer_left, font=f_footer, fill=_TEXT_MUTED)
     draw.text(

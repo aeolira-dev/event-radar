@@ -63,7 +63,7 @@ flowchart LR
 | `url` | `str` | 是 | 经 `canonicalize_url()` 清洗掉 `utm_*`、`spm`、`ref`、`fbclid`、`gclid`、`from`、`isappinstalled`、`share_token` 等追踪参数后的规范 URL |
 | `title` | `str` | 是 | 清洗多余空白后的新闻/公告标题 |
 | `snippet` | `str` | 是 | 清洗 HTML 标签后的客观事实摘录，**硬截断 `<= 240` 字符**，严禁写入整篇长文 |
-| `published_at` | `str` | 是 | 源站声明发布时间，规范 ISO 8601 带时区（如 `2026-12-09T09:10:00+08:00`）；源站缺失时回退为 `captured_at` |
+| `published_at` | `str` | 是 | 源站声明发布时间，入库时统一换算为 **`UTC+08:00`** ISO 8601（含海外 ISO `Z`/`-05:00` 及 RFC 2822 `EST`/`PST`/`GMT` 等缩写自动换算）；源站缺失时回退为 `captured_at` |
 | `captured_at` | `str` | 是 | 采集程序实际捕获的**精确秒级 `UTC+08:00` 时间**（如 `2026-12-09T09:12:05+08:00`），**未来回测唯一采信时间锚** |
 | `content_sha256` | `str` | 是 | `SHA-256(normalized_title + "\n" + snippet)`，用于跨源内容指纹去重与完整性校验 |
 | `lang` | `str` | 是 | 语言标签，如 `zh` / `en` |
@@ -171,11 +171,18 @@ flowchart LR
   - `score_replay`：传入任意 `rules/scoring_*.toml` 路径即时重放 L1+L2 统计；
   - `collect_now`：触发单次采集（支持 `dry_run=true`）。
 
-### 3.6 零大模型分类视图、分行业情绪与交互式 HTML 面板（`sentiment.py`、`chart_card.py`、`dashboard.py`、`views.py`、`digest.py`）
-- **严格零 L1 主观打分**：分行业多空情绪由 `event_radar/sentiment.py` 读取外置 `rules/sentiment_v1.toml` 权重表，先做**跨源同事件聚类去重**（避免同一快讯被多家媒体转发重复计分），再纯确定性聚合 L1 冻存客观字段（`fact_polarity` × `event_type` × `confirmation_level` × `a_share_link_level` × `impact_scope` × `is_unexpected` × `key_numbers` × 非对称校正 × 单行业校准系数），`宏观与全市场` 固定置顶且独立缩放；
-- **零大模型派生视图与 HTML 交互面板**：`event-radar build-views` 纯本地读 `data/l0 + data/l1`（**0 次大模型 API 调用**），在数据仓派生：
+### 3.6 零大模型分类视图、交易时段对齐的 Sentiment v2 与交互式实时面板（`sessions.py`、`sentiment.py`、`chart_card.py`、`dashboard.py`、`views.py`、`digest.py`）
+- **统一 `UTC+08:00` 与 A 股交易时段对齐（`event_radar/sessions.py`）**：
+  - 所有海外新闻（美东 `-05:00`、`EST`/`PST`/`GMT`/`UTC` 等）在 L0 入库与内存读取时统一换算为 `UTC+08:00`；
+  - 严格对齐 A 股开盘集合竞价截止线（`09:25:00+08:00`）与收盘线（`15:00:00+08:00`），提供 4 个标准交易视图窗口：`rolling`（综合存续，含衰减与反转覆盖）、`pre_open`（上一交易日 15:00 ~ 今日 09:25，作用于今开）、`session_day`（上一交易日 15:00 ~ 今日 15:00，严格对齐当日收盘 ETF，绝不混入盘后）、`post_close`（今日 15:00 后新增，作用于下一交易日开盘），并向下兼容 `morning`/`evening`/`full`；
+  - **48 小时冷启动旧闻过滤**：若 `(captured_at - published_at) > 48h`（如首次接入 RSS 拉到的多日历史文章），自动排除出当日情绪打分与日报精选，但保持 L0/L1 不可变底稿完整；巨潮晚间次日披露日公告（负时差）完整保留。
+- **Sentiment v2 交易日衰减与政策反转覆盖（`event_radar/sentiment.py` & `rules/sentiment_v1.toml`）**：
+  - 严格零 L1 主观打分：先做**跨源同事件聚类去重**（保留最早 PIT 捕获时刻防止延迟转载重置衰减），再按外置权重表确定性聚合，并将 `宏观与全市场` 固定置顶且独立缩放；
+  - **按已完成的 A 股 `15:00` 收盘次数 `k` 阶梯衰减（`gamma^k`）**：周末及隔夜休市期间 `k = 0`（权重保持 `100%` 冻结不衰减）；不同事件类型与权威度采用差异化留存系数（如 `policy_macro` 官宣 `0.75` vs 媒体 `0.35`、`industry_supply` `0.75`、`risk_negative` `0.65`、`earnings_surprise`/`major_order` `0.55`、`product_launch`/`exec_change` `0.25`、`other` `0.20`，传闻再乘 `0.55`，有效权重 `< 0.10` 自动淘汰）；
+  - **同主题政策/宏观反转覆盖**：在同主题锚点（如美关税贸易、美联储利率、芯片出口管制、国内货币财政、地缘冲突能源、加密监管 ETF）或同实体叙事内，若后续出现极性反转或含辟谣/豁免/暂缓/澄清信号且权威度不低于旧消息（传闻绝不覆盖官宣），自动将旧事件折减（权威覆盖 `0.10` / 同级口径分歧 `0.50`）并标记 `superseded`。
+- **零大模型派生视图与实时 HTML 面板**：`event-radar build-views` 纯本地读 `data/l0 + data/l1`（**0 次大模型 API 调用**），在数据仓派生：
   - Markdown 分类导航：`views/README.md`、`views/daily/YYYY/YYYY-MM-DD.md`（含分行业多空催化表）、`views/by_sector/<行业>.md`、`views/by_type/<类型>.md`；
-  - 零外部 CDN 依赖的单文件交互式 HTML 面板：`views/dashboard.html` 与 GitHub Pages 入口 `docs/index.html`（配套 `docs/.nojekyll`），支持日期/时段切换（兼容 `?date=&window=` 深链）、双向柱状图 / 全市场环形图切换、点击行业行即时下钻事件拆解、极性/突发/关键词筛选及明暗主题与 Telegram WebApp 自动配色；绝不改动 `data/` 不可篡改底稿；
+  - 零外部 CDN 依赖的单文件交互式 HTML 面板：`views/dashboard.html` 与 GitHub Pages 入口 `docs/index.html`（配套轻量 `docs/meta.json` 与 `docs/.nojekyll`），提供实时跳动北京时间（UTC+8）与当前盘面阶段徽章、明确标示作用交易时段、可折叠 7×24 采集与推送时间表（实时高亮当前时段）、4 个交易对齐标签页、每条事件 UTC+8 发布/捕获时间与留存率/反转覆盖标签，以及基于 `meta.json` 的 180 秒无闪烁智能自动刷新（仅在 `generated_at` 变化时重载并保留筛选状态）；绝不改动 `data/` 不可篡改底稿；
 - **Telegram 双形态高清简报**：
-  - 存在可选 `Pillow` 环境时（如 Actions 简报任务），`event_radar/chart_card.py` 在**纯内存中渲染 2x 高清深色双向柱状图卡片 PNG（零落盘、零入 Git）**，由纯标准库 `multipart/form-data` 通过 `sendPhoto` 推送并附 `📊 打开交互情绪面板` 按钮，紧随一条静音（`disable_notification=true`）无代码框精选简报 + 日报/行业按钮；
+  - 存在可选 `Pillow` 环境时（如 Actions 简报任务），`event_radar/chart_card.py` 在**纯内存中渲染 2x 高清深色双向柱状图卡片 PNG（零落盘、零入 Git）**，头部清晰标示作用交易时段与新增/存续/去重/滤旧/反转覆盖统计，由纯标准库 `multipart/form-data` 通过 `sendPhoto` 推送并附 `📊 打开交互情绪面板` 按钮，紧随一条静音（`disable_notification=true`）无代码框精选简报 + 日报/行业按钮；
   - 无 `Pillow` 依赖时自动优雅降级为单条原生 `<blockquote>` 清爽文字卡片简报（≤ 3800 字符），保持核心零强制第三方依赖。
