@@ -1,0 +1,55 @@
+# 确定性分行业多空情绪汇总规则表（v1）
+# 严格遵循核心约束：0 大模型主观打分，100% 由 L1 冻存客观字段确定性聚合计算，随时可按行业单独调参并回测校准。
+
+version = "sentiment-v1"
+
+# 1. 事件类型基础催化强度（与方向无关，方向由 fact_polarity 决定）
+[event_type_strength]
+earnings_surprise = 28.0
+major_order = 26.0
+risk_negative = 28.0
+policy_macro = 24.0
+industry_supply = 22.0
+product_launch = 20.0
+exec_change = 16.0
+other = 10.0
+
+# 2. 信息确认度乘数（官宣公告权重最高，传闻降权）
+[confirmation_multiplier]
+official = 1.25
+media_reported = 1.0
+rumor_or_commentary = 0.65
+
+# 3. 产业链关联强度乘数
+[link_level_multiplier]
+direct_company = 1.2
+core_supply_chain = 1.0
+theme_only = 0.45
+
+# 4. 突发意外度乘数 & 含客观数值加成
+[unexpected_multiplier]
+unexpected_true = 1.35
+unexpected_false = 0.85
+has_key_numbers_bonus = 1.1
+
+# 5. 客观极性拆分为 (多头贡献比例, 空头贡献比例)
+[polarity_split]
+positive = [1.0, 0.0]
+negative = [0.0, 1.0]
+mixed = [0.45, 0.45]
+neutral = [0.0, 0.0]
+
+# 6. 单行业校准系数（后续各行业精细化调优时直接改这里）
+[sector_multipliers]
+"AI算力" = { bull = 1.0, bear = 1.0 }
+"半导体" = { bull = 1.0, bear = 1.0 }
+"机器人" = { bull = 1.0, bear = 1.0 }
+"消费电子" = { bull = 1.0, bear = 1.0 }
+"新能源储能" = { bull = 1.0, bear = 1.0 }
+"智能汽车" = { bull = 1.0, bear = 1.0 }
+"医药生物" = { bull = 1.0, bear = 1.0 }
+"军工航天" = { bull = 1.0, bear = 1.0 }
+"游戏传媒" = { bull = 1.0, bear = 1.0 }
+"金融券商" = { bull = 1.0, bear = 1.0 }
+"加密与流动性" = { bull = 1.0, bear = 1.0 }
+"宏观与全市场" = { bull = 1.0, bear = 1.0 }

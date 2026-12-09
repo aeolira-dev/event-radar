@@ -41,7 +41,7 @@ def _source_llm_priority(source_id: str) -> int:
             "rss:apple",
             "rss:hkex_",
             "rss:bloomberg_",
-            "rss:blockbeats",
+            "rss:odaily",
             "rss:panews",
         )
     ):
@@ -325,6 +325,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/sector_etf_map.toml",
         "rules/l1_fallback_rules.toml",
         "rules/scoring_v1.toml",
+        "rules/sentiment_v1.toml",
     ):
         fpath = root / rel
         if fpath.is_file():
@@ -429,7 +430,7 @@ def build_parser() -> argparse.ArgumentParser:
     # build-views
     p_views = sub.add_parser(
         "build-views",
-        help="Generate zero-LLM deterministic Markdown category views (views/daily, views/by_sector, views/by_type).",
+        help="Generate zero-LLM Markdown category views and interactive HTML sentiment dashboard (views/ & docs/).",
     )
     p_views.add_argument("--data-dir", default=default_data_dir)
     p_views.add_argument("--sector-map", default=None)

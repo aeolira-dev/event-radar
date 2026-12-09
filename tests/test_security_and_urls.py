@@ -56,6 +56,8 @@ class TestSecurityAndUrls(unittest.TestCase):
             "token ghp_1234567890abcdefghijklmnop",
             "github_pat_1234567890abcdefghijklmnop",
             "key sk-abcdef1234567890xyz",
+            "api_key=sk-proj-abcdef1234567890xyz",
+            "sk-ant-api03-1234567890abcdefghij",
             "Authorization: Bearer abcdef1234567890xyz",
             "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=11111111-2222-3333",
             "https://open.feishu.cn/open-apis/bot/v2/hook/abcdef12-3456-7890",
@@ -68,6 +70,17 @@ class TestSecurityAndUrls(unittest.TestCase):
         self.assertNotIn("sk-abcdef1234567890xyz", redacted)
         self.assertNotIn("token_value_should_never_leak", redacted)
         self.assertIn("[REDACTED]", redacted)
+
+    def test_secret_leak_guard_avoids_url_slug_and_base64_false_positives(self) -> None:
+        guard = SecretLeakGuard(env={})
+        safe_samples = (
+            "https://www.bloomberg.com/news/articles/2026-12-09/sk-hynix-ramps-hbm4-production-capacity",
+            "https://www.reuters.com/technology/sk-telecom-ai-datacenter-investment-2026-12-09/",
+            "https://news.google.com/rss/articles/CBMiT2h0dHBzOi8vZXhhbXBsZS5jb20v-sk-AbCdEf1234567890GhIjKlMnOpQrStUv",
+            "https://news.google.com/rss/articles/CBMiT2h0dHBz_sk-AbCdEf1234567890GhIjKlMnOpQr",
+        )
+        for sample in safe_samples:
+            guard.assert_clean(sample, context="url_false_positive_regression")
 
 
 if __name__ == "__main__":
