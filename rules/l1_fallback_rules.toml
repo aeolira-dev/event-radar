@@ -75,20 +75,23 @@ product_launch = [
 ]
 
 policy_macro = [
-  "人民银行", "央行", "美联储", "国务院", "国常会", "发改委", "工信部", "财政部",
-  "商务部", "证监会", "降息", "降准", "关税", "加征关税", "出口管制", "实体清单",
-  "财政补贴", "以旧换新", "反倾销", "反垄断审查", "制裁", "CPI", "PPI", "PMI", "非农", "LPR",
-  "\\bfederal reserve\\b", "\\bfomc\\b", "\\btariffs?\\b", "\\bexport controls?\\b",
-  "\\bentity list\\b", "\\bsanctions?\\b", "\\brate cut\\b", "\\brate hike\\b",
-  "\\binflation data\\b", "\\bpayrolls\\b"
+  "人民银行", "央行", "美联储", "欧洲央行", "日本央行", "国务院", "国常会", "政治局会议",
+  "发改委", "工信部", "财政部", "商务部", "证监会", "金融监管总局", "能源局", "国家统计局",
+  "降息", "降准", "关税", "加征关税", "出口管制", "实体清单", "战略石油储备", "产能调控",
+  "财政补贴", "以旧换新", "设备更新", "反内卷", "反倾销", "反垄断审查", "制裁", "OPEC",
+  "CPI", "PPI", "PMI", "非农", "LPR", "特别国债", "专项债",
+  "\\bfederal reserve\\b", "\\bfomc\\b", "\\becb\\b", "\\bboj\\b", "\\beia\\b", "\\bopec\\b",
+  "\\btariffs?\\b", "\\bexport controls?\\b", "\\bentity list\\b", "\\bsanctions?\\b",
+  "\\brate cut\\b", "\\brate hike\\b", "\\binflation data\\b", "\\bpayrolls\\b"
 ]
 
 industry_supply = [
-  "涨价", "提价", "上调价格", "停产检修", "产能紧张", "供不应求", "缺货",
-  "扩产", "投产", "满产", "合约价上涨", "出货量同比", "销量同比", "装机量",
-  "库存去化", "产能出清", "限产", "停工",
+  "涨价", "提价", "上调价格", "停产检修", "装置检修", "降负荷", "产能紧张", "供不应求", "缺货",
+  "扩产", "投产", "满产", "合约价上涨", "现货上涨", "出货量同比", "销量同比", "装机量",
+  "库存去化", "原油库存", "产能出清", "限产", "停工", "油煤价差", "裂解价差",
   "\\bprice hike\\b", "\\bsupply shortage\\b", "\\bcapacity expansion\\b",
-  "\\bfab shutdown\\b", "\\bwafer pricing\\b", "\\bshipment[s]? (jump|surge|drop|fall)\\b"
+  "\\bfab shutdown\\b", "\\bwafer pricing\\b", "\\boil stocks\\b", "\\brefiner(y|ies)\\b",
+  "\\bshipment[s]? (jump|surge|drop|fall)\\b"
 ]
 
 [unexpected]
@@ -122,7 +125,7 @@ default_sudden_event_types = [
 [polarity]
 positive_patterns = [
   "预增", "超预期", "扭亏为盈", "翻倍", "中标", "重大合同", "大额订单", "供货协议",
-  "涨价", "提价", "上调价格", "供不应求", "降准", "降息", "财政补贴", "以旧换新",
+  "涨价", "提价", "上调价格", "供不应求", "降准", "降息", "财政补贴", "以旧换新", "设备更新",
   "获批上市", "正式发布", "量产", "开源发布", "回购", "增持",
   "\\bbeats estimates\\b", "\\bsurge[sd]?\\b", "\\brecord revenue\\b",
   "\\braises guidance\\b", "\\bunveils?\\b", "\\brate cut\\b", "\\bapproval\\b"
@@ -138,8 +141,9 @@ negative_patterns = [
 
 [confirmation]
 official_sources = [
-  "cninfo:", "sec_edgar:", "rss:fed_", "rss:sec_press", "rss:hkex_news",
-  "rss:nvidia", "rss:openai", "rss:apple", "rss:google_deepmind", "rss:google_blog", "rss:anthropic"
+  "cninfo:", "sec_edgar:", "gov_cn:", "rss:fed_", "rss:ecb_", "rss:boj_", "rss:eia_",
+  "rss:sec_press", "rss:hkex_news", "rss:nvidia", "rss:openai", "rss:apple",
+  "rss:google_deepmind", "rss:google_blog", "rss:anthropic"
 ]
 rumor_patterns = [
   "据报道", "知情人士", "传闻", "市场消息", "消息人士", "据悉", "或将", "有望", "猜测",
@@ -159,6 +163,8 @@ catalog = [
   { tag = "出口管制", patterns = ["出口管制", "实体清单", "芯片禁令", "制裁", "\\bexport controls?\\b", "\\bentity list\\b", "\\bsanctions?\\b"] },
   { tag = "加征关税", patterns = ["关税", "加征关税", "\\btariffs?\\b"] },
   { tag = "货币宽松", patterns = ["降准", "降息", "LPR下调", "\\brate cut\\b"] },
+  { tag = "国内产业政策", patterns = ["国务院", "国常会", "发改委", "工信部", "以旧换新", "设备更新", "反内卷", "财政补贴"] },
+  { tag = "原油石化链", patterns = ["原油", "布伦特", "OPEC", "EIA", "炼化", "煤化工", "聚丙烯", "聚乙烯", "塑胶", "PTA", "霍尔木兹", "\\bcrude oil\\b", "\\bbrent\\b", "\\bnaphtha\\b"] },
   { tag = "大模型发布", patterns = ["大模型", "开源发布", "GPT-", "Claude", "DeepSeek", "Gemini"] },
   { tag = "AI算力硬件", patterns = ["Blackwell", "GB200", "GB300", "光模块", "CPO", "液冷", "1\\.6T", "800G", "HBM"] },
   { tag = "国产替代", patterns = ["国产替代", "光刻机", "先进制程", "中芯国际", "北方华创"] },
@@ -189,7 +195,10 @@ known = [
   "DeepSeek", "华为", "腾讯", "阿里巴巴", "字节跳动", "小米", "比亚迪", "宁德时代",
   "中芯国际", "北方华创", "寒武纪", "中际旭创", "新易盛", "工业富联", "立讯精密",
   "三花智控", "恒瑞医药", "药明康德", "阳光电源", "隆基绿能", "贵州茅台",
+  "中国海油", "中国石油", "中国石化", "荣盛石化", "恒力石化", "宝丰能源", "卫星化学",
+  "万华化学", "金发科技", "桐昆股份", "华鲁恒升", "东华能源", "中远海能", "福斯特", "美的集团",
   "GTA 6", "Blackwell", "GB200", "GB300", "Claude", "GPT-5", "Gemini", "iPhone", "Optimus",
-  "美联储", "央行", "证监会", "工信部", "发改委", "SEC", "港交所",
+  "美联储", "欧洲央行", "日本央行", "央行", "国务院", "证监会", "工信部", "发改委", "财政部", "商务部",
+  "OPEC", "EIA", "SEC", "港交所",
   "Bitcoin", "BTC", "Ethereum", "ETH", "USDT", "USDC", "Coinbase", "BlackRock", "IBIT", "Polymarket"
 ]

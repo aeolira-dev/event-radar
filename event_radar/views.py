@@ -199,9 +199,11 @@ def build_archive_views(
         _write_clean_file(store, views_root / "by_type" / f"{et_zh}.md", md)
         type_summary.append((et_zh, et_key, len(items)))
 
+    from event_radar.chain_graph import build_chain_panorama
     from event_radar.dashboard import build_html_dashboard
 
     dashboard_info = build_html_dashboard(store=store, sector_map=smap)
+    chain_info = build_chain_panorama(store=store)
 
     # 5. Generate master navigation README under views/README.md
     updated_at = now_utc8_iso()
@@ -211,6 +213,7 @@ def build_archive_views(
         f"> 更新时间: `{updated_at}` | 归档总天数: **{len(all_dates)}** | 有效事件总数: **{valid_total}**",
         "> 本目录全部由纯本地规则从不可篡改底稿 `data/l0 + data/l1` 自动派生，**0 大模型调用、随时可重生成**。",
         "> 📊 交互式分行业多空情绪面板：本地打开 [`views/dashboard.html`](dashboard.html) 或访问仓库 GitHub Pages（`docs/index.html`）。",
+        "> 🕸️ 产业链全景推演 Demo（原油 → 普拉司塑胶 → 下游制造）：本地打开 [`views/chain.html`](chain.html) 或访问 GitHub Pages（`docs/chain.html`）。",
         "",
         "## 1. 按大行业分类浏览（Sector-First）",
         "",
@@ -269,4 +272,5 @@ def build_archive_views(
         "type_files": len(type_summary),
         "valid_events": valid_total,
         "dashboard": dashboard_info,
+        "chain": chain_info,
     }

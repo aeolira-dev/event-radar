@@ -2,17 +2,20 @@ name: Event Radar Collect & Digest
 
 on:
   schedule:
-    # A 股主战场 + DeepSeek 半价窗联合排班（全部时间为 UTC，北京时间 = UTC + 8）：
-    # 1. 工作日 A 股盘前与盘中 + 午间公告（北京时间 08:00-15:59 = UTC 00:00-07:59）：每 15 分钟高频，盘中突发不漏不慢
-    - cron: "*/15 0-7 * * 1-5"
-    # 2. 工作日盘后休市 + DeepSeek 高峰期（北京时间 16:00-17:59 = UTC 08:00-09:59）：整点轻扫，傍晚公告顺延至 18:00 半价窗清洗
-    - cron: "0 8,9 * * 1-5"
-    # 3. 工作日晚间公告 + 美股/硅谷全时段（北京时间 18:00-次日 07:59 = UTC 10:00-23:59，100% DeepSeek 半价）：每 15 分钟高频
-    - cron: "*/15 10-23 * * 1-5"
+    # 全部错开 GitHub Actions 整点/半点 (:00/:15/:30/:45) 拥堵丢包高峰，使用非高峰分钟触发（北京时间 = UTC + 8）：
+    # 1. 工作日 A 股盘前与盘中 + 午间公告（北京时间 08:07-15:52 = UTC 00:07-07:52）：每 15 分钟高频
+    - cron: "7,22,37,52 0-7 * * 1-5"
+    # 2. 工作日盘后休市 + DeepSeek 高峰期（北京时间 16:11 / 17:11 = UTC 08:11 / 09:11）：每小时轻扫
+    - cron: "11 8,9 * * 1-5"
+    # 3. 工作日晚间公告 + 美股/硅谷/美联储全时段（北京时间 18:07-次日 07:52 = UTC 10:07-23:52，100% DeepSeek 半价）：每 15 分钟高频
+    - cron: "7,22,37,52 10-23 * * 1-5"
     # 4. 周末全天（100% DeepSeek 半价）：每 30 分钟采集
-    - cron: "*/30 * * * 0,6"
-    # 5. 每日 08:30（A 股开盘前）与 20:30（盘后公告后）推送精选 Telegram/企微/飞书简报
-    - cron: "30 0,12 * * *"
+    - cron: "13,43 * * * 0,6"
+    # 5. 每日 08:28（A 股开盘前）与 20:28（盘后公告后）推送精选 Telegram/企微/飞书简报
+    - cron: "28 0,12 * * *"
+  repository_dispatch:
+    # 支持零成本外部定时器（如 Cloudflare Workers Cron / cron-job.org / VPS）精准触发，规避 GitHub 免费调度延迟
+    types: [collect, digest, both]
   workflow_dispatch:
     inputs:
       mode:
@@ -116,13 +119,15 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "run_mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event.schedule }}" = "30 0,12 * * *" ]; then
+          elif [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+            echo "run_mode=${{ github.event.action }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "28 0,12 * * *" ]; then
             echo "run_mode=digest" >> "$GITHUB_OUTPUT"
           else
             echo "run_mode=collect" >> "$GITHUB_OUTPUT"
           fi
 
-          WIN_INPUT="${{ inputs.digest_window || 'auto' }}"
+          WIN_INPUT="${{ inputs.digest_window || github.event.client_payload.digest_window || 'auto' }}"
           if [ "$WIN_INPUT" != "auto" ]; then
             echo "digest_window=${WIN_INPUT}" >> "$GITHUB_OUTPUT"
           else

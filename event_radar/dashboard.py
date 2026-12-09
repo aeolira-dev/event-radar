@@ -269,6 +269,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button id="win-session_day" type="button" onclick="setWindow('session_day')" title="上一交易日15:00 ~ 今日15:00，对应今日收盘ETF">今日盘面</button>
             <button id="win-post_close" type="button" onclick="setWindow('post_close')" title="今日15:00后新增，作用于下一交易日开盘">盘后→明开</button>
           </div>
+          <a href="./chain.html" class="ctrl" style="text-decoration:none;display:inline-flex;align-items:center;" title="从原油到普拉司塑胶与下游制造全景推演 Demo">🕸️ 产业链全景</a>
           <button id="sched-btn" type="button" class="ctrl" onclick="toggleSchedule()">⏰ 时间表</button>
           <button id="auto-btn" type="button" class="ctrl on" onclick="toggleAutoRefresh()">🔄 自动刷新</button>
           <button id="check-btn" type="button" class="ctrl" onclick="checkForUpdate(true)">立即同步</button>
@@ -281,6 +282,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
           <span>🕒 北京时间（统一 UTC+8）：<span id="live-clock" class="clock-mono">--:--:--</span></span>
           <span>·</span>
           <span>数据更新：<span id="data-updated" class="clock-mono">-</span></span>
+          <span id="stale-badge" class="badge warn" style="display:none;"></span>
         </div>
         <div id="refresh-status" class="clock-left">自动检测更新中</div>
       </div>
@@ -379,16 +381,23 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       { id: "weekend", time: "周六 & 周日全天", title: "周末休市冻结 · 每 30 分钟巡检", desc: "休市期间不触发交易日衰减（k=0 保持 100%），周一 08:30 早报完整呈现周末重磅", check: (d, _h, _m) => d === 0 || d === 6 }
     ];
 
-    // Restore state cleanly across auto-reloads
+    // Restore state cleanly across auto-reloads; auto-advance to newest date when followLatest is true
     let savedState = {};
     try { savedState = JSON.parse(sessionStorage.getItem("er_dash_state") || "{}"); } catch (_e) {}
     const params = new URLSearchParams(window.location.search);
     const rawWin = params.get("window") || savedState.window || "rolling";
     const normWin = LEGACY_WIN_MAP[rawWin] || rawWin;
-    const paramDate = params.get("date") || savedState.date || "";
+    const explicitParamDate = params.get("date") || "";
+    const latestDate = DATA.dates[0] || "";
+    const initialDate = (explicitParamDate && DATA.dates.includes(explicitParamDate))
+      ? explicitParamDate
+      : ((savedState.followLatest === false && savedState.date && DATA.dates.includes(savedState.date))
+        ? savedState.date
+        : latestDate);
 
     const state = {
-      date: (paramDate && DATA.dates.includes(paramDate)) ? paramDate : (DATA.dates[0] || ""),
+      date: initialDate,
+      followLatest: !explicitParamDate && (initialDate === latestDate),
       window: VALID_WINDOWS.includes(normWin) ? normWin : "rolling",
       chartMode: savedState.chartMode === "donut" ? "donut" : "bar",
       selectedSector: savedState.selectedSector || null,
@@ -413,6 +422,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       try {
         sessionStorage.setItem("er_dash_state", JSON.stringify({
           date: state.date,
+          followLatest: state.date === (DATA.dates[0] || ""),
           window: state.window,
           chartMode: state.chartMode,
           selectedSector: state.selectedSector,
@@ -466,6 +476,23 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       badge.textContent = phase.text;
       badge.className = "badge " + phase.cls;
 
+      // Show explicit freshness lag badge if backend archive is > 45 minutes behind live UTC+8 clock
+      const staleBadge = document.getElementById("stale-badge");
+      const genMs = Date.parse(DATA.generated_at || "");
+      if (staleBadge && !Number.isNaN(genMs)) {
+        const lagMin = Math.floor((Date.now() - genMs) / 60000);
+        if (lagMin >= 45) {
+          const hrs = Math.floor(lagMin / 60);
+          const mins = lagMin % 60;
+          staleBadge.textContent = hrs > 0
+            ? `⚠️ 距上次采集 ${hrs}小时${mins}分`
+            : `⚠️ 距上次采集 ${lagMin} 分钟`;
+          staleBadge.style.display = "inline-flex";
+        } else {
+          staleBadge.style.display = "none";
+        }
+      }
+
       const slotKey = `${t.dow}-${t.h}-${t.m}`;
       if (slotKey !== lastScheduleKey) {
         lastScheduleKey = slotKey;
@@ -503,9 +530,12 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         const meta = await resp.json();
         if (meta && meta.generated_at && meta.generated_at !== DATA.generated_at) {
-          statusEl.textContent = "✨ 发现新数据，正在刷新…";
+          statusEl.textContent = "✨ 发现新数据，正在同步最新归档…";
           saveState();
-          window.location.reload();
+          // Cache-bust URL to bypass browser / GitHub Pages 10-min HTML HTTP cache
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set("_v", meta.generated_at);
+          window.location.replace(nextUrl.toString());
           return;
         }
         state.nextCheckSec = 180;
@@ -877,6 +907,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     renderAll();
     updateClockAndSchedule();
     setInterval(updateClockAndSchedule, 1000);
+    setTimeout(() => { if (state.autoRefresh) checkForUpdate(false); }, 1500);
   </script>
 </body>
 </html>

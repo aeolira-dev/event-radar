@@ -38,9 +38,12 @@
 1. 打开代码仓 `Actions -> Event Radar Collect & Digest -> Run workflow`；
 2. 选择 `mode = collect` 点击运行；
 3. 运行完成后检查你的 `event-radar-data` 仓库，应自动出现 `data/l0/YYYY/YYYY-MM-DD.jsonl` 与 `data/l1/YYYY/YYYY-MM-DD.jsonl`；
-4. 此后 Actions 将自动按以下节奏无人值守运行：
-   - **每 15 分钟**采集一次（仅在有新记录时 commit 推送数据仓）；
-   - **每日 08:30 与 20:30（UTC+8）**触发早晚简报推送。
+4. 此后 Actions 将自动按以下节奏无人值守运行（全部错开 `:00/:15/:30/:45` 高峰分钟降低丢包）：
+   - **每 15 分钟**（`:07 / :22 / :37 / :52`）采集一次并自动刷新 `views/` 与 `docs/` 面板；
+   - **每日 08:28 与 20:28（UTC+8）**触发早晚简报推送。
+5. **可选 · 解决 GitHub 免费 Cron 延迟/冷启动漏跑（0 元 100% 准点）**：
+   - `collect.yml` 已原生支持 `repository_dispatch`（事件类型 `collect` / `digest` / `both`）；
+   - 将仓库内置的 `scripts/cf_worker_cron.js` 粘贴到 **Cloudflare Workers 免费版**，配置环境变量 `GITHUB_REPO` 与 `GITHUB_PAT`（仅需代码仓 `Contents: Read and write`），再添加一个 `*/15 * * * *` Cron Trigger，即可实现全年 0 元、误差 < 3 秒的精准触发。
 
 ---
 

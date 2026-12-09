@@ -68,6 +68,19 @@ max_items = 25
 channel = "global-channel"
 limit = 25
 
+# 华尔街见闻 7x24 · 大宗商品/原油/金属/能化频道
+[[sources]]
+id = "flash:wallstreetcn_commodity"
+type = "flash_wallstreetcn"
+enabled = true
+url = "https://api-one-wscn.awtmt.com/apiv1/content/lives"
+origin_market = "Global_macro"
+lang = "zh"
+timeout_sec = 12
+max_items = 20
+channel = "commodity-channel"
+limit = 20
+
 [[sources]]
 id = "flash:eastmoney"
 type = "flash_eastmoney"
@@ -77,6 +90,28 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 25
+
+# 东方财富 7x24 · 全球宏观与政策专线（fastColumn=101）
+[[sources]]
+id = "flash:eastmoney_macro"
+type = "flash_eastmoney"
+enabled = true
+url = "https://np-listapi.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=101&sortEnd=&pageSize=20&req_trace=1"
+origin_market = "Global_macro"
+lang = "zh"
+timeout_sec = 12
+max_items = 20
+
+# 东方财富 7x24 · 商品与能源化工专线（fastColumn=106）
+[[sources]]
+id = "flash:eastmoney_commodity"
+type = "flash_eastmoney"
+enabled = true
+url = "https://np-listapi.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=106&sortEnd=&pageSize=20&req_trace=1"
+origin_market = "Global_macro"
+lang = "zh"
+timeout_sec = 12
+max_items = 20
 
 [[sources]]
 id = "flash:sina"
@@ -88,7 +123,45 @@ lang = "zh"
 timeout_sec = 12
 max_items = 25
 
-# ==================== 3. 全球央行 / 监管机构 / 港交所一手官方 ====================
+# ==================== 3. 中外官方政策 / 全球央行 / 能源署 / 监管一手 ====================
+
+# 中国政府网 · 国务院最新政策文件库（官方一手 JSON）
+[[sources]]
+id = "gov_cn:policy"
+type = "gov_cn_json"
+enabled = true
+url = "https://www.gov.cn/zhengce/zuixin/ZUIXINZHENGCE.json"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 15
+
+# 中国政府网 · 经济与产业政策要闻（官方一手 JSON，按宏观/产业政策词过滤礼节性外事）
+[[sources]]
+id = "gov_cn:yaowen_policy"
+type = "gov_cn_json"
+enabled = true
+url = "https://www.gov.cn/yaowen/liebiao/YAOWENLIEBIAO.json"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 15
+include_keywords = [
+  "国务院", "国常会", "经济", "金融", "财政", "货币", "产业", "科技", "消费",
+  "外贸", "关税", "能源", "制造", "人工智能", "半导体", "新能源", "改革", "政策", "补贴", "投资"
+]
+exclude_keywords = ["致电", "贺电", "慰问电", "会见外宾", "唁电"]
+
+# Google News 中文政策聚合（国常会/发改委/工信部/央行/证监会/财政部/商务部/以旧换新/反内卷）
+[[sources]]
+id = "rss:gnews_cn_policy"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%9B%BD%E5%B8%B8%E4%BC%9A+OR+%E5%8F%91%E6%94%B9%E5%A7%94+OR+%E5%B7%A5%E4%BF%A1%E9%83%A8+OR+%E5%A4%AE%E8%A1%8C+OR+%E8%AF%81%E7%9B%91%E4%BC%9A+OR+%E8%B4%A2%E6%94%BF%E9%83%A8+OR+%E4%BB%A5%E6%97%A7%E6%8D%A2%E6%96%B0+OR+%E5%8F%8D%E5%86%85%E5%8D%B7)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 15
 
 [[sources]]
 id = "rss:fed_monetary"
@@ -109,6 +182,49 @@ origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
 max_items = 15
+
+# 欧洲央行（ECB）官方新闻稿 RSS
+[[sources]]
+id = "rss:ecb_press"
+type = "rss"
+enabled = true
+url = "https://www.ecb.europa.eu/rss/press.html"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 12
+
+# 日本央行（BOJ）官方公告 RSS（日元套息与全球流动性风向）
+[[sources]]
+id = "rss:boj_whatsnew"
+type = "rss"
+enabled = true
+url = "https://www.boj.or.jp/en/rss/whatsnew.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 12
+
+# 美国能源信息署（EIA）官方原油/库存/炼化快报 RSS
+[[sources]]
+id = "rss:eia_press"
+type = "rss"
+enabled = true
+url = "https://www.eia.gov/rss/press_rss.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 10
+
+[[sources]]
+id = "rss:eia_today"
+type = "rss"
+enabled = true
+url = "https://www.eia.gov/rss/todayinenergy.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 10
 
 [[sources]]
 id = "rss:sec_press"
@@ -342,9 +458,20 @@ lang = "en"
 timeout_sec = 12
 max_items = 15
 
+# Google News 中文能源化工与塑胶产业链定向聚合（原油/OPEC/炼化/煤化工/聚丙烯/塑胶/PTA/乙烯）
+[[sources]]
+id = "rss:gnews_crude_petrochem"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%8E%9F%E6%B2%B9+OR+%E5%B8%83%E4%BC%A6%E7%89%B9+OR+OPEC+OR+%E7%82%BC%E5%8C%96+OR+%E7%85%A4%E5%8C%96%E5%B7%A5+OR+%E8%81%9A%E4%B8%99%E7%83%AF+OR+%E5%A1%91%E8%83%B6+OR+PTA+OR+%E4%B9%99%E7%83%AF)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "Global_macro"
+lang = "zh"
+timeout_sec = 12
+max_items = 15
+
 # ==================== 7. DeepSeek 官方 Search API（低频定时门控 · 约 $0.4/月）====================
 # 复用 LLM_API_KEY（或 DEEPSEEK_SEARCH_API_KEY），仅在每日 5 个关键北京时间整点窗内触发，
-# 其余 15 分钟轮次自动静默跳过（零额外费用），专补无官方 RSS 的重点催化与加密/产业涨价线索。
+# 其余 15 分钟轮次自动静默跳过（零额外费用），专补无官方 RSS 的重点催化、部委政策与能源化工涨价线索。
 
 [[sources]]
 id = "deepseek_search:focus"
@@ -354,13 +481,15 @@ url = "https://api.deepseek.com/v1/tools/search"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 20
-max_items = 25
+max_items = 30
 count_per_query = 10
 min_authority = 2
 min_rerank_score = 1.5
 schedule_hours_utc8 = [6, 8, 12, 17, 21]
-schedule_max_minute = 25
+schedule_max_minute = 30
 queries = [
+  "国务院 OR 国常会 OR 发改委 OR 工信部 OR 央行 OR 证监会 政策 发布 lang:zh after:{today}",
+  "原油 OR OPEC OR 炼化 OR 煤化工 OR 聚丙烯 OR 塑胶 涨价 检修 报价 lang:zh after:{today}",
   "半导体 晶圆 存储 涨价 订单 lang:zh after:{today}",
   "AI算力 光模块 CPO 液冷 订单 发布 lang:zh after:{today}",
   "Anthropic Claude OR Google Gemini release OR launch lang:en after:{today}",
