@@ -1,0 +1,18 @@
+{
+  "name": "event-radar",
+  "version": "0.1.0",
+  "description": "Platform-agnostic 7x24 event collector, immutable PIT dual-timestamp JSONL archive (L0/L1/L2), deterministic rule fallback, and sector-first impulse replay MCP plugin.",
+  "license": "MIT",
+  "repository": "https://github.com/aeolira-dev/event-radar",
+  "mcpServers": {
+    "event-radar": {
+      "command": "python3",
+      "args": ["-m", "event_radar", "mcp", "--data-dir", "${EVENT_RADAR_DATA_DIR:-./_data_repo}"],
+      "env": {
+        "EVENT_RADAR_DATA_DIR": "${EVENT_RADAR_DATA_DIR:-./_data_repo}",
+        "EVENT_RADAR_STATE_DIR": "${EVENT_RADAR_STATE_DIR:-./.cache/event-radar-state}"
+      }
+    }
+  },
+  "skills": ["./SKILL.md"]
+}

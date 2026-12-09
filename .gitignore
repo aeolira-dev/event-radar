@@ -10,12 +10,13 @@ __pycache__/
 # Secrets & local configs (NEVER commit)
 .env
 .env.*
+!.env.example
 *.key
 *.pem
 credentials*.json
 token*.json
 
-# Local runtime cache / temp / binary DBs (keep public git repo lean)
+# Local runtime cache / temp / binary DBs / cloned data repo (keep public git repo lean)
 *.sqlite
 *.sqlite-*
 *.db
@@ -23,3 +24,7 @@ token*.json
 *.log
 .cache/
 local_raw_fulltext/
+_data_repo/
+*.egg-info/
+build/
+dist/

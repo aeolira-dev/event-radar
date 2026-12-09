@@ -1,0 +1,192 @@
+"""Tests for source adapters, single-source failure isolation, CNINFO in-memory PDF preview, and optional Tushare."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+from unittest.mock import patch
+
+from event_radar.sources.base import BaseSourceAdapter, SourceConfig, collect_all_sources
+from event_radar.sources.cninfo import CninfoAnnouncementAdapter, extract_pdf_preview_in_memory
+from event_radar.sources.flash_news import parse_cls_telegraph, parse_eastmoney_flash
+from event_radar.sources.rss import RssSourceAdapter, parse_rss_or_atom
+from event_radar.sources.tushare_news import TushareNewsAdapter, parse_tushare_news_payload
+
+
+def _build_minimal_pdf(text: str) -> bytes:
+    """Create a tiny valid in-memory PDF with FlateDecode text stream (no external libraries)."""
+    stream_body = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+    compressed = zlib.compress(stream_body)
+    return (
+        b"%PDF-1.4\n"
+        b"1 0 obj << /Length "
+        + str(len(compressed)).encode("ascii")
+        + b" /Filter /FlateDecode >>\nstream\n"
+        + compressed
+        + b"\nendstream\nendobj\n%%EOF\n"
+    )
+
+
+class _BrokenAdapter(BaseSourceAdapter):
+    def fetch(self):
+        raise TimeoutError("simulated network timeout")
+
+
+class TestSourcesIsolation(unittest.TestCase):
+    def test_single_source_failure_never_breaks_healthy_sources(self) -> None:
+        rss_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>NVIDIA</title>
+          <item>
+            <title>NVIDIA Announces GB300 Rack</title>
+            <link>https://nvidianews.nvidia.com/gb300?utm_source=rss&amp;ref=feed</link>
+            <description>&lt;p&gt;Throughput rises 50%.&lt;/p&gt;</description>
+            <pubDate>Tue, 09 Dec 2026 01:15:00 GMT</pubDate>
+            <enclosure url="https://nvidianews.nvidia.com/img.png?utm_medium=rss" type="image/png"/>
+          </item>
+        </channel></rss>"""
+
+        broken_cfg = SourceConfig(id="broken:timeout", type="rss", enabled=True, url="https://bad.local")
+        healthy_cfg = SourceConfig(
+            id="rss:nvidia", type="rss", enabled=True, url="https://nvidianews.nvidia.com/releases.xml",
+            origin_market="US_tech", lang="en",
+        )
+        disabled_cfg = SourceConfig(id="rss:disabled", type="rss", enabled=False, url="https://skip.local")
+
+        adapters = [
+            _BrokenAdapter(broken_cfg),
+            RssSourceAdapter(healthy_cfg, http_fetch=lambda *_: rss_xml),
+            RssSourceAdapter(disabled_cfg, http_fetch=lambda *_: rss_xml),
+        ]
+
+        items, diags = collect_all_sources(adapters)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].source, "rss:nvidia")
+        self.assertEqual(items[0].media_urls, ["https://nvidianews.nvidia.com/img.png?utm_medium=rss"])
+        by_id = {d.source_id: d for d in diags}
+        self.assertEqual(by_id["broken:timeout"].status, "error")
+        self.assertEqual(by_id["rss:nvidia"].status, "ok")
+        self.assertEqual(by_id["rss:disabled"].status, "skipped")
+
+    def test_atom_feed_parsing(self) -> None:
+        atom_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <title>OpenAI News</title>
+          <entry>
+            <title>Introducing GPT-5 Turbo</title>
+            <link rel="alternate" href="https://openai.com/news/gpt-5?ref=atom"/>
+            <published>2026-12-09T02:00:00Z</published>
+            <summary>Immediate API availability with 40% lower latency.</summary>
+          </entry>
+        </feed>"""
+        items = parse_rss_or_atom(atom_xml, source_id="rss:openai", origin_market="US_tech", lang="en")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].title, "Introducing GPT-5 Turbo")
+        self.assertIn("40% lower latency", items[0].snippet)
+
+    def test_cninfo_in_memory_pdf_preview_leaves_zero_files_on_disk(self) -> None:
+        cninfo_resp = json.dumps(
+            {
+                "announcements": [
+                    {
+                        "secCode": "688981",
+                        "secName": "中芯国际",
+                        "announcementTitle": "关于签订重大晶圆供货合同的公告",
+                        "adjunctUrl": "finalpage/2026-12-09/99901.PDF",
+                        "announcementTime": 1796778000000,
+                        "announcementId": "99901",
+                    }
+                ]
+            }
+        ).encode("utf-8")
+        pdf_bytes = _build_minimal_pdf("Contract total value 18.5B RMB YoY +42%")
+
+        def fake_fetch(url: str, _headers: dict, _body: bytes | None, _timeout: int) -> bytes:
+            if url.endswith(".PDF"):
+                return pdf_bytes
+            return cninfo_resp
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cwd_before = set(Path(tmp).iterdir())
+            cfg = SourceConfig(
+                id="cninfo:announcements",
+                type="cninfo",
+                enabled=True,
+                url="http://www.cninfo.com.cn/new/hisAnnouncement/query",
+                extra={"fetch_pdf_preview": True, "pdf_max_pages": 2, "pdf_max_bytes": 1_000_000},
+            )
+            adapter = CninfoAnnouncementAdapter(cfg, http_fetch=fake_fetch)
+            items = adapter.fetch()
+            cwd_after = set(Path(tmp).iterdir())
+
+        self.assertEqual(cwd_before, cwd_after)
+        self.assertEqual(len(items), 1)
+        self.assertIn("688981.SH", items[0].title)
+        self.assertEqual(items[0].media_urls, ["https://static.cninfo.com.cn/finalpage/2026-12-09/99901.PDF"])
+        self.assertIn("18.5B RMB", items[0].extra_text_for_l1)
+        # Non-PDF bytes return empty cleanly
+        self.assertEqual(extract_pdf_preview_in_memory(b"not a pdf"), "")
+
+    def test_flash_news_and_optional_tushare_graceful_skip(self) -> None:
+        em_payload = json.dumps(
+            {
+                "data": {
+                    "fastNewsList": [
+                        {
+                            "code": "2026120901",
+                            "title": "工信部印发算力基础设施高质量发展行动计划",
+                            "summary": "提出到2027年算力规模同比增长35%。",
+                            "showTime": "2026-12-09 09:05:00",
+                        }
+                    ]
+                }
+            }
+        ).encode("utf-8")
+        em_items = parse_eastmoney_flash(em_payload, source_id="flash:eastmoney")
+        self.assertEqual(len(em_items), 1)
+        self.assertIn("算力", em_items[0].title)
+
+        cls_payload = json.dumps(
+            {
+                "data": {
+                    "roll_data": [
+                        {
+                            "id": 8888,
+                            "title": "存储芯片合约价Q4环比上涨18%",
+                            "content": "行业调研显示DRAM与NAND供给持续紧张。",
+                            "ctime": 1796778300,
+                        }
+                    ]
+                }
+            }
+        ).encode("utf-8")
+        cls_items = parse_cls_telegraph(cls_payload, source_id="flash:cls")
+        self.assertEqual(len(cls_items), 1)
+        self.assertEqual(cls_items[0].url, "https://www.cls.cn/detail/8888")
+
+        # Tushare gracefully skipped when token env absent
+        ts_cfg = SourceConfig(id="tushare:news", type="tushare_news", enabled=True, url="https://api.tushare.pro")
+        with patch.dict(os.environ, {"TUSHARE_TOKEN": "", "TUSHARE_RAW_TOKEN": ""}, clear=False):
+            _, diags = collect_all_sources([TushareNewsAdapter(ts_cfg)])
+        self.assertEqual(diags[0].status, "skipped")
+
+        # Tushare payload parser works cleanly when mocked
+        ts_resp = json.dumps(
+            {
+                "code": 0,
+                "data": {
+                    "fields": ["datetime", "content", "title"],
+                    "items": [["2026-12-09 09:10:00", "某半导体设备商获5亿元订单", "半导体订单快讯"]],
+                },
+            }
+        ).encode("utf-8")
+        ts_items = parse_tushare_news_payload(ts_resp, source_id="tushare:news")
+        self.assertEqual(len(ts_items), 1)
+        self.assertIn("5亿元", ts_items[0].snippet)
+
+
+if __name__ == "__main__":
+    unittest.main()
