@@ -19,7 +19,8 @@
    - 所有 L0/L1/L2 归档数据必须写入独立的 `--data-dir`（在自动化任务中对应独立的 `DATA_REPO`，如 `aeolira-dev/event-radar-data`）。
    - 推送幂等去重状态（`notified.jsonl`）属于运行时私有/临时状态，必须写入独立的 `--state-dir`（本地 `.cache/` 或 GitHub Actions Cache），**严禁写入公开数据仓**。
 2. **只追加纯文本 JSONL 与公开仓合规红线**：
-   - 底层存储统一使用按天分片的纯文本 `.jsonl`（`data/l0/YYYY/YYYY-MM-DD.jsonl`、`data/l1/YYYY/YYYY-MM-DD.jsonl`、`data/l2/YYYY/YYYY-MM-DD.jsonl`），每行一条独立 JSON，**只追加、绝不覆盖或修改历史行**。
+   - 底层事实存储统一使用按天分片的纯文本 `.jsonl`（`data/l0/YYYY/YYYY-MM-DD.jsonl`、`data/l1/YYYY/YYYY-MM-DD.jsonl`、`data/l2/YYYY/YYYY-MM-DD.jsonl`），每行一条独立 JSON，**只追加、绝不覆盖或修改历史行**。
+   - 数据仓中的 `views/` 目录（`views/README.md`、`views/daily/`、`views/by_sector/`、`views/by_type/`）属于**零大模型消耗的纯规则派生展示层**，由 `build-views` 从 `data/l0 + data/l1` 确定性重生成，绝不作为机器回测底稿，也绝不修改历史 `.jsonl`。
    - **严禁**提交 `.sqlite` / `.db` 二进制数据库、图片/视频/PDF 二进制文件到 Git 仓库。
    - **严禁**将第三方媒体的整篇长文原文提交进公开数据仓；L0 `snippet` 强制清洗并截断至 `<= 240` 字符。若本地调试需留存全文，仅允许在显式传参时落入 `.gitignore` 忽略的 `local_raw_fulltext/`。
    - 巨潮公告 PDF 如需提取关键数字，仅允许在内存中轻量读取前 1~2 页文本摘句后立即释放，**零临时文件落盘、零 PDF 入 Git**。

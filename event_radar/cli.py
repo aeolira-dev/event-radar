@@ -273,6 +273,20 @@ def _cmd_score_replay(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_build_views(args: argparse.Namespace) -> int:
+    from event_radar.views import build_archive_views
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    sector_map = SectorMap.load(Path(args.sector_map) if args.sector_map else None)
+    summary = build_archive_views(
+        store=store,
+        sector_map=sector_map,
+        max_items_per_category=int(args.max_items_per_category),
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _cmd_mcp(args: argparse.Namespace) -> int:
     from event_radar.mcp_server import run_mcp_stdio
 
@@ -398,6 +412,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_score.add_argument("--min-score", type=float, default=None)
     p_score.add_argument("--format", choices=["md", "json"], default="md")
     p_score.set_defaults(func=_cmd_score_replay)
+
+    # build-views
+    p_views = sub.add_parser(
+        "build-views",
+        help="Generate zero-LLM deterministic Markdown category views (views/daily, views/by_sector, views/by_type).",
+    )
+    p_views.add_argument("--data-dir", default=default_data_dir)
+    p_views.add_argument("--sector-map", default=None)
+    p_views.add_argument("--max-items-per-category", type=int, default=200)
+    p_views.set_defaults(func=_cmd_build_views)
 
     # mcp
     p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server.")

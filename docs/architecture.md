@@ -166,3 +166,7 @@ flowchart LR
   - `render_digest`：渲染指定日期 Markdown 日报；
   - `score_replay`：传入任意 `rules/scoring_*.toml` 路径即时重放 L1+L2 统计；
   - `collect_now`：触发单次采集（支持 `dry_run=true`）。
+
+### 3.6 零大模型分类视图与单条精选 Telegram 简报（`views.py` & `digest.py`）
+- `event-radar build-views` 纯本地读 `data/l0 + data/l1`（**0 次大模型 API 调用**），在数据仓派生人类易读的 Markdown 分类导航：`views/README.md`、`views/daily/YYYY/YYYY-MM-DD.md`、`views/by_sector/<行业>.md`、`views/by_type/<类型>.md`，且绝不改动 `data/` 不可篡改底稿；
+- Telegram 简报通过渐进收紧上限强制合并为**单条消息（≤ 3800 字符）**，热门行业明细置于原生 `<blockquote expandable>` 折叠块内，底部附带 2 个直达 GitHub 渲染页的原生按钮：`📰 今日完整日报` 与 `📂 行业分类日报`。

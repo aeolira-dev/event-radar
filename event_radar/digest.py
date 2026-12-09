@@ -255,13 +255,14 @@ def render_telegram_digest_html(
     store: JsonlArchiveStore,
     date_str: str | None = None,
     window: str = "full",
-    max_high_signal: int = 8,
-    max_risk: int = 6,
-    max_sectors: int = 6,
-    max_per_sector: int = 4,
+    max_high_signal: int = 6,
+    max_risk: int = 4,
+    max_sectors: int = 5,
+    max_per_sector: int = 3,
     data_repo: str | None = None,
+    max_chars: int = 3800,
 ) -> tuple[list[str], dict[str, int], dict[str, Any] | None]:
-    """Render a curated, scannable Telegram HTML briefing with collapsible sector blocks & URL buttons."""
+    """Render a strictly single-message curated Telegram HTML briefing with collapsible blocks & 2 URL buttons."""
     target_date, filtered_pairs = _load_window_pairs(store, date_str=date_str, window=window)
 
     total = len(filtered_pairs)
@@ -288,71 +289,97 @@ def render_telegram_digest_html(
     window_label = {"full": "全天日报", "morning": "早间简报", "evening": "晚间简报"}.get(
         window, window
     )
-    blocks: list[str] = []
+    ranked_sectors = sorted(by_sector.items(), key=lambda kv: (-len(kv[1]), kv[0]))
 
-    header = (
-        f"<b>📡 Event Radar · {html.escape(target_date)}（{html.escape(window_label)}）</b>\n"
-        f"📊 归档 <b>{total}</b> 条 · 有效 <b>{len(valid_pairs)}</b> · "
-        f"突发 <b>{len(high_signal)}</b> · 风险 <b>{len(risk_items)}</b> · 滤噪 {noise_count}"
-    )
-    blocks.append(header)
+    def _compose(lim_high: int, lim_risk: int, lim_sec: int, lim_per_sec: int) -> str:
+        blocks: list[str] = [
+            (
+                f"<b>📡 Event Radar · {html.escape(target_date)}（{html.escape(window_label)}）</b>\n"
+                f"📊 归档 <b>{total}</b> 条 · 有效 <b>{len(valid_pairs)}</b> · "
+                f"突发 <b>{len(high_signal)}</b> · 风险 <b>{len(risk_items)}</b> · 滤噪 {noise_count}"
+            )
+        ]
 
-    # 1. Core sudden leads (always visible, scannable in 30 seconds)
-    if high_signal:
-        lead_lines = [f"<b>⚡ 核心突发线索（精选 {min(len(high_signal), max_high_signal)}/{len(high_signal)}）</b>"]
-        for ev, fact in high_signal[:max_high_signal]:
-            icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
-            conf = _CONFIRM_ZH.get(fact.confirmation_level, "媒体")
-            summary = html.escape(_headline_for_display(ev, fact))
-            url_esc = html.escape(ev.url, quote=True)
-            sec_str = html.escape(" / ".join(fact.sectors or fact.linked_targets[:2]) or "综合")
-            tag_str = " ".join(f"#{html.escape(t)}" for t in fact.tags[:3])
-            num_str = f" · <code>{html.escape(', '.join(fact.key_numbers[:2]))}</code>" if fact.key_numbers else ""
-            meta_line = f"   └ [{sec_str} · {conf}]{num_str} {tag_str} · <a href=\"{url_esc}\">原文</a>"
-            lead_lines.append(f"{icon} <b>{summary}</b>\n{meta_line.strip()}")
-        blocks.append("\n".join(lead_lines))
-    else:
-        blocks.append("<b>⚡ 核心突发线索</b>\n今日该时段暂无触发高关联突发门禁的事件。")
-
-    # 2. Risk alerts (always visible)
-    if risk_items:
-        risk_lines = [f"<b>⚠️ 风险与排雷（精选 {min(len(risk_items), max_risk)}/{len(risk_items)}）</b>"]
-        for ev, fact in risk_items[:max_risk]:
-            summary = html.escape(_headline_for_display(ev, fact))
-            url_esc = html.escape(ev.url, quote=True)
-            tgt = html.escape(", ".join(fact.linked_targets[:2]) or "-")
-            risk_lines.append(f"🔴 {summary}（<code>{tgt}</code> · <a href=\"{url_esc}\">原文</a>）")
-        blocks.append("\n".join(risk_lines))
-
-    # 3. Collapsible sector blocks (<blockquote expandable> — collapsed by default on Telegram!)
-    ranked_sectors = sorted(by_sector.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:max_sectors]
-    if ranked_sectors:
-        blocks.append("<b>📂 行业快览（点下方折叠块展开）</b>")
-        for sec_name, items in ranked_sectors:
-            items_sorted = sorted(items, key=_rank_pair)
-            q_lines = [f"<b>【{html.escape(sec_name)}】共 {len(items)} 条</b>"]
-            for ev, fact in items_sorted[:max_per_sector]:
+        if high_signal:
+            lead_lines = [
+                f"<b>⚡ 核心突发线索（精选 {min(len(high_signal), lim_high)}/{len(high_signal)}）</b>"
+            ]
+            for ev, fact in high_signal[:lim_high]:
                 icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
-                summary = html.escape(_headline_for_display(ev, fact))
+                conf = _CONFIRM_ZH.get(fact.confirmation_level, "媒体")
+                summary = html.escape(_headline_for_display(ev, fact)[:68])
                 url_esc = html.escape(ev.url, quote=True)
-                q_lines.append(f"{icon} {summary} · <a href=\"{url_esc}\">原文</a>")
-            if len(items) > max_per_sector:
-                q_lines.append(f"<i>…其余 {len(items) - max_per_sector} 条见完整档案</i>")
+                sec_str = html.escape(" / ".join(fact.sectors or fact.linked_targets[:2]) or "综合")
+                tag_str = " ".join(f"#{html.escape(t)}" for t in fact.tags[:2])
+                num_str = (
+                    f" · <code>{html.escape(', '.join(fact.key_numbers[:2]))}</code>"
+                    if fact.key_numbers
+                    else ""
+                )
+                meta = f"└ [{sec_str}·{conf}]{num_str} {tag_str} · <a href=\"{url_esc}\">原文</a>"
+                lead_lines.append(f"{icon} <b>{summary}</b>\n{meta.strip()}")
+            blocks.append("\n".join(lead_lines))
+        else:
+            blocks.append("<b>⚡ 核心突发线索</b>\n今日该时段暂无触发高关联突发门禁的事件。")
+
+        if risk_items and lim_risk > 0:
+            risk_lines = [
+                f"<b>⚠️ 风险与排雷（精选 {min(len(risk_items), lim_risk)}/{len(risk_items)}）</b>"
+            ]
+            for ev, fact in risk_items[:lim_risk]:
+                summary = html.escape(_headline_for_display(ev, fact)[:60])
+                url_esc = html.escape(ev.url, quote=True)
+                tgt = html.escape(", ".join(fact.linked_targets[:2]) or "-")
+                risk_lines.append(f"🔴 {summary}（<code>{tgt}</code> · <a href=\"{url_esc}\">原文</a>）")
+            blocks.append("\n".join(risk_lines))
+
+        chosen_sectors = ranked_sectors[:lim_sec]
+        if chosen_sectors and lim_per_sec > 0:
+            q_lines = ["<b>📂 热门行业快览（点击展开）</b>"]
+            for sec_name, items in chosen_sectors:
+                items_sorted = sorted(items, key=_rank_pair)
+                q_lines.append(f"<b>【{html.escape(sec_name)} · {len(items)}条】</b>")
+                for ev, fact in items_sorted[:lim_per_sec]:
+                    icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
+                    summary = html.escape(_headline_for_display(ev, fact)[:56])
+                    url_esc = html.escape(ev.url, quote=True)
+                    q_lines.append(f"{icon} {summary} · <a href=\"{url_esc}\">原文</a>")
+            omitted_sectors = len(ranked_sectors) - len(chosen_sectors)
+            if omitted_sectors > 0:
+                q_lines.append(f"<i>…其余 {omitted_sectors} 个行业请点下方「行业分类日报」</i>")
             blocks.append("<blockquote expandable>" + "\n".join(q_lines) + "</blockquote>")
 
-    pages = split_telegram_html_blocks(blocks, max_chars=3800)
+        return "\n\n".join(blocks)
+
+    # Progressively tighten counts if an unusually busy day exceeds max_chars -> ALWAYS 1 single message!
+    single_message = ""
+    tiers = [
+        (max_high_signal, max_risk, max_sectors, max_per_sector),
+        (min(max_high_signal, 5), min(max_risk, 3), min(max_sectors, 4), min(max_per_sector, 2)),
+        (min(max_high_signal, 4), min(max_risk, 2), min(max_sectors, 3), 2),
+        (min(max_high_signal, 3), min(max_risk, 2), min(max_sectors, 2), 1),
+        (min(max_high_signal, 3), 1, 0, 0),
+    ]
+    for lim_h, lim_r, lim_s, lim_ps in tiers:
+        candidate = _compose(lim_h, lim_r, lim_s, lim_ps)
+        single_message = candidate
+        if len(candidate) <= max_chars:
+            break
+
+    if len(single_message) > max_chars:
+        single_message = _trim_oversized_block(single_message, max_chars)
 
     repo = (data_repo if data_repo is not None else os.environ.get("DATA_REPO", "")).strip()
     reply_markup: dict[str, Any] | None = None
     if repo:
         year = target_date[:4]
-        l1_url = f"https://github.com/{repo}/blob/main/data/l1/{year}/{target_date}.jsonl"
-        l0_url = f"https://github.com/{repo}/blob/main/data/l0/{year}/{target_date}.jsonl"
+        daily_view_url = f"https://github.com/{repo}/blob/main/views/daily/{year}/{target_date}.md"
+        sector_view_url = f"https://github.com/{repo}/blob/main/views/README.md"
         reply_markup = {
             "inline_keyboard": [
                 [
-                    {"text": "📂 今日 L1 结构化档案", "url": l1_url},
-                    {"text": "🗂️ L0 原始底稿", "url": l0_url},
+                    {"text": "📰 今日完整日报", "url": daily_view_url},
+                    {"text": "📂 行业分类日报", "url": sector_view_url},
                 ]
             ]
         }
@@ -363,6 +390,7 @@ def render_telegram_digest_html(
         "noise": noise_count,
         "high_signal": len(high_signal),
         "risk": len(risk_items),
-        "telegram_pages": len(pages),
+        "telegram_pages": 1,
+        "telegram_chars": len(single_message),
     }
-    return pages, stats, reply_markup
+    return [single_message], stats, reply_markup
