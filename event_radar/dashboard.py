@@ -602,6 +602,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         const deltaCls = delta > 0 ? "c-bull" : (delta < 0 ? "c-bear" : "");
         const nums = (ev.key_numbers || []).slice(0, 3).map(n => `<span class="pill">🔢 ${esc(n)}</span>`).join("");
         const tags = (ev.tags || []).slice(0, 3).map(t => `<span class="pill">#${esc(t)}</span>`).join("");
+        const srcBadge = (ev.source_count && ev.source_count > 1) ? `<span class="pill">${ev.source_count}源报道</span>` : "";
         const unexp = ev.is_unexpected ? `<span class="badge warn">⚡突发</span>` : "";
         return `<div class="ev-item">
           <div class="ev-top">
@@ -612,6 +613,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             <span class="pill">${esc(ev._sector)}</span>
             <span class="pill">${esc(TYPE_ZH[ev.event_type] || ev.event_type)}</span>
             <span class="pill">${esc(CONFIRM_ZH[ev.confirmation_level] || ev.confirmation_level)}</span>
+            ${srcBadge}
             ${unexp}
             ${nums}
             ${tags}

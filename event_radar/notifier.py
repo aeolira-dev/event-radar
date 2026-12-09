@@ -219,6 +219,9 @@ class NotificationDispatcher:
         dry_run: bool = False,
         telegram_html_pages: list[str] | None = None,
         telegram_reply_markup: dict[str, Any] | None = None,
+        telegram_photo_png: bytes | None = None,
+        telegram_photo_caption: str | None = None,
+        telegram_photo_reply_markup: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Scan outgoing text for secret leaks, then push to all configured channels."""
         self.guard.assert_clean(title, context="notification_title")
@@ -231,6 +234,13 @@ class NotificationDispatcher:
                 json.dumps(telegram_reply_markup, ensure_ascii=False),
                 context="telegram_reply_markup",
             )
+        if telegram_photo_caption:
+            self.guard.assert_clean(telegram_photo_caption, context="telegram_photo_caption")
+        if telegram_photo_reply_markup:
+            self.guard.assert_clean(
+                json.dumps(telegram_photo_reply_markup, ensure_ascii=False),
+                context="telegram_photo_reply_markup",
+            )
 
         channels = self.config.active_channels
         if dry_run or not channels:
@@ -239,6 +249,7 @@ class NotificationDispatcher:
                 "dry_run": dry_run,
                 "channels_attempted": channels,
                 "channels_ok": [],
+                "photo_included": bool(telegram_photo_png),
                 "errors": {},
             }
 
@@ -261,6 +272,16 @@ class NotificationDispatcher:
 
         if "telegram" in channels:
             try:
+                sent_photo = False
+                if telegram_photo_png:
+                    self._send_telegram_photo(
+                        photo_png=telegram_photo_png,
+                        caption=telegram_photo_caption,
+                        parse_mode="HTML" if telegram_photo_caption else None,
+                        reply_markup=telegram_photo_reply_markup,
+                    )
+                    sent_photo = True
+
                 if telegram_html_pages:
                     for idx, page in enumerate(telegram_html_pages):
                         is_last = idx == len(telegram_html_pages) - 1
@@ -268,6 +289,7 @@ class NotificationDispatcher:
                             page,
                             parse_mode="HTML",
                             reply_markup=telegram_reply_markup if is_last else None,
+                            disable_notification=sent_photo,
                         )
                 else:
                     chunks = split_plain_chunks(text, max_chars=3800)
@@ -277,6 +299,7 @@ class NotificationDispatcher:
                             chunk,
                             parse_mode=None,
                             reply_markup=telegram_reply_markup if is_last else None,
+                            disable_notification=sent_photo,
                         )
                 ok_channels.append("telegram")
             except Exception as exc:  # noqa: BLE001
@@ -287,6 +310,7 @@ class NotificationDispatcher:
             "dry_run": False,
             "channels_attempted": channels,
             "channels_ok": ok_channels,
+            "photo_included": bool(telegram_photo_png),
             "errors": errors,
         }
 
@@ -378,6 +402,7 @@ class NotificationDispatcher:
         text: str,
         parse_mode: str | None = None,
         reply_markup: dict[str, Any] | None = None,
+        disable_notification: bool = False,
     ) -> None:
         url = f"https://api.telegram.org/bot{self.config.telegram_bot_token}/sendMessage"
         body: dict[str, Any] = {
@@ -389,6 +414,8 @@ class NotificationDispatcher:
             body["parse_mode"] = parse_mode
         if reply_markup:
             body["reply_markup"] = reply_markup
+        if disable_notification:
+            body["disable_notification"] = True
         payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.http_post(
             url,
@@ -396,3 +423,54 @@ class NotificationDispatcher:
             payload,
             self.config.timeout_sec,
         )
+
+    def _send_telegram_photo(
+        self,
+        photo_png: bytes,
+        caption: str | None = None,
+        parse_mode: str | None = None,
+        reply_markup: dict[str, Any] | None = None,
+    ) -> None:
+        url = f"https://api.telegram.org/bot{self.config.telegram_bot_token}/sendPhoto"
+        fields: dict[str, str] = {"chat_id": self.config.telegram_chat_id}
+        if caption:
+            fields["caption"] = caption[:1024]
+        if parse_mode:
+            fields["parse_mode"] = parse_mode
+        if reply_markup:
+            fields["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+
+        body, content_type = build_multipart_form_data(
+            fields=fields,
+            files=[("photo", "sentiment_card.png", "image/png", photo_png)],
+        )
+        self.http_post(
+            url,
+            {"Content-Type": content_type},
+            body,
+            max(self.config.timeout_sec, 20),
+        )
+
+
+def build_multipart_form_data(
+    fields: dict[str, str],
+    files: list[tuple[str, str, str, bytes]],
+) -> tuple[bytes, str]:
+    """Pure-stdlib multipart/form-data encoder for Telegram sendPhoto."""
+    boundary = f"----EventRadarBoundary{int(time.time() * 1000)}"
+    chunks: list[bytes] = []
+    for name, value in fields.items():
+        chunks.append(f"--{boundary}\r\n".encode())
+        chunks.append(f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode())
+        chunks.append(value.encode("utf-8"))
+        chunks.append(b"\r\n")
+    for field_name, filename, mime_type, content in files:
+        chunks.append(f"--{boundary}\r\n".encode())
+        chunks.append(
+            f'Content-Disposition: form-data; name="{field_name}"; filename="{filename}"\r\n'.encode()
+        )
+        chunks.append(f"Content-Type: {mime_type}\r\n\r\n".encode())
+        chunks.append(content)
+        chunks.append(b"\r\n")
+    chunks.append(f"--{boundary}--\r\n".encode())
+    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"

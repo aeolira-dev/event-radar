@@ -142,6 +142,44 @@ class TestNotifier(unittest.TestCase):
         with self.assertRaises(SecretLeakError):
             dispatcher.send_text("Alert", "Oops key sk-secret1234567890abcdef")
 
+    def test_telegram_photo_multipart_and_silent_followup(self) -> None:
+        calls: list[tuple[str, dict[str, str], bytes]] = []
+
+        def fake_post(url: str, headers: dict[str, str], body: bytes, _timeout: int) -> bytes:
+            calls.append((url, headers, body))
+            return b'{"ok":true}'
+
+        dispatcher = NotificationDispatcher(
+            config=NotifierConfig(
+                telegram_bot_token="123456:mock_tg_token",
+                telegram_chat_id="-10012345",
+            ),
+            guard=SecretLeakGuard(env={}),
+            http_post=fake_post,
+        )
+        fake_png = b"\x89PNG\r\n\x1a\nFAKE_PNG_PAYLOAD"
+        res = dispatcher.send_text(
+            title="Digest",
+            text="Plain fallback",
+            telegram_html_pages=["<b>Briefing</b>"],
+            telegram_reply_markup={"inline_keyboard": [[{"text": "Daily", "url": "https://example.com"}]]},
+            telegram_photo_png=fake_png,
+            telegram_photo_caption="<b>Chart Card</b>",
+            telegram_photo_reply_markup={"inline_keyboard": [[{"text": "Panel", "url": "https://example.com/panel"}]]},
+        )
+        self.assertTrue(res["sent"])
+        self.assertTrue(res["photo_included"])
+        self.assertEqual(len(calls), 2)
+        # 1st call: sendPhoto multipart with PNG bytes & caption
+        self.assertTrue(calls[0][0].endswith("/sendPhoto"))
+        self.assertIn("multipart/form-data; boundary=", calls[0][1]["Content-Type"])
+        self.assertIn(fake_png, calls[0][2])
+        self.assertIn(b"<b>Chart Card</b>", calls[0][2])
+        # 2nd call: sendMessage with disable_notification=True so user receives only 1 ping
+        self.assertTrue(calls[1][0].endswith("/sendMessage"))
+        msg_payload = json.loads(calls[1][2].decode("utf-8"))
+        self.assertTrue(msg_payload["disable_notification"])
+
 
 if __name__ == "__main__":
     unittest.main()

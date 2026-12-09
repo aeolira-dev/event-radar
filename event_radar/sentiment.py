@@ -1,8 +1,9 @@
-"""Zero-LLM deterministic sector bullish/bearish sentiment aggregator & Telegram bar renderer."""
+"""Zero-LLM deterministic sector bullish/bearish sentiment aggregator & Telegram card renderer."""
 
 from __future__ import annotations
 
 import html
+import re
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -14,7 +15,6 @@ from event_radar.models import L0Event, L1Fact, now_utc8_iso
 
 MACRO_FALLBACK_SECTOR = "宏观与全市场"
 
-# Compact <=4-CJK-char labels for phone-safe monospace Telegram diverging bar charts
 _COMPACT_SECTOR_LABELS = {
     "新能源储能": "新能源",
     "加密与流动性": "加密流动",
@@ -29,6 +29,9 @@ _COMPACT_SECTOR_LABELS = {
     "半导体": "半导体",
     "机器人": "机器人",
 }
+
+_TOKEN_CLEAN_RE = re.compile(r"[^\u4e00-\u9fffA-Za-z0-9]+")
+_ALNUM_RE = re.compile(r"[a-z0-9]{2,}")
 
 
 @dataclass(slots=True)
@@ -48,6 +51,7 @@ class SectorEventContribution:
     tags: list[str]
     bull_delta: float
     bear_delta: float
+    source_count: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -66,6 +70,7 @@ class SectorEventContribution:
             "tags": self.tags,
             "bull_delta": round(self.bull_delta, 1),
             "bear_delta": round(self.bear_delta, 1),
+            "source_count": self.source_count,
         }
 
 
@@ -119,6 +124,7 @@ class MarketSentimentSnapshot:
     net_total: float
     market_regime: str
     sectors: list[SectorSentimentRow] = field(default_factory=list)
+    dedup_merged: int = 0
 
     def to_dict(self, max_events_per_sector: int = 30) -> dict[str, Any]:
         return {
@@ -129,6 +135,7 @@ class MarketSentimentSnapshot:
             "total_events": self.total_events,
             "valid_events": self.valid_events,
             "noise_events": self.noise_events,
+            "dedup_merged": self.dedup_merged,
             "pos_total": self.pos_total,
             "neg_total": self.neg_total,
             "mixed_total": self.mixed_total,
@@ -144,7 +151,7 @@ class MarketSentimentSnapshot:
 def _classify_regime(bull: float, bear: float, net: float) -> str:
     if bull < 1.0 and bear < 1.0:
         return "中性观望"
-    if bull >= 20.0 and bear >= 20.0 and abs(net) < max(bull, bear) * 0.35:
+    if bull >= 18.0 and bear >= 18.0 and abs(net) < max(bull, bear) * 0.25:
         return "多空分歧"
     if net >= 45.0:
         return "多头主线"
@@ -157,6 +164,24 @@ def _classify_regime(bull: float, bear: float, net: float) -> str:
     return "震荡平衡"
 
 
+def _classify_market_regime(bull: float, bear: float, net: float) -> str:
+    peak = max(bull, bear)
+    if peak < 1.0:
+        return "中性观望"
+    ratio = net / peak
+    if ratio >= 0.45 and net >= 30.0:
+        return "多头主线"
+    if ratio >= 0.20 and net >= 15.0:
+        return "偏多催化"
+    if ratio <= -0.45 and net <= -30.0:
+        return "风险密集"
+    if ratio <= -0.20 and net <= -15.0:
+        return "偏空承压"
+    if bull >= 18.0 and bear >= 18.0:
+        return "多空分歧"
+    return "震荡平衡"
+
+
 def _effective_polarity(fact: L1Fact) -> str:
     pol = (fact.fact_polarity or "neutral").strip().lower()
     if pol in ("positive", "negative", "mixed"):
@@ -164,6 +189,82 @@ def _effective_polarity(fact: L1Fact) -> str:
     if fact.event_type == "risk_negative":
         return "negative"
     return "neutral"
+
+
+def _text_shingles(text: str) -> set[str]:
+    """Build deterministic CJK bigram + ASCII word token set for cross-source story clustering."""
+    cleaned = _TOKEN_CLEAN_RE.sub("", text.lower())
+    shingles: set[str] = set()
+    cjk_chars = [ch for ch in cleaned if "\u4e00" <= ch <= "\u9fff"]
+    for i in range(len(cjk_chars) - 1):
+        shingles.add(cjk_chars[i] + cjk_chars[i + 1])
+    for tok in _ALNUM_RE.findall(text.lower()):
+        shingles.add(tok)
+    if not shingles and cleaned:
+        shingles.add(cleaned)
+    return shingles
+
+
+def _jaccard(a: set[str], b: set[str]) -> float:
+    if not a or not b:
+        return 0.0
+    inter = len(a & b)
+    if inter == 0:
+        return 0.0
+    union = len(a | b)
+    return inter / union
+
+
+def _cluster_pairs_cross_source(
+    pairs: list[tuple[L0Event, L1Fact]],
+    jaccard_threshold: float = 0.38,
+) -> tuple[list[tuple[L0Event, L1Fact, int]], int]:
+    """Merge multi-source re-posts of the exact same news story so sentiment is never double-counted."""
+    # Prefer official > media > rumor and richer facts first as cluster anchors
+    conf_rank = {"official": 0, "media_reported": 1, "rumor_or_commentary": 2}
+    ordered = sorted(
+        pairs,
+        key=lambda p: (
+            conf_rank.get(p[1].confirmation_level, 9),
+            0 if p[1].key_numbers else 1,
+            -len(p[1].fact_summary or p[0].title),
+            p[0].captured_at,
+        ),
+    )
+
+    clusters: list[tuple[L0Event, L1Fact, set[str], set[str], set[str], set[str]]] = []
+    merged_count = 0
+
+    for ev, fact in ordered:
+        text = fact.fact_summary.strip() or ev.title
+        shingles = _text_shingles(text)
+        pol = _effective_polarity(fact)
+        entities_lc = {e.strip().lower() for e in fact.entities if e.strip()}
+        nums_lc = {n.strip().lower() for n in fact.key_numbers if n.strip()}
+
+        matched_idx: int | None = None
+        for idx, (_c_ev, c_fact, c_shingles, c_entities, c_nums, _c_sources) in enumerate(clusters):
+            if _effective_polarity(c_fact) != pol:
+                continue
+            sim = _jaccard(shingles, c_shingles)
+            if sim >= jaccard_threshold:
+                matched_idx = idx
+                break
+            # Secondary match: shared entity + shared exact key number + moderate text overlap
+            if entities_lc and nums_lc and (entities_lc & c_entities) and (nums_lc & c_nums) and sim >= 0.18:
+                matched_idx = idx
+                break
+
+        if matched_idx is not None:
+            c_ev, c_fact, c_shingles, c_entities, c_nums, c_sources = clusters[matched_idx]
+            c_sources.add(ev.source)
+            # Keep cluster anchor intact; merge only source count
+            merged_count += 1
+        else:
+            clusters.append((ev, fact, shingles, entities_lc, nums_lc, {ev.source}))
+
+    result = [(ev, fact, max(1, len(sources))) for ev, fact, _, _, _, sources in clusters]
+    return result, merged_count
 
 
 def _resolve_sentiment_sectors(
@@ -214,22 +315,33 @@ def compute_market_sentiment(
     rules_path: Path | None = None,
     sector_map: SectorMap | None = None,
 ) -> MarketSentimentSnapshot:
-    """Deterministically aggregate L1 objective facts into per-sector bullish/bearish scores."""
+    """Deterministically aggregate L1 objective facts into deduplicated per-sector bullish/bearish scores."""
     rules = load_sentiment_rules(rules_path)
     smap = sector_map or SectorMap.load()
-    rules_version = str(rules.get("version", "sentiment-v1"))
+    rules_version = str(rules.get("version", "sentiment-v1.1"))
 
     et_weights = rules.get("event_type_strength", {})
     conf_mults = rules.get("confirmation_multiplier", {})
     link_mults = rules.get("link_level_multiplier", {})
+    scope_mults = rules.get("impact_scope_multiplier", {})
     unexp_cfg = rules.get("unexpected_multiplier", {})
+    asym_cfg = rules.get("polarity_asymmetry", {})
+    dedup_cfg = rules.get("dedup", {})
     pol_split = rules.get("polarity_split", {})
     sec_mults = rules.get("sector_multipliers", {})
+
+    bull_bias = float(asym_cfg.get("bull_bias", 1.0))
+    bear_bias = float(asym_cfg.get("bear_bias", 1.25))
+    jaccard_th = float(dedup_cfg.get("jaccard_threshold", 0.38))
+    corrob_step = float(dedup_cfg.get("corroboration_step", 0.08))
+    corrob_max = float(dedup_cfg.get("corroboration_max_extra", 0.24))
 
     pair_list = list(pairs)
     total_events = len(pair_list)
     noise_events = sum(1 for _ev, f in pair_list if f is not None and f.is_noise)
     valid_pairs = [(ev, f) for ev, f in pair_list if f is not None and not f.is_noise]
+
+    clustered, dedup_merged = _cluster_pairs_cross_source(valid_pairs, jaccard_threshold=jaccard_th)
 
     pos_total = 0
     neg_total = 0
@@ -238,7 +350,7 @@ def compute_market_sentiment(
 
     buckets: dict[str, list[SectorEventContribution]] = defaultdict(list)
 
-    for ev, fact in valid_pairs:
+    for ev, fact, source_count in clustered:
         pol = _effective_polarity(fact)
         if pol == "positive":
             pos_total += 1
@@ -252,17 +364,22 @@ def compute_market_sentiment(
         base = float(et_weights.get(fact.event_type, 10.0))
         c_mul = float(conf_mults.get(fact.confirmation_level, 1.0))
         l_mul = float(link_mults.get(fact.a_share_link_level, 1.0))
+        sc_mul = float(scope_mults.get(fact.impact_scope, 1.0))
+        # Company-level hard risk still hits sector risk sentiment harder than routine company promos
+        if fact.event_type == "risk_negative" and fact.impact_scope == "company":
+            sc_mul = max(sc_mul, 0.85)
         u_mul = float(
             unexp_cfg.get("unexpected_true", 1.35)
             if fact.is_unexpected
             else unexp_cfg.get("unexpected_false", 0.85)
         )
         n_mul = float(unexp_cfg.get("has_key_numbers_bonus", 1.1)) if fact.key_numbers else 1.0
+        corrob_mul = 1.0 + min(corrob_max, corrob_step * max(0, source_count - 1))
 
-        magnitude = base * c_mul * l_mul * u_mul * n_mul
+        magnitude = base * c_mul * l_mul * sc_mul * u_mul * n_mul * corrob_mul
         split_pair = pol_split.get(pol, [0.0, 0.0])
-        raw_bull = magnitude * float(split_pair[0])
-        raw_bear = magnitude * float(split_pair[1])
+        raw_bull = magnitude * float(split_pair[0]) * bull_bias
+        raw_bear = magnitude * float(split_pair[1]) * bear_bias
 
         sectors = _resolve_sentiment_sectors(ev, fact, smap)
         if not sectors:
@@ -290,12 +407,12 @@ def compute_market_sentiment(
                     tags=list(fact.tags),
                     bull_delta=s_bull,
                     bear_delta=s_bear,
+                    source_count=source_count,
                 )
             )
 
     sector_rows: list[SectorSentimentRow] = []
     for sec, contribs in buckets.items():
-        # Sort each sector's events by highest impact first, then latest timestamp
         contribs.sort(key=lambda c: (-(c.bull_delta + c.bear_delta), c.captured_at), reverse=False)
         bull = sum(c.bull_delta for c in contribs)
         bear = sum(c.bear_delta for c in contribs)
@@ -353,39 +470,31 @@ def compute_market_sentiment(
         bull_total=bull_total,
         bear_total=bear_total,
         net_total=net_total,
-        market_regime=_classify_regime(bull_total, bear_total, net_total),
+        market_regime=_classify_market_regime(bull_total, bear_total, net_total),
         sectors=sector_rows,
+        dedup_merged=dedup_merged,
     )
 
 
-def _compact_label(name: str, width_cjk: int = 4) -> str:
-    label = _COMPACT_SECTOR_LABELS.get(name, name)
-    # Approximate display width (CJK = 2, ASCII = 1); target 8 half-width cols
-    target_cols = width_cjk * 2
-    out: list[str] = []
-    cols = 0
-    for ch in label:
-        w = 2 if ord(ch) > 127 else 1
-        if cols + w > target_cols:
-            break
-        out.append(ch)
-        cols += w
-    while cols < target_cols:
-        if target_cols - cols >= 2:
-            out.append("\u3000")
-            cols += 2
-        else:
-            out.append(" ")
-            cols += 1
-    return "".join(out)
+def _row_direction_icon(row: SectorSentimentRow) -> str:
+    if row.sector == MACRO_FALLBACK_SECTOR:
+        return "📌"
+    if row.regime == "多空分歧":
+        return "🟡"
+    if row.net_score >= 15.0:
+        return "🟢"
+    if row.net_score <= -15.0:
+        return "🔴"
+    return "⚪"
 
 
 def render_telegram_sentiment_bar_html(
     snapshot: MarketSentimentSnapshot,
     max_sectors: int = 6,
-    half_slots: int = 4,
+    half_slots: int = 4,  # kept for backward signature compatibility
 ) -> str:
-    """Render a compact mobile-safe diverging horizontal bar chart inside a Telegram HTML <pre> block."""
+    """Render a sleek, native Telegram <blockquote> sector sentiment card (zero ugly <pre> code chrome)."""
+    _ = half_slots
     active = [s for s in snapshot.sectors if s.bull_score > 0 or s.bear_score > 0]
     if not active:
         return ""
@@ -394,7 +503,6 @@ def render_telegram_sentiment_bar_html(
     industry_active = [s for s in active if s.sector != MACRO_FALLBACK_SECTOR]
     industry_budget = max(1, max_sectors - (1 if macro_row is not None else 0))
 
-    # Pick top bullish + top bearish industry sectors so both sides are always visible
     if len(industry_active) > industry_budget:
         by_bull = sorted(industry_active, key=lambda r: (-r.net_score, -r.bull_score))
         by_bear = sorted(industry_active, key=lambda r: (r.net_score, -r.bear_score))
@@ -414,42 +522,30 @@ def render_telegram_sentiment_bar_html(
     else:
         chosen_industries = industry_active
 
-    industry_scale = max(
-        [40.0] + [max(r.bull_score, r.bear_score) for r in (chosen_industries or active)]
-    )
-
-    def _fmt_row(row: SectorSentimentRow, row_scale: float) -> str:
-        left_n = (
-            max(1, min(half_slots, round((row.bear_score / row_scale) * half_slots)))
-            if row.bear_score > 0
-            else 0
-        )
-        right_n = (
-            max(1, min(half_slots, round((row.bull_score / row_scale) * half_slots)))
-            if row.bull_score > 0
-            else 0
-        )
-        left_bar = "⬜" * (half_slots - left_n) + "🟥" * left_n
-        right_bar = "🟩" * right_n + "⬜" * (half_slots - right_n)
+    def _fmt_line(row: SectorSentimentRow) -> str:
+        icon = _row_direction_icon(row)
+        label = html.escape(_COMPACT_SECTOR_LABELS.get(row.sector, row.sector))
         net_int = int(round(row.net_score))
-        net_str = f"{net_int:+d}" if net_int != 0 else " 0"
-        return f"{_compact_label(row.sector)} {left_bar}│{right_bar} {net_str:>4}"
+        net_str = f"{net_int:+d}" if net_int != 0 else "0"
+        bull_i = int(round(row.bull_score))
+        bear_i = int(round(row.bear_score))
+        return (
+            f"{icon} <b>{label}</b> · <code>{html.escape(row.regime)}</code> · "
+            f"<b>{net_str}</b>（+{bull_i} / -{bear_i}）"
+        )
 
-    lines = ["行业\u3000\u3000    ◀利空│利多▶    净值"]
+    lines: list[str] = [
+        f"<b>📊 分行业多空催化 · {html.escape(snapshot.market_regime)}</b>"
+        f"（🟢{snapshot.pos_total} · 🔴{snapshot.neg_total} · 🟡{snapshot.mixed_total}）"
+    ]
     if macro_row is not None:
-        macro_scale = max(40.0, macro_row.bull_score, macro_row.bear_score)
-        lines.append(_fmt_row(macro_row, macro_scale))
+        lines.append(_fmt_line(macro_row))
         if chosen_industries:
-            lines.append("──────────────────────────")
+            lines.append("┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")
     for row in chosen_industries:
-        lines.append(_fmt_row(row, industry_scale))
+        lines.append(_fmt_line(row))
 
-    header = (
-        f"<b>📊 分行业多空催化（{html.escape(snapshot.market_regime)} · "
-        f"🟢{snapshot.pos_total} / 🔴{snapshot.neg_total} / 🟡{snapshot.mixed_total}）</b>"
-    )
-    pre_body = html.escape("\n".join(lines))
-    return f"{header}\n<pre>{pre_body}</pre>"
+    return "<blockquote>" + "\n".join(lines) + "</blockquote>"
 
 
 def render_sentiment_markdown_table(snapshot: MarketSentimentSnapshot) -> str:
@@ -457,12 +553,13 @@ def render_sentiment_markdown_table(snapshot: MarketSentimentSnapshot) -> str:
     active = [s for s in snapshot.sectors if s.bull_score > 0 or s.bear_score > 0]
     if not active:
         return ""
+    dedup_note = f" | 跨源同事件合并 **{snapshot.dedup_merged}** 条" if snapshot.dedup_merged else ""
     lines = [
         f"## 0. 分行业多空催化温度（{snapshot.market_regime} · `{snapshot.rules_version}`）",
         "",
-        f"> 全市场有效事件极性分布：🟢 正面 **{snapshot.pos_total}** | 🔴 负面 **{snapshot.neg_total}** | 🟡 喜忧参半 **{snapshot.mixed_total}** | ⚪ 中性 **{snapshot.neu_total}**",
+        f"> 去重后独立事件极性分布：🟢 正面 **{snapshot.pos_total}** | 🔴 负面 **{snapshot.neg_total}** | 🟡 喜忧参半 **{snapshot.mixed_total}** | ⚪ 中性 **{snapshot.neu_total}**{dedup_note}",
         "",
-        "| 行业 | 基准ETF | 利多催化 | 利空风险 | 净值 | 样本(多/空/混/中) | 状态 |",
+        "| 行业 | 基准ETF | 利多催化 | 利空风险 | 净值 | 独立样本(多/空/混/中) | 状态 |",
         "|---|---|---:|---:|---:|---|---|",
     ]
     for r in active:

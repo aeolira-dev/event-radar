@@ -235,11 +235,24 @@ def _cmd_digest(args: argparse.Namespace) -> int:
         out_path.write_text(markdown, encoding="utf-8")
 
     if args.notify:
-        tg_pages, tg_stats, tg_markup = render_telegram_digest_html(
+        from event_radar.digest import render_telegram_sentiment_photo
+
+        photo_png, photo_caption, photo_markup = render_telegram_sentiment_photo(
             store=store,
             date_str=args.date,
             window=args.window,
         )
+        tg_pages, tg_stats, tg_markup = render_telegram_digest_html(
+            store=store,
+            date_str=args.date,
+            window=args.window,
+            include_sentiment_block=(photo_png is None),
+        )
+        # If the photo message already displays the dashboard button, keep only daily/sector links on follow-up text
+        text_markup = tg_markup
+        if photo_png is not None and photo_markup and tg_markup and len(tg_markup.get("inline_keyboard", [])) > 1:
+            text_markup = {"inline_keyboard": tg_markup["inline_keyboard"][1:]}
+
         dispatcher = NotificationDispatcher()
         title = f"Event Radar 简报 ({args.date or now_utc8().strftime('%Y-%m-%d')} · {args.window})"
         notify_res = dispatcher.send_text(
@@ -247,7 +260,10 @@ def _cmd_digest(args: argparse.Namespace) -> int:
             text=markdown,
             dry_run=bool(args.dry_run),
             telegram_html_pages=tg_pages,
-            telegram_reply_markup=tg_markup,
+            telegram_reply_markup=text_markup,
+            telegram_photo_png=photo_png,
+            telegram_photo_caption=photo_caption if photo_png else None,
+            telegram_photo_reply_markup=photo_markup if photo_png else None,
         )
         print(
             json.dumps({"stats": tg_stats, "notify": notify_res}, ensure_ascii=False, indent=2),

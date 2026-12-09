@@ -165,6 +165,13 @@ jobs:
           git -C _data_repo pull --rebase origin main
           git -C _data_repo push origin main
 
+      - name: Install optional HD chart renderer (digest mode only; core remains zero-dep)
+        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
+          python3 -m pip install --quiet pillow
+
       - name: Run morning/evening digest (after views pushed so Telegram buttons open live pages)
         if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
         run: |

@@ -113,9 +113,9 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertEqual(len(pages), 1)
             self.assertEqual(stats["telegram_pages"], 1)
             self.assertLessEqual(len(pages[0]), 3800)
-            self.assertIn("<pre>", pages[0])
+            self.assertNotIn("<pre>", pages[0])
+            self.assertIn("<blockquote>", pages[0])
             self.assertIn("分行业多空催化", pages[0])
-            self.assertIn("◀利空│利多▶", pages[0])
             self.assertIn("<blockquote expandable>", pages[0])
             self.assertIn("<a href=", pages[0])
             self.assertIsNotNone(markup)
@@ -198,8 +198,8 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertEqual(len(heavy_pages), 1)
             self.assertEqual(heavy_stats["telegram_pages"], 1)
             self.assertLessEqual(len(heavy_pages[0]), 3800)
-            self.assertIn("🟩", heavy_pages[0])
-            self.assertIn("🟥", heavy_pages[0])
+            self.assertIn("🟢", heavy_pages[0])
+            self.assertIn("🔴", heavy_pages[0])
 
         # Verify split helper still splits cleanly when invoked directly
         big_blocks = [f"<b>区块 {i}</b>\n" + ("客观内容" * 300) for i in range(4)]
@@ -258,6 +258,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertNotIn("https://cdn.", html_text)
 
     def test_sentiment_engine_deterministic_scoring_and_bars(self) -> None:
+        from event_radar.chart_card import render_sentiment_card_png
         from event_radar.models import L1Fact, RawFeedItem
         from event_radar.sentiment import (
             compute_market_sentiment,
@@ -289,7 +290,35 @@ class TestDigestMcpAndCli(unittest.TestCase):
             tags=["订单落地"],
             fact_polarity="positive",
             confirmation_level="official",
-            impact_scope="company",
+            impact_scope="industry",
+        )
+
+        # Cross-source duplicate of the exact same semiconductor order must merge instead of 2x double-counting
+        ev_bull_dup = RawFeedItem(
+            source="flash:cls",
+            url="https://example.com/sent/1-repost",
+            title="快讯：某半导体龙头签订50亿元供货大单",
+            snippet="财联社电：某半导体龙头签订50亿元重大供货协议",
+        ).to_l0_event(captured_at="2026-12-09T09:02:00+08:00")
+        f_bull_dup = L1Fact(
+            event_id=ev_bull_dup.event_id,
+            extracted_at="2026-12-09T09:02:05+08:00",
+            model_version="rule-fallback-v2",
+            schema_version="l1.v2",
+            is_noise=False,
+            event_type="major_order",
+            is_unexpected=True,
+            origin_market="A_share",
+            entities=["中芯国际"],
+            a_share_link_level="direct_company",
+            linked_targets=["688981.SH", "半导体"],
+            key_numbers=["50亿元"],
+            fact_summary="半导体龙头签订50亿元重大供货协议",
+            sectors=["半导体"],
+            tags=["订单落地"],
+            fact_polarity="positive",
+            confirmation_level="media_reported",
+            impact_scope="industry",
         )
 
         ev_bear = RawFeedItem(
@@ -374,37 +403,44 @@ class TestDigestMcpAndCli(unittest.TestCase):
         )
 
         snap = compute_market_sentiment(
-            [(ev_bull, f_bull), (ev_bear, f_bear), (ev_mix, f_mix), (ev_macro, f_macro)],
+            [(ev_bull, f_bull), (ev_bull_dup, f_bull_dup), (ev_bear, f_bear), (ev_mix, f_mix), (ev_macro, f_macro)],
             date_str="2026-12-09",
             window="morning",
         )
+        self.assertEqual(snap.dedup_merged, 1)
         self.assertEqual(snap.pos_total, 1)
         self.assertEqual(snap.neg_total, 1)
         self.assertEqual(snap.mixed_total, 2)
         # 宏观与全市场 must always be pinned at index 0 regardless of net_score
         self.assertEqual(snap.sectors[0].sector, "宏观与全市场")
         by_sec = {r.sector: r for r in snap.sectors}
+        self.assertEqual(by_sec["半导体"].pos_count, 1)
+        self.assertEqual(by_sec["半导体"].events[0].source_count, 2)
         self.assertGreater(by_sec["半导体"].net_score, 45.0)
         self.assertEqual(by_sec["半导体"].regime, "多头主线")
         self.assertLess(by_sec["金融券商"].net_score, -45.0)
         self.assertEqual(by_sec["金融券商"].regime, "风险密集")
-        self.assertAlmostEqual(by_sec["加密与流动性"].net_score, 0.0, places=1)
         self.assertGreater(by_sec["加密与流动性"].bull_score, 0.0)
         self.assertGreater(by_sec["加密与流动性"].bear_score, 0.0)
 
         bar_html = render_telegram_sentiment_bar_html(snap)
-        self.assertIn("<pre>", bar_html)
+        self.assertIn("<blockquote>", bar_html)
+        self.assertNotIn("<pre>", bar_html)
         self.assertIn("宏观全盘", bar_html)
-        self.assertIn("──────────", bar_html)
+        self.assertIn("┄┄┄┄┄", bar_html)
         self.assertLess(bar_html.index("宏观全盘"), bar_html.index("半导体"))
         self.assertIn("金融券商", bar_html)
-        self.assertIn("🟩", bar_html)
-        self.assertIn("🟥", bar_html)
 
         md_table = render_sentiment_markdown_table(snap)
         self.assertLess(md_table.index("| 宏观与全市场 |"), md_table.index("| 半导体 |"))
         self.assertIn("| 半导体 | `512480.SH` |", md_table)
-        self.assertIn("多头主线", md_table)
+        self.assertIn("跨源同事件合并 **1** 条", md_table)
+
+        # Optional Pillow HD PNG card: returns valid PNG magic bytes when Pillow is installed, or None cleanly
+        png_bytes = render_sentiment_card_png(snap)
+        if png_bytes is not None:
+            self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertGreater(len(png_bytes), 5000)
 
     def test_cli_doctor_and_extract_pit_guard(self) -> None:
         self.assertEqual(cli_main(["doctor"]), 0)

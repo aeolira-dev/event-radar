@@ -291,12 +291,13 @@ def render_telegram_digest_html(
     max_sectors: int = 5,
     max_per_sector: int = 3,
     max_sentiment_bars: int = 6,
+    include_sentiment_block: bool = True,
     data_repo: str | None = None,
     dashboard_url: str | None = None,
     use_webapp: bool | None = None,
     max_chars: int = 3800,
 ) -> tuple[list[str], dict[str, int], dict[str, Any] | None]:
-    """Render a strictly single-message curated Telegram HTML briefing with inline diverging sentiment bar & interactive dashboard button."""
+    """Render a strictly single-message curated Telegram HTML briefing with clean native card & buttons."""
     target_date, filtered_pairs = _load_window_pairs(store, date_str=date_str, window=window)
 
     total = len(filtered_pairs)
@@ -342,7 +343,7 @@ def render_telegram_digest_html(
             )
         ]
 
-        if lim_sent_bars > 0:
+        if include_sentiment_block and lim_sent_bars > 0:
             bar_block = render_telegram_sentiment_bar_html(sentiment, max_sectors=lim_sent_bars)
             if bar_block:
                 blocks.append(bar_block)
@@ -483,3 +484,52 @@ def render_telegram_digest_html(
         "telegram_chars": len(single_message),
     }
     return [single_message], stats, reply_markup
+
+
+def render_telegram_sentiment_photo(
+    store: JsonlArchiveStore,
+    date_str: str | None = None,
+    window: str = "full",
+    data_repo: str | None = None,
+    dashboard_url: str | None = None,
+    use_webapp: bool | None = None,
+) -> tuple[bytes | None, str, dict[str, Any] | None]:
+    """Render optional in-memory HD diverging bar card PNG + concise caption + dashboard button."""
+    from event_radar.chart_card import render_sentiment_card_png
+
+    target_date, filtered_pairs = _load_window_pairs(store, date_str=date_str, window=window)
+    sentiment = compute_market_sentiment(filtered_pairs, date_str=target_date, window=window)
+    png_bytes = render_sentiment_card_png(sentiment)
+    if not png_bytes:
+        return None, "", None
+
+    window_label = {"full": "全天简报", "morning": "早间简报", "evening": "晚间简报"}.get(
+        window, window
+    )
+    caption = (
+        f"<b>📊 Event Radar · {html.escape(target_date)}（{html.escape(window_label)}）</b>\n"
+        f"全市场状态：<b>{html.escape(sentiment.market_regime)}</b> · "
+        f"🟢 利多 {sentiment.pos_total} · 🔴 利空 {sentiment.neg_total} · 🟡 混合 {sentiment.mixed_total}"
+    )
+
+    repo = (data_repo if data_repo is not None else os.environ.get("DATA_REPO", "")).strip()
+    resolved_url = _resolve_dashboard_url(
+        repo=repo,
+        explicit_url=dashboard_url,
+        target_date=target_date,
+        window=window,
+    )
+    webapp_flag = (
+        use_webapp
+        if use_webapp is not None
+        else os.environ.get("TELEGRAM_USE_WEBAPP", "").strip().lower() in ("1", "true", "yes")
+    )
+    markup: dict[str, Any] | None = None
+    if resolved_url:
+        btn = (
+            {"text": "📊 打开交互情绪面板（点击行业下钻明细）", "web_app": {"url": resolved_url}}
+            if webapp_flag
+            else {"text": "📊 打开交互情绪面板（点击行业下钻明细）", "url": resolved_url}
+        )
+        markup = {"inline_keyboard": [[btn]]}
+    return png_bytes, caption, markup
