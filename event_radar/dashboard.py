@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
-from datetime import time
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from event_radar.config import SectorMap
-from event_radar.models import UTC_PLUS_8, L0Event, L1Fact, now_utc8_iso, parse_iso_datetime
-from event_radar.sentiment import compute_market_sentiment
+from event_radar.models import L0Event, L1Fact, now_utc8_iso
+from event_radar.sentiment import compute_market_sentiment, load_sentiment_rules
+from event_radar.sessions import build_session_window_spec, filter_pairs_for_window
 from event_radar.storage import JsonlArchiveStore
 
 _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
@@ -17,7 +18,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Event Radar · 分行业多空情绪面板</title>
+  <title>Event Radar · 分行业多空情绪面板（UTC+8）</title>
   <style>
     :root {
       --bg: #f6f8fa;
@@ -33,6 +34,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       --warn: #d97706;
       --warn-soft: rgba(217, 119, 6, 0.14);
       --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.12);
       --accent-fg: #ffffff;
       --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
     }
@@ -51,6 +53,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         --warn: #fbbf24;
         --warn-soft: rgba(251, 191, 36, 0.16);
         --accent: #3b82f6;
+        --accent-soft: rgba(59, 130, 246, 0.18);
         --accent-fg: #ffffff;
         --shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
       }
@@ -69,6 +72,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       --warn: #fbbf24;
       --warn-soft: rgba(251, 191, 36, 0.16);
       --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.18);
       --accent-fg: #ffffff;
       --shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
     }
@@ -83,7 +87,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -94,7 +98,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .brand { display: flex; align-items: center; gap: 8px; }
+    .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
     .badge {
       display: inline-flex; align-items: center; gap: 4px;
@@ -104,26 +108,40 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .badge.bull { background: var(--bull-soft); color: var(--bull); border-color: transparent; }
     .badge.bear { background: var(--bear-soft); color: var(--bear); border-color: transparent; }
     .badge.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
-    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .badge.info { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .clock-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      margin-top: 10px; padding: 8px 10px; border-radius: 9px;
+      background: var(--card-2); border: 1px solid var(--border); font-size: 12px; color: var(--muted);
+    }
+    .clock-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .clock-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+    .session-banner {
+      margin-top: 8px; padding: 7px 10px; border-radius: 8px;
+      background: var(--accent-soft); color: var(--text); font-size: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     select, button.ctrl {
       appearance: none;
       background: var(--card-2); color: var(--text);
       border: 1px solid var(--border); border-radius: 8px;
-      padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+      padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
+    button.ctrl.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
     .seg {
-      display: inline-flex; background: var(--card-2); border: 1px solid var(--border);
+      display: inline-flex; flex-wrap: wrap; background: var(--card-2); border: 1px solid var(--border);
       border-radius: 8px; padding: 2px; gap: 2px;
     }
     .seg button {
       border: 0; background: transparent; color: var(--muted);
-      padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+      padding: 4px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
     .seg button.active { background: var(--accent); color: var(--accent-fg); }
     .kpis {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px;
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px;
     }
-    @media (max-width: 600px) {
+    @media (max-width: 640px) {
       .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .kpi {
@@ -132,7 +150,22 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     .kpi-label { font-size: 12px; color: var(--muted); }
     .kpi-val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
-    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .sched-panel { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .sched-panel.open { display: block; }
+    .sched-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px;
+    }
+    @media (max-width: 700px) {
+      .sched-grid { grid-template-columns: 1fr; }
+    }
+    .sched-item {
+      border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
+      background: var(--card-2); font-size: 12px;
+    }
+    .sched-item.now { border-color: var(--accent); background: var(--accent-soft); }
+    .sched-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: var(--text); }
+    .sched-desc { color: var(--muted); margin-top: 2px; }
     .section-head {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: 8px; margin-bottom: 10px;
@@ -141,13 +174,13 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .hint { font-size: 12px; color: var(--muted); }
     .bar-head, .bar-row {
       display: grid;
-      grid-template-columns: 112px 1fr 68px 72px;
+      grid-template-columns: 124px 1fr 68px 72px;
       align-items: center;
       gap: 10px;
     }
     @media (max-width: 560px) {
       .bar-head, .bar-row {
-        grid-template-columns: 84px 1fr 52px;
+        grid-template-columns: 92px 1fr 52px;
         gap: 6px;
       }
       .hide-sm { display: none !important; }
@@ -197,13 +230,14 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     .search-box {
       background: var(--card-2); border: 1px solid var(--border); color: var(--text);
-      border-radius: 8px; padding: 6px 10px; font-size: 12px; min-width: 180px; flex: 1; max-width: 280px;
+      border-radius: 8px; padding: 6px 10px; font-size: 12px; min-width: 170px; flex: 1; max-width: 260px;
     }
     .ev-list { display: flex; flex-direction: column; gap: 8px; }
     .ev-item {
       border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
       background: var(--card-2); display: flex; flex-direction: column; gap: 5px;
     }
+    .ev-item.superseded { opacity: 0.62; border-style: dashed; }
     .ev-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
     .ev-title { font-weight: 600; font-size: 13px; color: var(--text); text-decoration: none; }
     .ev-title:hover { color: var(--accent); text-decoration: underline; }
@@ -212,6 +246,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       padding: 1px 6px; border-radius: 6px; background: var(--card); border: 1px solid var(--border);
       font-size: 11px; color: var(--muted);
     }
+    .pill.fresh { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+    .pill.rev { background: var(--warn-soft); color: var(--warn); border-color: transparent; font-weight: 600; }
     .empty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 13px; }
     .footer { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0 8px; }
   </style>
@@ -223,26 +259,53 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="brand">
           <h1>📡 Event Radar · 分行业情绪面板</h1>
           <span id="regime-badge" class="badge">加载中</span>
+          <span id="market-phase-badge" class="badge info">时间同步中</span>
         </div>
         <div class="controls">
           <select id="date-select" aria-label="选择日期"></select>
           <div class="seg" role="tablist">
-            <button id="win-full" type="button" onclick="setWindow('full')">全天</button>
-            <button id="win-morning" type="button" onclick="setWindow('morning')">早间</button>
-            <button id="win-evening" type="button" onclick="setWindow('evening')">晚间</button>
+            <button id="win-rolling" type="button" onclick="setWindow('rolling')" title="近5交易日开盘消化衰减 + 政策反转覆盖">综合存续</button>
+            <button id="win-pre_open" type="button" onclick="setWindow('pre_open')" title="上一交易日15:00 ~ 今日09:25，作用于今日开盘">盘前→今开</button>
+            <button id="win-session_day" type="button" onclick="setWindow('session_day')" title="上一交易日15:00 ~ 今日15:00，对应今日收盘ETF">今日盘面</button>
+            <button id="win-post_close" type="button" onclick="setWindow('post_close')" title="今日15:00后新增，作用于下一交易日开盘">盘后→明开</button>
           </div>
-          <button id="theme-btn" type="button" class="ctrl" onclick="toggleTheme()">🌓 主题</button>
+          <button id="sched-btn" type="button" class="ctrl" onclick="toggleSchedule()">⏰ 时间表</button>
+          <button id="auto-btn" type="button" class="ctrl on" onclick="toggleAutoRefresh()">🔄 自动刷新</button>
+          <button id="check-btn" type="button" class="ctrl" onclick="checkForUpdate(true)">立即同步</button>
+          <button id="theme-btn" type="button" class="ctrl" onclick="toggleTheme()">🌓</button>
         </div>
+      </div>
+
+      <div class="clock-bar">
+        <div class="clock-left">
+          <span>🕒 北京时间（统一 UTC+8）：<span id="live-clock" class="clock-mono">--:--:--</span></span>
+          <span>·</span>
+          <span>数据更新：<span id="data-updated" class="clock-mono">-</span></span>
+        </div>
+        <div id="refresh-status" class="clock-left">自动检测更新中</div>
+      </div>
+
+      <div class="session-banner">
+        <span id="session-target-text">🎯 交易时段加载中…</span>
+        <span id="session-meta-pills" class="hint"></span>
+      </div>
+
+      <div id="sched-panel" class="sched-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <strong>⏰ 7×24 采集、交易切分与 Telegram 推送时间表（全部统一北京时间 UTC+8）</strong>
+          <span class="hint">所有海外美股/美联储/币圈消息入库时自动换算为 UTC+8；高亮项为当前活跃时段</span>
+        </div>
+        <div id="sched-grid" class="sched-grid"></div>
       </div>
 
       <div class="kpis">
         <div class="kpi">
-          <div class="kpi-label">有效事件 / 归档</div>
+          <div class="kpi-label">新鲜新增 / 存续事件</div>
           <div id="kpi-valid" class="kpi-val">-</div>
           <div id="kpi-noise" class="kpi-sub">-</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">全市场极性分布</div>
+          <div class="kpi-label">去重后极性分布</div>
           <div id="kpi-pol" class="kpi-val">-</div>
           <div id="kpi-pol-sub" class="kpi-sub">-</div>
         </div>
@@ -252,7 +315,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div id="kpi-net-sub" class="kpi-sub">-</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">最热主线 / 最弱板块</div>
+          <div class="kpi-label">最强行业 / 最弱行业</div>
           <div id="kpi-leaders" class="kpi-val" style="font-size:15px; margin-top:5px;">-</div>
           <div id="kpi-leaders-sub" class="kpi-sub">-</div>
         </div>
@@ -262,8 +325,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="card">
       <div class="section-head">
         <div>
-          <h2>📊 分行业多空催化分布</h2>
-          <div class="hint">点击任意行业行，下方即刻展开该行业的每一条利多催化与利空风险拆解</div>
+          <h2>📊 分行业多空催化分布（宏观置顶 · 独立缩放）</h2>
+          <div class="hint">点击任意行业行，下方即刻展开该行业逐条利多/利空、衰减留存率与政策反转覆盖记录</div>
         </div>
         <div class="seg">
           <button id="chart-bar" type="button" onclick="setChartMode('bar')">双向柱状图</button>
@@ -282,9 +345,10 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="controls">
           <div class="seg">
             <button id="flt-all" type="button" onclick="setPolFilter('all')">全部</button>
+            <button id="flt-fresh" type="button" onclick="setPolFilter('fresh')">⚡未开盘增量</button>
             <button id="flt-pos" type="button" onclick="setPolFilter('positive')">🟢利多</button>
             <button id="flt-neg" type="button" onclick="setPolFilter('negative')">🔴利空</button>
-            <button id="flt-unexp" type="button" onclick="setPolFilter('unexpected')">⚡突发</button>
+            <button id="flt-unexp" type="button" onclick="setPolFilter('unexpected')">🔥突发</button>
           </div>
           <input id="search-input" class="search-box" type="search" placeholder="筛选关键词 / 标签 / 来源..." oninput="renderEvents()" />
         </div>
@@ -304,19 +368,35 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       policy_macro: "政策宏观", industry_supply: "行业供需", exec_change: "高管变动",
       risk_negative: "风险排雷", other: "综合"
     };
+    const LEGACY_WIN_MAP = { full: "rolling", morning: "pre_open", evening: "post_close" };
+    const VALID_WINDOWS = ["rolling", "pre_open", "session_day", "post_close"];
+    const SCHEDULE_SLOTS = [
+      { id: "pre", time: "08:00 - 09:25", title: "盘前冲刺采集 + 08:30 早报推送", desc: "每15分钟抓取隔夜外盘与早间公告；08:30推送高清卡片（作用于今日 09:25 开盘）", check: (d, h, m) => d >= 1 && d <= 5 && ((h === 8) || (h === 9 && m < 25)) },
+      { id: "intra", time: "09:25 - 15:00", title: "A 股盘中 15 分钟高频追踪", desc: "实时捕获盘中突发催化与自选排雷；「今日盘面」窗口严格截断于 15:00 收盘", check: (d, h, m) => d >= 1 && d <= 5 && ((h === 9 && m >= 25) || (h >= 10 && h < 15)) },
+      { id: "post_quiet", time: "15:00 - 17:59", title: "盘后公告入库（归入明日预演）", desc: "15:00后新捕获公告不再混入今日盘面，自动归入下一交易日开盘预演", check: (d, h, _m) => d >= 1 && d <= 5 && h >= 15 && h < 18 },
+      { id: "post_eve", time: "18:00 - 23:59", title: "晚间公告高频 + 20:30 晚报预演", desc: "每15分钟采集晚间巨潮公告与美股开盘；20:30推送下一交易日开盘预演高清卡", check: (d, h, _m) => d >= 1 && d <= 5 && h >= 18 },
+      { id: "overnight", time: "00:00 - 07:59", title: "隔夜美股 / 美联储 / 币圈监控", desc: "每15分钟监控 SEC/Fed/Bloomberg/币圈，全部统一换算 UTC+8 并计入次日盘前", check: (d, h, _m) => d >= 1 && d <= 5 && h < 8 },
+      { id: "weekend", time: "周六 & 周日全天", title: "周末休市冻结 · 每 30 分钟巡检", desc: "休市期间不触发交易日衰减（k=0 保持 100%），周一 08:30 早报完整呈现周末重磅", check: (d, _h, _m) => d === 0 || d === 6 }
+    ];
 
+    // Restore state cleanly across auto-reloads
+    let savedState = {};
+    try { savedState = JSON.parse(sessionStorage.getItem("er_dash_state") || "{}"); } catch (_e) {}
     const params = new URLSearchParams(window.location.search);
-    const paramDate = params.get("date") || "";
-    const paramWin = params.get("window") || "";
+    const rawWin = params.get("window") || savedState.window || "rolling";
+    const normWin = LEGACY_WIN_MAP[rawWin] || rawWin;
+    const paramDate = params.get("date") || savedState.date || "";
+
     const state = {
       date: (paramDate && DATA.dates.includes(paramDate)) ? paramDate : (DATA.dates[0] || ""),
-      window: ["full", "morning", "evening"].includes(paramWin) ? paramWin : "full",
-      chartMode: "bar",
-      selectedSector: null,
-      polFilter: "all"
+      window: VALID_WINDOWS.includes(normWin) ? normWin : "rolling",
+      chartMode: savedState.chartMode === "donut" ? "donut" : "bar",
+      selectedSector: savedState.selectedSector || null,
+      polFilter: savedState.polFilter || "all",
+      autoRefresh: savedState.autoRefresh !== false,
+      nextCheckSec: 180
     };
 
-    // Optional Telegram WebApp native theme sync when opened inside Telegram Mini App
     if (window.Telegram && window.Telegram.WebApp) {
       try {
         window.Telegram.WebApp.ready();
@@ -326,6 +406,19 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         } else if (window.Telegram.WebApp.colorScheme === "light") {
           document.documentElement.setAttribute("data-theme", "light");
         }
+      } catch (_e) {}
+    }
+
+    function saveState() {
+      try {
+        sessionStorage.setItem("er_dash_state", JSON.stringify({
+          date: state.date,
+          window: state.window,
+          chartMode: state.chartMode,
+          selectedSector: state.selectedSector,
+          polFilter: state.polFilter,
+          autoRefresh: state.autoRefresh
+        }));
       } catch (_e) {}
     }
 
@@ -340,6 +433,105 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       return /^https?:\/\//i.test(s) ? s : "#";
     }
 
+    function nowUtc8Parts() {
+      const utcMs = Date.now() + new Date().getTimezoneOffset() * 60000;
+      const bj = new Date(utcMs + 8 * 3600000);
+      const pad = n => String(n).padStart(2, "0");
+      return {
+        dow: bj.getDay(),
+        h: bj.getHours(),
+        m: bj.getMinutes(),
+        s: bj.getSeconds(),
+        str: `${bj.getFullYear()}-${pad(bj.getMonth() + 1)}-${pad(bj.getDate())} ${pad(bj.getHours())}:${pad(bj.getMinutes())}:${pad(bj.getSeconds())}`
+      };
+    }
+
+    function marketPhaseLabel(dow, h, m) {
+      if (dow === 0 || dow === 6) return { text: "⏸ 周末休市（权重冻结）", cls: "" };
+      const mins = h * 60 + m;
+      if (mins < 555) return { text: "🌅 盘前等待开盘", cls: "info" };
+      if (mins < 570) return { text: "🟡 集合竞价 09:15-09:30", cls: "warn" };
+      if (mins <= 690) return { text: "🟢 A 股早盘交易中", cls: "bull" };
+      if (mins < 780) return { text: "☕ 午间休市 11:30-13:00", cls: "" };
+      if (mins <= 900) return { text: "🟢 A 股午盘交易中", cls: "bull" };
+      return { text: "🔵 已收盘 · 盘后/外盘预演", cls: "info" };
+    }
+
+    let lastScheduleKey = "";
+    function updateClockAndSchedule() {
+      const t = nowUtc8Parts();
+      document.getElementById("live-clock").textContent = t.str;
+      const phase = marketPhaseLabel(t.dow, t.h, t.m);
+      const badge = document.getElementById("market-phase-badge");
+      badge.textContent = phase.text;
+      badge.className = "badge " + phase.cls;
+
+      const slotKey = `${t.dow}-${t.h}-${t.m}`;
+      if (slotKey !== lastScheduleKey) {
+        lastScheduleKey = slotKey;
+        const grid = document.getElementById("sched-grid");
+        grid.innerHTML = SCHEDULE_SLOTS.map(slot => {
+          const isNow = slot.check(t.dow, t.h, t.m);
+          return `<div class="sched-item ${isNow ? "now" : ""}">
+            <div class="sched-time">${esc(slot.time)} ${isNow ? '<span class="pin-tag">当前</span>' : ""}</div>
+            <div style="font-weight:600;margin-top:2px;">${esc(slot.title)}</div>
+            <div class="sched-desc">${esc(slot.desc)}</div>
+          </div>`;
+        }).join("");
+      }
+
+      const statusEl = document.getElementById("refresh-status");
+      if (state.autoRefresh) {
+        state.nextCheckSec = Math.max(0, state.nextCheckSec - 1);
+        const mm = String(Math.floor(state.nextCheckSec / 60)).padStart(2, "0");
+        const ss = String(state.nextCheckSec % 60).padStart(2, "0");
+        statusEl.textContent = `🔄 自动检测更新 · 下次检查 ${mm}:${ss}`;
+        if (state.nextCheckSec === 0) {
+          state.nextCheckSec = 180;
+          checkForUpdate(false);
+        }
+      } else {
+        statusEl.textContent = "⏸ 自动刷新已暂停";
+      }
+    }
+
+    async function checkForUpdate(manual) {
+      const statusEl = document.getElementById("refresh-status");
+      if (manual) statusEl.textContent = "⏳ 正在检查最新数据…";
+      try {
+        const resp = await fetch("meta.json?_t=" + Date.now(), { cache: "no-store" });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const meta = await resp.json();
+        if (meta && meta.generated_at && meta.generated_at !== DATA.generated_at) {
+          statusEl.textContent = "✨ 发现新数据，正在刷新…";
+          saveState();
+          window.location.reload();
+          return;
+        }
+        state.nextCheckSec = 180;
+        if (manual) statusEl.textContent = "✅ 当前已是最新归档";
+      } catch (_e) {
+        state.nextCheckSec = 180;
+        if (manual) statusEl.textContent = "ℹ️ 本地离线文件模式（无远程 meta.json）";
+      }
+    }
+
+    function toggleAutoRefresh() {
+      state.autoRefresh = !state.autoRefresh;
+      if (state.autoRefresh) state.nextCheckSec = 180;
+      const btn = document.getElementById("auto-btn");
+      btn.classList.toggle("on", state.autoRefresh);
+      btn.textContent = state.autoRefresh ? "🔄 自动刷新" : "⏸ 自动刷新";
+      saveState();
+      updateClockAndSchedule();
+    }
+
+    function toggleSchedule() {
+      const panel = document.getElementById("sched-panel");
+      const open = panel.classList.toggle("open");
+      document.getElementById("sched-btn").classList.toggle("on", open);
+    }
+
     function toggleTheme() {
       const cur = document.documentElement.getAttribute("data-theme");
       const sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -349,43 +541,57 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function currentSnapshot() {
       const dayBucket = DATA.snapshots[state.date] || {};
-      return dayBucket[state.window] || dayBucket.full || null;
+      return dayBucket[state.window] || dayBucket.rolling || null;
     }
 
     function setWindow(win) {
       state.window = win;
       state.selectedSector = null;
+      saveState();
       renderAll();
     }
 
     function setChartMode(m) {
       state.chartMode = m;
+      saveState();
       renderChart();
       updateSegActive();
     }
 
     function setPolFilter(f) {
       state.polFilter = f;
+      saveState();
       renderEvents();
       updateSegActive();
     }
 
     function selectSector(name) {
       state.selectedSector = (state.selectedSector === name) ? null : name;
+      saveState();
       renderChart();
       renderEvents();
     }
 
     function updateSegActive() {
-      ["full", "morning", "evening"].forEach(w => {
-        document.getElementById("win-" + w).classList.toggle("active", state.window === w);
+      VALID_WINDOWS.forEach(w => {
+        const el = document.getElementById("win-" + w);
+        if (el) el.classList.toggle("active", state.window === w);
       });
       ["bar", "donut"].forEach(m => {
         document.getElementById("chart-" + m).classList.toggle("active", state.chartMode === m);
       });
-      [["all", "flt-all"], ["positive", "flt-pos"], ["negative", "flt-neg"], ["unexpected", "flt-unexp"]].forEach(([k, id]) => {
+      [
+        ["all", "flt-all"],
+        ["fresh", "flt-fresh"],
+        ["positive", "flt-pos"],
+        ["negative", "flt-neg"],
+        ["unexpected", "flt-unexp"]
+      ].forEach(([k, id]) => {
         document.getElementById(id).classList.toggle("active", state.polFilter === k);
       });
+      const autoBtn = document.getElementById("auto-btn");
+      autoBtn.classList.toggle("on", state.autoRefresh);
+      autoBtn.textContent = state.autoRefresh ? "🔄 自动刷新" : "⏸ 自动刷新";
     }
 
     function initDateSelect() {
@@ -395,12 +601,13 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       sel.onchange = () => {
         state.date = sel.value;
         state.selectedSector = null;
+        saveState();
         renderAll();
       };
     }
 
     function regimeClass(net, bull, bear) {
-      if (bull >= 20 && bear >= 20 && Math.abs(net) < Math.max(bull, bear) * 0.35) return "warn";
+      if (bull >= 18 && bear >= 18 && Math.abs(net) < Math.max(bull, bear) * 0.25) return "warn";
       if (net >= 15) return "bull";
       if (net <= -15) return "bear";
       return "";
@@ -411,8 +618,17 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       rb.textContent = snap.market_regime;
       rb.className = "badge " + regimeClass(snap.net_total, snap.bull_total, snap.bear_total);
 
-      document.getElementById("kpi-valid").textContent = `${snap.valid_events} / ${snap.total_events}`;
-      document.getElementById("kpi-noise").textContent = `滤噪 ${snap.noise_events} 条 · 规则 ${snap.rules_version}`;
+      document.getElementById("session-target-text").textContent =
+        `🎯 ${snap.target_session_label || "UTC+8 交易时段视图"}`;
+      const metaBits = [];
+      if (snap.dedup_merged) metaBits.push(`跨源合并 ${snap.dedup_merged}`);
+      if (snap.stale_skipped) metaBits.push(`过滤>48h旧闻 ${snap.stale_skipped}`);
+      if (snap.superseded_count) metaBits.push(`政策反转覆盖 ${snap.superseded_count}`);
+      document.getElementById("session-meta-pills").textContent =
+        metaBits.length ? metaBits.join(" · ") : `规则 ${snap.rules_version}`;
+
+      document.getElementById("kpi-valid").textContent = `${snap.fresh_events} / ${snap.carried_events}`;
+      document.getElementById("kpi-noise").textContent = `新增 ${snap.fresh_events} · 存续 ${snap.carried_events} · 滤噪 ${snap.noise_events}`;
 
       document.getElementById("kpi-pol").textContent = `🟢${snap.pos_total} 🔴${snap.neg_total}`;
       document.getElementById("kpi-pol-sub").textContent = `混合 🟡${snap.mixed_total} · 中性 ⚪${snap.neu_total}`;
@@ -436,7 +652,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
           `${topBull.net_score >= 0 ? "+" : ""}${Math.round(topBull.net_score)} vs ${topBear.net_score >= 0 ? "+" : ""}${Math.round(topBear.net_score)}`;
       } else {
         document.getElementById("kpi-leaders").textContent = "暂无明显分歧";
-        document.getElementById("kpi-leaders-sub").textContent = "等待更多非中性催化";
+        document.getElementById("kpi-leaders-sub").textContent = "当前窗口暂无有效行业催化";
       }
     }
 
@@ -444,7 +660,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const snap = currentSnapshot();
       const stage = document.getElementById("chart-stage");
       if (!snap || !snap.sectors.length) {
-        stage.innerHTML = `<div class="empty">当前日期与时段暂无有效行业催化事件。</div>`;
+        stage.innerHTML = `<div class="empty">当前日期与交易窗口暂无有效行业催化事件（可切换至「综合存续」查看未消化主线）。</div>`;
         return;
       }
 
@@ -542,6 +758,11 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       `;
     }
 
+    function fmtUtc8Short(iso) {
+      if (!iso) return "-";
+      return String(iso).slice(5, 16).replace("T", " ");
+    }
+
     function renderEvents() {
       const snap = currentSnapshot();
       const stage = document.getElementById("events-stage");
@@ -556,12 +777,12 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (state.selectedSector) {
         targetRows = snap.sectors.filter(s => s.sector === state.selectedSector);
         const row = targetRows[0];
-        titleEl.textContent = `📂 ${state.selectedSector} · 事件拆解（点击该行业可取消筛选）`;
+        titleEl.textContent = `📂 ${state.selectedSector} · 事件拆解（再次点击取消筛选）`;
         subEl.textContent = row
           ? `多头 +${Math.round(row.bull_score)} ｜ 空头 -${Math.round(row.bear_score)} ｜ 净值 ${row.net_score >= 0 ? "+" : ""}${Math.round(row.net_score)} ｜ 基准 ${row.etf_symbol}`
           : "";
       } else {
-        titleEl.textContent = "📰 全市场事件拆解（按影响权重排序）";
+        titleEl.textContent = "📰 全市场事件拆解（按有效衰减权重排序 · 全部时间已统一为 UTC+8）";
         subEl.textContent = "点击上方任意行业柱状条可聚焦单行业";
       }
 
@@ -569,7 +790,6 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       let events = [];
       for (const row of targetRows) {
         for (const ev of row.events) {
-          const key = ev.event_id + "|" + row.sector;
           if (!state.selectedSector && seen.has(ev.event_id)) continue;
           seen.add(ev.event_id);
           events.push({ ...ev, _sector: row.sector });
@@ -578,6 +798,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const q = (document.getElementById("search-input").value || "").trim().toLowerCase();
       events = events.filter(ev => {
+        if (state.polFilter === "fresh" && !ev.is_fresh) return false;
         if (state.polFilter === "positive" && ev.fact_polarity !== "positive") return false;
         if (state.polFilter === "negative" && ev.fact_polarity !== "negative") return false;
         if (state.polFilter === "unexpected" && !ev.is_unexpected) return false;
@@ -588,7 +809,11 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         return true;
       });
 
-      events.sort((a, b) => ((b.bull_delta + b.bear_delta) - (a.bull_delta + a.bear_delta)) || b.captured_at.localeCompare(a.captured_at));
+      events.sort((a, b) =>
+        ((a.superseded ? 1 : 0) - (b.superseded ? 1 : 0)) ||
+        ((b.bull_delta + b.bear_delta) - (a.bull_delta + a.bear_delta)) ||
+        b.captured_at.localeCompare(a.captured_at)
+      );
 
       if (!events.length) {
         stage.innerHTML = `<div class="empty">当前筛选条件下暂无匹配事件。</div>`;
@@ -603,8 +828,14 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         const nums = (ev.key_numbers || []).slice(0, 3).map(n => `<span class="pill">🔢 ${esc(n)}</span>`).join("");
         const tags = (ev.tags || []).slice(0, 3).map(t => `<span class="pill">#${esc(t)}</span>`).join("");
         const srcBadge = (ev.source_count && ev.source_count > 1) ? `<span class="pill">${ev.source_count}源报道</span>` : "";
-        const unexp = ev.is_unexpected ? `<span class="badge warn">⚡突发</span>` : "";
-        return `<div class="ev-item">
+        const decayBadge = ev.is_fresh
+          ? `<span class="pill fresh">⚡未开盘增量</span>`
+          : `<span class="pill">⏳留存 ${Math.round((ev.decay_factor || 1) * 100)}% · T-${ev.sessions_elapsed}</span>`;
+        const revBadge = ev.superseded
+          ? `<span class="pill rev">🔄 已覆盖${ev.superseded_by ? "：" + esc(ev.superseded_by) : ""}</span>`
+          : "";
+        const unexp = ev.is_unexpected ? `<span class="badge warn">🔥突发</span>` : "";
+        return `<div class="ev-item ${ev.superseded ? "superseded" : ""}">
           <div class="ev-top">
             <a class="ev-title" href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${icon} ${esc(ev.summary || ev.title)}</a>
             <span class="num ${deltaCls}" style="flex-shrink:0;">${deltaStr}</span>
@@ -613,11 +844,13 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             <span class="pill">${esc(ev._sector)}</span>
             <span class="pill">${esc(TYPE_ZH[ev.event_type] || ev.event_type)}</span>
             <span class="pill">${esc(CONFIRM_ZH[ev.confirmation_level] || ev.confirmation_level)}</span>
+            ${decayBadge}
+            ${revBadge}
             ${srcBadge}
             ${unexp}
             ${nums}
             ${tags}
-            <span>🕒 ${esc((ev.captured_at || "").slice(11, 19))} · ${esc(ev.source)}</span>
+            <span>🕒 发布 ${esc(fmtUtc8Short(ev.published_at))} · 捕获 ${esc(fmtUtc8Short(ev.captured_at))} (UTC+8) · ${esc(ev.source)}</span>
           </div>
         </div>`;
       }).join("");
@@ -625,6 +858,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function renderAll() {
       updateSegActive();
+      document.getElementById("data-updated").textContent = String(DATA.generated_at || "").replace("T", " ");
       const snap = currentSnapshot();
       if (snap) {
         renderKpis(snap);
@@ -636,32 +870,17 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       renderChart();
       renderEvents();
       document.getElementById("footer-meta").textContent =
-        `Event Radar · 零大模型确定性聚合（${DATA.rules_version}）· 数据生成于 ${DATA.generated_at} · 仅供客观事实复盘，非投资建议`;
+        `Event Radar · 零大模型确定性聚合（${DATA.rules_version}）· 全部时间戳统一 UTC+08:00 · 生成于 ${DATA.generated_at} · 仅供客观事实复盘，非投资建议`;
     }
 
     initDateSelect();
     renderAll();
+    updateClockAndSchedule();
+    setInterval(updateClockAndSchedule, 1000);
   </script>
 </body>
 </html>
 """
-
-
-def _filter_pairs_by_window(
-    pairs: list[tuple[L0Event, L1Fact | None]],
-    window: str,
-) -> list[tuple[L0Event, L1Fact | None]]:
-    if window == "full":
-        return pairs
-    out: list[tuple[L0Event, L1Fact | None]] = []
-    for ev, fact in pairs:
-        t = parse_iso_datetime(ev.captured_at).astimezone(UTC_PLUS_8).time()
-        if window == "morning" and t >= time(12, 0, 0):
-            continue
-        if window == "evening" and t < time(12, 0, 0):
-            continue
-        out.append((ev, fact))
-    return out
 
 
 def build_html_dashboard(
@@ -671,28 +890,44 @@ def build_html_dashboard(
     max_days: int = 30,
     max_events_per_sector: int = 40,
 ) -> dict[str, Any]:
-    """Generate standalone zero-CDN interactive HTML sentiment dashboard in views/ and docs/."""
+    """Generate standalone zero-CDN interactive HTML sentiment dashboard + meta.json in views/ and docs/."""
     smap = sector_map or SectorMap.load()
+    rules = load_sentiment_rules(rules_path)
+    lookback_days = int(rules.get("freshness", {}).get("rolling_lookback_days", 7))
     all_dates = sorted(store.list_dates("l0"), reverse=True)[:max_days]
 
+    # Preload L0 + L1 once across the full span (oldest date - lookback_days .. newest date) for fast rendering
+    all_pairs: list[tuple[L0Event, L1Fact | None]] = []
+    if all_dates:
+        earliest = (date.fromisoformat(all_dates[-1]) - timedelta(days=lookback_days + 2)).isoformat()
+        latest = all_dates[0]
+        l0_all = list(store.iter_l0(date_from=earliest, date_to=latest))
+        l1_by_id: dict[str, L1Fact] = {
+            f.event_id: f for f in store.iter_l1(date_from=earliest, date_to=latest)
+        }
+        all_pairs = [(ev, l1_by_id.get(ev.event_id)) for ev in l0_all]
+
     snapshots_by_date: dict[str, dict[str, Any]] = {}
-    rules_version = "sentiment-v1"
+    rules_version = str(rules.get("version", "sentiment-v2"))
 
     for date_str in all_dates:
-        l0_events = list(store.iter_l0(date_from=date_str, date_to=date_str))
-        l1_by_id: dict[str, L1Fact] = {
-            f.event_id: f for f in store.iter_l1(date_from=date_str, date_to=date_str)
-        }
-        day_pairs = [(ev, l1_by_id.get(ev.event_id)) for ev in l0_events]
         win_map: dict[str, Any] = {}
-        for win in ("full", "morning", "evening"):
-            win_pairs = _filter_pairs_by_window(day_pairs, win)
+        for win in ("rolling", "pre_open", "session_day", "post_close"):
+            spec = build_session_window_spec(
+                date_str=date_str,
+                window=win,
+                lookback_days=lookback_days,
+            )
+            win_pairs = filter_pairs_for_window(all_pairs, spec)
             snap = compute_market_sentiment(
                 pairs=win_pairs,
                 date_str=date_str,
                 window=win,
                 rules_path=rules_path,
                 sector_map=smap,
+                as_of_utc8=spec.as_of_utc8,
+                apply_decay=spec.apply_decay,
+                target_session_label=spec.target_session_label,
             )
             rules_version = snap.rules_version
             win_map[win] = snap.to_dict(max_events_per_sector=max_events_per_sector)
@@ -707,21 +942,38 @@ def build_html_dashboard(
     }
     json_blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html_content = _DASHBOARD_HTML_TEMPLATE.replace("__EVENT_RADAR_DATA__", json_blob)
+    meta_content = json.dumps(
+        {
+            "generated_at": generated_at,
+            "rules_version": rules_version,
+            "latest_date": all_dates[0] if all_dates else "",
+            "dates_included": len(all_dates),
+        },
+        ensure_ascii=False,
+        indent=2,
+    ) + "\n"
 
     store.guard.assert_clean(html_content, context="dashboard_html")
+    store.guard.assert_clean(meta_content, context="dashboard_meta")
 
     views_html_path = store.data_dir / "views" / "dashboard.html"
+    views_meta_path = store.data_dir / "views" / "meta.json"
     docs_html_path = store.data_dir / "docs" / "index.html"
+    docs_meta_path = store.data_dir / "docs" / "meta.json"
     nojekyll_path = store.data_dir / "docs" / ".nojekyll"
 
     for target in (views_html_path, docs_html_path):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(html_content, encoding="utf-8")
+    for target in (views_meta_path, docs_meta_path):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(meta_content, encoding="utf-8")
     nojekyll_path.write_text("", encoding="utf-8")
 
     return {
         "dates_included": len(all_dates),
         "views_dashboard": str(views_html_path),
         "pages_index": str(docs_html_path),
+        "pages_meta": str(docs_meta_path),
         "bytes": len(html_content.encode("utf-8")),
     }

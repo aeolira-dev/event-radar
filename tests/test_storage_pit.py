@@ -27,7 +27,49 @@ class TestStorageAndPit(unittest.TestCase):
         self.assertLessEqual(len(ev.snippet), SNIPPET_MAX_LEN)
         self.assertEqual(ev.url, "https://nvidianews.nvidia.com/post/1")
         self.assertEqual(ev.captured_at, "2026-12-09T09:15:30+08:00")
-        self.assertEqual(ev.published_at, "2026-12-09T01:00:00+00:00")
+        self.assertEqual(ev.published_at, "2026-12-09T09:00:00+08:00")
+
+    def test_overseas_timestamps_unified_to_utc8(self) -> None:
+        from event_radar.models import normalize_timestamp_iso
+
+        fb = "2026-12-09T00:00:00+08:00"
+        # ISO-8601 US Eastern (-05:00) -> UTC+8 (+13h)
+        self.assertEqual(
+            normalize_timestamp_iso("2026-12-08T16:30:00-05:00", fb),
+            "2026-12-09T05:30:00+08:00",
+        )
+        # RFC 2822 EST / PST / GMT -> UTC+8
+        self.assertEqual(
+            normalize_timestamp_iso("Tue, 08 Dec 2026 16:00:00 EST", fb),
+            "2026-12-09T05:00:00+08:00",
+        )
+        self.assertEqual(
+            normalize_timestamp_iso("Tue, 08 Dec 2026 13:00:00 PST", fb),
+            "2026-12-09T05:00:00+08:00",
+        )
+        self.assertEqual(
+            normalize_timestamp_iso("Tue, 08 Dec 2026 21:00:00 GMT", fb),
+            "2026-12-09T05:00:00+08:00",
+        )
+        # Naive English timestamp defaults to UTC -> UTC+8; naive Chinese defaults to UTC+8
+        ev_en = RawFeedItem(
+            source="rss:bloomberg_tech",
+            url="https://example.com/tz/en",
+            title="US Tech Update",
+            snippet="Sample",
+            published_at="2026-12-09 01:00:00",
+            lang="en",
+        ).to_l0_event(captured_at="2026-12-09T10:00:00+08:00")
+        ev_zh = RawFeedItem(
+            source="flash:cls",
+            url="https://example.com/tz/zh",
+            title="A股快讯",
+            snippet="示例",
+            published_at="2026-12-09 09:00:00",
+            lang="zh",
+        ).to_l0_event(captured_at="2026-12-09T10:00:00+08:00")
+        self.assertEqual(ev_en.published_at, "2026-12-09T09:00:00+08:00")
+        self.assertEqual(ev_zh.published_at, "2026-12-09T09:00:00+08:00")
 
     def test_l0_append_only_immutability_and_triple_dedup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

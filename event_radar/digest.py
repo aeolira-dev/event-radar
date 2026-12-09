@@ -5,14 +5,21 @@ from __future__ import annotations
 import html
 import os
 from collections import defaultdict
-from datetime import time
+from datetime import date, timedelta
 from typing import Any
 
-from event_radar.models import UTC_PLUS_8, L0Event, L1Fact, now_utc8, parse_iso_datetime
+from event_radar.models import L0Event, L1Fact, now_utc8, parse_iso_utc8
 from event_radar.sentiment import (
     compute_market_sentiment,
+    load_sentiment_rules,
     render_sentiment_markdown_table,
     render_telegram_sentiment_bar_html,
+)
+from event_radar.sessions import (
+    SessionWindowSpec,
+    build_session_window_spec,
+    filter_pairs_for_window,
+    publish_lag_hours,
 )
 from event_radar.storage import JsonlArchiveStore
 
@@ -46,23 +53,50 @@ def _load_window_pairs(
     store: JsonlArchiveStore,
     date_str: str | None = None,
     window: str = "full",
-) -> tuple[str, list[tuple[L0Event, L1Fact | None]]]:
+) -> tuple[str, list[tuple[L0Event, L1Fact | None]], SessionWindowSpec]:
     target_date = date_str or now_utc8().strftime("%Y-%m-%d")
-    l0_events = list(store.iter_l0(date_from=target_date, date_to=target_date))
+    rules = load_sentiment_rules()
+    lookback_days = int(rules.get("freshness", {}).get("rolling_lookback_days", 7))
+    spec = build_session_window_spec(
+        date_str=target_date,
+        window=window,
+        lookback_days=lookback_days,
+    )
+    # Load the date shards spanning [spec.start_utc8.date(), target_date]
+    start_shard = min(spec.start_utc8.date(), date.fromisoformat(target_date)).isoformat()
+    end_shard = max(spec.end_utc8.date(), date.fromisoformat(target_date)).isoformat()
+
+    l0_events = list(store.iter_l0(date_from=start_shard, date_to=end_shard))
     l1_by_id: dict[str, L1Fact] = {}
-    for fact in store.iter_l1(date_from=target_date, date_to=target_date):
+    for fact in store.iter_l1(date_from=start_shard, date_to=end_shard):
         l1_by_id[fact.event_id] = fact
 
-    filtered_pairs: list[tuple[L0Event, L1Fact | None]] = []
-    for ev in l0_events:
-        dt = parse_iso_datetime(ev.captured_at).astimezone(UTC_PLUS_8)
-        t = dt.time()
-        if window == "morning" and t >= time(12, 0, 0):
+    all_pairs = [(ev, l1_by_id.get(ev.event_id)) for ev in l0_events]
+    filtered_pairs = filter_pairs_for_window(all_pairs, spec)
+    return target_date, filtered_pairs, spec
+
+
+def _filter_fresh_highlights(
+    pairs: list[tuple[L0Event, L1Fact | None]],
+    target_date: str,
+    window: str,
+    max_publish_lag_hours: float = 48.0,
+) -> list[tuple[L0Event, L1Fact | None]]:
+    """Keep fresh non-stale items within the current headline horizon (excluding >48h cold-start old articles)."""
+    d = date.fromisoformat(target_date)
+    # For rolling/morning/evening/full headline lists, highlight fresh events from target_date or previous trading evening
+    cutoff_date = (d - timedelta(days=1)).isoformat() if window in ("pre_open", "morning", "session_day") else target_date
+    out: list[tuple[L0Event, L1Fact | None]] = []
+    for ev, fact in pairs:
+        if max_publish_lag_hours > 0 and publish_lag_hours(ev) > max_publish_lag_hours:
             continue
-        if window == "evening" and t < time(12, 0, 0):
+        cap_date = parse_iso_utc8(ev.captured_at).strftime("%Y-%m-%d")
+        if window in ("rolling", "full", "evening") and cap_date < target_date:
             continue
-        filtered_pairs.append((ev, l1_by_id.get(ev.event_id)))
-    return target_date, filtered_pairs
+        if cap_date < cutoff_date:
+            continue
+        out.append((ev, fact))
+    return out
 
 
 def _headline_for_display(ev: L0Event, fact: L1Fact | None) -> str:
@@ -83,7 +117,7 @@ def _rank_pair(pair: tuple[L0Event, L1Fact]) -> tuple[int, int, int, str]:
         _LINK_PRIORITY.get(fact.a_share_link_level, 9),
         _CONFIRM_PRIORITY.get(fact.confirmation_level, 9),
         0 if fact.key_numbers else 1,
-        ev.captured_at,
+        parse_iso_utc8(ev.captured_at).isoformat(),
     )
 
 
@@ -93,12 +127,31 @@ def render_daily_digest(
     window: str = "full",
     max_items_per_section: int = 20,
 ) -> tuple[str, dict[str, int]]:
-    """Render a clean human-readable Markdown digest for CLI/file reading."""
-    target_date, filtered_pairs = _load_window_pairs(store, date_str=date_str, window=window)
+    """Render a clean human-readable Markdown digest aligned to A-share trading sessions (UTC+8)."""
+    target_date, filtered_pairs, spec = _load_window_pairs(store, date_str=date_str, window=window)
+    rules = load_sentiment_rules()
+    max_lag_h = float(rules.get("freshness", {}).get("max_publish_lag_hours", 48.0))
 
-    total = len(filtered_pairs)
-    noise_count = sum(1 for _ev, f in filtered_pairs if f is not None and f.is_noise)
-    valid_pairs = [(ev, f) for ev, f in filtered_pairs if f is None or not f.is_noise]
+    # For daily summary counts & headline sections, focus on the target date / session slice without stale old posts
+    headline_pairs = _filter_fresh_highlights(
+        filtered_pairs,
+        target_date=target_date,
+        window=window,
+        max_publish_lag_hours=max_lag_h,
+    )
+    # Count raw items on target_date (for full/rolling) or session slice so total reflects actual day archive
+    day_pairs = [
+        p
+        for p in filtered_pairs
+        if (
+            window in ("pre_open", "session_day", "post_close")
+            or parse_iso_utc8(p[0].captured_at).strftime("%Y-%m-%d") == target_date
+        )
+    ]
+
+    total = len(day_pairs)
+    noise_count = sum(1 for _ev, f in day_pairs if f is not None and f.is_noise)
+    valid_pairs = [(ev, f) for ev, f in headline_pairs if f is None or not f.is_noise]
 
     high_signal: list[tuple[L0Event, L1Fact]] = []
     risk_items: list[tuple[L0Event, L1Fact]] = []
@@ -123,16 +176,21 @@ def render_daily_digest(
     high_signal.sort(key=_rank_pair)
     risk_items.sort(key=_rank_pair)
 
-    sentiment = compute_market_sentiment(filtered_pairs, date_str=target_date, window=window)
+    sentiment = compute_market_sentiment(
+        filtered_pairs,
+        date_str=target_date,
+        window=window,
+        as_of_utc8=spec.as_of_utc8,
+        apply_decay=spec.apply_decay,
+        target_session_label=spec.target_session_label,
+    )
     sentiment_table = render_sentiment_markdown_table(sentiment)
 
-    window_label = {"full": "全天日报", "morning": "早间简报", "evening": "晚间简报"}.get(
-        window, window
-    )
     lines: list[str] = [
-        f"# Event Radar · {target_date}（{window_label}）",
+        f"# Event Radar · {target_date}（{spec.display_label}）",
         "",
-        f"> 归档总数: **{total}** | 有效事件: **{len(valid_pairs)}** | 噪点过滤: **{noise_count}** | 突发线索: **{len(high_signal)}** | 风险排雷: **{len(risk_items)}**",
+        f"> 🎯 **{spec.target_session_label}** | 统一时区 `UTC+08:00`",
+        f"> 当期归档: **{total}** | 新鲜有效: **{len(valid_pairs)}** | 噪点过滤: **{noise_count}** | 突发线索: **{len(high_signal)}** | 风险排雷: **{len(risk_items)}**",
         "",
     ]
     if sentiment_table:
@@ -149,9 +207,10 @@ def render_daily_digest(
             tags = " ".join(f"#{t}" for t in fact.tags) if fact.tags else ""
             nums = f" | 数值: {', '.join(fact.key_numbers)}" if fact.key_numbers else ""
             headline = _headline_for_display(ev, fact)
+            cap_hm = parse_iso_utc8(ev.captured_at).strftime("%H:%M:%S")
             lines.append(
                 f"- {icon} **[{fact.event_type} · {conf}]** [{headline}]({ev.url}) "
-                f"（行业/标的: {targets}{nums} {tags} · `{ev.captured_at[11:19]}`）"
+                f"（行业/标的: {targets}{nums} {tags} · `{cap_hm}`）"
             )
     lines.append("")
 
@@ -162,8 +221,9 @@ def render_daily_digest(
         for ev, fact in risk_items[:max_items_per_section]:
             targets = ", ".join(fact.linked_targets) if fact.linked_targets else "-"
             headline = _headline_for_display(ev, fact)
+            cap_hm = parse_iso_utc8(ev.captured_at).strftime("%H:%M:%S")
             lines.append(
-                f"- ⚠️ [{headline}]({ev.url})（标的/行业: {targets} · `{ev.source}` · `{ev.captured_at[11:19]}`）"
+                f"- ⚠️ [{headline}]({ev.url})（标的/行业: {targets} · `{ev.source}` · `{cap_hm}`）"
             )
     lines.append("")
 
@@ -187,7 +247,8 @@ def render_daily_digest(
         for ev, fact in other_items[:max_items_per_section]:
             tag = f"{fact.origin_market}/{fact.event_type}" if fact else "L0-only"
             headline = _headline_for_display(ev, fact)
-            lines.append(f"- `[{tag}]` [{headline}]({ev.url})（`{ev.captured_at[11:19]}`）")
+            cap_hm = parse_iso_utc8(ev.captured_at).strftime("%H:%M:%S")
+            lines.append(f"- `[{tag}]` [{headline}]({ev.url})（`{cap_hm}`）")
         lines.append("")
 
     stats = {
@@ -196,6 +257,8 @@ def render_daily_digest(
         "noise": noise_count,
         "high_signal": len(high_signal),
         "risk": len(risk_items),
+        "stale_skipped": sentiment.stale_skipped,
+        "superseded": sentiment.superseded_count,
     }
     return "\n".join(lines).strip() + "\n", stats
 
@@ -278,8 +341,18 @@ def _resolve_dashboard_url(
             base = f"https://{owner}.github.io/{name}/"
     if not base:
         return ""
+    # Map CLI window names to the 4 dashboard tabs cleanly
+    dash_win = {
+        "rolling": "rolling",
+        "pre_open": "pre_open",
+        "session_day": "session_day",
+        "post_close": "post_close",
+        "morning": "rolling",
+        "evening": "rolling",
+        "full": "rolling",
+    }.get(window, "rolling")
     sep = "&" if "?" in base else "?"
-    return f"{base}{sep}date={target_date}&window={window}"
+    return f"{base}{sep}date={target_date}&window={dash_win}"
 
 
 def render_telegram_digest_html(
@@ -297,12 +370,29 @@ def render_telegram_digest_html(
     use_webapp: bool | None = None,
     max_chars: int = 3800,
 ) -> tuple[list[str], dict[str, int], dict[str, Any] | None]:
-    """Render a strictly single-message curated Telegram HTML briefing with clean native card & buttons."""
-    target_date, filtered_pairs = _load_window_pairs(store, date_str=date_str, window=window)
+    """Render a strictly single-message curated Telegram HTML briefing aligned to A-share trading sessions."""
+    target_date, filtered_pairs, spec = _load_window_pairs(store, date_str=date_str, window=window)
+    rules = load_sentiment_rules()
+    max_lag_h = float(rules.get("freshness", {}).get("max_publish_lag_hours", 48.0))
 
-    total = len(filtered_pairs)
-    noise_count = sum(1 for _ev, f in filtered_pairs if f is not None and f.is_noise)
-    valid_pairs = [(ev, f) for ev, f in filtered_pairs if f is None or not f.is_noise]
+    headline_pairs = _filter_fresh_highlights(
+        filtered_pairs,
+        target_date=target_date,
+        window=window,
+        max_publish_lag_hours=max_lag_h,
+    )
+    day_pairs = [
+        p
+        for p in filtered_pairs
+        if (
+            window in ("pre_open", "session_day", "post_close")
+            or parse_iso_utc8(p[0].captured_at).strftime("%Y-%m-%d") == target_date
+        )
+    ]
+
+    total = len(day_pairs)
+    noise_count = sum(1 for _ev, f in day_pairs if f is not None and f.is_noise)
+    valid_pairs = [(ev, f) for ev, f in headline_pairs if f is None or not f.is_noise]
 
     high_signal: list[tuple[L0Event, L1Fact]] = []
     risk_items: list[tuple[L0Event, L1Fact]] = []
@@ -321,10 +411,13 @@ def render_telegram_digest_html(
     high_signal.sort(key=_rank_pair)
     risk_items.sort(key=_rank_pair)
 
-    sentiment = compute_market_sentiment(filtered_pairs, date_str=target_date, window=window)
-
-    window_label = {"full": "全天日报", "morning": "早间简报", "evening": "晚间简报"}.get(
-        window, window
+    sentiment = compute_market_sentiment(
+        filtered_pairs,
+        date_str=target_date,
+        window=window,
+        as_of_utc8=spec.as_of_utc8,
+        apply_decay=spec.apply_decay,
+        target_session_label=spec.target_session_label,
     )
     ranked_sectors = sorted(by_sector.items(), key=lambda kv: (-len(kv[1]), kv[0]))
 
@@ -337,8 +430,9 @@ def render_telegram_digest_html(
     ) -> str:
         blocks: list[str] = [
             (
-                f"<b>📡 Event Radar · {html.escape(target_date)}（{html.escape(window_label)}）</b>\n"
-                f"📊 归档 <b>{total}</b> 条 · 有效 <b>{len(valid_pairs)}</b> · "
+                f"<b>📡 Event Radar · {html.escape(target_date)}（{html.escape(spec.display_label)}）</b>\n"
+                f"🎯 <i>{html.escape(spec.target_session_label)}</i>\n"
+                f"📊 归档 <b>{total}</b> 条 · 新鲜有效 <b>{len(valid_pairs)}</b> · "
                 f"突发 <b>{len(high_signal)}</b> · 风险 <b>{len(risk_items)}</b> · 滤噪 {noise_count}"
             )
         ]
@@ -364,11 +458,12 @@ def render_telegram_digest_html(
                     if fact.key_numbers
                     else ""
                 )
-                meta = f"└ [{sec_str}·{conf}]{num_str} {tag_str} · <a href=\"{url_esc}\">原文</a>"
+                cap_hm = parse_iso_utc8(ev.captured_at).strftime("%H:%M")
+                meta = f"└ [{sec_str}·{conf}·{cap_hm}]{num_str} {tag_str} · <a href=\"{url_esc}\">原文</a>"
                 lead_lines.append(f"{icon} <b>{summary}</b>\n{meta.strip()}")
             blocks.append("\n".join(lead_lines))
         else:
-            blocks.append("<b>⚡ 核心突发线索</b>\n今日该时段暂无触发高关联突发门禁的事件。")
+            blocks.append("<b>⚡ 核心突发线索</b>\n当前窗口暂无触发高关联突发门禁的新鲜事件。")
 
         if risk_items and lim_risk > 0:
             risk_lines = [
@@ -399,7 +494,6 @@ def render_telegram_digest_html(
 
         return "\n\n".join(blocks)
 
-    # Progressively tighten counts if an unusually busy day exceeds max_chars -> ALWAYS 1 single message!
     single_message = ""
     tiers = [
         (max_high_signal, max_risk, max_sectors, max_per_sector, max_sentiment_bars),
@@ -480,6 +574,8 @@ def render_telegram_digest_html(
         "noise": noise_count,
         "high_signal": len(high_signal),
         "risk": len(risk_items),
+        "stale_skipped": sentiment.stale_skipped,
+        "superseded": sentiment.superseded_count,
         "telegram_pages": 1,
         "telegram_chars": len(single_message),
     }
@@ -497,18 +593,23 @@ def render_telegram_sentiment_photo(
     """Render optional in-memory HD diverging bar card PNG + concise caption + dashboard button."""
     from event_radar.chart_card import render_sentiment_card_png
 
-    target_date, filtered_pairs = _load_window_pairs(store, date_str=date_str, window=window)
-    sentiment = compute_market_sentiment(filtered_pairs, date_str=target_date, window=window)
+    target_date, filtered_pairs, spec = _load_window_pairs(store, date_str=date_str, window=window)
+    sentiment = compute_market_sentiment(
+        filtered_pairs,
+        date_str=target_date,
+        window=window,
+        as_of_utc8=spec.as_of_utc8,
+        apply_decay=spec.apply_decay,
+        target_session_label=spec.target_session_label,
+    )
     png_bytes = render_sentiment_card_png(sentiment)
     if not png_bytes:
         return None, "", None
 
-    window_label = {"full": "全天简报", "morning": "早间简报", "evening": "晚间简报"}.get(
-        window, window
-    )
     caption = (
-        f"<b>📊 Event Radar · {html.escape(target_date)}（{html.escape(window_label)}）</b>\n"
-        f"全市场状态：<b>{html.escape(sentiment.market_regime)}</b> · "
+        f"<b>📊 Event Radar · {html.escape(target_date)}（{html.escape(spec.display_label)}）</b>\n"
+        f"🎯 {html.escape(spec.target_session_label)}\n"
+        f"状态：<b>{html.escape(sentiment.market_regime)}</b> · "
         f"🟢 利多 {sentiment.pos_total} · 🔴 利空 {sentiment.neg_total} · 🟡 混合 {sentiment.mixed_total}"
     )
 

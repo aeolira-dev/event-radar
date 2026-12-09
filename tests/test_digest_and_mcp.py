@@ -127,7 +127,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertTrue(
                 rows[0][0]["url"].startswith("https://aeolira-dev.github.io/event-radar-data/?date=")
             )
-            self.assertIn("&window=full", rows[0][0]["url"])
+            self.assertIn("&window=rolling", rows[0][0]["url"])
             # Row 1: GitHub Markdown views
             self.assertEqual(len(rows[1]), 2)
             self.assertEqual(rows[1][0]["text"], "📰 今日完整日报")
@@ -243,17 +243,30 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertTrue((data_dir / "views" / "by_sector" / "AI算力.md").is_file())
             self.assertTrue((data_dir / "views" / "daily" / dates[0][:4] / f"{dates[0]}.md").is_file())
 
-            # Zero-CDN standalone HTML dashboard + GitHub Pages mirror + .nojekyll
+            # Zero-CDN standalone HTML dashboard + GitHub Pages mirror + meta.json + .nojekyll
             views_html = data_dir / "views" / "dashboard.html"
+            views_meta = data_dir / "views" / "meta.json"
             pages_html = data_dir / "docs" / "index.html"
+            pages_meta = data_dir / "docs" / "meta.json"
             nojekyll = data_dir / "docs" / ".nojekyll"
             self.assertTrue(views_html.is_file())
+            self.assertTrue(views_meta.is_file())
             self.assertTrue(pages_html.is_file())
+            self.assertTrue(pages_meta.is_file())
             self.assertTrue(nojekyll.is_file())
             html_text = pages_html.read_text(encoding="utf-8")
             self.assertEqual(views_html.read_text(encoding="utf-8"), html_text)
+            meta_obj = json.loads(pages_meta.read_text(encoding="utf-8"))
+            self.assertEqual(meta_obj["rules_version"], "sentiment-v2")
+            self.assertEqual(meta_obj["latest_date"], dates[0])
+            self.assertIn("+08:00", meta_obj["generated_at"])
             self.assertNotIn("__EVENT_RADAR_DATA__", html_text)
             self.assertIn("Event Radar · 分行业情绪面板", html_text)
+            self.assertIn("live-clock", html_text)
+            self.assertIn("sched-panel", html_text)
+            for tab_id in ("win-rolling", "win-pre_open", "win-session_day", "win-post_close"):
+                self.assertIn(tab_id, html_text)
+            self.assertIn("meta.json", html_text)
             self.assertIn(dates[0], html_text)
             self.assertNotIn("https://cdn.", html_text)
 
@@ -434,13 +447,254 @@ class TestDigestMcpAndCli(unittest.TestCase):
         md_table = render_sentiment_markdown_table(snap)
         self.assertLess(md_table.index("| 宏观与全市场 |"), md_table.index("| 半导体 |"))
         self.assertIn("| 半导体 | `512480.SH` |", md_table)
-        self.assertIn("跨源同事件合并 **1** 条", md_table)
+        self.assertIn("跨源合并 **1**", md_table)
 
         # Optional Pillow HD PNG card: returns valid PNG magic bytes when Pillow is installed, or None cleanly
         png_bytes = render_sentiment_card_png(snap)
         if png_bytes is not None:
             self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
             self.assertGreater(len(png_bytes), 5000)
+
+    def test_sentiment_v2_sessions_decay_stale_and_policy_reversal(self) -> None:
+        from datetime import datetime
+
+        from event_radar.models import UTC_PLUS_8, L1Fact, RawFeedItem
+        from event_radar.sentiment import compute_market_sentiment
+        from event_radar.sessions import (
+            build_session_window_spec,
+            count_completed_closes,
+            filter_pairs_for_window,
+        )
+
+        # 1. Weekend freeze & A-share 15:00 close-bell counting (2026-12-11 Fri -> 2026-12-14 Mon)
+        fri_eve = datetime(2026, 12, 11, 20, 0, 0, tzinfo=UTC_PLUS_8)
+        mon_pre = datetime(2026, 12, 14, 8, 30, 0, tzinfo=UTC_PLUS_8)
+        mon_mid = datetime(2026, 12, 14, 10, 30, 0, tzinfo=UTC_PLUS_8)
+        mon_close = datetime(2026, 12, 14, 15, 0, 0, tzinfo=UTC_PLUS_8)
+        mon_eve = datetime(2026, 12, 14, 20, 30, 0, tzinfo=UTC_PLUS_8)
+        mon_post = datetime(2026, 12, 14, 16, 30, 0, tzinfo=UTC_PLUS_8)
+        tue_pre = datetime(2026, 12, 15, 8, 30, 0, tzinfo=UTC_PLUS_8)
+
+        self.assertEqual(count_completed_closes(fri_eve, mon_pre), 0)
+        self.assertEqual(count_completed_closes(mon_mid, mon_close), 0)
+        self.assertEqual(count_completed_closes(mon_mid, mon_eve), 1)
+        self.assertEqual(count_completed_closes(mon_post, tue_pre), 0)
+
+        def _mk(
+            idx: int,
+            *,
+            source: str,
+            title: str,
+            summary: str,
+            captured_at: str,
+            published_at: str | None = None,
+            event_type: str = "policy_macro",
+            polarity: str = "positive",
+            confirm: str = "official",
+            scope: str = "macro",
+            sectors: list[str] | None = None,
+            entities: list[str] | None = None,
+        ) -> tuple:
+            ev = RawFeedItem(
+                source=source,
+                url=f"https://example.com/v2/{idx}",
+                title=title,
+                snippet=summary,
+                published_at=published_at or captured_at,
+            ).to_l0_event(captured_at=captured_at)
+            fact = L1Fact(
+                event_id=ev.event_id,
+                extracted_at=captured_at,
+                model_version="deepseek-flash",
+                schema_version="l1.v2",
+                is_noise=False,
+                event_type=event_type,
+                is_unexpected=True,
+                origin_market="Global_macro" if scope == "macro" else "A_share",
+                entities=entities or [],
+                a_share_link_level="core_supply_chain",
+                linked_targets=sectors or [],
+                key_numbers=[],
+                fact_summary=summary,
+                sectors=sectors or [],
+                tags=["测试"],
+                fact_polarity=polarity,
+                confirmation_level=confirm,
+                impact_scope=scope,
+            )
+            return ev, fact
+
+        # 2. Strict trading-session slicing: pre_open vs session_day vs post_close on Wed 2026-12-09
+        p_prev_eve = _mk(
+            1,
+            source="flash:cls",
+            title="昨夜外盘大涨",
+            summary="昨夜隔夜科技股走强",
+            captured_at="2026-12-08T20:00:00+08:00",
+            sectors=["AI算力"],
+            scope="industry",
+        )
+        p_intra = _mk(
+            2,
+            source="flash:cls",
+            title="盘中晶圆代工涨价",
+            summary="盘中晶圆代工宣布提价",
+            captured_at="2026-12-09T10:30:00+08:00",
+            event_type="industry_supply",
+            sectors=["半导体"],
+            scope="industry",
+        )
+        p_post = _mk(
+            3,
+            source="cninfo:announcements",
+            title="盘后公告明日披露大单",
+            summary="盘后半导体龙头公告新增订单",
+            captured_at="2026-12-09T16:30:00+08:00",
+            published_at="2026-12-10T00:00:00+08:00",  # CNINFO negative lag (-7.5h) must be KEPT!
+            event_type="major_order",
+            sectors=["半导体"],
+            scope="industry",
+        )
+        all_3 = [p_prev_eve, p_intra, p_post]
+
+        pre_ids = {ev.event_id for ev, _ in filter_pairs_for_window(all_3, build_session_window_spec("2026-12-09", "pre_open"))}
+        day_ids = {ev.event_id for ev, _ in filter_pairs_for_window(all_3, build_session_window_spec("2026-12-09", "session_day"))}
+        post_ids = {ev.event_id for ev, _ in filter_pairs_for_window(all_3, build_session_window_spec("2026-12-09", "post_close"))}
+
+        self.assertEqual(pre_ids, {p_prev_eve[0].event_id})
+        self.assertEqual(day_ids, {p_prev_eve[0].event_id, p_intra[0].event_id})
+        self.assertNotIn(p_post[0].event_id, day_ids)  # Zero post-close bleed into today's session_day!
+        self.assertEqual(post_ids, {p_post[0].event_id})
+
+        # 3. Session-step decay + 48h stale cold-start guard + CNINFO negative-lag retention
+        p_stale = _mk(
+            4,
+            source="rss:openai",
+            title="Old cold-start blog post from last week",
+            summary="五天前旧文章不应参与今日情绪打分",
+            captured_at="2026-12-09T10:00:00+08:00",
+            published_at="2026-12-01T00:00:00Z",  # > 48h lag -> stale!
+            sectors=["AI算力"],
+            scope="industry",
+        )
+        p_pol_off = _mk(
+            5,
+            source="rss:sec_press",
+            title="央行官宣降准50bp",
+            summary="央行官宣全面降准释放长期流动性",
+            captured_at="2026-12-09T10:00:00+08:00",
+            event_type="policy_macro",
+            confirm="official",
+            sectors=["金融券商"],
+            scope="macro",
+        )
+        p_pol_med = _mk(
+            6,
+            source="flash:eastmoney",
+            title="媒体评论称流动性有望改善",
+            summary="财经媒体分析流动性边际改善",
+            captured_at="2026-12-09T10:15:00+08:00",
+            event_type="policy_macro",
+            confirm="media_reported",
+            sectors=["消费电子"],
+            scope="industry",
+        )
+        p_other = _mk(
+            7,
+            source="flash:sina",
+            title="行业协会常规交流活动",
+            summary="行业论坛常规交流分享",
+            captured_at="2026-12-09T10:20:00+08:00",
+            event_type="other",
+            confirm="media_reported",
+            sectors=["医药生物"],
+            scope="industry",
+        )
+
+        snap_decay = compute_market_sentiment(
+            [p_stale, p_pol_off, p_pol_med, p_other, p_post],
+            date_str="2026-12-09",
+            window="rolling",
+        )
+        self.assertEqual(snap_decay.stale_skipped, 1)
+        self.assertEqual(snap_decay.fresh_events, 1)  # p_post after 15:00 -> k=0
+        self.assertEqual(snap_decay.carried_events, 3)  # p_pol_off, p_pol_med, p_other -> k=1
+        by_sec_decay = {r.sector: r for r in snap_decay.sectors}
+        self.assertAlmostEqual(by_sec_decay["金融券商"].events[0].decay_factor, 0.75, places=2)
+        self.assertAlmostEqual(by_sec_decay["消费电子"].events[0].decay_factor, 0.35, places=2)
+        self.assertAlmostEqual(by_sec_decay["医药生物"].events[0].decay_factor, 0.20, places=2)
+        self.assertAlmostEqual(by_sec_decay["半导体"].events[0].decay_factor, 1.0, places=2)
+        self.assertTrue(by_sec_decay["半导体"].events[0].is_fresh)
+
+        # 4. Policy/macro topic reversal override & rumor-cannot-override-official guard
+        p_tariff_old = _mk(
+            8,
+            source="rss:bloomberg_markets",
+            title="US announces sweeping new tariffs on electronics imports",
+            summary="美国白宫威胁对进口电子产品加征新关税",
+            captured_at="2026-12-08T20:00:00+08:00",
+            event_type="policy_macro",
+            polarity="negative",
+            confirm="official",
+            scope="macro",
+        )
+        p_tariff_new = _mk(
+            9,
+            source="rss:bloomberg_markets",
+            title="White House exempts key semiconductors and electronics from tariff hike",
+            summary="美国白宫官宣对关键半导体与电子产品关税给予豁免暂缓",
+            captured_at="2026-12-09T09:00:00+08:00",
+            event_type="policy_macro",
+            polarity="positive",
+            confirm="official",
+            scope="macro",
+        )
+        snap_rev = compute_market_sentiment(
+            [p_tariff_old, p_tariff_new],
+            date_str="2026-12-09",
+            window="rolling",
+        )
+        self.assertEqual(snap_rev.superseded_count, 1)
+        rev_events = {e.event_id: e for r in snap_rev.sectors for e in r.events}
+        self.assertTrue(rev_events[p_tariff_old[0].event_id].superseded)
+        self.assertFalse(rev_events[p_tariff_new[0].event_id].superseded)
+        # Superseded old tariff bear score must be strongly discounted (<= 25% of new bull score)
+        self.assertLess(
+            rev_events[p_tariff_old[0].event_id].bear_delta,
+            rev_events[p_tariff_new[0].event_id].bull_delta * 0.25,
+        )
+
+        # Rumor must NEVER override an official policy announcement
+        p_fed_off = _mk(
+            10,
+            source="rss:fed_monetary",
+            title="Federal Reserve signals rates higher for longer",
+            summary="美联储官方声明维持利率高位偏鹰",
+            captured_at="2026-12-08T21:00:00+08:00",
+            event_type="policy_macro",
+            polarity="negative",
+            confirm="official",
+            scope="macro",
+        )
+        p_fed_rumor = _mk(
+            11,
+            source="flash:sina",
+            title="市场传闻称美联储或将紧急降息豁免紧缩",
+            summary="小作文传闻称美联储将意外紧急降息澄清鹰派立场",
+            captured_at="2026-12-09T11:00:00+08:00",
+            event_type="policy_macro",
+            polarity="positive",
+            confirm="rumor_or_commentary",
+            scope="macro",
+        )
+        snap_rumor = compute_market_sentiment(
+            [p_fed_off, p_fed_rumor],
+            date_str="2026-12-09",
+            window="rolling",
+        )
+        self.assertEqual(snap_rumor.superseded_count, 0)
+        fed_events = {e.event_id: e for r in snap_rumor.sectors for e in r.events}
+        self.assertFalse(fed_events[p_fed_off[0].event_id].superseded)
 
     def test_cli_doctor_and_extract_pit_guard(self) -> None:
         self.assertEqual(cli_main(["doctor"]), 0)

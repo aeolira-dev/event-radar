@@ -25,15 +25,19 @@ on:
           - digest
           - both
       digest_window:
-        description: "Digest window (auto / full / morning / evening)"
+        description: "Digest window (auto / rolling / pre_open / session_day / post_close / morning / evening / full)"
         required: false
         default: "auto"
         type: choice
         options:
           - auto
-          - full
+          - rolling
+          - pre_open
+          - session_day
+          - post_close
           - morning
           - evening
+          - full
       dry_run:
         description: "Dry-run notifications (still appends L0/L1 to data repo if new items exist)"
         required: false

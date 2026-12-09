@@ -428,7 +428,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_digest = sub.add_parser("digest", help="Render human-readable Markdown digest from daily JSONL.")
     p_digest.add_argument("--data-dir", default=default_data_dir)
     p_digest.add_argument("--date", default=None, help="Target date YYYY-MM-DD (UTC+8, default today)")
-    p_digest.add_argument("--window", choices=["full", "morning", "evening"], default="full")
+    p_digest.add_argument(
+        "--window",
+        choices=["rolling", "pre_open", "session_day", "post_close", "full", "morning", "evening"],
+        default="rolling",
+    )
     p_digest.add_argument("--out", default=None, help="Optional output Markdown file path")
     p_digest.add_argument("--notify", action="store_true", help="Also push digest to configured channels")
     p_digest.add_argument("--dry-run", action="store_true", help="Dry-run mode when --notify is set")
