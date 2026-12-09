@@ -303,6 +303,7 @@ _CHAIN_HTML_TEMPLATE = r"""<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Event Radar · 产业链全景推演 Demo（原油 → 普拉司塑胶 → 下游制造）</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>🕸️</text></svg>" />
   <style>
     :root {
       --bg: #070d19;
@@ -409,7 +410,7 @@ _CHAIN_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 11.5px; color: var(--muted); }
     .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
     .canvas-stage {
-      position: relative; width: 100%; height: 610px;
+      position: relative; width: 100%; height: 720px;
       border-radius: 11px; overflow: hidden;
       border: 1px solid var(--border);
       background: radial-gradient(circle at 50% 45%, rgba(59,130,246,0.06), transparent 72%), var(--bg);
@@ -423,7 +424,7 @@ _CHAIN_HTML_TEMPLATE = r"""<!DOCTYPE html>
       border: 1px solid #3b82f6; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
       font-size: 12px; line-height: 1.45;
     }
-    .inspector { display: flex; flex-direction: column; gap: 10px; max-height: 678px; overflow-y: auto; }
+    .inspector { display: flex; flex-direction: column; gap: 10px; max-height: 788px; overflow-y: auto; }
     .ins-head { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
     .ins-title { font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .ins-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
@@ -658,7 +659,7 @@ _CHAIN_HTML_TEMPLATE = r"""<!DOCTYPE html>
           net_impulse: Math.round(net * 10) / 10,
           regime,
           inferred_action: inferred,
-          radius: 15 + ((dynW - 24) / 76) * 23
+          radius: 14 + ((dynW - 24) / 76) * 17
         };
         nodes.push(n);
         nmap[n.id] = n;
@@ -1043,9 +1044,13 @@ _CHAIN_HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     }
 
-    function selectNode(id) {
+    function selectNode(id, scrollToGraph) {
       state.selectedId = id;
       renderInspector();
+      if (scrollToGraph) {
+        const ws = document.getElementById("canvas-stage");
+        if (ws) ws.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
     }
 
     function renderInspector() {
@@ -1145,7 +1150,7 @@ _CHAIN_HTML_TEMPLATE = r"""<!DOCTYPE html>
           .sort((a, b) => b.dynamic_weight - a.dynamic_weight);
         badges.push(`<span class="pill ${d.cls}">${esc(d.title)} ${list.length}</span>`);
         const itemsHtml = list.length ? list.map(n => `
-          <div class="quad-item" onclick="selectNode('${esc(n.id)}')">
+          <div class="quad-item" onclick="selectNode('${esc(n.id)}', true)">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
               <b>${esc(n.short_name)}</b>
               <span class="c-muted" style="font-family:monospace;font-size:11px;">能${Math.round(n.capability)}/愿${Math.round(n.willingness)}</span>
