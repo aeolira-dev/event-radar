@@ -1,0 +1,16 @@
+# 本地私有关注/排雷清单示例模板
+# 用法：复制为本地被 .gitignore 忽略的文件（如 .cache/my_watchlist.toml）
+# 运行时通过 --watchlist .cache/my_watchlist.toml 或环境变量 WATCHLIST_CODES 注入
+# 严禁将个人真实持仓提交到公开代码仓或公开数据仓！
+
+[watchlist]
+# A 股证券代码（支持带后缀如 600519.SH 或纯 6 位代码如 600519）
+codes = [
+  "600519.SH",
+  "000001.SZ",
+]
+
+# 可选公司简称或实体关键词（仅用于命中 risk_negative 硬排雷告警）
+names = [
+  "示例公司A",
+]

@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dev tools (runtime core has zero dependencies)
+        run: pip install pytest ruff
+
+      - name: Lint with ruff
+        run: ruff check event_radar tests
+
+      - name: Run offline test suite (pytest + stdlib unittest)
+        run: |
+          pytest -v
+          python3 -m unittest discover -s tests -v
+
+      - name: Run offline CLI doctor & smoke test
+        run: |
+          python3 -m event_radar doctor
+          python3 -m event_radar collect --data-dir /tmp/er_ci_data --state-dir /tmp/er_ci_state --dry-run --offline-fixture
+          python3 -m event_radar digest --data-dir /tmp/er_ci_data

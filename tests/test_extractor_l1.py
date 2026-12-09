@@ -1,0 +1,162 @@
+"""Tests for L1 schema validation, OpenAI-compatible extraction, and deterministic rule fallback."""
+
+from __future__ import annotations
+
+import json
+import unittest
+
+from event_radar.extractor import L1Extractor, LlmConfig, RuleFallbackExtractor
+from event_radar.models import L1Fact, RawFeedItem
+
+
+class TestExtractorL1(unittest.TestCase):
+    def setUp(self) -> None:
+        self.rule_extractor = RuleFallbackExtractor()
+
+    def test_l1_schema_rejects_subjective_score_keys(self) -> None:
+        bad_payload = {
+            "event_id": "ev_1111111111111111",
+            "extracted_at": "2026-12-09T10:00:00+08:00",
+            "model_version": "test-llm",
+            "schema_version": "l1.v1",
+            "is_noise": False,
+            "event_type": "product_launch",
+            "is_unexpected": True,
+            "origin_market": "US_tech",
+            "entities": ["NVIDIA"],
+            "a_share_link_level": "core_supply_chain",
+            "linked_targets": ["AI算力"],
+            "key_numbers": ["50%"],
+            "bullish_score": 95,  # FORBIDDEN!
+        }
+        with self.assertRaises(ValueError):
+            L1Fact.from_dict(bad_payload)
+
+    def test_rule_fallback_gta6_is_theme_only_and_not_unexpected(self) -> None:
+        ev = RawFeedItem(
+            source="rss:cnbc_tech",
+            url="https://www.cnbc.com/2026/12/09/gta-6.html",
+            title="Rockstar Games Set to Release Long-Awaited GTA 6 After 13 Years",
+            snippet="GTA VI scheduled launch window confirmed after 13 years.",
+            published_at="2026-12-09T09:00:00+08:00",
+            lang="en",
+            origin_market_hint="US_tech",
+        ).to_l0_event(captured_at="2026-12-09T09:05:00+08:00")
+
+        fact = self.rule_extractor.extract(ev, origin_market_hint="US_tech")
+        self.assertEqual(fact.model_version, "rule-fallback-v1")
+        self.assertFalse(fact.is_noise)
+        self.assertEqual(fact.a_share_link_level, "theme_only")
+        self.assertEqual(fact.linked_targets, [])
+        self.assertFalse(fact.is_unexpected)
+        self.assertIn("GTA 6", fact.entities)
+
+    def test_rule_fallback_nvidia_surprise_maps_core_supply_chain(self) -> None:
+        ev = RawFeedItem(
+            source="rss:nvidia",
+            url="https://nvidianews.nvidia.com/gb300",
+            title="NVIDIA Unveils Unexpected Blackwell Ultra GB300 AI Rack Today",
+            snippet="1.6T optical interconnect boosts cluster throughput by 50% with $12B initial orders.",
+            published_at="2026-12-09T09:00:00+08:00",
+            lang="en",
+            origin_market_hint="US_tech",
+        ).to_l0_event(captured_at="2026-12-09T09:05:00+08:00")
+
+        fact = self.rule_extractor.extract(ev, origin_market_hint="US_tech")
+        self.assertFalse(fact.is_noise)
+        self.assertTrue(fact.is_unexpected)
+        self.assertEqual(fact.event_type, "product_launch")
+        self.assertEqual(fact.origin_market, "US_tech")
+        self.assertEqual(fact.a_share_link_level, "core_supply_chain")
+        self.assertIn("AI算力", fact.linked_targets)
+        self.assertTrue(any("50%" in n for n in fact.key_numbers))
+        self.assertTrue(any("$12B" in n for n in fact.key_numbers))
+
+    def test_rule_fallback_cninfo_risk_and_major_order(self) -> None:
+        risk_ev = RawFeedItem(
+            source="cninfo:announcements",
+            url="https://www.cninfo.com.cn/new/disclosure/detail?stockCode=600519&announcementId=1",
+            title="示例公司(600519.SH)：关于收到中国证监会立案告知书的公告",
+            snippet="因涉嫌信息披露违法违规，证监会决定对公司立案调查。",
+            lang="zh",
+        ).to_l0_event(captured_at="2026-12-09T09:05:00+08:00")
+
+        risk_fact = self.rule_extractor.extract(
+            risk_ev, metadata={"stock_code": "600519.SH", "stock_name": "示例公司"}
+        )
+        self.assertEqual(risk_fact.event_type, "risk_negative")
+        self.assertTrue(risk_fact.is_unexpected)
+        self.assertEqual(risk_fact.a_share_link_level, "direct_company")
+        self.assertIn("600519.SH", risk_fact.linked_targets)
+
+        order_ev = RawFeedItem(
+            source="cninfo:announcements",
+            url="https://www.cninfo.com.cn/new/disclosure/detail?stockCode=688981&announcementId=2",
+            title="中芯国际(688981.SH)：签署重大晶圆供货合同，预计金额12.5亿元",
+            snippet="合同总金额约12.5亿元，占上年营收同比增长18.5%。",
+            lang="zh",
+        ).to_l0_event(captured_at="2026-12-09T09:05:00+08:00")
+        order_fact = self.rule_extractor.extract(
+            order_ev, metadata={"stock_code": "688981.SH", "stock_name": "中芯国际"}
+        )
+        self.assertEqual(order_fact.event_type, "major_order")
+        self.assertIn("12.5亿元", order_fact.key_numbers)
+        self.assertIn("688981.SH", order_fact.linked_targets)
+        self.assertIn("半导体", order_fact.linked_targets)
+
+    def test_rule_fallback_noise_filtering(self) -> None:
+        ev = RawFeedItem(
+            source="flash:eastmoney",
+            url="https://finance.eastmoney.com/a/noise.html",
+            title="12月9日财经早报：券商晨会与盘前必读",
+            snippet="每日财经早餐仅供参考。",
+            lang="zh",
+        ).to_l0_event(captured_at="2026-12-09T08:00:00+08:00")
+
+        fact = self.rule_extractor.extract(ev)
+        self.assertTrue(fact.is_noise)
+        self.assertFalse(fact.is_unexpected)
+
+    def test_llm_extractor_success_and_graceful_fallback_on_error(self) -> None:
+        ev = RawFeedItem(
+            source="rss:openai",
+            url="https://openai.com/news/claude-rival",
+            title="OpenAI Launches New Reasoning Model Today",
+            snippet="Cuts inference cost by 40%.",
+            lang="en",
+        ).to_l0_event(captured_at="2026-12-09T09:05:00+08:00")
+
+        llm_cfg = LlmConfig(base_url="https://llm.mock/v1", api_key="mock-key", model="deepseek-chat")
+
+        def mock_ok_post(_url: str, _headers: dict, _body: bytes, _timeout: int) -> bytes:
+            content = json.dumps(
+                {
+                    "is_noise": False,
+                    "event_type": "product_launch",
+                    "is_unexpected": True,
+                    "origin_market": "US_tech",
+                    "entities": ["OpenAI"],
+                    "a_share_link_level": "core_supply_chain",
+                    "linked_targets": ["AI算力"],
+                    "key_numbers": ["40%"],
+                }
+            )
+            return json.dumps({"choices": [{"message": {"content": content}}]}).encode("utf-8")
+
+        ext_ok = L1Extractor(llm_config=llm_cfg, http_post=mock_ok_post)
+        fact_ok = ext_ok.extract_one(ev, origin_market_hint="US_tech")
+        self.assertEqual(fact_ok.model_version, "deepseek-chat")
+        self.assertEqual(fact_ok.linked_targets, ["AI算力"])
+
+        # If LLM tries to inject forbidden score key or times out -> gracefully falls back to rule-fallback-v1
+        def mock_bad_post(_url: str, _headers: dict, _body: bytes, _timeout: int) -> bytes:
+            bad = json.dumps({"bullish_score": 99, "is_noise": False})
+            return json.dumps({"choices": [{"message": {"content": bad}}]}).encode("utf-8")
+
+        ext_fb = L1Extractor(llm_config=llm_cfg, http_post=mock_bad_post)
+        fact_fb = ext_fb.extract_one(ev, origin_market_hint="US_tech")
+        self.assertEqual(fact_fb.model_version, "rule-fallback-v1")
+
+
+if __name__ == "__main__":
+    unittest.main()

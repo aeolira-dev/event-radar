@@ -1,0 +1,390 @@
+"""Pure-stdlib CLI entry point for event-radar."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+from event_radar import __version__
+from event_radar.config import SectorMap, WatchlistConfig, load_dotenv, load_toml, project_root
+from event_radar.digest import render_daily_digest
+from event_radar.extractor import L1Extractor, LlmConfig, RuleFallbackExtractor
+from event_radar.labeling import label_impulse_dataset
+from event_radar.models import L0Event, now_utc8, now_utc8_iso
+from event_radar.notifier import NotificationDispatcher, NotifierConfig
+from event_radar.scoring import VALID_GROUP_BY, format_replay_markdown, run_score_replay
+from event_radar.security import SecretLeakGuard
+from event_radar.sources import (
+    build_source_adapter,
+    collect_all_sources,
+    load_source_configs,
+    offline_fixture_items,
+)
+from event_radar.storage import JsonlArchiveStore, NotificationStateStore
+
+
+def run_collect_pipeline(
+    data_dir: Path,
+    state_dir: Path,
+    sources_config: Path | None = None,
+    watchlist_file: Path | None = None,
+    local_fulltext_dir: Path | None = None,
+    dry_run: bool = False,
+    offline_fixture: bool = False,
+    no_notify: bool = False,
+) -> dict[str, Any]:
+    """End-to-end collection cycle: fetch -> L0 append -> L1 freeze -> gated notify."""
+    guard = SecretLeakGuard()
+    store = JsonlArchiveStore(
+        data_dir=data_dir,
+        guard=guard,
+        local_fulltext_dir=local_fulltext_dir,
+    )
+    state_store = NotificationStateStore(state_dir=state_dir)
+    watchlist = WatchlistConfig.load(watchlist_file=watchlist_file)
+
+    if offline_fixture:
+        raw_items = offline_fixture_items()
+        diagnostics = [
+            {
+                "source_id": "offline:fixture",
+                "source_type": "fixture",
+                "status": "ok",
+                "items_fetched": len(raw_items),
+                "duration_ms": 0,
+                "message": "offline fixture mode",
+            }
+        ]
+    else:
+        source_configs = load_source_configs(sources_config)
+        adapters = [build_source_adapter(cfg) for cfg in source_configs]
+        raw_items, diag_objs = collect_all_sources(adapters)
+        diagnostics = [d.to_dict() for d in diag_objs]
+
+    captured_at = now_utc8_iso()
+    l0_candidates: list[L0Event] = []
+    extra_by_id: dict[str, tuple[str, dict[str, Any], str]] = {}
+    fulltext_by_id: dict[str, str] = {}
+
+    for raw in raw_items:
+        try:
+            ev = raw.to_l0_event(captured_at=captured_at)
+        except ValueError:
+            continue
+        l0_candidates.append(ev)
+        extra_by_id[ev.event_id] = (raw.extra_text_for_l1, raw.metadata, raw.origin_market_hint)
+        if raw.raw_fulltext:
+            fulltext_by_id[ev.event_id] = raw.raw_fulltext
+
+    written_l0, skipped_l0 = store.append_l0(
+        l0_candidates,
+        raw_fulltexts=fulltext_by_id if local_fulltext_dir else None,
+    )
+
+    extractor = L1Extractor()
+    l1_facts = []
+    event_dates: dict[str, str] = {}
+    pairs = []
+    for ev in written_l0:
+        extra_text, metadata, market_hint = extra_by_id.get(ev.event_id, ("", {}, "A_share"))
+        fact = extractor.extract_one(
+            event=ev,
+            extra_text=extra_text,
+            metadata=metadata,
+            origin_market_hint=market_hint,
+        )
+        l1_facts.append(fact)
+        event_dates[ev.event_id] = ev.date_shard()
+        pairs.append((ev, fact))
+
+    written_l1, skipped_l1 = store.append_l1(l1_facts, event_dates=event_dates)
+
+    if no_notify:
+        notify_summary: dict[str, Any] = {"triggered": 0, "sent": 0, "dedup_skipped": 0, "disabled": True}
+    else:
+        dispatcher = NotificationDispatcher(state_store=state_store, guard=guard)
+        notify_summary = dispatcher.dispatch_events(pairs, watchlist=watchlist, dry_run=dry_run)
+
+    return {
+        "captured_at": captured_at,
+        "sources": diagnostics,
+        "raw_items": len(raw_items),
+        "l0_written": len(written_l0),
+        "l0_dedup_skipped": skipped_l0,
+        "l1_written": len(written_l1),
+        "l1_dedup_skipped": skipped_l1,
+        "llm_enabled": extractor.llm_config.is_enabled,
+        "watchlist_configured": watchlist.is_configured,
+        "notifications": notify_summary,
+    }
+
+
+def _cmd_collect(args: argparse.Namespace) -> int:
+    summary = run_collect_pipeline(
+        data_dir=Path(args.data_dir),
+        state_dir=Path(args.state_dir),
+        sources_config=Path(args.sources_config) if args.sources_config else None,
+        watchlist_file=Path(args.watchlist) if args.watchlist else None,
+        local_fulltext_dir=Path(args.local_fulltext_dir) if args.local_fulltext_dir else None,
+        dry_run=bool(args.dry_run),
+        offline_fixture=bool(args.offline_fixture),
+        no_notify=bool(args.no_notify),
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_extract(args: argparse.Namespace) -> int:
+    target_date = args.date or now_utc8().strftime("%Y-%m-%d")
+    today_str = now_utc8().strftime("%Y-%m-%d")
+    if target_date != today_str and not args.allow_historical:
+        print(
+            f"[PIT GUARD] Refusing to run L1 extraction on historical date {target_date} "
+            f"(today UTC+8 is {today_str}). Pass --allow-historical only if you explicitly accept PIT risk.",
+            file=sys.stderr,
+        )
+        return 2
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    l0_events = list(store.iter_l0(date_from=target_date, date_to=target_date))
+    existing_l1_ids = {f.event_id for f in store.iter_l1(date_from=target_date, date_to=target_date)}
+
+    extractor = L1Extractor(fallback=RuleFallbackExtractor())
+    new_facts = []
+    event_dates: dict[str, str] = {}
+    for ev in l0_events:
+        if ev.event_id in existing_l1_ids:
+            continue
+        fact = extractor.extract_one(ev)
+        new_facts.append(fact)
+        event_dates[ev.event_id] = ev.date_shard()
+
+    written, skipped = store.append_l1(new_facts, event_dates=event_dates)
+    print(
+        json.dumps(
+            {
+                "date": target_date,
+                "l0_total": len(l0_events),
+                "l1_written": len(written),
+                "l1_skipped": skipped,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_digest(args: argparse.Namespace) -> int:
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    markdown, stats = render_daily_digest(
+        store=store,
+        date_str=args.date,
+        window=args.window,
+    )
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(markdown, encoding="utf-8")
+
+    if args.notify:
+        dispatcher = NotificationDispatcher()
+        title = f"Event Radar 简报 ({args.date or now_utc8().strftime('%Y-%m-%d')} · {args.window})"
+        notify_res = dispatcher.send_text(title=title, text=markdown, dry_run=bool(args.dry_run))
+        print(json.dumps({"stats": stats, "notify": notify_res}, ensure_ascii=False, indent=2), file=sys.stderr)
+
+    print(markdown, end="")
+    return 0
+
+
+def _cmd_label_impulse(args: argparse.Namespace) -> int:
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    sector_map = SectorMap.load(Path(args.sector_map) if args.sector_map else None)
+    records, stats = label_impulse_dataset(
+        store=store,
+        market_path=Path(args.market_data),
+        sector_map=sector_map,
+        sector_filter=args.sector,
+        date_from=args.date_from,
+        date_to=args.date_to,
+        use_adjusted=bool(args.use_adjusted),
+        write_l2=bool(args.write_l2),
+    )
+    if args.format == "json":
+        print(
+            json.dumps(
+                {"stats": stats, "records": [r.to_dict() for r in records]},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(json.dumps(stats, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_score_replay(args: argparse.Namespace) -> int:
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    report = run_score_replay(
+        store=store,
+        rules_path=Path(args.rules) if args.rules else None,
+        group_by=args.group_by,
+        sector_filter=args.sector,
+        model_version_filter=args.model_version,
+        date_from=args.date_from,
+        date_to=args.date_to,
+        min_score=args.min_score,
+    )
+    if args.format == "json":
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(format_replay_markdown(report), end="")
+    return 0
+
+
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    from event_radar.mcp_server import run_mcp_stdio
+
+    run_mcp_stdio(
+        data_dir=Path(args.data_dir),
+        state_dir=Path(args.state_dir),
+    )
+    return 0
+
+
+def _cmd_doctor(_args: argparse.Namespace) -> int:
+    root = project_root()
+    checks: dict[str, Any] = {
+        "version": __version__,
+        "python": sys.version.split()[0],
+        "project_root": str(root),
+        "configs": {},
+        "env_status": {},
+    }
+
+    for rel in (
+        "config/sources.toml",
+        "rules/sector_etf_map.toml",
+        "rules/l1_fallback_rules.toml",
+        "rules/scoring_v1.toml",
+    ):
+        fpath = root / rel
+        if fpath.is_file():
+            try:
+                load_toml(fpath)
+                checks["configs"][rel] = "ok"
+            except Exception as exc:  # noqa: BLE001
+                checks["configs"][rel] = f"invalid: {exc}"
+        else:
+            checks["configs"][rel] = "missing"
+
+    llm_cfg = LlmConfig.from_env()
+    notifier_cfg = NotifierConfig.from_env()
+    wl = WatchlistConfig.load()
+    # Report ONLY booleans/metadata — NEVER print secret values!
+    checks["env_status"] = {
+        "DATA_REPO_set": bool(os.environ.get("DATA_REPO", "").strip()),
+        "DATA_REPO_TOKEN_set": bool(os.environ.get("DATA_REPO_TOKEN", "").strip()),
+        "LLM_enabled": llm_cfg.is_enabled,
+        "LLM_model": llm_cfg.model if llm_cfg.is_enabled else "rule-fallback-v1",
+        "active_notify_channels": notifier_cfg.active_channels,
+        "watchlist_configured": wl.is_configured,
+        "tushare_token_set": bool(
+            os.environ.get("TUSHARE_RAW_TOKEN", "").strip()
+            or os.environ.get("TUSHARE_TOKEN", "").strip()
+        ),
+    }
+
+    print(json.dumps(checks, ensure_ascii=False, indent=2))
+    has_error = any(v != "ok" for v in checks["configs"].values())
+    return 1 if has_error else 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    default_data_dir = os.environ.get("EVENT_RADAR_DATA_DIR", "./_data_repo")
+    default_state_dir = os.environ.get("EVENT_RADAR_STATE_DIR", "./.cache/event-radar-state")
+
+    parser = argparse.ArgumentParser(
+        prog="event-radar",
+        description="Platform-agnostic PIT event archive, objective fact extractor, and impulse replay CLI.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # collect
+    p_collect = sub.add_parser("collect", help="Fetch sources, append L0/L1, and dispatch gated alerts.")
+    p_collect.add_argument("--data-dir", default=default_data_dir, help="Archive data repository directory")
+    p_collect.add_argument("--state-dir", default=default_state_dir, help="Local/ephemeral dedup state directory")
+    p_collect.add_argument("--sources-config", default=None, help="Path to sources.toml")
+    p_collect.add_argument("--watchlist", default=None, help="Optional local watchlist TOML path")
+    p_collect.add_argument("--local-fulltext-dir", default=None, help="Optional gitignored local fulltext directory")
+    p_collect.add_argument("--dry-run", action="store_true", help="Do not send external notifications")
+    p_collect.add_argument("--no-notify", action="store_true", help="Skip alert evaluation & sending")
+    p_collect.add_argument("--offline-fixture", action="store_true", help="Use built-in offline sample events")
+    p_collect.set_defaults(func=_cmd_collect)
+
+    # extract
+    p_extract = sub.add_parser("extract", help="Run L1 extraction for L0 items missing L1 on a date.")
+    p_extract.add_argument("--data-dir", default=default_data_dir)
+    p_extract.add_argument("--date", default=None, help="Target date YYYY-MM-DD (UTC+8, default today)")
+    p_extract.add_argument("--allow-historical", action="store_true", help="Allow extracting historical dates")
+    p_extract.set_defaults(func=_cmd_extract)
+
+    # digest
+    p_digest = sub.add_parser("digest", help="Render human-readable Markdown digest from daily JSONL.")
+    p_digest.add_argument("--data-dir", default=default_data_dir)
+    p_digest.add_argument("--date", default=None, help="Target date YYYY-MM-DD (UTC+8, default today)")
+    p_digest.add_argument("--window", choices=["full", "morning", "evening"], default="full")
+    p_digest.add_argument("--out", default=None, help="Optional output Markdown file path")
+    p_digest.add_argument("--notify", action="store_true", help="Also push digest to configured channels")
+    p_digest.add_argument("--dry-run", action="store_true", help="Dry-run mode when --notify is set")
+    p_digest.set_defaults(func=_cmd_digest)
+
+    # label-impulse
+    p_label = sub.add_parser("label-impulse", help="Read-only PIT alignment with external daily market bars.")
+    p_label.add_argument("--data-dir", default=default_data_dir)
+    p_label.add_argument("--market-data", required=True, help="CSV / JSONL / Parquet file or directory")
+    p_label.add_argument("--sector-map", default=None, help="Optional custom sector_etf_map.toml")
+    p_label.add_argument("--sector", default=None, help="Filter to a single sector (e.g. 半导体)")
+    p_label.add_argument("--date-from", default=None)
+    p_label.add_argument("--date-to", default=None)
+    p_label.add_argument("--use-adjusted", action="store_true", help="Prefer adj_open/adj_close columns")
+    p_label.add_argument("--write-l2", action="store_true", help="Append aligned records into data/l2/")
+    p_label.add_argument("--format", choices=["summary", "json"], default="summary")
+    p_label.set_defaults(func=_cmd_label_impulse)
+
+    # score-replay
+    p_score = sub.add_parser("score-replay", help="Zero-LLM deterministic rule replay over L1+L2 archives.")
+    p_score.add_argument("--data-dir", default=default_data_dir)
+    p_score.add_argument("--rules", default=None, help="Path to rules/scoring_*.toml")
+    p_score.add_argument("--group-by", choices=sorted(VALID_GROUP_BY), default="event_type")
+    p_score.add_argument("--sector", default=None, help="Filter to a single sector")
+    p_score.add_argument("--model-version", default=None, help="Filter L1 by model_version")
+    p_score.add_argument("--date-from", default=None)
+    p_score.add_argument("--date-to", default=None)
+    p_score.add_argument("--min-score", type=float, default=None)
+    p_score.add_argument("--format", choices=["md", "json"], default="md")
+    p_score.set_defaults(func=_cmd_score_replay)
+
+    # mcp
+    p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server.")
+    p_mcp.add_argument("--data-dir", default=default_data_dir)
+    p_mcp.add_argument("--state-dir", default=default_state_dir)
+    p_mcp.set_defaults(func=_cmd_mcp)
+
+    # doctor
+    p_doc = sub.add_parser("doctor", help="Validate configs and runtime environment (never prints secrets).")
+    p_doc.set_defaults(func=_cmd_doctor)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))

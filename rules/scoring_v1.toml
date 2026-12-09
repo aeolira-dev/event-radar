@@ -1,0 +1,54 @@
+# 确定性事件打分重放配置（v1 初始假设表）
+# 重要：L1 档案永远保持客观冻存；修改本文件或复制为 scoring_v2.toml 后，
+# 运行 `event-radar score-replay --rules rules/scoring_v2.toml` 即可零重抓、零调大模型瞬间重跑全部历史统计。
+
+version = "scoring-v1"
+exclude_noise = true
+
+# 高开见光死定义：next_open_gap_pct >= fade_gap_threshold_pct 且 open_to_close_t1_pct < 0
+fade_gap_threshold_pct = 2.0
+
+# 分数区间桶（左闭右开，最后一个无上限）
+score_buckets = [
+  { name = "low (<40)", min = -999, max = 40 },
+  { name = "mid (40-69)", min = 40, max = 70 },
+  { name = "high (>=70)", min = 70, max = 999 }
+]
+
+[weights.event_type]
+earnings_surprise = 30
+major_order = 28
+product_launch = 24
+industry_supply = 22
+policy_macro = 20
+exec_change = 15
+other = 5
+risk_negative = -40
+
+[weights.a_share_link_level]
+direct_company = 30
+core_supply_chain = 22
+theme_only = -15
+
+[weights.origin_market]
+A_share = 10
+US_tech = 8
+Global_macro = 5
+
+[weights.bonuses]
+is_unexpected_true = 20
+is_unexpected_false = -10
+has_key_numbers = 10
+
+# 可选：按行业单独微调加分（随逐个行业统计验证后迭代）
+[weights.sector_bonus]
+"半导体" = 0
+"AI算力" = 0
+"消费电子" = 0
+"机器人" = 0
+"新能源储能" = 0
+"智能汽车" = 0
+"游戏传媒" = 0
+"医药生物" = 0
+"军工航天" = 0
+"金融券商" = 0

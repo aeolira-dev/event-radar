@@ -1,0 +1,444 @@
+"""L1 real-time objective fact extraction (OpenAI-compatible API + deterministic rule fallback)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from event_radar.config import SectorMap, load_toml, normalize_ashare_code, project_root
+from event_radar.models import (
+    L1_SCHEMA_VERSION,
+    L0Event,
+    L1Fact,
+    now_utc8_iso,
+)
+
+logger = logging.getLogger(__name__)
+
+LlmHttpPostFn = Callable[[str, dict[str, str], bytes, int], bytes]
+
+# Matches explicit A-share stock codes with exchange suffix or parenthesized stock context
+_EXPLICIT_CODE_RE = re.compile(
+    r"(?:(?P<suffixed>\b[036]\d{5}\.(?:SH|SZ|BJ)\b)"
+    r"|[（(](?P<paren>(?:688|600|601|603|605|000|001|002|003|300|301)\d{3})(?:\.(?:SH|SZ|BJ))?[）)])",
+    re.IGNORECASE,
+)
+
+# Objective numeric patterns with units (strictly extracted from source text)
+_KEY_NUMBER_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\d+(?:\.\d+)?\s*(?:万亿|亿元|万元|千万|百万|亿美元|万美元|亿港元|亿欧元|万台|万辆|万片|万颗|GW|MW|GWh|MWh|万吨)"
+    ),
+    re.compile(
+        r"(?:同比|环比)?(?:增长|上涨|下降|下滑|减少|提升|增幅|跌幅|预增|预降)?\s*[+-]?\d+(?:\.\d+)?%"
+    ),
+    re.compile(
+        r"(?:\$|USD\s*|€)\d+(?:\.\d+)?\s*(?:trillion|billion|million|[TBMK]\b)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\d+(?:\.\d+)?\s*倍"),
+)
+
+
+def _default_llm_post(url: str, headers: dict[str, str], body: bytes, timeout_sec: int) -> bytes:
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        return resp.read()
+
+
+class RuleFallbackExtractor:
+    """Deterministic L1 objective fact extractor driven by rules/l1_fallback_rules.toml."""
+
+    def __init__(
+        self,
+        rules_path: Path | None = None,
+        sector_map: SectorMap | None = None,
+    ) -> None:
+        target = rules_path or (project_root() / "rules" / "l1_fallback_rules.toml")
+        self.rules = load_toml(target)
+        self.sector_map = sector_map or SectorMap.load()
+        self.model_version = str(self.rules.get("version", "rule-fallback-v1"))
+        self.schema_version = str(self.rules.get("schema_version", L1_SCHEMA_VERSION))
+
+        noise_cfg = self.rules.get("noise", {})
+        self.min_title_len = int(noise_cfg.get("min_title_length", 6))
+        self.noise_title_res = [re.compile(p, re.IGNORECASE) for p in noise_cfg.get("title_patterns", [])]
+        self.pure_price_res = [re.compile(p, re.IGNORECASE) for p in noise_cfg.get("pure_price_patterns", [])]
+
+        et_cfg = self.rules.get("event_types", {})
+        self.event_priority: list[str] = list(et_cfg.get("priority", []))
+        raw_et_patterns = et_cfg.get("patterns", {})
+        self.event_type_res: dict[str, list[re.Pattern[str]]] = {
+            et: [re.compile(p, re.IGNORECASE) for p in raw_et_patterns.get(et, [])]
+            for et in self.event_priority
+        }
+
+        unexp_cfg = self.rules.get("unexpected", {})
+        self.scheduled_res = [re.compile(p, re.IGNORECASE) for p in unexp_cfg.get("scheduled_patterns", [])]
+        self.sudden_res = [re.compile(p, re.IGNORECASE) for p in unexp_cfg.get("sudden_patterns", [])]
+        self.default_sudden_types = set(unexp_cfg.get("default_sudden_event_types", []))
+
+        theme_cfg = self.rules.get("theme_only_overrides", {})
+        self.theme_only_res = [re.compile(p, re.IGNORECASE) for p in theme_cfg.get("patterns", [])]
+
+        self.known_entities: list[str] = list(self.rules.get("entities", {}).get("known", []))
+
+    def extract(
+        self,
+        event: L0Event,
+        extra_text: str = "",
+        metadata: dict[str, Any] | None = None,
+        origin_market_hint: str | None = None,
+    ) -> L1Fact:
+        meta = metadata or {}
+        combined = " ".join(part for part in (event.title, event.snippet, extra_text) if part).strip()
+
+        event_type = self._classify_event_type(event.title, combined)
+        is_noise = self._detect_noise(event.title, combined, event_type)
+        is_unexpected = False if is_noise else self._detect_unexpected(combined, event_type)
+
+        stock_codes = self._extract_stock_codes(combined, meta)
+        origin_market = self._classify_origin_market(event, combined, stock_codes, origin_market_hint)
+        a_share_link_level, linked_targets = self._classify_a_share_link(
+            event=event,
+            combined=combined,
+            stock_codes=stock_codes,
+            origin_market=origin_market,
+        )
+        entities = self._extract_entities(combined, meta)
+        key_numbers = self._extract_key_numbers(combined)
+
+        fact = L1Fact(
+            event_id=event.event_id,
+            extracted_at=now_utc8_iso(),
+            model_version=self.model_version,
+            schema_version=self.schema_version,
+            is_noise=is_noise,
+            event_type=event_type,
+            is_unexpected=is_unexpected,
+            origin_market=origin_market,
+            entities=entities,
+            a_share_link_level=a_share_link_level,
+            linked_targets=linked_targets,
+            key_numbers=key_numbers,
+        )
+        fact.validate()
+        return fact
+
+    def _classify_event_type(self, title: str, combined: str) -> str:
+        # Always check risk_negative across title + snippet first so hidden risks are never missed
+        if any(pat.search(combined) for pat in self.event_type_res.get("risk_negative", [])):
+            return "risk_negative"
+        # Match primary event type in headline first so background mentions in snippet don't override it
+        for event_type in self.event_priority:
+            if event_type == "risk_negative":
+                continue
+            if any(pat.search(title) for pat in self.event_type_res.get(event_type, [])):
+                return event_type
+        # Fallback to full combined text
+        for event_type in self.event_priority:
+            if event_type == "risk_negative":
+                continue
+            if any(pat.search(combined) for pat in self.event_type_res.get(event_type, [])):
+                return event_type
+        return "other"
+
+    def _detect_noise(self, title: str, combined: str, event_type: str) -> bool:
+        if len(title.strip()) < self.min_title_len:
+            return True
+        if any(pat.search(title) for pat in self.noise_title_res):
+            return True
+        if event_type == "other" and any(pat.search(combined) for pat in self.pure_price_res):
+            return True
+        return False
+
+    def _detect_unexpected(self, combined: str, event_type: str) -> bool:
+        # Hard emergency cues (e.g. CSRC investigation / detention / breaking) override weak schedule words
+        hard_emergency = re.search(
+            r"(立案调查|立案告知书|被留置|采取强制措施|突发|闪辞|\bbreaking\b|\bsubpoena\b|\bousted\b)",
+            combined,
+            re.IGNORECASE,
+        )
+        if hard_emergency:
+            return True
+        if any(pat.search(combined) for pat in self.scheduled_res):
+            return False
+        if any(pat.search(combined) for pat in self.sudden_res):
+            return True
+        return event_type in self.default_sudden_types
+
+    def _extract_stock_codes(self, text: str, meta: dict[str, Any]) -> list[str]:
+        codes: list[str] = []
+        seen: set[str] = set()
+
+        meta_code = str(meta.get("stock_code") or "").strip()
+        if meta_code:
+            norm = normalize_ashare_code(meta_code)
+            if norm not in seen:
+                seen.add(norm)
+                codes.append(norm)
+
+        for match in _EXPLICIT_CODE_RE.finditer(text):
+            raw = match.group("suffixed") or match.group("paren")
+            if raw:
+                norm = normalize_ashare_code(raw)
+                if norm not in seen:
+                    seen.add(norm)
+                    codes.append(norm)
+        return codes
+
+    def _classify_origin_market(
+        self,
+        event: L0Event,
+        combined: str,
+        stock_codes: list[str],
+        hint: str | None,
+    ) -> str:
+        if event.source.startswith(("cninfo:", "tushare:")) or stock_codes:
+            return "A_share"
+        if hint in ("A_share", "US_tech", "Global_macro"):
+            # Allow macro override on US/global sources if clearly macro policy
+            if hint == "US_tech" and re.search(
+                r"(\bfederal reserve\b|\bfomc\b|\btariffs?\b|\bpayrolls\b|美联储|加征关税)",
+                combined,
+                re.IGNORECASE,
+            ):
+                return "Global_macro"
+            return hint
+        if event.lang.lower().startswith("zh"):
+            if re.search(r"(美联储|欧央行|非农|美国CPI|中东局势|OPEC)", combined, re.IGNORECASE):
+                return "Global_macro"
+            return "A_share"
+        if re.search(r"(\bfed\b|\bfomc\b|\btariff\b|\binflation\b|\bgdp\b|\bsanctions\b)", combined, re.IGNORECASE):
+            return "Global_macro"
+        return "US_tech"
+
+    def _classify_a_share_link(
+        self,
+        event: L0Event,
+        combined: str,
+        stock_codes: list[str],
+        origin_market: str,
+    ) -> tuple[str, list[str]]:
+        direct_sectors, supply_sectors, sector_excluded = self.sector_map.match_text(combined)
+        theme_override = any(pat.search(combined) for pat in self.theme_only_res)
+
+        # 1. Explicit A-share listed company filings or explicit A-share stock codes
+        if event.source.startswith("cninfo:") or stock_codes:
+            targets = _dedupe_list([*stock_codes, *direct_sectors, *supply_sectors])
+            return "direct_company", targets
+
+        # 2. Explicit overseas pure entertainment/consumer theme-only overrides (e.g. GTA 6)
+        if theme_override or (sector_excluded and not direct_sectors and not supply_sectors):
+            return "theme_only", []
+
+        # 3. Matched curated domestic sector or global core supply chain anchors
+        matched_sectors = _dedupe_list([*direct_sectors, *supply_sectors])
+        if matched_sectors:
+            return "core_supply_chain", matched_sectors
+
+        # 4. Domestic A-share policy/macro without matched sector still maps cleanly as theme_only with empty targets
+        if origin_market == "A_share":
+            return "theme_only", []
+        return "theme_only", []
+
+    def _extract_entities(self, text: str, meta: dict[str, Any]) -> list[str]:
+        entities: list[str] = []
+        seen_lower: set[str] = set()
+
+        def _add(name: str) -> None:
+            cleaned = name.strip()
+            if not cleaned:
+                return
+            key = cleaned.lower()
+            if key not in seen_lower:
+                seen_lower.add(key)
+                entities.append(cleaned)
+
+        stock_name = str(meta.get("stock_name") or "").strip()
+        if stock_name:
+            _add(stock_name)
+
+        lower_text = text.lower()
+        for candidate in self.known_entities:
+            cand_lower = candidate.lower()
+            if all(ord(ch) < 128 for ch in cand_lower):
+                if re.search(rf"(?<![a-z0-9]){re.escape(cand_lower)}(?![a-z0-9])", lower_text):
+                    _add(candidate)
+            elif cand_lower in lower_text:
+                _add(candidate)
+        return entities[:10]
+
+    def _extract_key_numbers(self, text: str) -> list[str]:
+        numbers: list[str] = []
+        seen: set[str] = set()
+        for pat in _KEY_NUMBER_PATTERNS:
+            for match in pat.finditer(text):
+                val = re.sub(r"\s+", "", match.group(0)).strip()
+                if val and val not in seen:
+                    seen.add(val)
+                    numbers.append(val)
+        return numbers[:8]
+
+
+def _dedupe_list(items: list[str]) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        if item and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+@dataclass(slots=True)
+class LlmConfig:
+    base_url: str
+    api_key: str
+    model: str
+    timeout_sec: int = 25
+    max_items_per_run: int = 40
+
+    @property
+    def is_enabled(self) -> bool:
+        return bool(self.base_url.strip() and self.api_key.strip() and self.model.strip())
+
+    @classmethod
+    def from_env(cls) -> LlmConfig:
+        return cls(
+            base_url=os.environ.get("LLM_BASE_URL", "https://api.deepseek.com/v1").strip(),
+            api_key=os.environ.get("LLM_API_KEY", "").strip(),
+            model=os.environ.get("LLM_MODEL", "deepseek-chat").strip(),
+            timeout_sec=int(os.environ.get("LLM_TIMEOUT_SEC", "25")),
+            max_items_per_run=int(os.environ.get("LLM_MAX_ITEMS_PER_RUN", "40")),
+        )
+
+
+class L1Extractor:
+    """Real-time L1 objective fact extractor using OpenAI-compatible HTTP API with rule fallback."""
+
+    def __init__(
+        self,
+        llm_config: LlmConfig | None = None,
+        fallback: RuleFallbackExtractor | None = None,
+        http_post: LlmHttpPostFn | None = None,
+    ) -> None:
+        self.llm_config = llm_config or LlmConfig.from_env()
+        self.fallback = fallback or RuleFallbackExtractor()
+        self.http_post = http_post or _default_llm_post
+        self._llm_calls_used = 0
+
+    def extract_one(
+        self,
+        event: L0Event,
+        extra_text: str = "",
+        metadata: dict[str, Any] | None = None,
+        origin_market_hint: str | None = None,
+    ) -> L1Fact:
+        # Always run fast deterministic pre-check first; skip LLM spend on obvious noise
+        rule_fact = self.fallback.extract(
+            event=event,
+            extra_text=extra_text,
+            metadata=metadata,
+            origin_market_hint=origin_market_hint,
+        )
+        if rule_fact.is_noise:
+            return rule_fact
+
+        if not self.llm_config.is_enabled:
+            return rule_fact
+
+        if self._llm_calls_used >= self.llm_config.max_items_per_run:
+            logger.info("LLM per-run cap (%d) reached; falling back to rules", self.llm_config.max_items_per_run)
+            return rule_fact
+
+        try:
+            self._llm_calls_used += 1
+            return self._call_openai_compatible(event=event, extra_text=extra_text)
+        except Exception as exc:  # noqa: BLE001 — graceful fallback guaranteed
+            logger.warning("LLM extraction failed for %s (%s); using rule fallback", event.event_id, exc)
+            return rule_fact
+
+    def _build_prompt(self, event: L0Event, extra_text: str) -> tuple[str, str]:
+        sectors = ", ".join(self.fallback.sector_map.by_name.keys())
+        system_prompt = (
+            "You are a strictly objective financial event fact extractor.\n"
+            "HARD RULES:\n"
+            "1. NEVER output subjective bullish/bearish scores, sentiment scores, or price predictions.\n"
+            "2. Return ONLY a valid JSON object with EXACTLY these 8 keys:\n"
+            "   - is_noise (boolean)\n"
+            "   - event_type (one of: earnings_surprise, major_order, product_launch, exec_change, "
+            "policy_macro, risk_negative, industry_supply, other)\n"
+            "   - is_unexpected (boolean: true ONLY if sudden/unscheduled; false for scheduled/pre-announced)\n"
+            "   - origin_market (one of: A_share, US_tech, Global_macro)\n"
+            "   - entities (array of strings explicitly mentioned in the text)\n"
+            "   - a_share_link_level (one of: direct_company, core_supply_chain, theme_only; "
+            "pure overseas entertainment/consumer events without direct A-share revenue link MUST be theme_only)\n"
+            f"   - linked_targets (array of A-share stock codes like 600519.SH or standardized sectors from [{sectors}]; "
+            "leave empty [] if uncertain, NEVER fabricate)\n"
+            "   - key_numbers (array of exact factual numbers with units from the text; NEVER fabricate)\n"
+        )
+        user_prompt = (
+            f"source: {event.source}\n"
+            f"published_at: {event.published_at}\n"
+            f"title: {event.title}\n"
+            f"snippet: {event.snippet}\n"
+        )
+        if extra_text:
+            user_prompt += f"extra_context: {extra_text[:800]}\n"
+        return system_prompt, user_prompt
+
+    def _call_openai_compatible(self, event: L0Event, extra_text: str) -> L1Fact:
+        system_prompt, user_prompt = self._build_prompt(event, extra_text)
+        endpoint = f"{self.llm_config.base_url.rstrip('/')}/chat/completions"
+        req_body = json.dumps(
+            {
+                "model": self.llm_config.model,
+                "temperature": 0,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.llm_config.api_key}",
+        }
+        raw_resp = self.http_post(endpoint, headers, req_body, self.llm_config.timeout_sec)
+        parsed = json.loads(raw_resp.decode("utf-8"))
+        content = parsed["choices"][0]["message"]["content"]
+        extracted_json = _extract_json_object(content)
+
+        # Attach provenance and validate strictly (mechanically rejects forbidden score keys)
+        payload = dict(extracted_json)
+        payload["event_id"] = event.event_id
+        payload["extracted_at"] = now_utc8_iso()
+        payload["model_version"] = self.llm_config.model
+        payload["schema_version"] = L1_SCHEMA_VERSION
+        return L1Fact.from_dict(payload)
+
+
+def _extract_json_object(raw_content: str) -> dict[str, Any]:
+    text = raw_content.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        raise ValueError("LLM response did not contain a valid JSON object")
+    obj = json.loads(text[start : end + 1])
+    if not isinstance(obj, dict):
+        raise ValueError("LLM JSON payload must be an object")
+    return obj

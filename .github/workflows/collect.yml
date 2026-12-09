@@ -1,0 +1,145 @@
+name: Event Radar Collect & Digest
+
+on:
+  schedule:
+    # 每 15 分钟采集一次（仅在出现新记录时 commit 推送至独立数据仓）
+    - cron: "*/15 * * * *"
+    # 每日 08:30 与 20:30（UTC+8，对应 UTC 00:30 与 12:30）发送早晚简报
+    - cron: "30 0,12 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Execution mode"
+        required: true
+        default: "collect"
+        type: choice
+        options:
+          - collect
+          - digest
+          - both
+      dry_run:
+        description: "Dry-run notifications (still appends L0/L1 to data repo if new items exist)"
+        required: false
+        default: false
+        type: boolean
+
+# 串行队列防并发推送冲突，且不取消排队的早晚简报任务
+concurrency:
+  group: event-radar-data-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATA_REPO: ${{ vars.DATA_REPO || secrets.DATA_REPO }}
+      DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL || secrets.LLM_BASE_URL || 'https://api.deepseek.com/v1' }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_MODEL: ${{ vars.LLM_MODEL || secrets.LLM_MODEL || 'deepseek-chat' }}
+      WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+      FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+      FEISHU_WEBHOOK_SECRET: ${{ secrets.FEISHU_WEBHOOK_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      WATCHLIST_CODES: ${{ secrets.WATCHLIST_CODES }}
+      TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
+
+    steps:
+      - name: Checkout code repo (read-only; never commits data here)
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate data repo configuration
+        id: check_cfg
+        run: |
+          if [ -z "${DATA_REPO}" ] || [ -z "${DATA_REPO_TOKEN}" ]; then
+            echo "::warning::DATA_REPO or DATA_REPO_TOKEN is not configured yet. See docs/setup_guide.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Restore ephemeral notification dedup state (never stored in public data repo)
+        if: steps.check_cfg.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: .cache/event-radar-state
+          key: event-radar-state-${{ github.run_id }}
+          restore-keys: |
+            event-radar-state-
+
+      - name: Clone target append-only data repository
+        if: steps.check_cfg.outputs.ready == 'true'
+        run: |
+          git clone --depth=20 "https://x-access-token:${DATA_REPO_TOKEN}@github.com/${DATA_REPO}.git" _data_repo
+          git -C _data_repo config user.name "event-radar-bot"
+          git -C _data_repo config user.email "event-radar-bot@users.noreply.github.com"
+
+      - name: Determine run mode
+        if: steps.check_cfg.outputs.ready == 'true'
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run_mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "30 0,12 * * *" ]; then
+            echo "run_mode=digest" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_mode=collect" >> "$GITHUB_OUTPUT"
+          fi
+          UTC_HOUR=$(date -u +%H)
+          if [ "$UTC_HOUR" -lt 6 ]; then
+            echo "digest_window=morning" >> "$GITHUB_OUTPUT"
+          else
+            echo "digest_window=evening" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run collect pipeline (L0 -> L1 -> gated realtime alert)
+        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'collect' || steps.mode.outputs.run_mode == 'both')
+        run: |
+          DRY_FLAG=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            DRY_FLAG="--dry-run"
+          fi
+          python3 -m event_radar collect \
+            --data-dir ./_data_repo \
+            --state-dir ./.cache/event-radar-state \
+            $DRY_FLAG
+
+      - name: Run morning/evening digest
+        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
+        run: |
+          DRY_FLAG=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            DRY_FLAG="--dry-run"
+          fi
+          python3 -m event_radar digest \
+            --data-dir ./_data_repo \
+            --window "${{ steps.mode.outputs.digest_window }}" \
+            --notify \
+            $DRY_FLAG
+
+      - name: Commit and push append-only JSONL to data repository (only if changed)
+        if: steps.check_cfg.outputs.ready == 'true'
+        run: |
+          if [ ! -d "_data_repo/data" ]; then
+            echo "No data directory changes to commit."
+            exit 0
+          fi
+          if [ -z "$(git -C _data_repo status --porcelain data/)" ]; then
+            echo "No new L0/L1/L2 records; skipping commit."
+            exit 0
+          fi
+          git -C _data_repo add data/
+          TS_UTC8=$(TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S +0800")
+          git -C _data_repo commit -m "chore(data): append event-radar records (${TS_UTC8})"
+          git -C _data_repo pull --rebase origin main
+          git -C _data_repo push origin main
