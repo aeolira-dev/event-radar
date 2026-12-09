@@ -1,4 +1,4 @@
-"""Public 7x24 A-share financial flash news adapters (Eastmoney & CLS, toggleable & isolated)."""
+"""Public 7x24 A-share financial flash news adapters (Eastmoney, Sina, CLS — toggleable & isolated)."""
 
 from __future__ import annotations
 
@@ -40,6 +40,48 @@ def parse_eastmoney_flash(payload_bytes: bytes, source_id: str, lang: str = "zh"
                 lang=lang,
                 origin_market_hint="A_share",
                 raw_fulltext=summary,
+            )
+        )
+    return items
+
+
+def parse_sina_flash(payload_bytes: bytes, source_id: str, lang: str = "zh") -> list[RawFeedItem]:
+    """Parse Sina Finance 7x24 zhibo JSON payload."""
+    data = json.loads(payload_bytes.decode("utf-8"))
+    rows = (((data.get("result") or {}).get("data") or {}).get("feed") or {}).get("list") or []
+    items: list[RawFeedItem] = []
+
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        item_id = str(row.get("id") or "").strip()
+        rich_text = clean_text(str(row.get("rich_text") or ""))
+        if not rich_text:
+            continue
+        # Extract bracketed headline if present like 【标题】正文...
+        title = rich_text[:80]
+        if rich_text.startswith("【") and "】" in rich_text:
+            end_idx = rich_text.find("】")
+            candidate = rich_text[1:end_idx].strip()
+            if len(candidate) >= 4:
+                title = candidate
+
+        docurl = str(row.get("docurl") or "").strip()
+        if not docurl and item_id:
+            docurl = f"https://finance.sina.com.cn/7x24/{item_id}.shtml"
+        if not docurl:
+            continue
+
+        items.append(
+            RawFeedItem(
+                source=source_id,
+                url=docurl,
+                title=title,
+                snippet=rich_text,
+                published_at=row.get("create_time"),
+                lang=lang,
+                origin_market_hint="A_share",
+                raw_fulltext=rich_text,
             )
         )
     return items
@@ -93,6 +135,19 @@ class EastmoneyFlashAdapter(BaseSourceAdapter):
             self.config.timeout_sec,
         )
         return parse_eastmoney_flash(raw_bytes, source_id=self.config.id, lang=self.config.lang)
+
+
+class SinaFlashAdapter(BaseSourceAdapter):
+    """Fetches Sina Finance 7x24 public live stream."""
+
+    def fetch(self) -> list[RawFeedItem]:
+        raw_bytes = self.http_fetch(
+            self.config.url,
+            self._headers({"Accept": "application/json", "Referer": "https://finance.sina.com.cn/7x24/"}),
+            None,
+            self.config.timeout_sec,
+        )
+        return parse_sina_flash(raw_bytes, source_id=self.config.id, lang=self.config.lang)
 
 
 class ClsFlashAdapter(BaseSourceAdapter):

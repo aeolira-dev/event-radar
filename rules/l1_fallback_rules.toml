@@ -1,8 +1,8 @@
 # 外置确定性 L1 客观事实抽取规则表（无 LLM Key 或模型超时时的降级引擎）
-# 严格遵循核心约束：严禁输出主观涨跌打分，仅提取 8 个客观结构化事实字段。
+# 严格遵循核心约束：严禁输出主观涨跌打分，仅提取客观结构化事实字段（l1.v2）。
 
-version = "rule-fallback-v1"
-schema_version = "l1.v1"
+version = "rule-fallback-v2"
+schema_version = "l1.v2"
 
 [noise]
 min_title_length = 6
@@ -14,14 +14,12 @@ title_patterns = [
   "\\bmorning briefing\\b", "\\bmarket wrap\\b", "\\blive updates\\b",
   "\\bwhat to watch\\b", "\\bnewsletter\\b"
 ]
-# 仅在没有实质基本面/事件催化词时，纯行情播报才判定为噪点
 pure_price_patterns = [
   "盘中涨停", "盘中跌停", "直线拉升", "快速跳水", "异动拉升", "尾盘拉升",
   "成交额突破", "主力资金净流入", "主力资金净流出", "板块走强", "板块走低",
   "高开低走", "低开高走", "午间播报"
 ]
 
-# 按优先级从高到低匹配 event_type（确保 risk_negative 最高优先级不漏排雷）
 [event_types]
 priority = [
   "risk_negative",
@@ -43,7 +41,8 @@ risk_negative = [
   "重大诉讼", "银行账户被冻结", "停产整顿", "安全事故", "火灾事故", "产品召回",
   "\\bsec investigation\\b", "\\bsubpoena\\b", "\\bantitrust lawsuit\\b",
   "\\bbankruptcy\\b", "\\bdebt default\\b", "\\bproduct recall\\b",
-  "\\bguidance cut\\b", "\\bprofit warning\\b", "\\bmisses estimates\\b", "\\bfraud\\b"
+  "\\bguidance cut\\b", "\\bprofit warning\\b", "\\bmisses estimates\\b", "\\bfraud\\b",
+  "\\bcharges\\b.*\\b(diversion|smuggl|export)\\b"
 ]
 
 earnings_surprise = [
@@ -93,7 +92,6 @@ industry_supply = [
 ]
 
 [unexpected]
-# 明确属于预告/日程/倒计时的表述 -> is_unexpected = false
 scheduled_patterns = [
   "将于\\s*\\d", "拟于\\s*\\d", "计划于", "定于", "预计将于", "倒计时", "前瞻",
   "日程", "财报日历", "例行", "如期", "定档", "即将发售", "隔\\d+年", "时隔\\d+年",
@@ -103,7 +101,6 @@ scheduled_patterns = [
   "\\bcalendar\\b", "\\bpre-order\\b", "\\bafter \\d+ years\\b", "\\blong-awaited\\b"
 ]
 
-# 强突发信号 -> is_unexpected = true
 sudden_patterns = [
   "突发", "紧急", "意外", "突然", "首次披露", "深夜", "闪辞", "立即生效",
   "立案调查", "被留置", "采取强制措施", "停产", "暴雷", "违约", "事故", "召回",
@@ -115,7 +112,6 @@ sudden_patterns = [
   "\\blaunches? today\\b", "\\bopen-sourc(es|ed)\\b"
 ]
 
-# 若未被 scheduled_patterns 命中，以下事件类型默认按突发处理
 default_sudden_event_types = [
   "risk_negative",
   "exec_change",
@@ -123,7 +119,53 @@ default_sudden_event_types = [
   "earnings_surprise"
 ]
 
-# 明显属于海外非 A 股核心供应链的事件（除非原文含 A 股明确代码或巨潮公告）
+[polarity]
+positive_patterns = [
+  "预增", "超预期", "扭亏为盈", "翻倍", "中标", "重大合同", "大额订单", "供货协议",
+  "涨价", "提价", "上调价格", "供不应求", "降准", "降息", "财政补贴", "以旧换新",
+  "获批上市", "正式发布", "量产", "开源发布", "回购", "增持",
+  "\\bbeats estimates\\b", "\\bsurge[sd]?\\b", "\\brecord revenue\\b",
+  "\\braises guidance\\b", "\\bunveils?\\b", "\\brate cut\\b", "\\bapproval\\b"
+]
+negative_patterns = [
+  "立案", "处罚", "警示函", "退市", "预亏", "首亏", "下滑", "下降", "减值", "减持",
+  "留置", "违约", "诉讼", "停产", "事故", "召回", "加征关税", "出口管制", "实体清单",
+  "制裁", "反倾销", "跌价", "过剩", "减资",
+  "\\binvestigation\\b", "\\bsubpoena\\b", "\\blawsuit\\b", "\\btariffs?\\b",
+  "\\bexport controls?\\b", "\\bsanctions?\\b", "\\brecall\\b", "\\bcut\\b.*\\bguidance\\b",
+  "\\bcharges\\b", "\\bmisses estimates\\b", "\\bshortage\\b.*\\bhalt\\b"
+]
+
+[confirmation]
+official_sources = ["cninfo:", "rss:nvidia", "rss:openai", "rss:apple", "rss:anthropic"]
+rumor_patterns = [
+  "据报道", "知情人士", "传闻", "市场消息", "消息人士", "据悉", "或将", "有望", "猜测",
+  "分析师认为", "研报指出", "网传",
+  "\\breportedly\\b", "\\brumor(ed)?\\b", "\\bsources say\\b", "\\bpeople familiar\\b",
+  "\\ballegedly\\b", "\\bmay\\b.*\\bconsider\\b", "\\banalyst\\b"
+]
+
+[tags]
+# 客观细分催化/题材标签词典（命中即自动打标，2~5个）
+catalog = [
+  { tag = "业绩超预期", patterns = ["业绩预增", "业绩超预期", "扭亏为盈", "净利润同比增长", "\\bearnings beat\\b", "\\bbeats estimates\\b"] },
+  { tag = "订单落地", patterns = ["中标", "重大合同", "供货合同", "签署.*合同", "大额订单", "供货协议", "定点通知", "\\bsupply agreement\\b", "\\bcontract win\\b"] },
+  { tag = "监管立案", patterns = ["立案调查", "立案告知书", "行政处罚", "警示函", "\\bsec investigation\\b", "\\bsubpoena\\b"] },
+  { tag = "股东减持", patterns = ["减持计划", "拟减持", "大额减持", "清仓式减持"] },
+  { tag = "产品涨价", patterns = ["涨价", "提价", "上调价格", "合约价上涨", "\\bprice hike\\b"] },
+  { tag = "出口管制", patterns = ["出口管制", "实体清单", "芯片禁令", "制裁", "\\bexport controls?\\b", "\\bentity list\\b", "\\bsanctions?\\b"] },
+  { tag = "加征关税", patterns = ["关税", "加征关税", "\\btariffs?\\b"] },
+  { tag = "货币宽松", patterns = ["降准", "降息", "LPR下调", "\\brate cut\\b"] },
+  { tag = "大模型发布", patterns = ["大模型", "开源发布", "GPT-", "Claude", "DeepSeek", "Gemini"] },
+  { tag = "AI算力硬件", patterns = ["Blackwell", "GB200", "GB300", "光模块", "CPO", "液冷", "1\\.6T", "800G", "HBM"] },
+  { tag = "国产替代", patterns = ["国产替代", "光刻机", "先进制程", "中芯国际", "北方华创"] },
+  { tag = "产能扩张", patterns = ["扩产", "投产", "满产", "\\bcapacity expansion\\b"] },
+  { tag = "人形机器人", patterns = ["人形机器人", "具身智能", "Optimus", "宇树", "减速器"] },
+  { tag = "智能驾驶", patterns = ["智能驾驶", "自动驾驶", "FSD", "Robotaxi", "激光雷达"] },
+  { tag = "创新药临床", patterns = ["创新药", "临床试验", "获批上市", "FDA", "GLP-1", "ADC"] },
+  { tag = "高管异动", patterns = ["辞职", "离职", "留置", "罢免", "\\bresigns?\\b", "\\bsteps? down\\b", "\\bousted\\b"] }
+]
+
 [theme_only_overrides]
 patterns = [
   "\\bgta\\s*(6|vi)\\b", "\\bgrand theft auto\\b", "\\brockstar games\\b",
@@ -132,7 +174,6 @@ patterns = [
   "\\bmcdonald'?s\\b", "\\bstarbucks\\b", "\\bairbnb\\b", "\\buber\\b"
 ]
 
-# 常见标准实体词库（供规则降级精确抽取 entities）
 [entities]
 known = [
   "NVIDIA", "英伟达", "OpenAI", "Anthropic", "Apple", "苹果", "TSMC", "台积电",
@@ -141,6 +182,6 @@ known = [
   "DeepSeek", "华为", "腾讯", "阿里巴巴", "字节跳动", "小米", "比亚迪", "宁德时代",
   "中芯国际", "北方华创", "寒武纪", "中际旭创", "新易盛", "工业富联", "立讯精密",
   "三花智控", "恒瑞医药", "药明康德", "阳光电源", "隆基绿能", "贵州茅台",
-  "GTA 6", "Blackwell", "GB200", "Claude", "GPT-5", "iPhone", "Optimus",
+  "GTA 6", "Blackwell", "GB200", "GB300", "Claude", "GPT-5", "iPhone", "Optimus",
   "美联储", "央行", "证监会", "工信部", "发改委"
 ]

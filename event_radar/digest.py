@@ -1,32 +1,51 @@
-"""Read-only Markdown daily digest renderer from daily L0 + L1 JSONL shards."""
+"""Read-only Markdown daily digest and Telegram rich HTML briefing renderer."""
 
 from __future__ import annotations
 
+import html
+import os
 from collections import defaultdict
 from datetime import time
+from typing import Any
 
 from event_radar.models import UTC_PLUS_8, L0Event, L1Fact, now_utc8, parse_iso_datetime
 from event_radar.storage import JsonlArchiveStore
 
+_POLARITY_ICON = {
+    "positive": "🟢",
+    "negative": "🔴",
+    "mixed": "🟡",
+    "neutral": "⚪",
+}
 
-def render_daily_digest(
+_CONFIRM_ZH = {
+    "official": "官宣",
+    "media_reported": "媒体",
+    "rumor_or_commentary": "传闻",
+}
+
+_LINK_PRIORITY = {
+    "direct_company": 0,
+    "core_supply_chain": 1,
+    "theme_only": 2,
+}
+
+_CONFIRM_PRIORITY = {
+    "official": 0,
+    "media_reported": 1,
+    "rumor_or_commentary": 2,
+}
+
+
+def _load_window_pairs(
     store: JsonlArchiveStore,
     date_str: str | None = None,
     window: str = "full",
-    max_items_per_section: int = 20,
-) -> tuple[str, dict[str, int]]:
-    """Render a clean human-readable Markdown digest for a given UTC+8 date.
-
-    Args:
-        store: JsonlArchiveStore pointing to the archive directory.
-        date_str: YYYY-MM-DD in UTC+8 (defaults to today UTC+8).
-        window: "full" | "morning" (00:00-12:00) | "evening" (12:00-24:00).
-    """
+) -> tuple[str, list[tuple[L0Event, L1Fact | None]]]:
     target_date = date_str or now_utc8().strftime("%Y-%m-%d")
     l0_events = list(store.iter_l0(date_from=target_date, date_to=target_date))
     l1_by_id: dict[str, L1Fact] = {}
     for fact in store.iter_l1(date_from=target_date, date_to=target_date):
-        # Keep the latest extracted L1 record for display
         l1_by_id[fact.event_id] = fact
 
     filtered_pairs: list[tuple[L0Event, L1Fact | None]] = []
@@ -38,6 +57,39 @@ def render_daily_digest(
         if window == "evening" and t < time(12, 0, 0):
             continue
         filtered_pairs.append((ev, l1_by_id.get(ev.event_id)))
+    return target_date, filtered_pairs
+
+
+def _headline_for_display(ev: L0Event, fact: L1Fact | None) -> str:
+    if fact is not None and fact.fact_summary.strip():
+        return fact.fact_summary.strip()
+    return ev.title
+
+
+def _sector_keys(fact: L1Fact) -> list[str]:
+    if fact.sectors:
+        return list(fact.sectors)
+    return list(fact.linked_targets)
+
+
+def _rank_pair(pair: tuple[L0Event, L1Fact]) -> tuple[int, int, int, str]:
+    ev, fact = pair
+    return (
+        _LINK_PRIORITY.get(fact.a_share_link_level, 9),
+        _CONFIRM_PRIORITY.get(fact.confirmation_level, 9),
+        0 if fact.key_numbers else 1,
+        ev.captured_at,
+    )
+
+
+def render_daily_digest(
+    store: JsonlArchiveStore,
+    date_str: str | None = None,
+    window: str = "full",
+    max_items_per_section: int = 20,
+) -> tuple[str, dict[str, int]]:
+    """Render a clean human-readable Markdown digest for CLI/file reading."""
+    target_date, filtered_pairs = _load_window_pairs(store, date_str=date_str, window=window)
 
     total = len(filtered_pairs)
     noise_count = sum(1 for _ev, f in filtered_pairs if f is not None and f.is_noise)
@@ -56,11 +108,15 @@ def render_daily_digest(
             risk_items.append((ev, fact))
         elif fact.is_unexpected and fact.a_share_link_level != "theme_only":
             high_signal.append((ev, fact))
-        if fact.linked_targets:
-            for tgt in fact.linked_targets:
-                by_sector[tgt].append((ev, fact))
+        keys = _sector_keys(fact)
+        if keys:
+            for k in keys:
+                by_sector[k].append((ev, fact))
         else:
             other_items.append((ev, fact))
+
+    high_signal.sort(key=_rank_pair)
+    risk_items.sort(key=_rank_pair)
 
     window_label = {"full": "全天日报", "morning": "早间简报", "evening": "晚间简报"}.get(
         window, window
@@ -77,11 +133,15 @@ def render_daily_digest(
         lines.append("- 今日暂无触发突发高关联门禁的事件。")
     else:
         for ev, fact in high_signal[:max_items_per_section]:
+            icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
+            conf = _CONFIRM_ZH.get(fact.confirmation_level, "媒体")
             targets = ", ".join(fact.linked_targets) if fact.linked_targets else "-"
+            tags = " ".join(f"#{t}" for t in fact.tags) if fact.tags else ""
             nums = f" | 数值: {', '.join(fact.key_numbers)}" if fact.key_numbers else ""
+            headline = _headline_for_display(ev, fact)
             lines.append(
-                f"- **[{fact.event_type} / {fact.a_share_link_level}]** [{ev.title}]({ev.url}) "
-                f"（标的/行业: {targets}{nums} · 捕获 `{ev.captured_at[11:19]}`）"
+                f"- {icon} **[{fact.event_type} · {conf}]** [{headline}]({ev.url}) "
+                f"（行业/标的: {targets}{nums} {tags} · `{ev.captured_at[11:19]}`）"
             )
     lines.append("")
 
@@ -91,8 +151,9 @@ def render_daily_digest(
     else:
         for ev, fact in risk_items[:max_items_per_section]:
             targets = ", ".join(fact.linked_targets) if fact.linked_targets else "-"
+            headline = _headline_for_display(ev, fact)
             lines.append(
-                f"- ⚠️ [{ev.title}]({ev.url})（标的/行业: {targets} · `{ev.source}` · `{ev.captured_at[11:19]}`）"
+                f"- ⚠️ [{headline}]({ev.url})（标的/行业: {targets} · `{ev.source}` · `{ev.captured_at[11:19]}`）"
             )
     lines.append("")
 
@@ -105,16 +166,18 @@ def render_daily_digest(
             lines.append(f"### {sector_key}（{len(bucket)}）")
             for ev, fact in bucket[:max_items_per_section]:
                 flag = "⚡突发" if fact.is_unexpected else "常规"
-                lines.append(
-                    f"- [{flag}·{fact.event_type}] [{ev.title}]({ev.url}) — {ev.snippet}"
-                )
+                icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
+                headline = _headline_for_display(ev, fact)
+                tags = (" " + " ".join(f"#{t}" for t in fact.tags)) if fact.tags else ""
+                lines.append(f"- {icon} [{flag}·{fact.event_type}] [{headline}]({ev.url}){tags}")
             lines.append("")
 
     if other_items:
         lines.append("## 4. 其他未映射 / 宏观观察")
         for ev, fact in other_items[:max_items_per_section]:
             tag = f"{fact.origin_market}/{fact.event_type}" if fact else "L0-only"
-            lines.append(f"- `[{tag}]` [{ev.title}]({ev.url})（`{ev.captured_at[11:19]}`）")
+            headline = _headline_for_display(ev, fact)
+            lines.append(f"- `[{tag}]` [{headline}]({ev.url})（`{ev.captured_at[11:19]}`）")
         lines.append("")
 
     stats = {
@@ -125,3 +188,181 @@ def render_daily_digest(
         "risk": len(risk_items),
     }
     return "\n".join(lines).strip() + "\n", stats
+
+
+def split_telegram_html_blocks(blocks: list[str], max_chars: int = 3800) -> list[str]:
+    """Pack logical HTML blocks into <= max_chars Telegram pages without breaking HTML tags."""
+    cleaned = [b.strip() for b in blocks if b and b.strip()]
+    if not cleaned:
+        return []
+
+    pages: list[str] = []
+    current_parts: list[str] = []
+    current_len = 0
+
+    for block in cleaned:
+        # Reserve room for pagination footer/header if needed
+        if len(block) > max_chars:
+            # Trim oversized single expandable block safely line-by-line
+            block = _trim_oversized_block(block, max_chars)
+
+        sep_len = 2 if current_parts else 0
+        if current_parts and current_len + sep_len + len(block) > max_chars:
+            pages.append("\n\n".join(current_parts))
+            current_parts = [block]
+            current_len = len(block)
+        else:
+            current_parts.append(block)
+            current_len += sep_len + len(block)
+
+    if current_parts:
+        pages.append("\n\n".join(current_parts))
+
+    if len(pages) > 1:
+        total_pages = len(pages)
+        pages = [
+            f"<i>📄 第 {idx}/{total_pages} 页</i>\n\n{page}"
+            for idx, page in enumerate(pages, start=1)
+        ]
+    return pages
+
+
+def _trim_oversized_block(block: str, max_chars: int) -> str:
+    is_quote = block.startswith("<blockquote expandable>") and block.endswith("</blockquote>")
+    inner = block
+    prefix = ""
+    suffix = ""
+    if is_quote:
+        prefix = "<blockquote expandable>"
+        suffix = "\n…（更多请点下方完整档案）</blockquote>"
+        inner = block[len("<blockquote expandable>") : -len("</blockquote>")]
+    else:
+        suffix = "\n…（已精简）"
+
+    budget = max(200, max_chars - len(prefix) - len(suffix))
+    kept_lines: list[str] = []
+    used = 0
+    for line in inner.splitlines():
+        add_len = len(line) + (1 if kept_lines else 0)
+        if used + add_len > budget:
+            break
+        kept_lines.append(line)
+        used += add_len
+    return prefix + "\n".join(kept_lines) + suffix
+
+
+def render_telegram_digest_html(
+    store: JsonlArchiveStore,
+    date_str: str | None = None,
+    window: str = "full",
+    max_high_signal: int = 8,
+    max_risk: int = 6,
+    max_sectors: int = 6,
+    max_per_sector: int = 4,
+    data_repo: str | None = None,
+) -> tuple[list[str], dict[str, int], dict[str, Any] | None]:
+    """Render a curated, scannable Telegram HTML briefing with collapsible sector blocks & URL buttons."""
+    target_date, filtered_pairs = _load_window_pairs(store, date_str=date_str, window=window)
+
+    total = len(filtered_pairs)
+    noise_count = sum(1 for _ev, f in filtered_pairs if f is not None and f.is_noise)
+    valid_pairs = [(ev, f) for ev, f in filtered_pairs if f is None or not f.is_noise]
+
+    high_signal: list[tuple[L0Event, L1Fact]] = []
+    risk_items: list[tuple[L0Event, L1Fact]] = []
+    by_sector: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
+
+    for ev, fact in valid_pairs:
+        if fact is None:
+            continue
+        if fact.event_type == "risk_negative":
+            risk_items.append((ev, fact))
+        elif fact.is_unexpected and fact.a_share_link_level != "theme_only":
+            high_signal.append((ev, fact))
+        for sec in _sector_keys(fact):
+            by_sector[sec].append((ev, fact))
+
+    high_signal.sort(key=_rank_pair)
+    risk_items.sort(key=_rank_pair)
+
+    window_label = {"full": "全天日报", "morning": "早间简报", "evening": "晚间简报"}.get(
+        window, window
+    )
+    blocks: list[str] = []
+
+    header = (
+        f"<b>📡 Event Radar · {html.escape(target_date)}（{html.escape(window_label)}）</b>\n"
+        f"📊 归档 <b>{total}</b> 条 · 有效 <b>{len(valid_pairs)}</b> · "
+        f"突发 <b>{len(high_signal)}</b> · 风险 <b>{len(risk_items)}</b> · 滤噪 {noise_count}"
+    )
+    blocks.append(header)
+
+    # 1. Core sudden leads (always visible, scannable in 30 seconds)
+    if high_signal:
+        lead_lines = [f"<b>⚡ 核心突发线索（精选 {min(len(high_signal), max_high_signal)}/{len(high_signal)}）</b>"]
+        for ev, fact in high_signal[:max_high_signal]:
+            icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
+            conf = _CONFIRM_ZH.get(fact.confirmation_level, "媒体")
+            summary = html.escape(_headline_for_display(ev, fact))
+            url_esc = html.escape(ev.url, quote=True)
+            sec_str = html.escape(" / ".join(fact.sectors or fact.linked_targets[:2]) or "综合")
+            tag_str = " ".join(f"#{html.escape(t)}" for t in fact.tags[:3])
+            num_str = f" · <code>{html.escape(', '.join(fact.key_numbers[:2]))}</code>" if fact.key_numbers else ""
+            meta_line = f"   └ [{sec_str} · {conf}]{num_str} {tag_str} · <a href=\"{url_esc}\">原文</a>"
+            lead_lines.append(f"{icon} <b>{summary}</b>\n{meta_line.strip()}")
+        blocks.append("\n".join(lead_lines))
+    else:
+        blocks.append("<b>⚡ 核心突发线索</b>\n今日该时段暂无触发高关联突发门禁的事件。")
+
+    # 2. Risk alerts (always visible)
+    if risk_items:
+        risk_lines = [f"<b>⚠️ 风险与排雷（精选 {min(len(risk_items), max_risk)}/{len(risk_items)}）</b>"]
+        for ev, fact in risk_items[:max_risk]:
+            summary = html.escape(_headline_for_display(ev, fact))
+            url_esc = html.escape(ev.url, quote=True)
+            tgt = html.escape(", ".join(fact.linked_targets[:2]) or "-")
+            risk_lines.append(f"🔴 {summary}（<code>{tgt}</code> · <a href=\"{url_esc}\">原文</a>）")
+        blocks.append("\n".join(risk_lines))
+
+    # 3. Collapsible sector blocks (<blockquote expandable> — collapsed by default on Telegram!)
+    ranked_sectors = sorted(by_sector.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:max_sectors]
+    if ranked_sectors:
+        blocks.append("<b>📂 行业快览（点下方折叠块展开）</b>")
+        for sec_name, items in ranked_sectors:
+            items_sorted = sorted(items, key=_rank_pair)
+            q_lines = [f"<b>【{html.escape(sec_name)}】共 {len(items)} 条</b>"]
+            for ev, fact in items_sorted[:max_per_sector]:
+                icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
+                summary = html.escape(_headline_for_display(ev, fact))
+                url_esc = html.escape(ev.url, quote=True)
+                q_lines.append(f"{icon} {summary} · <a href=\"{url_esc}\">原文</a>")
+            if len(items) > max_per_sector:
+                q_lines.append(f"<i>…其余 {len(items) - max_per_sector} 条见完整档案</i>")
+            blocks.append("<blockquote expandable>" + "\n".join(q_lines) + "</blockquote>")
+
+    pages = split_telegram_html_blocks(blocks, max_chars=3800)
+
+    repo = (data_repo if data_repo is not None else os.environ.get("DATA_REPO", "")).strip()
+    reply_markup: dict[str, Any] | None = None
+    if repo:
+        year = target_date[:4]
+        l1_url = f"https://github.com/{repo}/blob/main/data/l1/{year}/{target_date}.jsonl"
+        l0_url = f"https://github.com/{repo}/blob/main/data/l0/{year}/{target_date}.jsonl"
+        reply_markup = {
+            "inline_keyboard": [
+                [
+                    {"text": "📂 今日 L1 结构化档案", "url": l1_url},
+                    {"text": "🗂️ L0 原始底稿", "url": l0_url},
+                ]
+            ]
+        }
+
+    stats = {
+        "total": total,
+        "valid": len(valid_pairs),
+        "noise": noise_count,
+        "high_signal": len(high_signal),
+        "risk": len(risk_items),
+        "telegram_pages": len(pages),
+    }
+    return pages, stats, reply_markup

@@ -130,7 +130,12 @@ def build_source_adapter(
 ) -> BaseSourceAdapter:
     """Factory mapping source config type to concrete adapter class."""
     from event_radar.sources.cninfo import CninfoAnnouncementAdapter
-    from event_radar.sources.flash_news import ClsFlashAdapter, EastmoneyFlashAdapter
+    from event_radar.sources.deepseek_search import DeepSeekSearchAdapter
+    from event_radar.sources.flash_news import (
+        ClsFlashAdapter,
+        EastmoneyFlashAdapter,
+        SinaFlashAdapter,
+    )
     from event_radar.sources.rss import RssSourceAdapter
     from event_radar.sources.tushare_news import TushareNewsAdapter
 
@@ -138,7 +143,9 @@ def build_source_adapter(
         "rss": RssSourceAdapter,
         "cninfo": CninfoAnnouncementAdapter,
         "flash_eastmoney": EastmoneyFlashAdapter,
+        "flash_sina": SinaFlashAdapter,
         "flash_cls": ClsFlashAdapter,
+        "deepseek_search": DeepSeekSearchAdapter,
         "tushare_news": TushareNewsAdapter,
     }
     adapter_cls = mapping.get(config.type)

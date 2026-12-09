@@ -52,7 +52,16 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                 "rules_path": {"type": "string", "description": "Optional path to rules/scoring_*.toml"},
                 "group_by": {
                     "type": "string",
-                    "enum": ["event_type", "a_share_link_level", "sector", "origin_market", "score_bucket"],
+                    "enum": [
+                        "event_type",
+                        "a_share_link_level",
+                        "sector",
+                        "origin_market",
+                        "score_bucket",
+                        "fact_polarity",
+                        "confirmation_level",
+                        "impact_scope",
+                    ],
                     "default": "event_type",
                 },
                 "sector": {"type": "string", "description": "Optional sector filter (e.g. 半导体)"},
@@ -140,7 +149,10 @@ class EventRadarMcpServer:
                     continue
                 if link_level and (fact is None or fact.a_share_link_level != link_level):
                     continue
-                if sector and (fact is None or sector not in fact.linked_targets):
+                if sector and (
+                    fact is None
+                    or (sector not in fact.sectors and sector not in fact.linked_targets)
+                ):
                     continue
                 results.append(
                     {

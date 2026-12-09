@@ -91,6 +91,39 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertIn("NVIDIA", list_payload["events"][0]["l0"]["title"])
             self.assertIn("# Event Radar", responses[3]["result"]["content"][0]["text"])
 
+    def test_telegram_html_digest_collapsible_and_pagination(self) -> None:
+        from event_radar.digest import render_telegram_digest_html, split_telegram_html_blocks
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "data_repo"
+            state_dir = Path(tmp) / "state"
+            run_collect_pipeline(
+                data_dir=data_dir,
+                state_dir=state_dir,
+                dry_run=True,
+                offline_fixture=True,
+            )
+            store = JsonlArchiveStore(data_dir=data_dir)
+            pages, stats, markup = render_telegram_digest_html(
+                store=store,
+                data_repo="aeolira-dev/event-radar-data",
+            )
+            self.assertEqual(len(pages), 1)
+            self.assertEqual(stats["telegram_pages"], 1)
+            self.assertIn("<blockquote expandable>", pages[0])
+            self.assertIn("<a href=", pages[0])
+            self.assertIsNotNone(markup)
+            self.assertIn("inline_keyboard", markup)
+            self.assertIn("aeolira-dev/event-radar-data", markup["inline_keyboard"][0][0]["url"])
+
+        # Verify safe multi-page splitting without breaking HTML tags
+        big_blocks = [f"<b>区块 {i}</b>\n" + ("客观内容" * 300) for i in range(4)]
+        split_pages = split_telegram_html_blocks(big_blocks, max_chars=2000)
+        self.assertGreater(len(split_pages), 1)
+        self.assertIn("第 1/", split_pages[0])
+        for p in split_pages:
+            self.assertLessEqual(len(p), 2100)
+
     def test_cli_doctor_and_extract_pit_guard(self) -> None:
         self.assertEqual(cli_main(["doctor"]), 0)
         with tempfile.TemporaryDirectory() as tmp:
