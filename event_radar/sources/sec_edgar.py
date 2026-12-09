@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import time
 from urllib.parse import urlencode
 
@@ -11,7 +12,7 @@ from event_radar.models import RawFeedItem
 from event_radar.sources.base import BaseSourceAdapter, SourceSkippedError
 from event_radar.sources.rss import parse_rss_or_atom
 
-DEFAULT_SEC_USER_AGENT = "EventRadar Research event-radar-bot@users.noreply.github.com"
+DEFAULT_SEC_USER_AGENT = "EventRadar Research contact@eventradar.org"
 
 _SEC_8K_ITEM_LABELS = {
     "1.01": "Material Agreement",
@@ -134,7 +135,12 @@ class SecEdgarAdapter(BaseSourceAdapter):
         use_json_api = "browse-edgar" not in base_url.lower()
         count_per_company = max(1, min(10, int(self.config.extra.get("count_per_company", 3))))
         delay_sec = max(0.0, float(self.config.extra.get("delay_sec", 0.15)))
-        sec_ua = str(self.config.extra.get("sec_user_agent") or self.config.user_agent or DEFAULT_SEC_USER_AGENT)
+        sec_ua = str(
+            os.environ.get("SEC_USER_AGENT", "").strip()
+            or self.config.extra.get("sec_user_agent")
+            or self.config.user_agent
+            or DEFAULT_SEC_USER_AGENT
+        )
 
         collected: list[RawFeedItem] = []
         seen_urls: set[str] = set()

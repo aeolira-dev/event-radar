@@ -119,7 +119,7 @@ origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
 max_items = 15
-user_agent = "EventRadar Research event-radar-bot@users.noreply.github.com"
+user_agent = "EventRadar Research contact@eventradar.org"
 
 [[sources]]
 id = "rss:hkex_news"
@@ -195,7 +195,7 @@ timeout_sec = 15
 max_items = 25
 count_per_company = 2
 delay_sec = 0.15
-sec_user_agent = "EventRadar Research event-radar-bot@users.noreply.github.com"
+sec_user_agent = "EventRadar Research contact@eventradar.org"
 companies = [
   { name = "NVIDIA", ticker = "NVDA", cik = "0001045810", form = "8-K" },
   { name = "Apple", ticker = "AAPL", cik = "0000320193", form = "8-K" },
