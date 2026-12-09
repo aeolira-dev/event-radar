@@ -12,7 +12,18 @@ from event_radar.config import load_toml, project_root
 from event_radar.models import L1Fact, L2ImpulseRecord
 from event_radar.storage import JsonlArchiveStore
 
-VALID_GROUP_BY = frozenset({"event_type", "a_share_link_level", "sector", "origin_market", "score_bucket"})
+VALID_GROUP_BY = frozenset(
+    {
+        "event_type",
+        "a_share_link_level",
+        "sector",
+        "origin_market",
+        "score_bucket",
+        "fact_polarity",
+        "confirmation_level",
+        "impact_scope",
+    }
+)
 
 
 @dataclass(slots=True)
@@ -56,6 +67,8 @@ def score_fact(fact: L1Fact, sector: str, rules: dict[str, Any]) -> float:
     score += float(weights.get("event_type", {}).get(fact.event_type, 0))
     score += float(weights.get("a_share_link_level", {}).get(fact.a_share_link_level, 0))
     score += float(weights.get("origin_market", {}).get(fact.origin_market, 0))
+    score += float(weights.get("fact_polarity", {}).get(fact.fact_polarity, 0))
+    score += float(weights.get("confirmation_level", {}).get(fact.confirmation_level, 0))
 
     bonuses = weights.get("bonuses", {})
     if fact.is_unexpected:
@@ -137,6 +150,12 @@ def run_score_replay(
             gkey = rec.sector or "(direct_stock)"
         elif group_by == "origin_market":
             gkey = fact.origin_market
+        elif group_by == "fact_polarity":
+            gkey = fact.fact_polarity
+        elif group_by == "confirmation_level":
+            gkey = fact.confirmation_level
+        elif group_by == "impact_scope":
+            gkey = fact.impact_scope
         else:
             gkey = assign_score_bucket(sc, rules)
 

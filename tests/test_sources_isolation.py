@@ -187,6 +187,77 @@ class TestSourcesIsolation(unittest.TestCase):
         self.assertEqual(len(ts_items), 1)
         self.assertIn("5亿元", ts_items[0].snippet)
 
+    def test_sina_flash_and_deepseek_search_adapter(self) -> None:
+        from event_radar.sources.deepseek_search import DeepSeekSearchAdapter
+        from event_radar.sources.flash_news import parse_sina_flash
+
+        sina_payload = json.dumps(
+            {
+                "result": {
+                    "data": {
+                        "feed": {
+                            "list": [
+                                {
+                                    "id": "3999001",
+                                    "rich_text": "【工信部发布半导体设备专项支持计划】加速推进先进光刻设备国产替代。",
+                                    "create_time": "2026-12-09 14:20:00",
+                                    "docurl": "https://finance.sina.com.cn/7x24/3999001.shtml",
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        ).encode("utf-8")
+        sina_items = parse_sina_flash(sina_payload, source_id="flash:sina")
+        self.assertEqual(len(sina_items), 1)
+        self.assertEqual(sina_items[0].title, "工信部发布半导体设备专项支持计划")
+
+        # DeepSeek Search filters out low authority / low rerank_score results
+        ds_resp = json.dumps(
+            {
+                "results": [
+                    {
+                        "rerank_score": 2.4,
+                        "authority": 3,
+                        "title": "Anthropic Launches Claude 5 Sonnet",
+                        "url": "https://www.anthropic.com/news/claude-5",
+                        "snippet": "Immediate release with 60% faster coding speed.",
+                        "summary": "Anthropic officially releases Claude 5 Sonnet.",
+                        "site_name": "Anthropic",
+                        "date": "2026-12-09T02:00:00+00:00",
+                    },
+                    {
+                        "rerank_score": 0.8,
+                        "authority": 0,
+                        "title": "Low quality spam blog",
+                        "url": "https://spam.example/post",
+                        "snippet": "noise",
+                        "summary": "noise",
+                        "site_name": "Spam",
+                        "date": None,
+                    },
+                ]
+            }
+        ).encode("utf-8")
+
+        ds_cfg = SourceConfig(
+            id="deepseek_search:focus",
+            type="deepseek_search",
+            enabled=True,
+            url="https://api.deepseek.com/v1/tools/search",
+            extra={
+                "queries": ["Anthropic Claude after:{today}"],
+                "min_authority": 2,
+                "min_rerank_score": 1.5,
+            },
+        )
+        with patch.dict(os.environ, {"LLM_API_KEY": "sk-mocktest1234567890"}, clear=False):
+            adapter = DeepSeekSearchAdapter(ds_cfg, http_fetch=lambda *_: ds_resp)
+            ds_items = adapter.fetch()
+        self.assertEqual(len(ds_items), 1)
+        self.assertEqual(ds_items[0].title, "Anthropic Launches Claude 5 Sonnet")
+
 
 if __name__ == "__main__":
     unittest.main()

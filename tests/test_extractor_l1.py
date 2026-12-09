@@ -44,10 +44,12 @@ class TestExtractorL1(unittest.TestCase):
         ).to_l0_event(captured_at="2026-12-09T09:05:00+08:00")
 
         fact = self.rule_extractor.extract(ev, origin_market_hint="US_tech")
-        self.assertEqual(fact.model_version, "rule-fallback-v1")
+        self.assertEqual(fact.model_version, "rule-fallback-v2")
+        self.assertEqual(fact.schema_version, "l1.v2")
         self.assertFalse(fact.is_noise)
         self.assertEqual(fact.a_share_link_level, "theme_only")
         self.assertEqual(fact.linked_targets, [])
+        self.assertEqual(fact.sectors, [])
         self.assertFalse(fact.is_unexpected)
         self.assertIn("GTA 6", fact.entities)
 
@@ -68,11 +70,16 @@ class TestExtractorL1(unittest.TestCase):
         self.assertEqual(fact.event_type, "product_launch")
         self.assertEqual(fact.origin_market, "US_tech")
         self.assertEqual(fact.a_share_link_level, "core_supply_chain")
+        self.assertIn("AI算力", fact.sectors)
         self.assertIn("AI算力", fact.linked_targets)
+        self.assertEqual(fact.confirmation_level, "official")
+        self.assertEqual(fact.fact_polarity, "positive")
+        self.assertEqual(fact.impact_scope, "industry")
+        self.assertIn("AI算力硬件", fact.tags)
         self.assertTrue(any("50%" in n for n in fact.key_numbers))
         self.assertTrue(any("$12B" in n for n in fact.key_numbers))
 
-    def test_rule_fallback_cninfo_risk_and_major_order(self) -> None:
+    def test_rule_fallback_cninfo_risk_and_major_order_and_rumor(self) -> None:
         risk_ev = RawFeedItem(
             source="cninfo:announcements",
             url="https://www.cninfo.com.cn/new/disclosure/detail?stockCode=600519&announcementId=1",
@@ -85,6 +92,9 @@ class TestExtractorL1(unittest.TestCase):
             risk_ev, metadata={"stock_code": "600519.SH", "stock_name": "示例公司"}
         )
         self.assertEqual(risk_fact.event_type, "risk_negative")
+        self.assertEqual(risk_fact.fact_polarity, "negative")
+        self.assertEqual(risk_fact.confirmation_level, "official")
+        self.assertIn("监管立案", risk_fact.tags)
         self.assertTrue(risk_fact.is_unexpected)
         self.assertEqual(risk_fact.a_share_link_level, "direct_company")
         self.assertIn("600519.SH", risk_fact.linked_targets)
@@ -100,9 +110,44 @@ class TestExtractorL1(unittest.TestCase):
             order_ev, metadata={"stock_code": "688981.SH", "stock_name": "中芯国际"}
         )
         self.assertEqual(order_fact.event_type, "major_order")
+        self.assertEqual(order_fact.fact_polarity, "positive")
+        self.assertIn("订单落地", order_fact.tags)
         self.assertIn("12.5亿元", order_fact.key_numbers)
         self.assertIn("688981.SH", order_fact.linked_targets)
-        self.assertIn("半导体", order_fact.linked_targets)
+        self.assertIn("半导体", order_fact.sectors)
+
+        # Rumor detection
+        rumor_ev = RawFeedItem(
+            source="rss:cnbc_tech",
+            url="https://www.cnbc.com/rumor",
+            title="Executives reportedly face export controls inquiry",
+            snippet="Sources say prosecutors may review chip diversion.",
+            lang="en",
+        ).to_l0_event(captured_at="2026-12-09T09:05:00+08:00")
+        rumor_fact = self.rule_extractor.extract(rumor_ev)
+        self.assertEqual(rumor_fact.confirmation_level, "rumor_or_commentary")
+        self.assertEqual(rumor_fact.fact_polarity, "negative")
+
+    def test_l1_v1_backward_compatibility(self) -> None:
+        legacy_v1_row = {
+            "event_id": "ev_2222222222222222",
+            "extracted_at": "2026-12-09T10:00:00+08:00",
+            "model_version": "deepseek-chat",
+            "schema_version": "l1.v1",
+            "is_noise": False,
+            "event_type": "product_launch",
+            "is_unexpected": False,
+            "origin_market": "US_tech",
+            "entities": ["NVIDIA"],
+            "a_share_link_level": "theme_only",
+            "linked_targets": ["AI算力"],
+            "key_numbers": [],
+        }
+        fact = L1Fact.from_dict(legacy_v1_row)
+        self.assertEqual(fact.schema_version, "l1.v1")
+        self.assertEqual(fact.fact_polarity, "neutral")
+        self.assertEqual(fact.confirmation_level, "media_reported")
+        self.assertEqual(fact.tags, [])
 
     def test_rule_fallback_noise_filtering(self) -> None:
         ev = RawFeedItem(
@@ -117,7 +162,7 @@ class TestExtractorL1(unittest.TestCase):
         self.assertTrue(fact.is_noise)
         self.assertFalse(fact.is_unexpected)
 
-    def test_llm_extractor_success_and_graceful_fallback_on_error(self) -> None:
+    def test_llm_extractor_deepseek_flash_reasoning_effort_and_fallback(self) -> None:
         ev = RawFeedItem(
             source="rss:openai",
             url="https://openai.com/news/claude-rival",
@@ -126,36 +171,55 @@ class TestExtractorL1(unittest.TestCase):
             lang="en",
         ).to_l0_event(captured_at="2026-12-09T09:05:00+08:00")
 
-        llm_cfg = LlmConfig(base_url="https://llm.mock/v1", api_key="mock-key", model="deepseek-chat")
+        llm_cfg = LlmConfig(
+            base_url="https://api.deepseek.com/v1",
+            api_key="mock-key",
+            model="deepseek-flash",
+            reasoning_effort="low",
+        )
+        captured_req: dict = {}
 
-        def mock_ok_post(_url: str, _headers: dict, _body: bytes, _timeout: int) -> bytes:
+        def mock_ok_post(_url: str, _headers: dict, body: bytes, _timeout: int) -> bytes:
+            captured_req.update(json.loads(body.decode("utf-8")))
             content = json.dumps(
                 {
                     "is_noise": False,
                     "event_type": "product_launch",
                     "is_unexpected": True,
                     "origin_market": "US_tech",
+                    "fact_summary": "OpenAI 正式发布新一代推理模型，推理成本降低 40%。",
+                    "sectors": ["AI算力"],
+                    "tags": ["大模型发布", "AI算力硬件"],
+                    "fact_polarity": "positive",
+                    "confirmation_level": "official",
+                    "impact_scope": "industry",
                     "entities": ["OpenAI"],
                     "a_share_link_level": "core_supply_chain",
                     "linked_targets": ["AI算力"],
                     "key_numbers": ["40%"],
-                }
+                },
+                ensure_ascii=False,
             )
             return json.dumps({"choices": [{"message": {"content": content}}]}).encode("utf-8")
 
         ext_ok = L1Extractor(llm_config=llm_cfg, http_post=mock_ok_post)
         fact_ok = ext_ok.extract_one(ev, origin_market_hint="US_tech")
-        self.assertEqual(fact_ok.model_version, "deepseek-chat")
-        self.assertEqual(fact_ok.linked_targets, ["AI算力"])
+        self.assertEqual(captured_req.get("model"), "deepseek-flash")
+        self.assertEqual(captured_req.get("reasoning_effort"), "low")
+        self.assertEqual(fact_ok.model_version, "deepseek-flash")
+        self.assertEqual(fact_ok.schema_version, "l1.v2")
+        self.assertIn("OpenAI", fact_ok.fact_summary)
+        self.assertEqual(fact_ok.sectors, ["AI算力"])
+        self.assertEqual(fact_ok.confirmation_level, "official")
 
-        # If LLM tries to inject forbidden score key or times out -> gracefully falls back to rule-fallback-v1
+        # If LLM tries to inject forbidden score key -> gracefully falls back to rule-fallback-v2
         def mock_bad_post(_url: str, _headers: dict, _body: bytes, _timeout: int) -> bytes:
             bad = json.dumps({"bullish_score": 99, "is_noise": False})
             return json.dumps({"choices": [{"message": {"content": bad}}]}).encode("utf-8")
 
         ext_fb = L1Extractor(llm_config=llm_cfg, http_post=mock_bad_post)
         fact_fb = ext_fb.extract_one(ev, origin_market_hint="US_tech")
-        self.assertEqual(fact_fb.model_version, "rule-fallback-v1")
+        self.assertEqual(fact_fb.model_version, "rule-fallback-v2")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ from typing import Any
 
 from event_radar import __version__
 from event_radar.config import SectorMap, WatchlistConfig, load_dotenv, load_toml, project_root
-from event_radar.digest import render_daily_digest
+from event_radar.digest import render_daily_digest, render_telegram_digest_html
 from event_radar.extractor import L1Extractor, LlmConfig, RuleFallbackExtractor
 from event_radar.labeling import label_impulse_dataset
 from event_radar.models import L0Event, now_utc8, now_utc8_iso
@@ -25,6 +25,15 @@ from event_radar.sources import (
     offline_fixture_items,
 )
 from event_radar.storage import JsonlArchiveStore, NotificationStateStore
+
+
+def _source_llm_priority(source_id: str) -> int:
+    """Prioritize A-share announcements/flashes before overseas RSS when LLM per-run cap applies."""
+    if source_id.startswith("cninfo:"):
+        return 0
+    if source_id.startswith(("flash:", "tushare:", "deepseek_search:")):
+        return 1
+    return 2
 
 
 def run_collect_pipeline(
@@ -85,11 +94,14 @@ def run_collect_pipeline(
         raw_fulltexts=fulltext_by_id if local_fulltext_dir else None,
     )
 
+    # Prioritize domestic A-share announcements/flashes first when allocating per-run LLM budget
+    prioritized_l0 = sorted(written_l0, key=lambda e: _source_llm_priority(e.source))
+
     extractor = L1Extractor()
     l1_facts = []
     event_dates: dict[str, str] = {}
     pairs = []
-    for ev in written_l0:
+    for ev in prioritized_l0:
         extra_text, metadata, market_hint = extra_by_id.get(ev.event_id, ("", {}, "A_share"))
         fact = extractor.extract_one(
             event=ev,
@@ -118,6 +130,7 @@ def run_collect_pipeline(
         "l1_written": len(written_l1),
         "l1_dedup_skipped": skipped_l1,
         "llm_enabled": extractor.llm_config.is_enabled,
+        "llm_model": extractor.llm_config.model if extractor.llm_config.is_enabled else "rule-fallback-v2",
         "watchlist_configured": watchlist.is_configured,
         "notifications": notify_summary,
     }
@@ -192,10 +205,24 @@ def _cmd_digest(args: argparse.Namespace) -> int:
         out_path.write_text(markdown, encoding="utf-8")
 
     if args.notify:
+        tg_pages, tg_stats, tg_markup = render_telegram_digest_html(
+            store=store,
+            date_str=args.date,
+            window=args.window,
+        )
         dispatcher = NotificationDispatcher()
         title = f"Event Radar 简报 ({args.date or now_utc8().strftime('%Y-%m-%d')} · {args.window})"
-        notify_res = dispatcher.send_text(title=title, text=markdown, dry_run=bool(args.dry_run))
-        print(json.dumps({"stats": stats, "notify": notify_res}, ensure_ascii=False, indent=2), file=sys.stderr)
+        notify_res = dispatcher.send_text(
+            title=title,
+            text=markdown,
+            dry_run=bool(args.dry_run),
+            telegram_html_pages=tg_pages,
+            telegram_reply_markup=tg_markup,
+        )
+        print(
+            json.dumps({"stats": tg_stats, "notify": notify_res}, ensure_ascii=False, indent=2),
+            file=sys.stderr,
+        )
 
     print(markdown, end="")
     return 0
@@ -290,7 +317,9 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "DATA_REPO_set": bool(os.environ.get("DATA_REPO", "").strip()),
         "DATA_REPO_TOKEN_set": bool(os.environ.get("DATA_REPO_TOKEN", "").strip()),
         "LLM_enabled": llm_cfg.is_enabled,
-        "LLM_model": llm_cfg.model if llm_cfg.is_enabled else "rule-fallback-v1",
+        "LLM_model": llm_cfg.model if llm_cfg.is_enabled else "rule-fallback-v2",
+        "LLM_reasoning_effort": llm_cfg.reasoning_effort if llm_cfg.is_enabled else "none",
+        "LLM_max_items_per_run": llm_cfg.max_items_per_run,
         "active_notify_channels": notifier_cfg.active_channels,
         "watchlist_configured": wl.is_configured,
         "tushare_token_set": bool(

@@ -265,7 +265,12 @@ def label_impulse_dataset(
             continue
 
         seen_symbols: set[str] = set()
-        for raw_target in fact.linked_targets:
+        raw_targets: list[str] = []
+        for candidate in (*fact.sectors, *fact.linked_targets):
+            if candidate and candidate not in raw_targets:
+                raw_targets.append(candidate)
+
+        for raw_target in raw_targets:
             symbol, sector = smap.resolve_target(raw_target)
             if not symbol or symbol in seen_symbols:
                 continue

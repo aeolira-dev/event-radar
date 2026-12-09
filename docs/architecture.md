@@ -75,21 +75,28 @@ flowchart LR
 
 - **路径**：`<data-dir>/data/l1/YYYY/YYYY-MM-DD.jsonl`（与对应 L0 事件处于同一 `captured_at` 日期分片）
 - **绝对禁止**：严禁包含任何主观涨跌打分、情绪分、买卖建议字段（如 `score`、`sentiment_score`、`bullish_score`、`prediction` 等），Schema 校验器在落盘前会直接拒绝此类非法键。
+- **版本向后兼容**：当前契约版本为 **`l1.v2`**；读取早期 `l1.v1` 历史归档行时自动补齐缺省值，无需破坏性改写历史文件。
 - **字段契约**：
 
 | 字段 | 类型 | 必填 | 约束与说明 |
 |---|---|---|---|
 | `event_id` | `str` | 是 | 外键关联对应 L0 记录的 `event_id` |
 | `extracted_at` | `str` | 是 | 抽取完成时刻，精确秒级 `UTC+08:00` ISO 8601 |
-| `model_version` | `str` | 是 | 冻存模型/引擎标识（如 `deepseek-chat`、`gpt-4o-mini`、`rule-fallback-v1`） |
-| `schema_version` | `str` | 是 | 固定契约版本，当前为 `l1.v1` |
+| `model_version` | `str` | 是 | 冻存模型/引擎标识（如 `deepseek-flash`、`gemini-2.5-flash`、`rule-fallback-v2`） |
+| `schema_version` | `str` | 是 | 契约版本，当前为 `l1.v2` |
 | `is_noise` | `bool` | 是 | 是否广告、早晚评/收评汇总、纯行情播报或无实质信息水文 |
 | `event_type` | `enum` | 是 | 严格 8 选 1：`earnings_surprise` \| `major_order` \| `product_launch` \| `exec_change` \| `policy_macro` \| `risk_negative` \| `industry_supply` \| `other` |
 | `is_unexpected` | `bool` | 是 | 是否突发无预告（区分突发黑天鹅/白鹅与早有预告的日程/发布会倒计时） |
 | `origin_market` | `enum` | 是 | 严格 3 选 1：`A_share` \| `US_tech` \| `Global_macro` |
+| `fact_summary` | `str` | 是 | `<= 120` 字纯客观中文一句话事实概括（无涨跌判断，英文新闻自动译为中文客观概括） |
+| `sectors` | `list[str]` | 是 | 归属的标准大行业标签列表（来自 `rules/sector_etf_map.toml`，与个股代码解耦，直接服务行业优先研究） |
+| `tags` | `list[str]` | 是 | 2~5 个客观细分概念/催化标签（如 `订单落地`、`光模块`、`产品涨价`、`出口管制`） |
+| `fact_polarity` | `enum` | 是 | 严格 4 选 1：`positive` \| `negative` \| `mixed` \| `neutral`（仅描述事件本身对行业/经营的客观方向，非股价预测） |
+| `confirmation_level` | `enum` | 是 | 严格 3 选 1：`official`（官宣/公告）\| `media_reported`（主流媒体）\| `rumor_or_commentary`（传闻/评论） |
+| `impact_scope` | `enum` | 是 | 严格 3 选 1：`company` \| `industry` \| `macro` |
 | `entities` | `list[str]` | 是 | 原文明确提及的公司、核心人物、产品名（去重保序） |
 | `a_share_link_level` | `enum` | 是 | 严格 3 选 1：`direct_company`（A 股公司本体公告/直连）\| `core_supply_chain`（明确核心营收供应链/核心行业主线）\| `theme_only`（纯海外事件或无直接业绩关联的情绪映射） |
-| `linked_targets` | `list[str]` | 是 | 客观关联的 A 股代码（如 `600519.SH`、`000001.SZ`）或标准行业方向标签（如 `半导体`、`AI算力`、`消费电子`）；无法确认必须留空 `[]`，严禁硬凑 |
+| `linked_targets` | `list[str]` | 是 | 客观关联的 A 股代码（如 `688981.SH`）及行业标签（无法确认必须留空 `[]`，严禁硬凑） |
 | `key_numbers` | `list[str]` | 是 | 原文明确出现的带单位客观数值（如 `12.5亿元`、`同比增长45%`、`$50B`）；严禁推测或脑补 |
 
 ### 2.3 L2 事后脉冲行情对照层

@@ -2,9 +2,16 @@ name: Event Radar Collect & Digest
 
 on:
   schedule:
-    # 每 15 分钟采集一次（仅在出现新记录时 commit 推送至独立数据仓）
-    - cron: "*/15 * * * *"
-    # 每日 08:30 与 20:30（UTC+8，对应 UTC 00:30 与 12:30）发送早晚简报
+    # A 股主战场 + DeepSeek 半价窗联合排班（全部时间为 UTC，北京时间 = UTC + 8）：
+    # 1. 工作日 A 股盘前与盘中 + 午间公告（北京时间 08:00-15:59 = UTC 00:00-07:59）：每 15 分钟高频，盘中突发不漏不慢
+    - cron: "*/15 0-7 * * 1-5"
+    # 2. 工作日盘后休市 + DeepSeek 高峰期（北京时间 16:00-17:59 = UTC 08:00-09:59）：整点轻扫，傍晚公告顺延至 18:00 半价窗清洗
+    - cron: "0 8,9 * * 1-5"
+    # 3. 工作日晚间公告 + 美股/硅谷全时段（北京时间 18:00-次日 07:59 = UTC 10:00-23:59，100% DeepSeek 半价）：每 15 分钟高频
+    - cron: "*/15 10-23 * * 1-5"
+    # 4. 周末全天（100% DeepSeek 半价）：每 30 分钟采集
+    - cron: "*/30 * * * 0,6"
+    # 5. 每日 08:30（A 股开盘前）与 20:30（盘后公告后）推送精选 Telegram/企微/飞书简报
     - cron: "30 0,12 * * *"
   workflow_dispatch:
     inputs:
@@ -17,6 +24,16 @@ on:
           - collect
           - digest
           - both
+      digest_window:
+        description: "Digest window (auto / full / morning / evening)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - full
+          - morning
+          - evening
       dry_run:
         description: "Dry-run notifications (still appends L0/L1 to data repo if new items exist)"
         required: false
@@ -34,13 +51,16 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     env:
       DATA_REPO: ${{ vars.DATA_REPO || secrets.DATA_REPO }}
       DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
       LLM_BASE_URL: ${{ vars.LLM_BASE_URL || secrets.LLM_BASE_URL || 'https://api.deepseek.com/v1' }}
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-      LLM_MODEL: ${{ vars.LLM_MODEL || secrets.LLM_MODEL || 'deepseek-chat' }}
+      LLM_MODEL: ${{ vars.LLM_MODEL || secrets.LLM_MODEL || 'deepseek-flash' }}
+      LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT || 'low' }}
+      LLM_MAX_ITEMS_PER_RUN: ${{ vars.LLM_MAX_ITEMS_PER_RUN || '100' }}
+      DEEPSEEK_SEARCH_API_KEY: ${{ secrets.DEEPSEEK_SEARCH_API_KEY }}
       WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
       FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
       FEISHU_WEBHOOK_SECRET: ${{ secrets.FEISHU_WEBHOOK_SECRET }}
@@ -95,11 +115,18 @@ jobs:
           else
             echo "run_mode=collect" >> "$GITHUB_OUTPUT"
           fi
-          UTC_HOUR=$(date -u +%H)
-          if [ "$UTC_HOUR" -lt 6 ]; then
-            echo "digest_window=morning" >> "$GITHUB_OUTPUT"
+
+          WIN_INPUT="${{ inputs.digest_window || 'auto' }}"
+          if [ "$WIN_INPUT" != "auto" ]; then
+            echo "digest_window=${WIN_INPUT}" >> "$GITHUB_OUTPUT"
           else
-            echo "digest_window=evening" >> "$GITHUB_OUTPUT"
+            # UTC 04:00 == UTC+8 12:00 (午间分界)
+            UTC_HOUR=$(date -u +%H)
+            if [ "$UTC_HOUR" -lt 4 ]; then
+              echo "digest_window=morning" >> "$GITHUB_OUTPUT"
+            else
+              echo "digest_window=evening" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
       - name: Run collect pipeline (L0 -> L1 -> gated realtime alert)

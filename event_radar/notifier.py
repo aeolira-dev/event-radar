@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import html
 import json
 import logging
 import os
@@ -22,6 +23,19 @@ from event_radar.storage import NotificationStateStore
 logger = logging.getLogger(__name__)
 
 NotifyHttpPostFn = Callable[[str, dict[str, str], bytes, int], bytes]
+
+_POLARITY_ZH = {
+    "positive": "🟢 正面事实",
+    "negative": "🔴 负面事实",
+    "mixed": "🟡 喜忧参半",
+    "neutral": "⚪ 中性",
+}
+
+_CONFIRM_ZH = {
+    "official": "官宣",
+    "media_reported": "媒体报道",
+    "rumor_or_commentary": "传闻/评论",
+}
 
 
 def _default_notify_post(url: str, headers: dict[str, str], body: bytes, timeout_sec: int) -> bytes:
@@ -42,11 +56,11 @@ def evaluate_alert_gate(
     fact: L1Fact,
     watchlist: WatchlistConfig | None = None,
 ) -> AlertDecision:
-    """Apply strict notification gate to avoid alert spam.
+    """Apply strict orthogonal notification gates to avoid alert spam.
 
-    Allowed triggers:
     1. Watchlist hard risk: not is_noise AND event_type == 'risk_negative' AND hits runtime watchlist
-    2. Unexpected high-signal impulse: not is_noise AND is_unexpected AND a_share_link_level != 'theme_only'
+    2. Unexpected high-signal impulse: not is_noise AND event_type != 'risk_negative'
+       AND is_unexpected AND a_share_link_level != 'theme_only'
     """
     if fact.is_noise:
         return AlertDecision(should_notify=False, reason="blocked")
@@ -65,23 +79,90 @@ def evaluate_alert_gate(
 
 
 def format_alert_message(event: L0Event, fact: L1Fact, decision: AlertDecision) -> str:
-    """Format concise, scannable Markdown alert text without exposing any secrets."""
+    """Format concise Markdown alert text (for WeCom / Feishu / CLI preview)."""
+    headline = fact.fact_summary.strip() or event.title
     if decision.reason == "watchlist_risk":
-        header = f"🚨 [自选硬排雷] {event.title}"
+        header = f"🚨 [自选硬排雷] {headline}"
     else:
-        header = f"⚡ [突发线索·{fact.event_type}] {event.title}"
+        header = f"⚡ [突发线索·{fact.event_type}] {headline}"
 
-    targets = ", ".join(fact.linked_targets) if fact.linked_targets else "暂无明确映射"
+    sectors_or_targets = ", ".join(fact.sectors or fact.linked_targets) or "暂无明确映射"
+    tags = " ".join(f"#{t}" for t in fact.tags) if fact.tags else "无"
     nums = ", ".join(fact.key_numbers) if fact.key_numbers else "无"
+    pol = _POLARITY_ZH.get(fact.fact_polarity, fact.fact_polarity)
+    conf = _CONFIRM_ZH.get(fact.confirmation_level, fact.confirmation_level)
     lines = [
         header,
-        f"- 关联级别: `{fact.a_share_link_level}` | 市场: `{fact.origin_market}` | 标的/行业: {targets}",
-        f"- 客观数值: {nums}",
-        f"- 摘要: {event.snippet}",
-        f"- 捕获时间: {event.captured_at} | 来源: {event.source}",
+        f"- 行业/标的: {sectors_or_targets} | 关联: `{fact.a_share_link_level}` | 性质: {pol}（{conf}）",
+        f"- 标签: {tags} | 客观数值: {nums}",
+        f"- 原标题: {event.title}",
+        f"- 捕获: {event.captured_at} | 来源: {event.source}",
         f"- 原链: {event.url}",
     ]
     return "\n".join(lines)
+
+
+def format_alert_telegram_html(
+    event: L0Event,
+    fact: L1Fact,
+    decision: AlertDecision,
+) -> tuple[str, dict[str, Any]]:
+    """Format rich Telegram HTML alert card with clickable link button."""
+    headline = html.escape(fact.fact_summary.strip() or event.title)
+    orig_title = html.escape(event.title)
+    url_esc = html.escape(event.url, quote=True)
+    pol = _POLARITY_ZH.get(fact.fact_polarity, fact.fact_polarity)
+    conf = _CONFIRM_ZH.get(fact.confirmation_level, fact.confirmation_level)
+
+    if decision.reason == "watchlist_risk":
+        badge = "🚨 <b>自选硬排雷</b>"
+    else:
+        badge = f"⚡ <b>突发线索 · {html.escape(fact.event_type)}</b>"
+
+    sectors_str = html.escape(" / ".join(fact.sectors or fact.linked_targets) or "综合")
+    tags_str = " ".join(f"#{html.escape(t)}" for t in fact.tags[:5]) or "-"
+    nums_str = html.escape(", ".join(fact.key_numbers[:4])) if fact.key_numbers else "无"
+
+    lines = [
+        f"{badge}  |  {pol}（{conf}）",
+        f"<b>{headline}</b>",
+        "",
+        f"📂 行业/标的：<code>{sectors_str}</code>（<code>{html.escape(fact.a_share_link_level)}</code>）",
+        f"🏷️ 标签：{tags_str}",
+        f"🔢 客观数字：<code>{nums_str}</code>",
+        f"📰 原标题：<a href=\"{url_esc}\">{orig_title}</a>",
+        f"🕒 捕获：<code>{html.escape(event.captured_at)}</code> · 来源：<code>{html.escape(event.source)}</code>",
+    ]
+    reply_markup = {
+        "inline_keyboard": [[{"text": "🔗 打开原文链接", "url": event.url}]]
+    }
+    return "\n".join(lines), reply_markup
+
+
+def split_plain_chunks(text: str, max_chars: int = 3800) -> list[str]:
+    """Safely split plain text along line boundaries to stay under Telegram's 4096 char limit."""
+    if len(text) <= max_chars:
+        return [text]
+    pages: list[str] = []
+    buf: list[str] = []
+    used = 0
+    for line in text.splitlines():
+        if len(line) > max_chars:
+            line = line[: max_chars - 1] + "…"
+        add = len(line) + (1 if buf else 0)
+        if buf and used + add > max_chars:
+            pages.append("\n".join(buf))
+            buf = [line]
+            used = len(line)
+        else:
+            buf.append(line)
+            used += add
+    if buf:
+        pages.append("\n".join(buf))
+    if len(pages) > 1:
+        total = len(pages)
+        pages = [f"[第 {i}/{total} 页]\n{p}" for i, p in enumerate(pages, start=1)]
+    return pages
 
 
 @dataclass(slots=True)
@@ -131,10 +212,25 @@ class NotificationDispatcher:
         self.guard = guard or SecretLeakGuard()
         self.http_post = http_post or _default_notify_post
 
-    def send_text(self, title: str, text: str, dry_run: bool = False) -> dict[str, Any]:
+    def send_text(
+        self,
+        title: str,
+        text: str,
+        dry_run: bool = False,
+        telegram_html_pages: list[str] | None = None,
+        telegram_reply_markup: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Scan outgoing text for secret leaks, then push to all configured channels."""
         self.guard.assert_clean(title, context="notification_title")
         self.guard.assert_clean(text, context="notification_body")
+        if telegram_html_pages:
+            for idx, page in enumerate(telegram_html_pages):
+                self.guard.assert_clean(page, context=f"telegram_html_page_{idx}")
+        if telegram_reply_markup:
+            self.guard.assert_clean(
+                json.dumps(telegram_reply_markup, ensure_ascii=False),
+                context="telegram_reply_markup",
+            )
 
         channels = self.config.active_channels
         if dry_run or not channels:
@@ -165,7 +261,23 @@ class NotificationDispatcher:
 
         if "telegram" in channels:
             try:
-                self._send_telegram(text)
+                if telegram_html_pages:
+                    for idx, page in enumerate(telegram_html_pages):
+                        is_last = idx == len(telegram_html_pages) - 1
+                        self._send_telegram(
+                            page,
+                            parse_mode="HTML",
+                            reply_markup=telegram_reply_markup if is_last else None,
+                        )
+                else:
+                    chunks = split_plain_chunks(text, max_chars=3800)
+                    for idx, chunk in enumerate(chunks):
+                        is_last = idx == len(chunks) - 1
+                        self._send_telegram(
+                            chunk,
+                            parse_mode=None,
+                            reply_markup=telegram_reply_markup if is_last else None,
+                        )
                 ok_channels.append("telegram")
             except Exception as exc:  # noqa: BLE001
                 errors["telegram"] = self.guard.redact(f"{type(exc).__name__}: {exc}")
@@ -202,7 +314,14 @@ class NotificationDispatcher:
                 continue
 
             msg = format_alert_message(event, fact, decision)
-            result = self.send_text(title=event.title, text=msg, dry_run=dry_run)
+            tg_html, tg_markup = format_alert_telegram_html(event, fact, decision)
+            result = self.send_text(
+                title=event.title,
+                text=msg,
+                dry_run=dry_run,
+                telegram_html_pages=[tg_html],
+                telegram_reply_markup=tg_markup,
+            )
             if dry_run:
                 preview_messages.append(msg)
             if result["sent"]:
@@ -221,8 +340,10 @@ class NotificationDispatcher:
         }
 
     def _send_wecom(self, markdown_text: str) -> None:
+        # WeCom markdown limit is 4096 bytes; truncate safely if needed
+        trimmed = markdown_text[:3500]
         payload = json.dumps(
-            {"msgtype": "markdown", "markdown": {"content": markdown_text}},
+            {"msgtype": "markdown", "markdown": {"content": trimmed}},
             ensure_ascii=False,
         ).encode("utf-8")
         self.http_post(
@@ -252,16 +373,23 @@ class NotificationDispatcher:
             self.config.timeout_sec,
         )
 
-    def _send_telegram(self, text: str) -> None:
+    def _send_telegram(
+        self,
+        text: str,
+        parse_mode: str | None = None,
+        reply_markup: dict[str, Any] | None = None,
+    ) -> None:
         url = f"https://api.telegram.org/bot{self.config.telegram_bot_token}/sendMessage"
-        payload = json.dumps(
-            {
-                "chat_id": self.config.telegram_chat_id,
-                "text": text,
-                "disable_web_page_preview": True,
-            },
-            ensure_ascii=False,
-        ).encode("utf-8")
+        body: dict[str, Any] = {
+            "chat_id": self.config.telegram_chat_id,
+            "text": text,
+            "disable_web_page_preview": True,
+        }
+        if parse_mode:
+            body["parse_mode"] = parse_mode
+        if reply_markup:
+            body["reply_markup"] = reply_markup
+        payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.http_post(
             url,
             {"Content-Type": "application/json"},

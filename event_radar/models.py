@@ -14,7 +14,8 @@ from event_radar.security import canonicalize_url, sanitize_media_urls
 
 UTC_PLUS_8 = timezone(timedelta(hours=8))
 SNIPPET_MAX_LEN = 240
-L1_SCHEMA_VERSION = "l1.v1"
+FACT_SUMMARY_MAX_LEN = 120
+L1_SCHEMA_VERSION = "l1.v2"
 
 VALID_EVENT_TYPES = frozenset(
     {
@@ -32,6 +33,12 @@ VALID_EVENT_TYPES = frozenset(
 VALID_ORIGIN_MARKETS = frozenset({"A_share", "US_tech", "Global_macro"})
 
 VALID_LINK_LEVELS = frozenset({"direct_company", "core_supply_chain", "theme_only"})
+
+VALID_FACT_POLARITIES = frozenset({"positive", "negative", "mixed", "neutral"})
+
+VALID_CONFIRMATION_LEVELS = frozenset({"official", "media_reported", "rumor_or_commentary"})
+
+VALID_IMPACT_SCOPES = frozenset({"company", "industry", "macro"})
 
 # Hard ban on subjective directional/sentiment score keys in L1 records.
 FORBIDDEN_L1_KEYS = frozenset(
@@ -316,6 +323,13 @@ class L1Fact:
     a_share_link_level: str
     linked_targets: list[str]
     key_numbers: list[str]
+    # l1.v2 objective enrichment fields (backward-compatible defaults when reading l1.v1 rows)
+    fact_summary: str = ""
+    sectors: list[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
+    fact_polarity: str = "neutral"
+    confirmation_level: str = "media_reported"
+    impact_scope: str = "company"
 
     def validate(self) -> None:
         if not self.event_id:
@@ -335,7 +349,17 @@ class L1Fact:
             raise ValueError(f"Invalid origin_market: {self.origin_market!r}")
         if self.a_share_link_level not in VALID_LINK_LEVELS:
             raise ValueError(f"Invalid a_share_link_level: {self.a_share_link_level!r}")
-        for attr in ("entities", "linked_targets", "key_numbers"):
+        if self.fact_polarity not in VALID_FACT_POLARITIES:
+            raise ValueError(f"Invalid fact_polarity: {self.fact_polarity!r}")
+        if self.confirmation_level not in VALID_CONFIRMATION_LEVELS:
+            raise ValueError(f"Invalid confirmation_level: {self.confirmation_level!r}")
+        if self.impact_scope not in VALID_IMPACT_SCOPES:
+            raise ValueError(f"Invalid impact_scope: {self.impact_scope!r}")
+        if not isinstance(self.fact_summary, str):
+            raise ValueError("L1Fact.fact_summary must be str")
+        if len(self.fact_summary) > FACT_SUMMARY_MAX_LEN:
+            self.fact_summary = truncate_snippet(self.fact_summary, FACT_SUMMARY_MAX_LEN)
+        for attr in ("entities", "linked_targets", "key_numbers", "sectors", "tags"):
             val = getattr(self, attr)
             if not isinstance(val, list) or any(not isinstance(item, str) for item in val):
                 raise ValueError(f"L1Fact.{attr} must be list[str]")
@@ -350,6 +374,12 @@ class L1Fact:
             "event_type": self.event_type,
             "is_unexpected": self.is_unexpected,
             "origin_market": self.origin_market,
+            "fact_summary": self.fact_summary,
+            "sectors": list(self.sectors),
+            "tags": list(self.tags),
+            "fact_polarity": self.fact_polarity,
+            "confirmation_level": self.confirmation_level,
+            "impact_scope": self.impact_scope,
             "entities": list(self.entities),
             "a_share_link_level": self.a_share_link_level,
             "linked_targets": list(self.linked_targets),
@@ -363,6 +393,7 @@ class L1Fact:
             raise ValueError(
                 f"Forbidden subjective score/prediction keys in L1 record: {sorted(forbidden_found)}"
             )
+        raw_summary = truncate_snippet(str(data.get("fact_summary") or ""), FACT_SUMMARY_MAX_LEN)
         obj = cls(
             event_id=str(data["event_id"]),
             extracted_at=str(data["extracted_at"]),
@@ -376,6 +407,12 @@ class L1Fact:
             a_share_link_level=str(data["a_share_link_level"]),
             linked_targets=_str_list(data.get("linked_targets")),
             key_numbers=_str_list(data.get("key_numbers")),
+            fact_summary=raw_summary,
+            sectors=_str_list(data.get("sectors")),
+            tags=_str_list(data.get("tags"))[:6],
+            fact_polarity=str(data.get("fact_polarity") or "neutral"),
+            confirmation_level=str(data.get("confirmation_level") or "media_reported"),
+            impact_scope=str(data.get("impact_scope") or "company"),
         )
         obj.validate()
         return obj

@@ -1,4 +1,4 @@
-"""A-share CNINFO (巨潮资讯) public announcement adapter with in-memory PDF preview extraction."""
+"""A-share CNINFO (巨潮资讯) public announcement adapter with smart in-memory PDF preview."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import io
 import json
 import re
 import zlib
+from collections.abc import Callable, Sequence
 from urllib.parse import urlencode
 
 from event_radar.config import normalize_ashare_code
@@ -30,7 +31,7 @@ def extract_pdf_preview_in_memory(
     if not pdf_bytes or not pdf_bytes.startswith(b"%PDF"):
         return ""
 
-    # Path 1: Optional pypdf (still strictly in-memory via BytesIO)
+    # Path 1: Optional pypdf (strictly in-memory via BytesIO)
     try:
         from pypdf import PdfReader  # type: ignore[import-not-found]
 
@@ -69,18 +70,27 @@ def extract_pdf_preview_in_memory(
     return clean_text(" ".join(extracted))[:max_chars].strip()
 
 
+def _should_fetch_pdf(title: str, trigger_keywords: Sequence[str] | None) -> bool:
+    if not trigger_keywords:
+        return True
+    return any(kw in title for kw in trigger_keywords)
+
+
 def parse_cninfo_payload(
     payload_bytes: bytes,
     source_id: str,
     lang: str = "zh",
-    pdf_fetcher: callable | None = None,
+    pdf_fetcher: Callable[[str], bytes] | None = None,
     pdf_max_pages: int = 2,
     pdf_max_bytes: int = 2_097_152,
+    pdf_trigger_keywords: Sequence[str] | None = None,
+    pdf_max_fetches: int = 8,
 ) -> list[RawFeedItem]:
     """Parse CNINFO hisAnnouncement JSON response into RawFeedItems."""
     data = json.loads(payload_bytes.decode("utf-8"))
     announcements = data.get("announcements") or []
     items: list[RawFeedItem] = []
+    pdf_fetches_done = 0
 
     for row in announcements:
         if not isinstance(row, dict):
@@ -117,7 +127,13 @@ def parse_cninfo_payload(
         media_urls = [pdf_url] if pdf_url else []
 
         pdf_preview = ""
-        if pdf_fetcher is not None and pdf_url.lower().endswith(".pdf"):
+        if (
+            pdf_fetcher is not None
+            and pdf_url.lower().endswith(".pdf")
+            and pdf_fetches_done < pdf_max_fetches
+            and _should_fetch_pdf(title, pdf_trigger_keywords)
+        ):
+            pdf_fetches_done += 1
             try:
                 pdf_bytes = pdf_fetcher(pdf_url)
                 if pdf_bytes and len(pdf_bytes) <= pdf_max_bytes:
@@ -151,53 +167,79 @@ def parse_cninfo_payload(
 
 
 class CninfoAnnouncementAdapter(BaseSourceAdapter):
-    """Fetches latest A-share corporate filings from CNINFO public query endpoint."""
+    """Fetches latest A-share corporate filings across Shanghai + Shenzhen from CNINFO."""
 
     def fetch(self) -> list[RawFeedItem]:
-        form_data = urlencode(
-            {
-                "pageNum": 1,
-                "pageSize": min(max(self.config.max_items, 10), 50),
-                "column": "szse",
-                "tabName": "fulltext",
-                "plate": "",
-                "stock": "",
-                "searchkey": "",
-                "secid": "",
-                "category": "",
-                "trade": "",
-                "seDate": "",
-                "sortName": "",
-                "sortType": "",
-                "isHLtitle": "false",
-            }
-        ).encode("utf-8")
-
-        raw_bytes = self.http_fetch(
-            self.config.url,
-            self._headers(
-                {
-                    "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-                    "Accept": "application/json, text/plain, */*",
-                    "Referer": "http://www.cninfo.com.cn/new/commonUrl/pageOfSearch?url=disclosure/list/search",
-                }
-            ),
-            form_data,
-            self.config.timeout_sec,
-        )
+        columns = list(self.config.extra.get("columns") or ["szse", "sse"])
+        per_col_size = max(10, min(30, (self.config.max_items + len(columns) - 1) // len(columns)))
 
         fetch_pdf = bool(self.config.extra.get("fetch_pdf_preview", False))
         pdf_max_pages = int(self.config.extra.get("pdf_max_pages", 2))
         pdf_max_bytes = int(self.config.extra.get("pdf_max_bytes", 2_097_152))
+        pdf_max_fetches = int(self.config.extra.get("pdf_max_fetches_per_run", 8))
+        raw_triggers = self.config.extra.get("pdf_trigger_keywords")
+        pdf_triggers = [str(k) for k in raw_triggers] if raw_triggers else None
 
         def _fetch_pdf(url: str) -> bytes:
             return self.http_fetch(url, self._headers(), None, self.config.timeout_sec)
 
-        return parse_cninfo_payload(
-            payload_bytes=raw_bytes,
-            source_id=self.config.id,
-            lang=self.config.lang,
-            pdf_fetcher=_fetch_pdf if fetch_pdf else None,
-            pdf_max_pages=pdf_max_pages,
-            pdf_max_bytes=pdf_max_bytes,
-        )
+        collected: list[RawFeedItem] = []
+        seen_urls: set[str] = set()
+        remaining_pdf_budget = pdf_max_fetches
+        last_exc: Exception | None = None
+
+        for col in columns:
+            form_data = urlencode(
+                {
+                    "pageNum": 1,
+                    "pageSize": per_col_size,
+                    "column": col,
+                    "tabName": "fulltext",
+                    "plate": "",
+                    "stock": "",
+                    "searchkey": "",
+                    "secid": "",
+                    "category": "",
+                    "trade": "",
+                    "seDate": "",
+                    "sortName": "",
+                    "sortType": "",
+                    "isHLtitle": "false",
+                }
+            ).encode("utf-8")
+
+            try:
+                raw_bytes = self.http_fetch(
+                    self.config.url,
+                    self._headers(
+                        {
+                            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+                            "Accept": "application/json, text/plain, */*",
+                            "Referer": "http://www.cninfo.com.cn/new/commonUrl/pageOfSearch?url=disclosure/list/search",
+                        }
+                    ),
+                    form_data,
+                    self.config.timeout_sec,
+                )
+                batch = parse_cninfo_payload(
+                    payload_bytes=raw_bytes,
+                    source_id=self.config.id,
+                    lang=self.config.lang,
+                    pdf_fetcher=_fetch_pdf if (fetch_pdf and remaining_pdf_budget > 0) else None,
+                    pdf_max_pages=pdf_max_pages,
+                    pdf_max_bytes=pdf_max_bytes,
+                    pdf_trigger_keywords=pdf_triggers,
+                    pdf_max_fetches=remaining_pdf_budget,
+                )
+                for item in batch:
+                    if item.extra_text_for_l1:
+                        remaining_pdf_budget = max(0, remaining_pdf_budget - 1)
+                    if item.url not in seen_urls:
+                        seen_urls.add(item.url)
+                        collected.append(item)
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+
+        if not collected and last_exc is not None:
+            raise last_exc
+        return collected
