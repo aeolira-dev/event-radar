@@ -333,6 +333,19 @@ def _cmd_build_views(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_build_chain(args: argparse.Namespace) -> int:
+    from event_radar.chain_graph import build_chain_panorama
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    summary = build_chain_panorama(
+        store=store,
+        rules_path=Path(args.rules) if args.rules else None,
+        lookback_days=int(args.lookback_days),
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _cmd_mcp(args: argparse.Namespace) -> int:
     from event_radar.mcp_server import run_mcp_stdio
 
@@ -359,6 +372,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/l1_fallback_rules.toml",
         "rules/scoring_v1.toml",
         "rules/sentiment_v1.toml",
+        "rules/chain_crude_oil.toml",
     ):
         fpath = root / rel
         if fpath.is_file():
@@ -473,6 +487,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_views.add_argument("--sector-map", default=None)
     p_views.add_argument("--max-items-per-category", type=int, default=200)
     p_views.set_defaults(func=_cmd_build_views)
+
+    # build-chain
+    p_chain = sub.add_parser(
+        "build-chain",
+        help="Generate interactive industry value-chain panorama HTML (views/chain.html & docs/chain.html).",
+    )
+    p_chain.add_argument("--data-dir", default=default_data_dir)
+    p_chain.add_argument("--rules", default=None, help="Path to rules/chain_*.toml")
+    p_chain.add_argument("--lookback-days", type=int, default=7)
+    p_chain.set_defaults(func=_cmd_build_chain)
 
     # mcp
     p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server.")

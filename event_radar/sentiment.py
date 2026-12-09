@@ -34,6 +34,7 @@ _COMPACT_SECTOR_LABELS = {
     "AI算力": "AI算力",
     "半导体": "半导体",
     "机器人": "机器人",
+    "能源化工": "能源化工",
 }
 
 _TOKEN_CLEAN_RE = re.compile(r"[^\u4e00-\u9fffA-Za-z0-9]+")

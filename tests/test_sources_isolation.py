@@ -488,6 +488,44 @@ class TestSourcesIsolation(unittest.TestCase):
         self.assertEqual(normalize_ashare_code("688981"), "688981.SH")
         self.assertEqual(normalize_ashare_code("002594"), "002594.SZ")
 
+    def test_gov_cn_policy_adapter_filtering(self) -> None:
+        from event_radar.sources.gov_cn import GovCnPolicyAdapter
+
+        raw_json = json.dumps(
+            [
+                {
+                    "TITLE": "国务院办公厅关于加力扩围实施消费品以旧换新政策的通知",
+                    "SUB_TITLE": "",
+                    "URL": "https://www.gov.cn/zhengce/202612/content_9991.htm",
+                    "DOCRELPUBTIME": "2026-12-09",
+                },
+                {
+                    "TITLE": "某领导致电祝贺外宾当选",
+                    "SUB_TITLE": "",
+                    "URL": "https://www.gov.cn/yaowen/202612/content_9992.htm",
+                    "DOCRELPUBTIME": "2026-12-09",
+                },
+            ],
+            ensure_ascii=False,
+        ).encode("utf-8")
+
+        cfg = SourceConfig(
+            id="gov_cn:yaowen_policy",
+            type="gov_cn_json",
+            enabled=True,
+            url="https://www.gov.cn/yaowen/liebiao/YAOWENLIEBIAO.json",
+            origin_market="A_share",
+            lang="zh",
+            extra={
+                "include_keywords": ["国务院", "以旧换新", "经济"],
+                "exclude_keywords": ["致电", "贺电"],
+            },
+        )
+        items = GovCnPolicyAdapter(cfg, http_fetch=lambda *_: raw_json).fetch()
+        self.assertEqual(len(items), 1)
+        self.assertIn("以旧换新", items[0].title)
+        self.assertEqual(items[0].published_at, "2026-12-09T09:00:00+08:00")
+
 
 if __name__ == "__main__":
     unittest.main()

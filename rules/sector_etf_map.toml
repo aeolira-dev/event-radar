@@ -172,3 +172,20 @@ supply_chain_anchors = [
 theme_only_exclusions = [
   "meme币", "memecoin", "土狗", "空投", "airdrop", "nft", "某鲸鱼", "巨鲸地址", "链上巨鲸", "小时爆仓", "爆仓"
 ]
+
+[[sectors]]
+name = "能源化工"
+etf_symbol = "159870.SZ"
+index_symbol = "000813.CSI"
+direct_keywords = [
+  "原油", "石油", "布伦特", "WTI", "炼化", "石化", "煤化工", "煤制烯烃", "聚丙烯", "聚乙烯",
+  "塑料", "塑胶", "改性塑料", "聚碳酸酯", "环氧丙烷", "MDI", "PTA", "涤纶", "长丝", "EVA", "PVC", "ABS",
+  "中国海油", "中国石油", "中国石化", "荣盛石化", "恒力石化", "宝丰能源", "卫星化学",
+  "万华化学", "金发科技", "桐昆股份", "华鲁恒升", "东华能源", "中远海能", "福斯特"
+]
+supply_chain_anchors = [
+  "crude oil", "brent", "opec", "opec+", "eia", "hormuz", "霍尔木兹", "石脑油", "naphtha",
+  "乙烯", "丙烯", "ethylene", "propylene", "petrochemical", "refinery", "pdh", "丙烷脱氢",
+  "乙烷裂解", "vlcc", "油运", "战略石油储备", "油煤价差", "普拉司"
+]
+theme_only_exclusions = []

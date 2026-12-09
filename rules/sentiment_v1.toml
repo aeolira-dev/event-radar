@@ -84,7 +84,7 @@ patterns = ["关税", "贸易战", "加征", "tariff", "trade war", "customs dut
 
 [[reversal.topic_anchors]]
 topic = "美联储利率"
-patterns = ["美联储", "降息", "加息", "鲍威尔", "fomc", "federal reserve", "rate cut", "rate hike", "powell"]
+patterns = ["美联储", "降息", "加息", "鲍威尔", "沃什", "fomc", "federal reserve", "rate cut", "rate hike", "powell", "warsh"]
 
 [[reversal.topic_anchors]]
 topic = "芯片出口管制"
@@ -92,11 +92,11 @@ patterns = ["出口管制", "芯片禁令", "实体清单", "match法案", "国�
 
 [[reversal.topic_anchors]]
 topic = "国内货币财政"
-patterns = ["降准", "lpr", "mlf", "财政赤字", "特别国债", "央行降息", "货币政策", "政治局会议"]
+patterns = ["降准", "lpr", "mlf", "财政赤字", "特别国债", "央行降息", "货币政策", "政治局会议", "国常会", "以旧换新"]
 
 [[reversal.topic_anchors]]
 topic = "地缘冲突能源"
-patterns = ["霍尔木兹", "中东局势", "停火", "制裁", "opec", "原油供应", "ceasefire", "sanctions"]
+patterns = ["霍尔木兹", "中东局势", "停火", "制裁", "opec", "原油供应", "原油库存", "eia", "ceasefire", "sanctions"]
 
 [[reversal.topic_anchors]]
 topic = "加密监管ETF"
@@ -121,5 +121,6 @@ neutral = [0.0, 0.0]
 "军工航天" = { bull = 1.0, bear = 1.0 }
 "游戏传媒" = { bull = 1.0, bear = 1.0 }
 "金融券商" = { bull = 1.0, bear = 1.0 }
+"能源化工" = { bull = 1.0, bear = 1.0 }
 "加密与流动性" = { bull = 1.0, bear = 1.0 }
 "宏观与全市场" = { bull = 1.0, bear = 1.0 }

@@ -186,3 +186,10 @@ flowchart LR
 - **Telegram 双形态高清简报**：
   - 存在可选 `Pillow` 环境时（如 Actions 简报任务），`event_radar/chart_card.py` 在**纯内存中渲染 2x 高清深色双向柱状图卡片 PNG（零落盘、零入 Git）**，头部清晰标示作用交易时段与新增/存续/去重/滤旧/反转覆盖统计，由纯标准库 `multipart/form-data` 通过 `sendPhoto` 推送并附 `📊 打开交互情绪面板` 按钮，紧随一条静音（`disable_notification=true`）无代码框精选简报 + 日报/行业按钮；
   - 无 `Pillow` 依赖时自动优雅降级为单条原生 `<blockquote>` 清爽文字卡片简报（≤ 3800 字符），保持核心零强制第三方依赖。
+
+### 3.7 官方政策扩展与产业链全景推演引擎（`sources/gov_cn.py`、`chain_graph.py`、`rules/chain_*.toml`）
+- **中外权威政策与能化源扩展**：新增纯标准库 `GovCnPolicyAdapter`（直连中国政府网官方 `ZUIXINZHENGCE.json` 与经济要闻 JSON），并新增欧洲央行（ECB）、日本央行（BOJ）、美国能源信息署（EIA）、东方财富全球宏观/商品专线、华尔街见闻大宗商品专线及中文政策/能化定向聚合，配合 `rules/sector_etf_map.toml` 新增的 `能源化工`（`159870.SZ`）板块。
+- **声明式产业链全景图谱与行为推演（`event_radar/chain_graph.py`）**：
+  - 全部节点、上下游耦合权重、敏感度参数、行为规则外置于 `rules/chain_crude_oil.toml`（首条验证主线：**原油 → 采掘/油头炼化/煤制烯烃 CTO/乙烷裂解/PDH → 普拉司东莞塑胶现货报价层 PP/PE/ABS/PC/EVA/PTA → 改性/化纤/胶膜龙头 → 终端家电/汽车/光伏/包装**）；
+  - 在 `build-views` 或 `build-chain` 阶段自动挂载近 7 日 Event Radar 实时有效新闻，按「基础链权重 + 实时新闻热度 + 传导冲击能量」动态缩放节点半径，按「耦合密度 × 传导流量」动态缩放连线粗细，并同步推演每个节点的 **「能否做（能力值）」×「愿不愿意做（意愿值）」四象限行动建议**；
+  - 生成零 CDN 单文件交互式 HTML5 Canvas 全景面板 `views/chain.html` 与 GitHub Pages 入口 `docs/chain.html`，支持拖拽缩放、悬停高亮上下游因果链、一键情景切换与连续滑块实时推演，且无需修改代码即可克隆 TOML 扩展至半导体、新能源锂电、AI 算力等任意行业。

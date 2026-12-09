@@ -696,6 +696,97 @@ class TestDigestMcpAndCli(unittest.TestCase):
         fed_events = {e.event_id: e for r in snap_rumor.sectors for e in r.events}
         self.assertFalse(fed_events[p_fed_off[0].event_id].superseded)
 
+    def test_chain_panorama_crude_oil_physics_and_html(self) -> None:
+        from event_radar.chain_graph import (
+            build_chain_panorama,
+            evaluate_chain_scenario,
+            load_chain_rules,
+        )
+        from event_radar.models import L1Fact, RawFeedItem
+
+        cfg = load_chain_rules()
+        self.assertEqual(cfg["id"], "crude_oil_plastics")
+        self.assertGreaterEqual(len(cfg["nodes"]), 20)
+        self.assertGreaterEqual(len(cfg["edges"]), 30)
+
+        # Verify real industrial physics: sharp oil spike (+18%) while coal stays flat (+2%)
+        # must boost CTO coal-to-olefins (宝丰能源) willingness & regime while squeezing Dongguan molding & oil refining
+        spike = evaluate_chain_scenario(
+            cfg,
+            live_signals={},
+            shocks={"oil": 18.0, "coal": 2.0, "ngl": 6.0, "spot": 7.0, "demand": -2.0},
+        )
+        by_id = {n["id"]: n for n in spike["nodes"]}
+        self.assertEqual(by_id["cto_coal_chem"]["quadrant"], "can_and_willing")
+        self.assertEqual(by_id["cto_coal_chem"]["regime"], "扩张受益")
+        self.assertGreater(by_id["cto_coal_chem"]["willingness"], 85.0)
+        self.assertGreater(by_id["cnooc"]["willingness"], 90.0)
+        self.assertLess(by_id["dongguan_molding"]["willingness"], 40.0)
+        self.assertEqual(by_id["dongguan_molding"]["regime"], "成本挤压")
+
+        # Verify reverse physics: oil crash (-18%) + steady/rising demand expands Kingfa & Dongguan molding willingness
+        crash = evaluate_chain_scenario(
+            cfg,
+            live_signals={},
+            shocks={"oil": -18.0, "coal": -4.0, "ngl": -8.0, "spot": -9.0, "demand": 4.0},
+        )
+        by_id_crash = {n["id"]: n for n in crash["nodes"]}
+        self.assertEqual(by_id_crash["kingfa"]["quadrant"], "can_and_willing")
+        self.assertGreater(by_id_crash["kingfa"]["willingness"], by_id["kingfa"]["willingness"])
+        self.assertGreater(by_id_crash["dongguan_molding"]["willingness"], by_id["dongguan_molding"]["willingness"])
+
+        # End-to-end HTML panorama build with live event matching & word-boundary guard (no false 'pp' match on 'Apple')
+        with tempfile.TemporaryDirectory() as tmp:
+            store = JsonlArchiveStore(data_dir=Path(tmp) / "data_repo")
+            ev_oil = RawFeedItem(
+                source="rss:eia_press",
+                url="https://example.com/oil/1",
+                title="EIA reports crude oil stocks drop sharply as OPEC+ extends cuts",
+                snippet="Brent crude surges above $85 while coal-to-olefins margins widen.",
+            ).to_l0_event()
+            ev_apple = RawFeedItem(
+                source="rss:apple",
+                url="https://example.com/apple/1",
+                title="Apple unveils new MacBook display",
+                snippet="Apple releases consumer laptop update.",
+            ).to_l0_event()
+            f_oil = L1Fact(
+                event_id=ev_oil.event_id,
+                extracted_at=ev_oil.captured_at,
+                model_version="rule-fallback-v2",
+                schema_version="l1.v2",
+                is_noise=False,
+                event_type="industry_supply",
+                is_unexpected=True,
+                origin_market="Global_macro",
+                entities=["OPEC", "EIA"],
+                a_share_link_level="core_supply_chain",
+                linked_targets=["能源化工"],
+                key_numbers=["$85"],
+                fact_summary="EIA 原油库存大降叠加 OPEC+ 延长减产推升布伦特原油",
+                sectors=["能源化工"],
+                tags=["原油石化链"],
+                fact_polarity="positive",
+                confirmation_level="official",
+                impact_scope="macro",
+            )
+            store.append_l0([ev_oil, ev_apple])
+            store.append_l1([f_oil], {ev_oil.event_id: ev_oil.date_shard()})
+
+            info = build_chain_panorama(store=store)
+            self.assertEqual(info["chain_id"], "crude_oil_plastics")
+            self.assertGreaterEqual(info["matched_links"], 1)
+            docs_chain = store.data_dir / "docs" / "chain.html"
+            views_chain = store.data_dir / "views" / "chain.html"
+            self.assertTrue(docs_chain.is_file())
+            self.assertTrue(views_chain.is_file())
+            html_txt = docs_chain.read_text(encoding="utf-8")
+            self.assertNotIn("__CHAIN_GRAPH_DATA__", html_txt)
+            self.assertNotIn("https://cdn.", html_txt)
+            self.assertIn("chain-canvas", html_txt)
+            self.assertIn("普拉司", html_txt)
+            self.assertIn("宝丰能源", html_txt)
+
     def test_cli_doctor_and_extract_pit_guard(self) -> None:
         self.assertEqual(cli_main(["doctor"]), 0)
         with tempfile.TemporaryDirectory() as tmp:
