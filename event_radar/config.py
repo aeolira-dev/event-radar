@@ -54,12 +54,12 @@ def normalize_ashare_code(raw: str) -> str:
     exch = m.group("exch")
     if exch:
         return f"{digits}.{exch.upper()}"
+    if digits.startswith(("4", "8", "920")):
+        return f"{digits}.BJ"
     if digits.startswith(("6", "5", "9")):
         return f"{digits}.SH"
     if digits.startswith(("0", "1", "2", "3")):
         return f"{digits}.SZ"
-    if digits.startswith(("4", "8")):
-        return f"{digits}.BJ"
     return digits
 
 

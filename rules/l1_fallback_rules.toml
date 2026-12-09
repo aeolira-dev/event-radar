@@ -137,7 +137,10 @@ negative_patterns = [
 ]
 
 [confirmation]
-official_sources = ["cninfo:", "rss:nvidia", "rss:openai", "rss:apple", "rss:anthropic"]
+official_sources = [
+  "cninfo:", "sec_edgar:", "rss:fed_", "rss:sec_press", "rss:hkex_news",
+  "rss:nvidia", "rss:openai", "rss:apple", "rss:google_deepmind", "rss:google_blog", "rss:anthropic"
+]
 rumor_patterns = [
   "据报道", "知情人士", "传闻", "市场消息", "消息人士", "据悉", "或将", "有望", "猜测",
   "分析师认为", "研报指出", "网传",
@@ -163,7 +166,10 @@ catalog = [
   { tag = "人形机器人", patterns = ["人形机器人", "具身智能", "Optimus", "宇树", "减速器"] },
   { tag = "智能驾驶", patterns = ["智能驾驶", "自动驾驶", "FSD", "Robotaxi", "激光雷达"] },
   { tag = "创新药临床", patterns = ["创新药", "临床试验", "获批上市", "FDA", "GLP-1", "ADC"] },
-  { tag = "高管异动", patterns = ["辞职", "离职", "留置", "罢免", "\\bresigns?\\b", "\\bsteps? down\\b", "\\bousted\\b"] }
+  { tag = "高管异动", patterns = ["辞职", "离职", "留置", "罢免", "\\bresigns?\\b", "\\bsteps? down\\b", "\\bousted\\b"] },
+  { tag = "加密与流动性", patterns = ["比特币", "以太坊", "稳定币", "RWA", "\\bbitcoin\\b", "\\bbtc\\b", "\\bethereum\\b", "\\bstablecoin\\b", "\\bcrypto\\b"] },
+  { tag = "ETF资金流", patterns = ["现货ETF", "净流入", "净流出", "\\bspot etf\\b", "\\bibit\\b", "\\bfbtc\\b", "\\betf inflows?\\b", "\\betf outflows?\\b"] },
+  { tag = "港股互联互通", patterns = ["港交所", "港股通", "沪深港通", "互换通", "\\bhkex\\b", "\\bstock connect\\b"] }
 ]
 
 [theme_only_overrides]
@@ -171,17 +177,19 @@ patterns = [
   "\\bgta\\s*(6|vi)\\b", "\\bgrand theft auto\\b", "\\brockstar games\\b",
   "\\bnetflix\\b", "\\bdisney\\+?\\b", "\\bspotify\\b", "\\bbox office\\b",
   "\\bhollywood\\b", "\\bnba\\b", "\\bnfl\\b", "\\bpremier league\\b",
-  "\\bmcdonald'?s\\b", "\\bstarbucks\\b", "\\bairbnb\\b", "\\buber\\b"
+  "\\bmcdonald'?s\\b", "\\bstarbucks\\b", "\\bairbnb\\b", "\\buber\\b",
+  "meme币", "\\bmemecoin\\b", "某鲸鱼", "巨鲸地址", "链上巨鲸", "小时爆仓"
 ]
 
 [entities]
 known = [
   "NVIDIA", "英伟达", "OpenAI", "Anthropic", "Apple", "苹果", "TSMC", "台积电",
-  "ASML", "Microsoft", "微软", "Google", "Meta", "Amazon", "Tesla", "特斯拉",
+  "ASML", "Microsoft", "微软", "Google", "DeepMind", "Meta", "Amazon", "Tesla", "特斯拉",
   "AMD", "Intel", "Broadcom", "博通", "Micron", "美光", "SK Hynix", "海力士",
   "DeepSeek", "华为", "腾讯", "阿里巴巴", "字节跳动", "小米", "比亚迪", "宁德时代",
   "中芯国际", "北方华创", "寒武纪", "中际旭创", "新易盛", "工业富联", "立讯精密",
   "三花智控", "恒瑞医药", "药明康德", "阳光电源", "隆基绿能", "贵州茅台",
-  "GTA 6", "Blackwell", "GB200", "GB300", "Claude", "GPT-5", "iPhone", "Optimus",
-  "美联储", "央行", "证监会", "工信部", "发改委"
+  "GTA 6", "Blackwell", "GB200", "GB300", "Claude", "GPT-5", "Gemini", "iPhone", "Optimus",
+  "美联储", "央行", "证监会", "工信部", "发改委", "SEC", "港交所",
+  "Bitcoin", "BTC", "Ethereum", "ETH", "USDT", "USDC", "Coinbase", "BlackRock", "IBIT", "Polymarket"
 ]

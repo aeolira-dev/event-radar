@@ -153,3 +153,22 @@ supply_chain_anchors = [
   "证监会新政", "资本市场改革", "人民银行", "央行降准", "央行降息", "社融", "m1", "m2", "lpr下调", "fed rate cut", "美联储降息"
 ]
 theme_only_exclusions = []
+
+[[sectors]]
+name = "加密与流动性"
+# 使用 A 股纳指 ETF 作为美元风险偏好与机构加密流动性联动基准（避免杂牌山寨币噪音触发报警）
+etf_symbol = "513100.SH"
+index_symbol = "NDX.GI"
+direct_keywords = [
+  "比特币现货ETF", "现货比特币ETF", "以太坊现货ETF", "稳定币法案", "稳定币监管",
+  "USDT脱锚", "USDC脱锚", "战略比特币储备", "香港虚拟资产", "香港稳定币", "RWA代币化",
+  "加密资产监管", "数字资产牌照", "稳定币牌照"
+]
+supply_chain_anchors = [
+  "bitcoin etf", "spot bitcoin etf", "ibit", "fbtc", "stablecoin bill", "stablecoin regulation",
+  "usdt depeg", "usdc depeg", "sec crypto", "crypto task force", "coinbase", "microstrategy",
+  "strategy btc", "blackrock bitcoin", "us10y", "dxy", "美债收益率", "美元指数", "比特币储备"
+]
+theme_only_exclusions = [
+  "meme币", "memecoin", "土狗", "空投", "airdrop", "nft", "某鲸鱼", "巨鲸地址", "链上巨鲸", "小时爆仓", "爆仓"
+]

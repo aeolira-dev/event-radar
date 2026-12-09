@@ -221,6 +221,35 @@ class TestExtractorL1(unittest.TestCase):
         fact_fb = ext_fb.extract_one(ev, origin_market_hint="US_tech")
         self.assertEqual(fact_fb.model_version, "rule-fallback-v2")
 
+    def test_rule_fallback_crypto_liquidity_vs_meme_noise(self) -> None:
+        macro_ev = RawFeedItem(
+            source="rss:sec_press",
+            url="https://www.sec.gov/news/press-release/2026-101",
+            title="SEC Proposes Updated Rules for Spot Bitcoin ETF and Stablecoin Regulation",
+            snippet="US SEC publishes regulatory framework covering IBIT custody and stablecoin reserve rules.",
+            lang="en",
+            origin_market_hint="Global_macro",
+        ).to_l0_event(captured_at="2026-12-09T09:05:00+08:00")
+
+        macro_fact = self.rule_extractor.extract(macro_ev, origin_market_hint="Global_macro")
+        self.assertEqual(macro_fact.confirmation_level, "official")
+        self.assertEqual(macro_fact.a_share_link_level, "core_supply_chain")
+        self.assertIn("加密与流动性", macro_fact.sectors)
+        self.assertIn("加密与流动性", macro_fact.tags)
+
+        meme_ev = RawFeedItem(
+            source="rss:blockbeats",
+            url="https://m.theblockbeats.info/flash/999999",
+            title="某鲸鱼25倍做空ETH，某Solana链上Meme币24小时暴涨300%",
+            snippet="链上巨鲸地址异动，Meme币短时剧烈波动。",
+            lang="zh",
+            origin_market_hint="Global_macro",
+        ).to_l0_event(captured_at="2026-12-09T09:06:00+08:00")
+
+        meme_fact = self.rule_extractor.extract(meme_ev, origin_market_hint="Global_macro")
+        self.assertEqual(meme_fact.a_share_link_level, "theme_only")
+        self.assertEqual(meme_fact.sectors, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import logging
 import time
 import urllib.request
@@ -25,10 +26,17 @@ def default_http_fetch(
     body: bytes | None = None,
     timeout_sec: int = 12,
 ) -> bytes:
-    """Pure stdlib urllib.request HTTP GET/POST helper."""
+    """Pure stdlib urllib.request HTTP GET/POST helper with transparent gzip decoding."""
     req = urllib.request.Request(url, data=body, headers=headers, method="POST" if body is not None else "GET")
     with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
-        return resp.read()
+        raw = resp.read()
+        encoding = (resp.headers.get("Content-Encoding") or "").lower()
+        if "gzip" in encoding or raw[:2] == b"\x1f\x8b":
+            try:
+                return gzip.decompress(raw)
+            except OSError:
+                return raw
+        return raw
 
 
 @dataclass(slots=True)
@@ -103,7 +111,7 @@ def load_source_configs(path: Path | None = None) -> list[SourceConfig]:
     default_max = int(defaults.get("max_items_per_source", 30))
     default_ua = str(defaults.get("user_agent", "event-radar/0.1"))
 
-    known_keys = {"id", "type", "enabled", "url", "origin_market", "lang", "timeout_sec", "max_items"}
+    known_keys = {"id", "type", "enabled", "url", "origin_market", "lang", "timeout_sec", "max_items", "user_agent"}
     configs: list[SourceConfig] = []
     for raw in data.get("sources", []):
         extra = {k: v for k, v in raw.items() if k not in known_keys}
@@ -117,7 +125,7 @@ def load_source_configs(path: Path | None = None) -> list[SourceConfig]:
                 lang=str(raw.get("lang", "zh")),
                 timeout_sec=int(raw.get("timeout_sec", default_timeout)),
                 max_items=int(raw.get("max_items", default_max)),
-                user_agent=default_ua,
+                user_agent=str(raw.get("user_agent") or default_ua),
                 extra=extra,
             )
         )
@@ -135,8 +143,10 @@ def build_source_adapter(
         ClsFlashAdapter,
         EastmoneyFlashAdapter,
         SinaFlashAdapter,
+        WallstreetcnFlashAdapter,
     )
     from event_radar.sources.rss import RssSourceAdapter
+    from event_radar.sources.sec_edgar import SecEdgarAdapter
     from event_radar.sources.tushare_news import TushareNewsAdapter
 
     mapping: dict[str, type[BaseSourceAdapter]] = {
@@ -145,6 +155,8 @@ def build_source_adapter(
         "flash_eastmoney": EastmoneyFlashAdapter,
         "flash_sina": SinaFlashAdapter,
         "flash_cls": ClsFlashAdapter,
+        "flash_wallstreetcn": WallstreetcnFlashAdapter,
+        "sec_edgar": SecEdgarAdapter,
         "deepseek_search": DeepSeekSearchAdapter,
         "tushare_news": TushareNewsAdapter,
     }

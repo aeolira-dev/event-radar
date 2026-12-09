@@ -28,12 +28,25 @@ from event_radar.storage import JsonlArchiveStore, NotificationStateStore
 
 
 def _source_llm_priority(source_id: str) -> int:
-    """Prioritize A-share announcements/flashes before overseas RSS when LLM per-run cap applies."""
+    """Prioritize A-share filings & 7x24 flashes before overseas/crypto RSS when LLM per-run cap applies."""
     if source_id.startswith("cninfo:"):
         return 0
-    if source_id.startswith(("flash:", "tushare:", "deepseek_search:")):
+    if source_id.startswith(("flash:", "tushare:", "deepseek_search:", "sec_edgar:", "rss:fed_", "rss:sec_press")):
         return 1
-    return 2
+    if source_id.startswith(
+        (
+            "rss:nvidia",
+            "rss:openai",
+            "rss:google_",
+            "rss:apple",
+            "rss:hkex_",
+            "rss:bloomberg_",
+            "rss:blockbeats",
+            "rss:panews",
+        )
+    ):
+        return 2
+    return 3
 
 
 def run_collect_pipeline(

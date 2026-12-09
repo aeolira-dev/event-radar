@@ -21,7 +21,8 @@ def parse_rss_or_atom(
     lang: str = "en",
 ) -> list[RawFeedItem]:
     """Parse RSS 2.0 or Atom XML bytes into RawFeedItems using pure stdlib ElementTree."""
-    root = ET.fromstring(xml_bytes)
+    cleaned_xml = xml_bytes.lstrip(b"\xef\xbb\xbf").strip()
+    root = ET.fromstring(cleaned_xml)
     root_name = _local_name(root.tag)
     items: list[RawFeedItem] = []
 
@@ -119,9 +120,17 @@ class RssSourceAdapter(BaseSourceAdapter):
     """Fetches and parses an RSS 2.0 or Atom feed."""
 
     def fetch(self) -> list[RawFeedItem]:
+        extra_headers: dict[str, str] = {
+            "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"
+        }
+        custom_headers = self.config.extra.get("headers")
+        if isinstance(custom_headers, dict):
+            for k, v in custom_headers.items():
+                extra_headers[str(k)] = str(v)
+
         raw_bytes = self.http_fetch(
             self.config.url,
-            self._headers({"Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"}),
+            self._headers(extra_headers),
             None,
             self.config.timeout_sec,
         )

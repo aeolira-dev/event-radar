@@ -258,6 +258,180 @@ class TestSourcesIsolation(unittest.TestCase):
         self.assertEqual(len(ds_items), 1)
         self.assertEqual(ds_items[0].title, "Anthropic Launches Claude 5 Sonnet")
 
+    def test_cls_v1_signing_and_wallstreetcn_adapter(self) -> None:
+        from event_radar.sources.flash_news import (
+            ClsFlashAdapter,
+            WallstreetcnFlashAdapter,
+            compute_cls_sign,
+        )
+
+        captured_urls: list[str] = []
+        cls_resp = json.dumps(
+            {
+                "errno": 0,
+                "data": {
+                    "roll_data": [
+                        {
+                            "id": 223344,
+                            "title": "工信部加快光芯片产线升级",
+                            "content": "多地推进高速光模块及光芯片国产替代。",
+                            "ctime": 1796780000,
+                            "level": "A",
+                        }
+                    ]
+                },
+            }
+        ).encode("utf-8")
+
+        def fake_cls_fetch(url: str, _headers: dict, _body: bytes | None, _timeout: int) -> bytes:
+            captured_urls.append(url)
+            return cls_resp
+
+        cls_cfg = SourceConfig(
+            id="flash:cls",
+            type="flash_cls",
+            enabled=True,
+            url="https://www.cls.cn/v1/roll/get_roll_list",
+            extra={"rn": 30},
+        )
+        cls_items = ClsFlashAdapter(cls_cfg, http_fetch=fake_cls_fetch).fetch()
+        self.assertEqual(len(cls_items), 1)
+        self.assertEqual(cls_items[0].url, "https://www.cls.cn/detail/223344")
+        expected_sign = compute_cls_sign(
+            {
+                "appName": "CailianpressWeb",
+                "last_time": "",
+                "os": "web",
+                "refresh_type": "1",
+                "rn": "30",
+                "sv": "7.7.5",
+            }
+        )
+        self.assertIn(f"sign={expected_sign}", captured_urls[0])
+
+        # WallstreetCN adapter
+        wscn_resp = json.dumps(
+            {
+                "code": 20000,
+                "data": {
+                    "items": [
+                        {
+                            "id": 998877,
+                            "title": "美联储会议纪要释放鸽派信号",
+                            "content_text": "多位官员支持在通胀回落背景下适度降息。",
+                            "display_time": 1796781000,
+                            "score": 2,
+                            "channels": ["global-channel"],
+                            "uri": "https://wallstreetcn.com/livenews/998877",
+                        }
+                    ]
+                },
+            }
+        ).encode("utf-8")
+        wscn_cfg = SourceConfig(
+            id="flash:wallstreetcn_global",
+            type="flash_wallstreetcn",
+            enabled=True,
+            url="https://api-one-wscn.awtmt.com/apiv1/content/lives",
+            origin_market="Global_macro",
+            extra={"channel": "global-channel", "limit": 20},
+        )
+        wscn_items = WallstreetcnFlashAdapter(wscn_cfg, http_fetch=lambda *_: wscn_resp).fetch()
+        self.assertEqual(len(wscn_items), 1)
+        self.assertEqual(wscn_items[0].origin_market_hint, "Global_macro")
+        self.assertEqual(wscn_items[0].metadata["importance"], 2)
+
+    def test_sec_edgar_adapter_and_deepseek_schedule_gate(self) -> None:
+        from datetime import datetime
+
+        from event_radar.models import UTC_PLUS_8
+        from event_radar.sources.base import build_source_adapter, load_source_configs
+        from event_radar.sources.deepseek_search import DeepSeekSearchAdapter
+        from event_radar.sources.sec_edgar import SecEdgarAdapter
+
+        atom_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <title>NVIDIA CORP (0001045810) (Filer)</title>
+          <entry>
+            <title>8-K - Current report</title>
+            <link rel="alternate" href="https://www.sec.gov/Archives/edgar/data/1045810/000104581026000099-index.htm"/>
+            <updated>2026-12-09T01:30:00-05:00</updated>
+            <summary>Item 2.02 Results of Operations and Financial Condition.</summary>
+          </entry>
+        </feed>"""
+
+        seen_headers: list[dict[str, str]] = []
+
+        def fake_sec_fetch(url: str, headers: dict[str, str], _body: bytes | None, _timeout: int) -> bytes:
+            seen_headers.append(headers)
+            if "0001046179" in url:
+                raise TimeoutError("simulated single issuer timeout")
+            return atom_xml
+
+        sec_cfg = SourceConfig(
+            id="sec_edgar:bigtech",
+            type="sec_edgar",
+            enabled=True,
+            url="https://www.sec.gov/cgi-bin/browse-edgar",
+            origin_market="US_tech",
+            lang="en",
+            extra={
+                "delay_sec": 0,
+                "sec_user_agent": "event-radar/0.3 (contact@example.com)",
+                "companies": [
+                    {"name": "NVIDIA", "ticker": "NVDA", "cik": "0001045810", "form": "8-K"},
+                    {"name": "TSMC", "ticker": "TSM", "cik": "0001046179", "form": "6-K"},
+                ],
+            },
+        )
+        sec_items = SecEdgarAdapter(sec_cfg, http_fetch=fake_sec_fetch).fetch()
+        self.assertEqual(len(sec_items), 1)
+        self.assertIn("NVIDIA (NVDA)", sec_items[0].title)
+        self.assertEqual(seen_headers[0]["User-Agent"], "event-radar/0.3 (contact@example.com)")
+
+        # DeepSeek schedule gate skips outside window without calling HTTP
+        called = False
+
+        def should_not_call(*_args: object) -> bytes:
+            nonlocal called
+            called = True
+            return b"{}"
+
+        ds_cfg = SourceConfig(
+            id="deepseek_search:focus",
+            type="deepseek_search",
+            enabled=True,
+            url="https://api.deepseek.com/v1/tools/search",
+            extra={
+                "queries": ["半导体 after:{today}"],
+                "schedule_hours_utc8": [8, 12, 17],
+                "schedule_max_minute": 20,
+            },
+        )
+        off_window_dt = datetime(2026, 12, 9, 10, 30, 0, tzinfo=UTC_PLUS_8)
+        with (
+            patch.dict(os.environ, {"LLM_API_KEY": "sk-mocktest1234567890"}, clear=False),
+            patch("event_radar.sources.deepseek_search.now_utc8", return_value=off_window_dt),
+        ):
+            _, diags = collect_all_sources([DeepSeekSearchAdapter(ds_cfg, http_fetch=should_not_call)])
+        self.assertFalse(called)
+        self.assertEqual(diags[0].status, "skipped")
+        self.assertIn("outside scheduled UTC+8 window", diags[0].message)
+
+        # Verify every configured source in config/sources.toml loads & builds cleanly
+        configs = load_source_configs()
+        self.assertGreaterEqual(len(configs), 20)
+        for cfg in configs:
+            adapter = build_source_adapter(cfg)
+            self.assertEqual(adapter.config.id, cfg.id)
+
+        # Verify migrated BSE 920xxx code normalizes to .BJ
+        from event_radar.config import normalize_ashare_code
+
+        self.assertEqual(normalize_ashare_code("920982"), "920982.BJ")
+        self.assertEqual(normalize_ashare_code("688981"), "688981.SH")
+        self.assertEqual(normalize_ashare_code("002594"), "002594.SZ")
+
 
 if __name__ == "__main__":
     unittest.main()
