@@ -135,8 +135,12 @@ flowchart LR
 ## 3. 核心模块设计
 
 ### 3.1 多源采集与单源容错隔离（`event_radar/sources/`）
-- 所有采集源均在 `config/sources.toml` 中声明并独立开关（`enabled`、`timeout_sec`、`origin_market`、`lang`）；
+- 所有采集源均在 `config/sources.toml` 中声明并独立开关（`enabled`、`timeout_sec`、`origin_market`、`lang`、`user_agent`）；
 - `collect_all_sources()` 对每个数据源独立 `try/except`，单源超时、403/500、网络受限或格式变化仅记录诊断摘要，绝不阻断其余数据源；
+- **全市场与跨资产源覆盖**：
+  - A 股核心：`cninfo`（沪/深/北三市公告 + 内存 PDF 轻量摘句）、`flash_cls`（财联社 v1 官方接口 + 纯本地 `md5(sha1(sorted_query))` 零密钥签名）、`flash_wallstreetcn`（华尔街见闻 A 股/全球 7×24 频道）、`flash_eastmoney`、`flash_sina`；
+  - 全球央行/监管/科技/加密：`rss`（美联储、SEC 声明、港交所、NVIDIA/OpenAI/Google DeepMind/Apple、Bloomberg、CNBC、Google News 定向搜索、BlockBeats/PANews/CoinDesk/Cointelegraph/The Block）与 `sec_edgar`（美股核心科技与加密龙头 8-K/6-K 官方 Atom）；
+  - 定向补盲：`deepseek_search`（支持 `schedule_hours_utc8` 按北京时间关键整点窗口门控触发，窗外自动 `SourceSkippedError` 跳过以严控搜索成本）。
 - **巨潮 PDF 内存轻量摘句**：`cninfo.py` 在可选启用 `fetch_pdf_preview = true` 时，仅在内存中下载小体积公告 PDF 并提取前 1~2 页纯文本关键句（优先 `pypdf`，无该可选包时使用纯标准库流解析并静默降级），抽取客观数字/摘要片段供 L1 使用后立刻丢弃字节流，绝不写磁盘、绝不入 Git。
 
 ### 3.2 L1 双轨抽取（OpenAI 兼容 API + 外置确定性规则引擎）

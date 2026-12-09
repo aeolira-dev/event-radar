@@ -3,9 +3,9 @@
 [defaults]
 timeout_sec = 12
 max_items_per_source = 30
-user_agent = "event-radar/0.2 (+https://github.com/aeolira-dev/event-radar)"
+user_agent = "event-radar/0.3 (+https://github.com/aeolira-dev/event-radar)"
 
-# ==================== A 股核心公告（巨潮资讯公开接口 · 沪深全市场）====================
+# ==================== 1. A 股核心公告（巨潮资讯 · 沪深北全市场）====================
 
 [[sources]]
 id = "cninfo:announcements"
@@ -15,20 +15,58 @@ url = "http://www.cninfo.com.cn/new/hisAnnouncement/query"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 15
-max_items = 40
-# 同时覆盖深市 + 沪市最新公告
-columns = ["szse", "sse"]
+max_items = 90
+# 同时覆盖深市 + 沪市 + 北交所最新公告（单板块最多 30 条，缓解盘后洪峰截断）
+columns = ["szse", "sse", "bj"]
 # 仅对命中关键催化词的公告在内存中提取 PDF 前 2 页客观数字，绝不落盘、绝不入 Git
 fetch_pdf_preview = true
 pdf_max_pages = 2
 pdf_max_bytes = 2097152
-pdf_max_fetches_per_run = 8
+pdf_max_fetches_per_run = 10
 pdf_trigger_keywords = [
   "业绩", "合同", "中标", "订单", "立案", "处罚", "警示函",
   "减持", "增持", "回购", "收购", "定增", "定点", "停产"
 ]
 
-# ==================== A 股 7x24 公开财经快讯 ====================
+# ==================== 2. A 股与全球中文 7x24 财经快讯 ====================
+
+# 财联社电报 v1 官方接口 + 本地零密钥签名 sign=md5(sha1(sorted_query))
+[[sources]]
+id = "flash:cls"
+type = "flash_cls"
+enabled = true
+url = "https://www.cls.cn/v1/roll/get_roll_list"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 30
+rn = 30
+
+# 华尔街见闻 7x24 · A 股频道
+[[sources]]
+id = "flash:wallstreetcn_astock"
+type = "flash_wallstreetcn"
+enabled = true
+url = "https://api-one-wscn.awtmt.com/apiv1/content/lives"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 25
+channel = "a-stock-channel"
+limit = 25
+
+# 华尔街见闻 7x24 · 全球宏观要闻频道
+[[sources]]
+id = "flash:wallstreetcn_global"
+type = "flash_wallstreetcn"
+enabled = true
+url = "https://api-one-wscn.awtmt.com/apiv1/content/lives"
+origin_market = "Global_macro"
+lang = "zh"
+timeout_sec = 12
+max_items = 25
+channel = "global-channel"
+limit = 25
 
 [[sources]]
 id = "flash:eastmoney"
@@ -38,6 +76,7 @@ url = "https://np-listapi.eastmoney.com/comm/web/getFastNewsList?client=web&biz=
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
+max_items = 25
 
 [[sources]]
 id = "flash:sina"
@@ -47,18 +86,52 @@ url = "https://zhibo.sina.com.cn/api/zhibo/feed?page=1&page_size=25&zhibo_id=152
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
+max_items = 25
 
-# 旧公开路径在境外节点常返回 404，默认关闭；可按需在 VPS 上测试启用
+# ==================== 3. 全球央行 / 监管机构 / 港交所一手官方 ====================
+
 [[sources]]
-id = "flash:cls"
-type = "flash_cls"
-enabled = false
-url = "https://www.cls.cn/nodeapi/telegraphList?app=CailianpressWeb&os=web&sv=7.7.5&rn=25"
+id = "rss:fed_monetary"
+type = "rss"
+enabled = true
+url = "https://www.federalreserve.gov/feeds/press_monetary.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 15
+
+[[sources]]
+id = "rss:fed_all"
+type = "rss"
+enabled = true
+url = "https://www.federalreserve.gov/feeds/press_all.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 15
+
+[[sources]]
+id = "rss:sec_press"
+type = "rss"
+enabled = true
+url = "https://www.sec.gov/news/pressreleases.rss"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 15
+user_agent = "event-radar/0.3 (https://github.com/aeolira-dev/event-radar)"
+
+[[sources]]
+id = "rss:hkex_news"
+type = "rss"
+enabled = true
+url = "https://www.hkex.com.hk/Services/RSS-Feeds/News-Releases?sc_lang=zh-HK"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
+max_items = 15
 
-# ==================== 全球科技巨头与主流财经 RSS ====================
+# ==================== 4. 全球科技巨头官方与美股 SEC 8-K/6-K 硬公告 ====================
 
 [[sources]]
 id = "rss:nvidia"
@@ -68,6 +141,7 @@ url = "https://nvidianews.nvidia.com/releases.xml"
 origin_market = "US_tech"
 lang = "en"
 timeout_sec = 12
+max_items = 20
 
 [[sources]]
 id = "rss:openai"
@@ -77,6 +151,27 @@ url = "https://openai.com/news/rss.xml"
 origin_market = "US_tech"
 lang = "en"
 timeout_sec = 12
+max_items = 20
+
+[[sources]]
+id = "rss:google_deepmind"
+type = "rss"
+enabled = true
+url = "https://deepmind.google/blog/rss.xml"
+origin_market = "US_tech"
+lang = "en"
+timeout_sec = 12
+max_items = 15
+
+[[sources]]
+id = "rss:google_blog"
+type = "rss"
+enabled = true
+url = "https://blog.google/rss/"
+origin_market = "US_tech"
+lang = "en"
+timeout_sec = 12
+max_items = 15
 
 [[sources]]
 id = "rss:apple"
@@ -86,6 +181,56 @@ url = "https://www.apple.com/newsroom/rss-feed.rss"
 origin_market = "US_tech"
 lang = "en"
 timeout_sec = 12
+max_items = 15
+
+# 美股核心科技/算力/供应链与加密龙头 SEC EDGAR 官方 8-K / 6-K 重大事项 Atom
+[[sources]]
+id = "sec_edgar:bigtech"
+type = "sec_edgar"
+enabled = true
+url = "https://www.sec.gov/cgi-bin/browse-edgar"
+origin_market = "US_tech"
+lang = "en"
+timeout_sec = 15
+max_items = 25
+count_per_company = 2
+delay_sec = 0.15
+sec_user_agent = "event-radar/0.3 (https://github.com/aeolira-dev/event-radar)"
+companies = [
+  { name = "NVIDIA", ticker = "NVDA", cik = "0001045810", form = "8-K" },
+  { name = "Apple", ticker = "AAPL", cik = "0000320193", form = "8-K" },
+  { name = "Tesla", ticker = "TSLA", cik = "0001318605", form = "8-K" },
+  { name = "TSMC", ticker = "TSM", cik = "0001046179", form = "6-K" },
+  { name = "ASML", ticker = "ASML", cik = "0000937966", form = "6-K" },
+  { name = "AMD", ticker = "AMD", cik = "0000002488", form = "8-K" },
+  { name = "Broadcom", ticker = "AVGO", cik = "0001730168", form = "8-K" },
+  { name = "Microsoft", ticker = "MSFT", cik = "0000789019", form = "8-K" },
+  { name = "Alphabet", ticker = "GOOGL", cik = "0001652044", form = "8-K" },
+  { name = "Meta", ticker = "META", cik = "0001326801", form = "8-K" },
+  { name = "Coinbase", ticker = "COIN", cik = "0001679788", form = "8-K" }
+]
+
+# ==================== 5. 海外顶级财经与免费定向搜索 RSS ====================
+
+[[sources]]
+id = "rss:bloomberg_markets"
+type = "rss"
+enabled = true
+url = "https://www.bloomberg.com/feeds/markets/news.rss"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 20
+
+[[sources]]
+id = "rss:bloomberg_tech"
+type = "rss"
+enabled = true
+url = "https://www.bloomberg.com/feeds/technology/news.rss"
+origin_market = "US_tech"
+lang = "en"
+timeout_sec = 12
+max_items = 20
 
 [[sources]]
 id = "rss:cnbc_tech"
@@ -95,6 +240,7 @@ url = "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&i
 origin_market = "US_tech"
 lang = "en"
 timeout_sec = 12
+max_items = 20
 
 [[sources]]
 id = "rss:cnbc_world"
@@ -104,44 +250,132 @@ url = "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&i
 origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
+max_items = 20
 
+# Google News 免费定向搜索 RSS（零 Key 聚合成熟外媒对台积电/ASML/AMD/博通/Anthropic/芯片管制报道）
 [[sources]]
-id = "rss:hackernews"
+id = "rss:gnews_semiconductor_ai"
 type = "rss"
 enabled = true
-url = "https://hnrss.org/frontpage"
+url = "https://news.google.com/rss/search?q=(TSMC+OR+ASML+OR+AMD+OR+Broadcom+OR+Anthropic+OR+%22export+controls%22)+when:1d&hl=en-US&gl=US&ceid=US:en"
 origin_market = "US_tech"
 lang = "en"
 timeout_sec = 12
+max_items = 15
 
-# ==================== 可选：DeepSeek 官方 Search API（按需开启，$0.75/1000次）====================
-# 复用 LLM_API_KEY（或 DEEPSEEK_SEARCH_API_KEY），默认关闭避免意外扣费；
-# 如需定向补抓 Anthropic / 财联社 / 重点行业全网新闻，将 enabled 改为 true 即可。
+# Google News 免费定向搜索 RSS（全球宏观/美联储/关税/中国政策外媒风向）
+[[sources]]
+id = "rss:gnews_macro_china"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(tariffs+OR+%22Federal+Reserve%22+OR+%22China+stimulus%22+OR+PBOC)+when:1d&hl=en-US&gl=US&ceid=US:en"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 15
+
+# ==================== 6. 币圈 / 加密与全球美元流动性风向标 ====================
+
+# 律动 BlockBeats 官方中文 7x24 快讯 RSS（BTC/ETH/ETF流入/稳定币/预测市场/宏观）
+[[sources]]
+id = "rss:blockbeats"
+type = "rss"
+enabled = true
+url = "https://api.theblockbeats.news/v2/rss/newsflash"
+origin_market = "Global_macro"
+lang = "zh"
+timeout_sec = 12
+max_items = 25
+headers = { language = "cn" }
+
+# PANews 官方中文精选 RSS（Web3 / RWA / 监管 / 机构动态）
+[[sources]]
+id = "rss:panews"
+type = "rss"
+enabled = true
+url = "https://www.panewslab.com/rss.xml?lang=zh&featured=true"
+origin_market = "Global_macro"
+lang = "zh"
+timeout_sec = 12
+max_items = 20
+
+# CoinDesk 官方 RSS（全球机构加密与美元流动性/SEC 监管一手报道）
+[[sources]]
+id = "rss:coindesk"
+type = "rss"
+enabled = true
+url = "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 20
+
+# Cointelegraph 官方 RSS
+[[sources]]
+id = "rss:cointelegraph"
+type = "rss"
+enabled = true
+url = "https://cointelegraph.com/rss"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 20
+
+# The Block 官方 RSS（机构/ETF/合规/稳定币深度快讯）
+[[sources]]
+id = "rss:theblock"
+type = "rss"
+enabled = true
+url = "https://www.theblock.co/rss.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 15
+
+# ==================== 7. DeepSeek 官方 Search API（低频定时门控 · 约 $0.4/月）====================
+# 复用 LLM_API_KEY（或 DEEPSEEK_SEARCH_API_KEY），仅在每日 5 个关键北京时间整点窗内触发，
+# 其余 15 分钟轮次自动静默跳过（零额外费用），专补无官方 RSS 的重点催化与加密/产业涨价线索。
 
 [[sources]]
 id = "deepseek_search:focus"
 type = "deepseek_search"
-enabled = false
+enabled = true
 url = "https://api.deepseek.com/v1/tools/search"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 20
-max_items = 20
+max_items = 25
 count_per_query = 10
 min_authority = 2
 min_rerank_score = 1.5
+schedule_hours_utc8 = [6, 8, 12, 17, 21]
+schedule_max_minute = 25
 queries = [
-  "半导体 晶圆 光刻机 涨价 订单 lang:zh after:{today}",
-  "AI算力 光模块 CPO 订单 发布 lang:zh after:{today}",
-  "Anthropic Claude release OR launch site:anthropic.com lang:en after:{today}"
+  "半导体 晶圆 存储 涨价 订单 lang:zh after:{today}",
+  "AI算力 光模块 CPO 液冷 订单 发布 lang:zh after:{today}",
+  "Anthropic Claude OR Google Gemini release OR launch lang:en after:{today}",
+  "比特币 现货ETF 稳定币 SEC 监管 美联储 lang:zh after:{today}"
 ]
 
-# ==================== 可选：Tushare 新闻源（无 Token 自动静默跳过）====================
+# ==================== 8. 默认关闭的备选源（按需手动开启）====================
 
+# 硅谷开发者社区讨论：对 A 股短期冲击极低且噪音较大，默认关闭
+[[sources]]
+id = "rss:hackernews"
+type = "rss"
+enabled = false
+url = "https://hnrss.org/frontpage"
+origin_market = "US_tech"
+lang = "en"
+timeout_sec = 12
+max_items = 20
+
+# Tushare 新闻接口需单独开通付费「新闻资讯」权限且每小时第 50 分钟才更新，
+# 已由免费的财联社 v1 + 华尔街见闻 + 东财 + 新浪替代；若账号已买新闻权限可设为 true。
 [[sources]]
 id = "tushare:news"
 type = "tushare_news"
-enabled = true
+enabled = false
 url = "https://api.tushare.pro"
 origin_market = "A_share"
 lang = "zh"

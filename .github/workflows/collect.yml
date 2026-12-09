@@ -59,7 +59,7 @@ jobs:
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
       LLM_MODEL: ${{ vars.LLM_MODEL || secrets.LLM_MODEL || 'deepseek-flash' }}
       LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT || 'low' }}
-      LLM_MAX_ITEMS_PER_RUN: ${{ vars.LLM_MAX_ITEMS_PER_RUN || '100' }}
+      LLM_MAX_ITEMS_PER_RUN: ${{ vars.LLM_MAX_ITEMS_PER_RUN || '150' }}
       DEEPSEEK_SEARCH_API_KEY: ${{ secrets.DEEPSEEK_SEARCH_API_KEY }}
       WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
       FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}

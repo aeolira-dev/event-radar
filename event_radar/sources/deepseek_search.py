@@ -79,7 +79,17 @@ class DeepSeekSearchAdapter(BaseSourceAdapter):
         if not raw_queries:
             raise SourceSkippedError("No queries configured for deepseek_search")
 
-        today_str = now_utc8().strftime("%Y-%m-%d")
+        now_dt = now_utc8()
+        schedule_hours = self.config.extra.get("schedule_hours_utc8")
+        if schedule_hours:
+            allowed_hours = {int(h) for h in schedule_hours}
+            max_minute = int(self.config.extra.get("schedule_max_minute", 25))
+            if now_dt.hour not in allowed_hours or now_dt.minute > max_minute:
+                raise SourceSkippedError(
+                    f"outside scheduled UTC+8 window ({now_dt.strftime('%H:%M')} not in {sorted(allowed_hours)} :00-:{max_minute:02d})"
+                )
+
+        today_str = now_dt.strftime("%Y-%m-%d")
         count_per_query = max(1, min(50, int(self.config.extra.get("count_per_query", 10))))
         min_authority = int(self.config.extra.get("min_authority", 2))
         min_rerank = float(self.config.extra.get("min_rerank_score", 1.5))
