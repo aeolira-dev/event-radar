@@ -1,0 +1,266 @@
+"""Zero-LLM deterministic Markdown category views derived strictly from immutable L0 + L1 JSONL."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from event_radar.config import SectorMap
+from event_radar.digest import render_daily_digest
+from event_radar.models import L0Event, L1Fact, now_utc8_iso
+from event_radar.storage import JsonlArchiveStore
+
+_POLARITY_ICON = {
+    "positive": "🟢",
+    "negative": "🔴",
+    "mixed": "🟡",
+    "neutral": "⚪",
+}
+
+_CONFIRM_ZH = {
+    "official": "官宣",
+    "media_reported": "媒体",
+    "rumor_or_commentary": "传闻",
+}
+
+_EVENT_TYPE_ZH = {
+    "earnings_surprise": "业绩超预期",
+    "major_order": "重大订单",
+    "product_launch": "新品发布",
+    "policy_macro": "政策宏观",
+    "industry_supply": "行业供需",
+    "exec_change": "高管变动",
+    "risk_negative": "风险排雷",
+}
+
+
+def _resolve_event_sectors(ev: L0Event, fact: L1Fact, sector_map: SectorMap) -> list[str]:
+    """Deterministically resolve sectors from frozen L1 fields (with rule fallback for legacy l1.v1)."""
+    sectors: list[str] = []
+    seen: set[str] = set()
+
+    def _add(name: str) -> None:
+        cleaned = name.strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            sectors.append(cleaned)
+
+    for sec in fact.sectors:
+        _add(sec)
+    for tgt in fact.linked_targets:
+        if tgt in sector_map.by_name:
+            _add(tgt)
+
+    if not sectors and fact.a_share_link_level != "theme_only":
+        direct, supply, _excluded = sector_map.match_text(f"{ev.title} {ev.snippet}")
+        for sec in (*direct, *supply):
+            _add(sec)
+    return sectors
+
+
+def _display_headline(ev: L0Event, fact: L1Fact) -> str:
+    return fact.fact_summary.strip() or ev.title
+
+
+def _write_clean_file(store: JsonlArchiveStore, path: Path, content: str) -> None:
+    store.guard.assert_clean(content, context=f"view:{path.name}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def _render_category_markdown(
+    title: str,
+    subtitle: str,
+    items: list[tuple[L0Event, L1Fact]],
+    max_items: int = 200,
+) -> str:
+    # Sort newest captured_at first
+    sorted_items = sorted(items, key=lambda pair: pair[0].captured_at, reverse=True)
+    shown = sorted_items[:max_items]
+    by_date: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
+    for ev, fact in shown:
+        by_date[ev.date_shard()].append((ev, fact))
+
+    lines = [
+        f"# {title}",
+        "",
+        f"> {subtitle} · 累计有效事件 **{len(sorted_items)}** 条（本页展示最近 **{len(shown)}** 条，0 大模型消耗纯规则派生）",
+        "",
+        "[⬅️ 返回分类总导航](../README.md)",
+        "",
+    ]
+
+    if not shown:
+        lines.append("- 暂无归档记录。")
+        return "\n".join(lines) + "\n"
+
+    for date_str in sorted(by_date.keys(), reverse=True):
+        lines.append(f"## {date_str}")
+        for ev, fact in by_date[date_str]:
+            icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
+            conf = _CONFIRM_ZH.get(fact.confirmation_level, "媒体")
+            flag = "⚡突发·" if fact.is_unexpected else ""
+            et_zh = _EVENT_TYPE_ZH.get(fact.event_type, fact.event_type)
+            headline = _display_headline(ev, fact)
+            tags = (" " + " ".join(f"`#{t}`" for t in fact.tags[:5])) if fact.tags else ""
+            nums = f" | 数值: `{', '.join(fact.key_numbers[:3])}`" if fact.key_numbers else ""
+            lines.append(
+                f"- {icon} **[{flag}{et_zh}·{conf}]** [{headline}]({ev.url}){nums}{tags} "
+                f"（`{ev.source}` · `{ev.captured_at[11:19]}`）"
+            )
+        lines.append("")
+
+    return "\n".join(lines).strip() + "\n"
+
+
+def build_archive_views(
+    store: JsonlArchiveStore,
+    sector_map: SectorMap | None = None,
+    max_items_per_category: int = 200,
+    max_daily_index: int = 60,
+) -> dict[str, Any]:
+    """Generate read-only Markdown views under `<data_dir>/views/` strictly from L0+L1 JSONL.
+
+    - Zero LLM API calls, zero network calls.
+    - Never touches or mutates immutable `data/l0/`, `data/l1/`, or `data/l2/` files.
+    """
+    smap = sector_map or SectorMap.load()
+    views_root = store.data_dir / "views"
+
+    l0_by_id = {ev.event_id: ev for ev in store.iter_l0()}
+    l1_by_id: dict[str, L1Fact] = {}
+    for fact in store.iter_l1():
+        l1_by_id[fact.event_id] = fact
+
+    all_dates = store.list_dates("l0")
+    by_sector: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
+    by_type: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
+    daily_counts: dict[str, dict[str, int]] = {}
+
+    # 1. Generate daily Markdown digests under views/daily/YYYY/YYYY-MM-DD.md
+    daily_files_written = 0
+    for date_str in all_dates:
+        md, stats = render_daily_digest(store=store, date_str=date_str, window="full")
+        daily_counts[date_str] = stats
+        year = date_str[:4]
+        out_path = views_root / "daily" / year / f"{date_str}.md"
+        nav_header = "[⬅️ 返回分类总导航](../../README.md)\n\n"
+        _write_clean_file(store, out_path, nav_header + md)
+        daily_files_written += 1
+
+    # 2. Bucket all valid events by sector & event_type
+    valid_total = 0
+    for event_id, ev in l0_by_id.items():
+        fact = l1_by_id.get(event_id)
+        if fact is None or fact.is_noise:
+            continue
+        valid_total += 1
+        sectors = _resolve_event_sectors(ev, fact, smap)
+        for sec in sectors:
+            by_sector[sec].append((ev, fact))
+        if fact.event_type in _EVENT_TYPE_ZH:
+            by_type[fact.event_type].append((ev, fact))
+
+    # 3. Generate sector views under views/by_sector/<sector>.md
+    sector_order = list(smap.by_name.keys()) + sorted(
+        k for k in by_sector.keys() if k not in smap.by_name
+    )
+    sector_summary: list[tuple[str, str, int, str]] = []
+    for sec_name in sector_order:
+        items = by_sector.get(sec_name, [])
+        if not items:
+            continue
+        sec_def = smap.by_name.get(sec_name)
+        etf_label = sec_def.etf_symbol if sec_def and sec_def.etf_symbol else "-"
+        md = _render_category_markdown(
+            title=f"行业分类日报 · {sec_name}",
+            subtitle=f"基准行业 ETF: `{etf_label}`",
+            items=items,
+            max_items=max_items_per_category,
+        )
+        _write_clean_file(store, views_root / "by_sector" / f"{sec_name}.md", md)
+        latest_ts = max(ev.captured_at for ev, _ in items)
+        sector_summary.append((sec_name, etf_label, len(items), latest_ts[:16].replace("T", " ")))
+
+    # 4. Generate event-type views under views/by_type/<type_zh>.md
+    type_summary: list[tuple[str, str, int]] = []
+    for et_key, et_zh in _EVENT_TYPE_ZH.items():
+        items = by_type.get(et_key, [])
+        if not items:
+            continue
+        md = _render_category_markdown(
+            title=f"事件类型归档 · {et_zh}（{et_key}）",
+            subtitle=f"事件大类: `{et_key}`",
+            items=items,
+            max_items=max_items_per_category,
+        )
+        _write_clean_file(store, views_root / "by_type" / f"{et_zh}.md", md)
+        type_summary.append((et_zh, et_key, len(items)))
+
+    # 5. Generate master navigation README under views/README.md
+    updated_at = now_utc8_iso()
+    nav_lines = [
+        "# Event Radar 分类浏览总导航",
+        "",
+        f"> 更新时间: `{updated_at}` | 归档总天数: **{len(all_dates)}** | 有效事件总数: **{valid_total}**",
+        "> 本目录全部由纯本地规则从不可篡改底稿 `data/l0 + data/l1` 自动派生，**0 大模型调用、随时可重生成**。",
+        "",
+        "## 1. 按大行业分类浏览（Sector-First）",
+        "",
+        "| 大行业 | 基准 ETF | 累计有效事件 | 最新捕获时间 |",
+        "|---|---|---:|---|",
+    ]
+    if sector_summary:
+        for sec_name, etf_label, cnt, latest_str in sorted(
+            sector_summary, key=lambda x: (-x[2], x[0])
+        ):
+            encoded = quote(f"{sec_name}.md")
+            nav_lines.append(
+                f"| [{sec_name}](by_sector/{encoded}) | `{etf_label}` | {cnt} | `{latest_str}` |"
+            )
+    else:
+        nav_lines.append("| (暂无已归类行业事件) | - | 0 | - |")
+
+    nav_lines.extend(
+        [
+            "",
+            "## 2. 按事件类型浏览",
+            "",
+            "| 事件类型 | 英文枚举 | 累计条数 |",
+            "|---|---|---:|",
+        ]
+    )
+    if type_summary:
+        for et_zh, et_key, cnt in sorted(type_summary, key=lambda x: (-x[2], x[0])):
+            encoded = quote(f"{et_zh}.md")
+            nav_lines.append(f"| [{et_zh}](by_type/{encoded}) | `{et_key}` | {cnt} |")
+    else:
+        nav_lines.append("| (暂无记录) | - | 0 |")
+
+    nav_lines.extend(
+        [
+            "",
+            "## 3. 每日完整中文日报（最近 60 天）",
+            "",
+            "| 日期 | 归档总数 | 有效事件 | 突发线索 | 风险排雷 |",
+            "|---|---:|---:|---:|---:|",
+        ]
+    )
+    for date_str in sorted(all_dates, reverse=True)[:max_daily_index]:
+        st = daily_counts[date_str]
+        year = date_str[:4]
+        nav_lines.append(
+            f"| [{date_str}](daily/{year}/{date_str}.md) | {st['total']} | {st['valid']} | {st['high_signal']} | {st['risk']} |"
+        )
+
+    _write_clean_file(store, views_root / "README.md", "\n".join(nav_lines).strip() + "\n")
+
+    return {
+        "updated_at": updated_at,
+        "daily_files": daily_files_written,
+        "sector_files": len(sector_summary),
+        "type_files": len(type_summary),
+        "valid_events": valid_total,
+    }

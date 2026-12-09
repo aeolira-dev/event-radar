@@ -43,7 +43,9 @@ fi
 
 if [ "${MODE}" = "collect" ]; then
   python3 -m event_radar collect --data-dir "${DATA_DIR}" --state-dir "${STATE_DIR}"
+  python3 -m event_radar build-views --data-dir "${DATA_DIR}"
 elif [ "${MODE}" = "digest" ]; then
+  python3 -m event_radar build-views --data-dir "${DATA_DIR}"
   HOUR_CN=$(TZ=Asia/Shanghai date +%H)
   if [ "${HOUR_CN}" -lt 12 ]; then
     WIN="morning"
@@ -56,10 +58,10 @@ else
   exit 2
 fi
 
-if [ -d "${DATA_DIR}/data" ] && [ -n "$(git -C "${DATA_DIR}" status --porcelain data/)" ]; then
-  git -C "${DATA_DIR}" add data/
+if [ -n "$(git -C "${DATA_DIR}" status --porcelain data/ views/)" ]; then
+  git -C "${DATA_DIR}" add data/ views/
   TS_UTC8=$(TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S +0800")
-  git -C "${DATA_DIR}" commit -m "chore(data): append event-radar records from vps (${TS_UTC8})"
+  git -C "${DATA_DIR}" commit -m "chore(data): append event-radar records & refresh views from vps (${TS_UTC8})"
   git -C "${DATA_DIR}" pull --rebase origin main
   git -C "${DATA_DIR}" push origin main
 fi
