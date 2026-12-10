@@ -151,6 +151,18 @@ def run_collect_pipeline(
         dispatcher = NotificationDispatcher(state_store=state_store, guard=guard)
         notify_summary = dispatcher.dispatch_events(pairs, watchlist=watchlist, dry_run=dry_run)
 
+    macro_quotes_updated = 0
+    if not offline_fixture and not dry_run:
+        try:
+            from event_radar.quotes import fetch_macro_quotes, write_macro_quotes_snapshot
+
+            quotes = fetch_macro_quotes()
+            if quotes:
+                write_macro_quotes_snapshot(store=store, quotes=quotes)
+                macro_quotes_updated = len(quotes)
+        except Exception:  # noqa: BLE001
+            macro_quotes_updated = 0
+
     return {
         "captured_at": captured_at,
         "sources": diagnostics,
@@ -162,6 +174,7 @@ def run_collect_pipeline(
         "llm_enabled": extractor.llm_config.is_enabled,
         "llm_model": extractor.llm_config.model if extractor.llm_config.is_enabled else "rule-fallback-v2",
         "watchlist_configured": watchlist.is_configured,
+        "macro_quotes_updated": macro_quotes_updated,
         "notifications": notify_summary,
     }
 
@@ -372,6 +385,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/l1_fallback_rules.toml",
         "rules/scoring_v1.toml",
         "rules/sentiment_v1.toml",
+        "rules/macro_map.toml",
         "rules/tracker_crude_oil.toml",
     ):
         fpath = root / rel
@@ -503,7 +517,7 @@ def build_parser() -> argparse.ArgumentParser:
     # build-tracker
     p_tracker = sub.add_parser(
         "build-tracker",
-        help="Generate interactive production-path timeline & summary table HTML (views/tracker.html & docs/tracker.html).",
+        help="Generate interactive universal macro & industry node map HTML (views/tracker.html & docs/tracker.html).",
     )
     p_tracker.add_argument("--data-dir", default=default_data_dir)
     p_tracker.add_argument("--rules", default=None, help="Optional single rules/tracker_*.toml path (default: auto-discover all)")

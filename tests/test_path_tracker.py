@@ -12,11 +12,15 @@ from event_radar.cli import main as cli_main
 from event_radar.models import L1Fact, L2ImpulseRecord, RawFeedItem
 from event_radar.path_tracker import (
     build_path_tracker,
+    collect_macro_map_dataset,
+    collect_sw_industry_dataset,
     collect_tracker_dataset,
     compile_node_matcher,
     discover_tracker_rule_files,
+    load_macro_map_rules,
     load_tracker_rules,
 )
+from event_radar.quotes import load_macro_quotes_snapshot, write_macro_quotes_snapshot
 from event_radar.storage import JsonlArchiveStore
 from event_radar.views import build_archive_views
 
@@ -37,6 +41,8 @@ def _mk_pair(
     entities: list[str] | None = None,
     tags: list[str] | None = None,
     key_numbers: list[str] | None = None,
+    impact_scope: str = "industry",
+    sectors: list[str] | None = None,
 ) -> tuple:
     ev = RawFeedItem(
         source=source,
@@ -56,19 +62,42 @@ def _mk_pair(
         origin_market="Global_macro",
         entities=entities or [],
         a_share_link_level="core_supply_chain",
-        linked_targets=["能源化工"],
+        linked_targets=sectors or ["基础化工"],
         key_numbers=key_numbers or [],
         fact_summary=summary,
-        sectors=["能源化工"],
+        sectors=sectors or ["基础化工"],
         tags=tags or ["原油石化链"],
         fact_polarity=polarity,
         confirmation_level=confirm,
-        impact_scope="industry",
+        impact_scope=impact_scope,
     )
     return ev, fact
 
 
 class TestPathTracker(unittest.TestCase):
+    def test_macro_map_rules_schema_integrity(self) -> None:
+        cfg = load_macro_map_rules()
+        self.assertEqual(cfg["meta"]["id"], "macro_global")
+        nodes = cfg["nodes"]
+        edges = cfg["edges"]
+        self.assertEqual(len(nodes), 16)
+        node_ids = {str(n["id"]) for n in nodes}
+        self.assertEqual(len(node_ids), 16)
+        for required in ("fed_rates", "cn_macro_policy", "geopolitics_trade", "crude_oil", "gold_precious"):
+            self.assertIn(required, node_ids)
+        for n in nodes:
+            self.assertGreater(float(n["x"]), 0)
+            self.assertGreater(float(n["y"]), 0)
+            self.assertNotIn("东莞", str(n["name"]))
+            self.assertNotIn("普拉司", str(n["name"]))
+        self.assertGreaterEqual(len(edges), 20)
+        for e in edges:
+            self.assertIn(e["source"], node_ids)
+            self.assertIn(e["target"], node_ids)
+            self.assertTrue(str(e.get("relation_label", "")).strip())
+            # Intellectual honesty: macro edges must NEVER contain fabricated hardcoded lag_days
+            self.assertNotIn("lag_days", e)
+
     def test_tracker_rules_schema_integrity(self) -> None:
         files = discover_tracker_rule_files()
         self.assertGreaterEqual(len(files), 1)
@@ -88,10 +117,13 @@ class TestPathTracker(unittest.TestCase):
         self.assertIn("spot_pe", node_ids)
         self.assertIn("spot_abs", node_ids)
         self.assertIn("spot_pvc", node_ids)
-        self.assertIn("dongguan_molding", node_ids)
+        self.assertIn("plastic_processing", node_ids)
+        self.assertNotIn("dongguan_molding", node_ids)
 
         for n in cfg["nodes"]:
             self.assertIn(int(n["stage"]), stage_indices)
+            self.assertNotIn("东莞", str(n["name"]))
+            self.assertNotIn("普拉司", str(n["name"]))
             for rid in n["routes"]:
                 self.assertIn(rid, route_ids)
 
@@ -336,11 +368,13 @@ class TestPathTracker(unittest.TestCase):
             self.assertNotIn("./chain.html", html)
             self.assertNotIn("node-drawer", html)
             self.assertIn("node-map", html)
-            self.assertIn("route-dock", html)
+            self.assertIn("view-dock", html)
+            self.assertIn("hover-card", html)
             self.assertIn("inspector-panel", html)
             self.assertIn("master-tbody", html)
             self.assertIn("tl-slider", html)
-            self.assertIn("普拉司", html)
+            self.assertNotIn("普拉司", html)
+            self.assertNotIn("东莞注塑", html)
             self.assertIn("宝丰能源", html)
 
             # Verify dashboard & README link to tracker.html and NOT retired chain.html
@@ -355,17 +389,106 @@ class TestPathTracker(unittest.TestCase):
             m = re.search(r"const BUNDLE = (\{.*?\});\n", html, re.S)
             self.assertIsNotNone(m)
             bundle = json.loads(m.group(1).replace("<\\/", "</"))
-            self.assertEqual(bundle["schema_version"], "tracker-bundle-v2")
+            self.assertEqual(bundle["schema_version"], "tracker-bundle-v3")
+            self.assertEqual(bundle["default_view"], "macro_global")
+            self.assertEqual([v["id"] for v in bundle["views"][:3]], ["macro_global", "sw_industries", "crude_oil_plastics"])
             self.assertEqual(bundle["chains"][0]["stats"]["events_count"], 5)
 
             # Standalone CLI build-tracker & doctor
             self.assertEqual(cli_main(["build-tracker", "--data-dir", str(data_dir)]), 0)
             self.assertEqual(cli_main(["doctor"]), 0)
 
+    def test_macro_map_sw_industries_and_quotes_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "macro_data"
+            store = JsonlArchiveStore(data_dir=data_dir)
+
+            # Persist derived macro quotes snapshot to views/quotes.json (never touching data/l0|l1|l2)
+            sample_quotes = {
+                "BRENT": {
+                    "key": "BRENT",
+                    "label": "布伦特原油",
+                    "price": 73.42,
+                    "change_pct": 1.85,
+                    "unit": "美元/桶",
+                    "as_of": "2026-12-10T09:15:00+08:00",
+                    "source": "public_quote",
+                }
+            }
+            q_path = write_macro_quotes_snapshot(store=store, quotes=sample_quotes)
+            self.assertEqual(q_path, data_dir / "views" / "quotes.json")
+            loaded_q = load_macro_quotes_snapshot(store)
+            self.assertEqual(loaded_q["BRENT"]["price"], 73.42)
+
+            p_fed = _mk_pair(
+                101,
+                source="flash:cls",
+                title="美联储宣布加息25个基点，联邦基金利率目标区间升至4.00%-4.25%",
+                summary="美联储加息25个基点至4.00%-4.25%，10年期美债收益率攀升至4.9513%",
+                captured_at="2026-12-10T03:05:00+08:00",
+                event_type="policy_macro",
+                polarity="negative",
+                confirm="official",
+                unexpected=True,
+                impact_scope="macro",
+                sectors=["宏观与全市场"],
+                tags=["美联储"],
+            )
+            p_cn = _mk_pair(
+                102,
+                source="gov:policy",
+                title="央行公开市场操作带动DR007跌至1.2685%，创2020年以来新低",
+                summary="银行间流动性充裕，DR007跌至1.2685%，财政与货币协同稳增长",
+                captured_at="2026-12-10T09:10:00+08:00",
+                event_type="policy_macro",
+                polarity="positive",
+                confirm="official",
+                unexpected=False,
+                impact_scope="macro",
+                sectors=["宏观与全市场", "银行"],
+                tags=["央行"],
+            )
+            p_oil = _mk_pair(
+                103,
+                source="flash:eastmoney",
+                title="霍尔木兹海峡航运受阻，布伦特原油期货走强",
+                summary="霍尔木兹海峡局势紧张，国际油价走强，EIA原油库存增加236.1万桶",
+                captured_at="2026-12-10T09:20:00+08:00",
+                event_type="risk_negative",
+                polarity="negative",
+                confirm="media_reported",
+                unexpected=True,
+                impact_scope="industry",
+                sectors=["石油石化"],
+                tags=["国际原油"],
+            )
+            pairs = [p_fed, p_cn, p_oil]
+            store.append_l0([p[0] for p in pairs])
+            store.append_l1([p[1] for p in pairs], {p[0].event_id: p[0].date_shard() for p in pairs})
+
+            macro_ds = collect_macro_map_dataset(store=store)
+            self.assertEqual(macro_ds["id"], "macro_global")
+            self.assertEqual(macro_ds["stats"]["events_count"], 3)
+            oil_node = next(n for n in macro_ds["nodes"] if n["id"] == "crude_oil")
+            self.assertIsNotNone(oil_node["live_quote"])
+            self.assertEqual(oil_node["live_quote"]["price"], 73.42)
+            fed_ev = next(e for e in macro_ds["events"] if "美联储" in e["summary"])
+            self.assertIn("fed_rates", fed_ev["matched_nodes"])
+            self.assertGreater(fed_ev["impact_weight"], 50.0)
+            self.assertTrue(any("4.9513%" in h or "4.00%" in h for h in fed_ev["price_hints"]))
+
+            sw_ds = collect_sw_industry_dataset(store=store)
+            self.assertEqual(sw_ds["id"], "sw_industries")
+            self.assertTrue(sw_ds["default_hide_quiet"])
+            self.assertEqual(len(sw_ds["nodes"]), 32)  # 1 Macro Hub + 31 SW2021 L1 industries
+            self.assertGreaterEqual(sw_ds["stats"]["events_count"], 3)
+
     def test_build_path_tracker_handles_empty_archive_gracefully(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = JsonlArchiveStore(data_dir=Path(tmp) / "empty_data")
             info = build_path_tracker(store=store)
+            self.assertEqual(info["default_view"], "macro_global")
+            self.assertEqual(info["macro_nodes"], 16)
             self.assertEqual(info["events_count"], 0)
             self.assertEqual(info["daily_frames"], 0)
             self.assertTrue((store.data_dir / "docs" / "tracker.html").is_file())
@@ -373,3 +496,4 @@ class TestPathTracker(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -250,7 +250,7 @@ def build_archive_views(
         "> 本目录全部由纯本地规则从不可篡改底稿 `data/l0 + data/l1` 自动派生，**0 大模型调用、随时可重生成**。",
         "> 行业分类采用 **申万 2021 版 31 个一级行业（SW L1）** 标准，重宏观/行业催化、轻个股杂讯。",
         "> 📊 交互式分行业多空情绪面板：本地打开 [`views/dashboard.html`](dashboard.html) 或访问仓库 GitHub Pages（`docs/index.html`）。",
-        "> 📋 物品生产路径时间线大表（原油 → 塑胶全路径）：本地打开 [`views/tracker.html`](tracker.html) 或访问 GitHub Pages（`docs/tracker.html`）。",
+        "> 🧭 交互式宏观与行业节点星图（宏观全景 / 申万行业版图 / 专题链）：本地打开 [`views/tracker.html`](tracker.html) 或访问 GitHub Pages（`docs/tracker.html`）。",
         "",
         "## 1. 按申万一级行业分类浏览（SW 2021 · 31 行业）",
         "",

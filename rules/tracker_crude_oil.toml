@@ -6,11 +6,11 @@
 
 id = "crude_oil_plastics"
 version = "tracker-v1"
-name = "原油 → 塑胶原料 → 改性注塑 → 终端全路径"
-short_name = "原油 · 塑胶全路径"
-commodity_group = "能源化工与塑胶"
-subtitle = "以原油/煤炭/轻烃为起点，贯穿四大工艺路线、普拉司东莞塑胶现货（PP/PE/ABS/PVC/PC/EVA/PTA）、改性注塑加工至终端需求的全自动时间线统计大表"
-reference_market = "普拉司网（东莞塑胶现货报价体系）+ EIA / 生意社 / 期货夜盘"
+name = "能源化工链（原油/煤炭 → 工艺路线 → 合成树脂 → 终端制造）"
+short_name = "能源化工链"
+commodity_group = "能源化工与材料"
+subtitle = "以国际原油、国内煤炭与轻烃为成本起点，贯穿四大工艺路线、合成树脂与聚酯链至下游终端制造的宏观级专题图谱"
+reference_market = "EIA / 大商所·郑商所化工期货 / 华东华南基准现货 / 生意社"
 default_route = "all"
 
 # ==================== 1. 五大生产阶段（源头 → 终端）====================
@@ -34,18 +34,18 @@ description = "油头大炼化、煤制烯烃 CTO、乙烷裂解 C2、PDH 丙烷
 [[stages]]
 index = 2
 id = "resin"
-name = "2 · 塑胶树脂与现货报价层"
-short_name = "塑胶现货"
+name = "2 · 合成树脂与基础化工层"
+short_name = "树脂与聚酯"
 color = "#10b981"
-description = "东莞普拉司高频报价主力品种（PP / PE / ABS / PVC / PC·MDI / EVA / PTA）"
+description = "大宗通用树脂与聚酯主力品种（PP / PE / ABS / PVC / PC·MDI / EVA / PTA）"
 
 [[stages]]
 index = 3
 id = "converter"
-name = "3 · 改性 / 注塑 / 薄膜加工"
-short_name = "加工制造"
+name = "3 · 改性 / 制品 / 化纤胶膜"
+short_name = "中游加工"
 color = "#8b5cf6"
-description = "连接塑胶树脂与终端订单的体温计：改性厂、东莞注塑贸易集群、涤纶长丝与光伏胶膜"
+description = "连接大宗化工原料与终端需求的加工层：改性材料、塑料制品加工、涤纶长丝与光伏胶膜"
 
 [[stages]]
 index = 4
@@ -61,25 +61,25 @@ description = "白色家电、汽车与新能源车、光伏组件、快消包�
 id = "all"
 name = "全部路径"
 short_name = "全部"
-desc = "展示原油至终端全链 25 个核心生产环节"
+desc = "展示原油/煤炭至终端制造全链 25 个标准化宏观与行业环节"
 
 [[routes]]
 id = "pp"
 name = "PP 聚丙烯路径"
 short_name = "PP 聚丙烯"
-desc = "原油/煤炭/丙烷 → 油头·煤头·PDH 三线竞合 → PP 拉丝/共聚现货 → 改性/东莞注塑 → 家电/汽车/包装"
+desc = "原油/煤炭/丙烷 → 油头·煤头·PDH 三线竞合 → PP 拉丝/共聚 → 改性/制品加工 → 家电/汽车/包装"
 
 [[routes]]
 id = "pe"
 name = "PE 聚乙烯路径"
 short_name = "PE 聚乙烯"
-desc = "原油/煤炭/乙烷 → 油头·煤头·乙烷裂解 → PE 现货 → 改性/吹膜注塑 → 包装/农膜/管材"
+desc = "原油/煤炭/乙烷 → 油头·煤头·乙烷裂解 → PE 现货 → 改性/薄膜加工 → 包装/农膜/管材"
 
 [[routes]]
 id = "abs_pc"
-name = "ABS / PC 工程塑胶"
+name = "ABS / PC 工程塑料"
 short_name = "ABS · PC"
-desc = "原油/煤炭 → 大炼化/苯乙烯/万华一体化 → ABS/PC·MDI → 改性/东莞电子外壳 → 白电/汽车"
+desc = "原油/煤炭 → 大炼化/苯乙烯/万华一体化 → ABS/PC·MDI → 改性/制品外壳 → 白电/汽车"
 
 [[routes]]
 id = "pvc"
@@ -162,7 +162,7 @@ price_down = [
 ]
 price_quote = [
   "报价", "现货", "挂牌价", "出厂价", "结算价", "指数", "期货", "主力合约",
-  "元/吨", "美元/桶", "普拉司", "生意社", "price forecast", "spot price"
+  "元/吨", "美元/桶", "华东现货", "生意社", "price forecast", "spot price"
 ]
 supply_tight = [
   "检修", "停产", "停车", "降负", "减产", "断供", "关停", "爆炸", "起火",
@@ -453,73 +453,73 @@ regime_notes = { tight_or_up = "PDH 集中降负停车立刻收紧华东/华南�
 id = "spot_pp"
 sw_sector = "基础化工"
 order = 110
-name = "PP 聚丙烯 · 普拉司东莞现货"
+name = "PP 聚丙烯 · 期货与基准现货"
 short_name = "PP 聚丙烯"
 stage = 2
 kind = "resin"
 routes = ["all", "pp", "routes_compare"]
-symbol = "普拉司 PP 拉丝/共聚 · PP主力"
+symbol = "DCE PP 主力 / 华东华南现货"
 etf_symbol = "159870.SZ"
-spot_ref = "东莞现货 ~7,650 元/吨"
+spot_ref = "基准现货 ~7,650 元/吨"
 unit = "元/吨"
 pricing_power = 0.50
-lead_time_note = "1-3 天传导至东莞注塑厂"
+lead_time_note = "行业参考：数日内反映至下游制品厂"
 inventory_cycle = "石化两油库存 + 社会库存"
-role = "普拉司网核心大宗通用塑胶：汇聚油头、煤头、PDH 三大路线供给，直连珠三角注塑、改性汽车/家电与日用包装，现货价格高频跳动。"
-keywords = ["聚丙烯", "拉丝料", "共聚pp", "均聚pp", "pp期货", "pp现货", "pp主力", "高端聚丙烯", "普拉司", "polypropylene"]
+role = "核心大宗通用合成树脂：汇聚油头、煤头、PDH 三大路线供给，下游直连改性塑料、汽车/家电件与日用包装。"
+keywords = ["聚丙烯", "拉丝料", "共聚pp", "均聚pp", "pp期货", "pp现货", "pp主力", "高端聚丙烯", "polypropylene"]
 context_keywords = ["pp", "塑胶", "塑料期货"]
 context_required = ["聚丙烯", "塑料", "塑胶", "石化", "期货", "现货", "拉丝", "共聚", "报价", "涨价", "反弹", "库存"]
 exclude_keywords = ["apple", "app", "ppm", "ppt", "paypal", "pp棉玩偶"]
-watch_points = ["东莞普拉司 PP 拉丝/注塑/共聚现货日涨跌", "大商所 PP 主力合约基差与石化两油库存去化", "油头/煤头/PDH 检修集中度与新产能投产节奏"]
-regime_notes = { tight_or_up = "成本推动或集中检修叠加补库，贸易商惜售挺价、现货重心上移", loose_or_down = "原料坍塌或新产能压制，贸易商让利去库、现货承压", watch = "紧盯石化出厂挂牌价与珠三角注塑厂实际成交放量" }
+watch_points = ["大商所 PP 主力合约与华东/华南现货基差", "石化两油库存去化节奏", "油头/煤头/PDH 检修集中度与新产能投产节奏"]
+regime_notes = { tight_or_up = "成本推动或集中检修叠加补库，现货重心上移", loose_or_down = "原料坍塌或新产能压制，现货让利去库", watch = "紧盯石化出厂挂牌价与下游制品开工率" }
 
 [[nodes]]
 id = "spot_pe"
 sw_sector = "基础化工"
 order = 120
-name = "PE 聚乙烯 · 普拉司东莞现货"
+name = "PE 聚乙烯 · 期货与基准现货"
 short_name = "PE 聚乙烯"
 stage = 2
 kind = "resin"
 routes = ["all", "pe", "routes_compare"]
-symbol = "普拉司 HDPE/LLDPE · L主力"
+symbol = "DCE L 主力 / 华东华南现货"
 etf_symbol = "159870.SZ"
-spot_ref = "东莞现货 ~8,350 元/吨"
+spot_ref = "基准现货 ~8,350 元/吨"
 unit = "元/吨"
 pricing_power = 0.48
-lead_time_note = "1-3 天传导至吹膜/包装厂"
+lead_time_note = "行业参考：数日内反映至吹膜/包装厂"
 inventory_cycle = "石化库 + 农膜/包装旺季"
 role = "最大宗通用塑料单品（LDPE/LLDPE/HDPE）：成本强绑定乙烯（油头+煤头+乙烷裂解），广泛应用于包装薄膜、农膜与管材。"
 keywords = ["聚乙烯", "hdpe", "lldpe", "ldpe", "塑料主力", "线型聚乙烯", "高压聚乙烯", "低压聚乙烯", "polyethylene"]
 context_keywords = ["pe", "塑料期货", "吹膜"]
 context_required = ["聚乙烯", "乙烯", "塑料", "塑胶", "石化", "现货", "期货", "报价", "薄膜", "管材"]
 exclude_keywords = ["市盈率", "pe估值", "pe倍数", "私募股权", "vc/pe", "ethylene", "乙烯利", "烟草", "perplexity"]
-watch_points = ["东莞普拉司 LLDPE/HDPE/LDPE 牌号现货价差", "大商所塑料 L 主力合约与进口到港量", "农膜春秋旺季及快递包装需求启动节奏"]
+watch_points = ["大商所塑料 L 主力合约与 LLDPE/HDPE 现货价差", "进口到港量与石化库存", "农膜春秋旺季及快递包装需求启动节奏"]
 regime_notes = { tight_or_up = "油价与旺季共振带动石化上调挂牌价，贸易商适度补库", loose_or_down = "油价回落叠加新乙烯产能释放，现货贴水去库", watch = "供需弱平衡，包装农膜按刚需节奏拿货" }
 
 [[nodes]]
 id = "spot_abs"
 sw_sector = "基础化工"
 order = 130
-name = "ABS 工程塑料 · 普拉司东莞现货"
-short_name = "ABS 工程塑胶"
+name = "ABS 工程塑料 · 基准现货"
+short_name = "ABS 工程塑料"
 stage = 2
 kind = "resin"
 routes = ["all", "abs_pc"]
-symbol = "普拉司 ABS 0215A / 757"
+symbol = "华东/华南 ABS 基准"
 etf_symbol = "159870.SZ"
-spot_ref = "东莞现货 ~11,200 元/吨"
+spot_ref = "基准现货 ~11,200 元/吨"
 unit = "元/吨"
 pricing_power = 0.52
-lead_time_note = "1-3 天直连家电/电子注塑"
+lead_time_note = "行业参考：联动白电/电子排产"
 inventory_cycle = "白电排产强联动"
-role = "家电与消费电子外壳的实时晴雨表：原料为苯乙烯+丁二烯+丙烯腈，东莞普拉司 0215A/757 等主力牌号高频报价直连白电与改性厂。"
+role = "家电与消费电子外壳的实时晴雨表：原料为苯乙烯+丁二烯+丙烯腈，高度联动国内白色家电排产与改性塑料厂需求。"
 keywords = ["abs塑料", "abs树脂", "abs现货", "abs报价", "苯乙烯", "丁二烯", "丙烯腈", "工程塑料", "家电外壳"]
 context_keywords = ["abs"]
-context_required = ["塑料", "塑胶", "树脂", "苯乙烯", "石化", "报价", "现货", "普拉司", "改性", "注塑", "外壳"]
+context_required = ["塑料", "塑胶", "树脂", "苯乙烯", "石化", "报价", "现货", "改性", "注塑", "外壳"]
 exclude_keywords = ["资产证券化", "信贷abs", "防抱死", "abs刹车", "腹肌"]
 watch_points = ["上游苯乙烯/丁二烯现货成本变化", "白电（空调/冰箱/洗衣机）月度排产计划", "ABS 行业开工率与新增产能消化进度"]
-regime_notes = { tight_or_up = "家电以旧换新排产旺盛叠加苯乙烯成本支撑，现货顺畅提价", loose_or_down = "苯乙烯高企但下单偏弱时成本倒挂，ABS 厂倾向降负荷保价", watch = "高度跟踪白电排产与东莞现货成交放量情况" }
+regime_notes = { tight_or_up = "家电以旧换新排产旺盛叠加苯乙烯成本支撑，现货顺畅提价", loose_or_down = "苯乙烯高企但下单偏弱时成本倒挂，ABS 厂倾向降负荷保价", watch = "高度跟踪白电排产与现货成交放量情况" }
 
 [[nodes]]
 id = "spot_pvc"
@@ -530,12 +530,12 @@ short_name = "PVC 聚氯乙烯"
 stage = 2
 kind = "resin"
 routes = ["all", "pvc", "routes_compare"]
-symbol = "DCE V 主力 / 华南现货"
+symbol = "DCE V 主力 / 华南华东现货"
 etf_symbol = "159870.SZ"
-spot_ref = "华南现货 ~5,500 元/吨"
+spot_ref = "基准现货 ~5,500 元/吨"
 unit = "元/吨"
 pricing_power = 0.42
-lead_time_note = "3-7 天传导至管材/型材"
+lead_time_note = "行业参考：联动地产建材与出口窗口"
 inventory_cycle = "高社会库存 + 出口窗口"
 role = "中国特色煤化工塑胶代表（国内 ~75% 为电石法煤制路线、~25% 为乙烯法），对煤炭/烧碱联动、国内地产建材与印度/东南亚出口套利极度敏感。"
 keywords = ["聚氯乙烯", "pvc期货", "pvc现货", "pvc主力", "电石法", "乙烯法pvc", "烧碱", "氯碱", "polyvinyl chloride"]
@@ -549,24 +549,24 @@ regime_notes = { tight_or_up = "氯碱检修叠加出口放量或政策稳地产
 id = "spot_pc_mdi"
 sw_sector = "基础化工"
 order = 150
-name = "PC 聚碳酸酯 / MDI · 万华化学"
+name = "PC 聚碳酸酯 / MDI · 聚氨酯链"
 short_name = "PC · MDI"
 stage = 2
 kind = "resin"
 routes = ["all", "abs_pc"]
 symbol = "600309.SH · 聚碳酸酯/MDI"
 etf_symbol = "159870.SZ"
-spot_ref = "全球 MDI 寡头 + PC 工程塑胶"
+spot_ref = "全球 MDI 寡头 + PC 工程塑料"
 unit = "元/吨"
 pricing_power = 0.88
-lead_time_note = "月度挂牌价强定价传导"
+lead_time_note = "行业参考：月度挂牌价定价"
 inventory_cycle = "寡头控盘 · 强顺价"
 role = "高壁垒化工定价权标杆：MDI 全球寡头格局 + PC 工程塑料（汽车灯罩/电子件/耐力板），具备石油+煤炭双气头一体化优势。"
 keywords = ["万华化学", "聚碳酸酯", "聚氨酯", "聚合mdi", "纯mdi", "mdi挂牌价", "pc塑料", "pc树脂", "双酚a", "polycarbonate"]
 context_keywords = ["pc", "mdi"]
-context_required = ["聚碳酸酯", "聚氨酯", "万华", "塑料", "塑胶", "树脂", "双酚a", "工程塑料", "挂牌价", "普拉司", "化工"]
+context_required = ["聚碳酸酯", "聚氨酯", "万华", "塑料", "塑胶", "树脂", "双酚a", "工程塑料", "挂牌价", "化工"]
 exclude_keywords = ["pc cpu", "个人电脑", "ai pc", "pc端", "pc出货", "主板", "显卡", "基板", "英特尔", "fc-bga", "游戏pc"]
-watch_points = ["万华化学月度聚合/纯 MDI 挂牌价", "欧洲巴斯夫/科思创等海外装置不可抗力与检修", "双酚 A → PC 工程塑胶价差与汽车/家电需求"]
+watch_points = ["万华化学月度聚合/纯 MDI 挂牌价", "欧洲巴斯夫/科思创等海外装置不可抗力与检修", "双酚 A → PC 工程塑料价差与汽车/家电需求"]
 regime_notes = { tight_or_up = "海外装置扰动或下游回暖叠加寡头挺价，毛利与开工率双升", loose_or_down = "原料波动短暂扰动价差，强定价权可通过月度挂牌价逐步传导", watch = "紧盯月度挂牌价与欧洲装置运行动态" }
 
 [[nodes]]
@@ -633,37 +633,37 @@ unit = "毛利率 %"
 pricing_power = 0.66
 lead_time_note = "1-3 周传导 · 季度调价顺价"
 inventory_cycle = "1~2 个月原料+成品周转"
-role = "连接普拉司基础塑胶与汽车/家电/机器人的咽喉：原料跌价期毛利率显著扩张，急涨期短期承压后通过配方壁垒季度顺价。"
+role = "连接基础合成树脂与汽车/家电/机器人的中游改性龙头：原料跌价期毛利率显著扩张，急涨期短期承压后通过配方壁垒顺价。"
 keywords = ["金发科技", "普利特", "国恩股份", "会通股份", "改性塑料", "改性pp", "车用塑料", "特种工程塑料", "peek材料", "以塑代钢"]
 context_keywords = ["peek", "改性"]
 context_required = ["塑料", "塑胶", "聚合物", "汽车", "机器人", "家电", "金发", "树脂", "轻量化"]
 exclude_keywords = []
-watch_points = ["PP/ABS 现货拐点（原料下行=改性毛利扩张窗口）", "新能源车单车改性料用量与机器人 PEEK 订单", "下游主机厂季度/年度调价谈判落地"]
-regime_notes = { tight_or_up = "上游树脂急涨短期挤压季度毛利，龙头优先保大客户并推进顺价", loose_or_down = "基础树脂跌价 + 汽车/家电放量迎来毛利与订单双击", watch = "配方护城河平滑周期，紧盯普拉司现货拐点" }
+watch_points = ["PP/ABS 现货拐点（原料下行=改性毛利扩张窗口）", "新能源车单车改性料用量与机器人 PEEK 订单", "下游主机厂调价传导节奏"]
+regime_notes = { tight_or_up = "上游树脂急涨短期挤压季度毛利，龙头优先保大客户并推进顺价", loose_or_down = "基础树脂跌价 + 汽车/家电放量迎来毛利与订单双击", watch = "配方护城河平滑周期，跟踪大宗树脂拐点" }
 
 [[nodes]]
-id = "dongguan_molding"
+id = "plastic_processing"
 sw_sector = "基础化工"
 order = 190
-name = "东莞塑胶贸易与注塑加工集群"
-short_name = "东莞注塑 / 贸易"
+name = "塑料制品与薄膜注塑加工业"
+short_name = "塑料制品加工"
 stage = 3
 kind = "converter"
 routes = ["all", "pp", "pe", "abs_pc", "pvc"]
-symbol = "普拉司东莞成交最前线"
+symbol = "国内塑料制品 / 包装膜加工"
 etf_symbol = "159870.SZ"
-spot_ref = "库存周期 7~15 天 · 极度敏感"
-unit = "开工率 / 库存天数"
+spot_ref = "全国注塑/吹膜/管材开工率"
+unit = "开工率 / 库存"
 pricing_power = 0.26
-lead_time_note = "1-3 天反映终端真实拿货意愿"
-inventory_cycle = "7~15 天滚动低库存"
-role = "普拉司网报价真实成交的体温计：现金流周转快、议价弱，上游若脱离需求硬拉涨价，注塑厂会立刻拒买高价货、消耗厂内库存或切回料！"
-keywords = ["东莞塑胶", "樟木头塑胶", "普拉司", "注塑厂", "注塑加工", "塑胶贸易", "塑胶原料", "再生塑料", "吹膜厂", "塑料制品"]
-context_keywords = ["注塑", "塑胶", "塑料加工"]
-context_required = ["原料", "报价", "东莞", "贸易", "库存", "订单", "开工", "回料", "pp", "pe", "abs", "pvc"]
+lead_time_note = "行业参考：直观反映终端真实拿货意愿"
+inventory_cycle = "低库存按单周转"
+role = "连接大宗合成树脂与终端消费的通用加工行业：涵盖注塑成型、包装吹膜、管材型材与再生料替代，上游若脱离需求硬拉涨价，制品厂会通过去库或切回料形成负反馈。"
+keywords = ["塑料制品", "注塑加工", "塑胶加工", "再生塑料", "包装薄膜", "塑料薄膜", "塑料管材", "塑编"]
+context_keywords = ["注塑", "吹膜", "塑料加工"]
+context_required = ["原料", "报价", "开工率", "库存", "订单", "回料", "pp", "pe", "abs", "pvc", "塑料"]
 exclude_keywords = ["塑胶跑道", "整容"]
-watch_points = ["上游涨价时下游是否真实放量接货（辨别真顺价 vs 虚涨）", "珠三角注塑机台开工率与厂内原料库存天数", "原生料与再生回料价差（价差过大引发替代）"]
-regime_notes = { tight_or_up = "上游硬涨但终端不给涨价时极易出现「拒买去库/减班」负反馈", loose_or_down = "原料跌至合理区间且订单回暖，补库与开满机台意愿大增", watch = "维持 7-10 天低库存按单采购，等待石化挂牌与终端明朗" }
+watch_points = ["上游涨价时下游是否真实放量接货（辨别真顺价 vs 虚涨）", "全国注塑/吹膜/管材行业平均开工率", "原生料与再生回料价差（价差过大引发替代）"]
+regime_notes = { tight_or_up = "上游硬涨但终端不给涨价时易触发去库与降负", loose_or_down = "原料跌至合理区间且订单回暖，补库与开工意愿回升", watch = "按单采购为主，跟踪行业开工率与社零快递需求" }
 
 [[nodes]]
 id = "tongkun"
@@ -1083,52 +1083,52 @@ mechanism = "高端 PC/ABS 合金料供应"
 
 [[edges]]
 source = "spot_pp"
-target = "dongguan_molding"
+target = "plastic_processing"
 coupling = 0.92
 relation = "cost_push"
-lag_days = "1-3 天"
-lag_days_min = 1
-lag_days_max = 3
-mechanism = "普拉司东莞 PP 日报实时成交"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "聚丙烯树脂向制品加工传导"
 
 [[edges]]
 source = "spot_pe"
-target = "dongguan_molding"
+target = "plastic_processing"
 coupling = 0.86
 relation = "cost_push"
-lag_days = "1-3 天"
-lag_days_min = 1
-lag_days_max = 3
-mechanism = "普拉司东莞 PE 薄膜/注塑报价"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "聚乙烯向薄膜与注塑加工传导"
 
 [[edges]]
 source = "spot_abs"
-target = "dongguan_molding"
+target = "plastic_processing"
 coupling = 0.90
 relation = "cost_push"
-lag_days = "1-3 天"
-lag_days_min = 1
-lag_days_max = 3
-mechanism = "普拉司东莞 ABS 电子外壳现货"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "ABS 工程塑料向家电电子外壳传导"
 
 [[edges]]
 source = "spot_pvc"
-target = "dongguan_molding"
+target = "plastic_processing"
 coupling = 0.62
 relation = "cost_push"
-lag_days = "3-7 天"
-lag_days_min = 3
-lag_days_max = 7
-mechanism = "管材/型材/软质塑胶现货传导"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "PVC 向管材与型材加工传导"
 
 [[edges]]
 source = "spot_pta"
 target = "tongkun"
 coupling = 0.92
 relation = "cost_push"
-lag_days = "1-5 天"
-lag_days_min = 1
-lag_days_max = 5
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
 mechanism = "PTA 占涤纶长丝成本 ~85%"
 
 [[edges]]
@@ -1136,9 +1136,9 @@ source = "spot_eva"
 target = "first_eva"
 coupling = 0.90
 relation = "cost_push"
-lag_days = "1-2 周"
-lag_days_min = 7
-lag_days_max = 14
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
 mechanism = "EVA 粒子占胶膜成本 >80%"
 
 [[edges]]
@@ -1146,9 +1146,9 @@ source = "kingfa"
 target = "auto_ev"
 coupling = 0.84
 relation = "demand_pull"
-lag_days = "2-4 周"
-lag_days_min = 14
-lag_days_max = 28
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
 mechanism = "车用改性塑料/轻量化件直供"
 
 [[edges]]
@@ -1156,9 +1156,9 @@ source = "kingfa"
 target = "appliances"
 coupling = 0.82
 relation = "demand_pull"
-lag_days = "2-4 周"
-lag_days_min = 14
-lag_days_max = 28
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
 mechanism = "白电改性外壳料供货"
 
 [[edges]]
@@ -1166,29 +1166,29 @@ source = "spot_pc_mdi"
 target = "appliances"
 coupling = 0.72
 relation = "demand_pull"
-lag_days = "2-4 周"
-lag_days_min = 14
-lag_days_max = 28
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
 mechanism = "冰箱冷柜保温层 MDI 刚需"
 
 [[edges]]
-source = "dongguan_molding"
+source = "plastic_processing"
 target = "appliances"
 coupling = 0.74
 relation = "demand_pull"
-lag_days = "1-2 周"
-lag_days_min = 7
-lag_days_max = 14
-mechanism = "小家电与电子配件注塑交付"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "家电与电子配件注塑交付"
 
 [[edges]]
-source = "dongguan_molding"
+source = "plastic_processing"
 target = "packaging_textile"
 coupling = 0.78
 relation = "demand_pull"
-lag_days = "3-7 天"
-lag_days_min = 3
-lag_days_max = 7
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
 mechanism = "日用包装/快递膜/容器直供"
 
 [[edges]]

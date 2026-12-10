@@ -1,0 +1,566 @@
+# 宏观全景节点星图声明式配置（Global & China Macro Hub Map）
+# 定位：纯宏观与全市场核心资产/经济引擎节点，不绑定单一细分行业，零主观涨跌预测。
+# 节点上的「影响权重」由确定性规则（事件级别 × 权威度 × 突发度 × 去重）计算；
+# 连线仅展示真实宏观传导机制（绝不硬编码未经实测的传导天数）。
+
+[meta]
+id = "macro_global"
+name = "全球与中国宏观全景星图"
+short_name = "宏观全景"
+version = "macro-map-v1"
+description = "以全球利率、中国货币财政、地缘关税与流动性为中枢，追踪宏观冲击向大宗商品与核心经济板块的实时传导。"
+reference_market = "全球宏观 · 大宗商品 · 跨市场基准"
+
+[tiers]
+inner_label = "宏观政策与地缘总闸"
+outer_label = "大宗商品 · 全球资产 · 实体映射"
+
+[company_noise]
+patterns = [
+  "委托理财", "证券投资", "董事会", "股东大会", "股东会", "监事会",
+  "关联交易", "优先购买权", "金融服务框架协议", "日常关联交易",
+  "回购.*股", "斥资.*回购", "变更会计师", "审计机构", "募集资金",
+  "股权激励", "员工持股", "取消.*上市地位", "成立.*综合能源公司",
+  "开展技术交流", "核查意见", "问询函", "减持计划", "质押"
+]
+
+# ==================== 16 个通用宏观核心节点 ====================
+# 坐标落在 1360 × 680 逻辑星图空间（内环 4 个总闸 + 外环 12 个资产/大宗/经济引擎），彼此间距 >= 290px × 140px，零碰撞
+
+# --- 内环：4 大宏观政策与地缘总闸 ---
+
+[[nodes]]
+id = "fed_rates"
+name = "美联储利率与美债"
+short_name = "美联储与美债"
+tier = "core"
+cluster = "宏观中枢"
+x = 475
+y = 252
+quote_key = "US10Y"
+quote_label = "10Y美债 / 联邦基金利率"
+etf_symbol = "513500.SH"
+role = "全球无风险利率总锚：FOMC 决议、点阵图、核心 PCE 通胀、非农就业与美债收益率变化直接重定价全球股票、黄金与新兴市场估值。"
+keywords = [
+  "美联储", "fomc", "点阵图", "美债收益率", "联邦基金利率", "鲍威尔", "沃什",
+  "核心pce", "美国cpi", "非农就业", "联邦储备", "federal reserve", "fed rate",
+  "treasury yield", "powell", "rate hike", "rate cut"
+]
+context_keywords = ["加息", "降息", "通胀", "美债"]
+context_required = ["美国", "联储", "美元", "鲍威尔", "沃什", "pce", "cpi", "点阵图", "国债", "fomc"]
+exclude_keywords = ["足球", "英超", "娱乐圈"]
+price_hint_patterns = [
+  "美?(?:10年期|十年期|2年期|两年期)?(?:美债|国债)收益率[^，。；]{0,18}?\\d+(?:\\.\\d+)?%",
+  "联邦基金利率[^，。；]{0,20}?\\d+(?:\\.\\d+)?%[-至~]\\d+(?:\\.\\d+)?%",
+  "核心PCE[^，。；]{0,12}?\\d+(?:\\.\\d+)?%",
+  "(?:加息|降息)\\s*\\d+\\s*(?:个基点|bps|bp)"
+]
+
+[[nodes]]
+id = "cn_macro_policy"
+name = "中国货币与财政政策"
+short_name = "中国货币财政"
+tier = "core"
+cluster = "宏观中枢"
+x = 865
+y = 252
+quote_key = "DR007"
+quote_label = "DR007 / 10Y国债"
+etf_symbol = "510300.SH"
+role = "国内总需求与流动性总阀门：人民银行逆回购/DR007/LPR/降准降息、财政部特别国债、政治局会议、发改委与十五五重大工程定调国内信用周期。"
+keywords = [
+  "央行", "人民银行", "dr007", "lpr", "降准", "逆回购", "mlf", "社融",
+  "政治局会议", "国常会", "财政部", "特别国债", "超长期国债", "十五五",
+  "发改委", "国资委", "稳增长", "扩投资", "货币政策", "财政政策", "中国政府网",
+  "自然资源部", "工信部", "商务部", "新质生产力"
+]
+context_keywords = ["降息", "流动性", "重大工程", "宏观政策"]
+context_required = ["中国", "国内", "央行", "A股", "财政", "年末", "人民币", "部委", "发改", "国资"]
+exclude_keywords = ["美联储", "欧洲央行", "韩国央行", "日本央行"]
+price_hint_patterns = [
+  "DR007[^，。；]{0,12}?\\d+(?:\\.\\d+)?%",
+  "LPR[^，。；]{0,12}?\\d+(?:\\.\\d+)?%",
+  "MLF[^，。；]{0,12}?\\d+(?:\\.\\d+)?%"
+]
+
+[[nodes]]
+id = "geopolitics_trade"
+name = "地缘冲突与全球关税"
+short_name = "地缘与关税"
+tier = "core"
+cluster = "宏观中枢"
+x = 475
+y = 425
+quote_key = "GEO_RISK"
+quote_label = "地缘与贸易风险"
+etf_symbol = "512660.SH"
+role = "全球供应链与风险溢价扰动源：中东霍尔木兹与红海冲突、中美关税与科技出口管制、欧洲贸易禁令与美国政府停摆等事件直接触发避险与大宗脉冲。"
+keywords = [
+  "霍尔木兹", "伊朗", "胡塞", "以色列", "中东冲突", "沙特境内", "俄乌", "红海",
+  "关税", "出口管制", "实体清单", "贸易战", "贸易摩擦", "反制", "制裁",
+  "政府停摆", "临时拨款法案", "核武器", "地缘", "tariff", "sanction", "hormuz", "iran"
+]
+context_keywords = ["袭击", "封锁", "战争", "禁令"]
+context_required = ["伊朗", "沙特", "也门", "中东", "能源", "油轮", "美国", "欧盟", "进口", "贸易", "海关"]
+exclude_keywords = ["游戏", "电竞", "影视"]
+price_hint_patterns = []
+
+[[nodes]]
+id = "global_fx_liquidity"
+name = "美元汇率与全球流动"
+short_name = "汇率与全球流动"
+tier = "core"
+cluster = "宏观中枢"
+x = 865
+y = 425
+quote_key = "DXY"
+quote_label = "美元指数 / 离岸人民币"
+etf_symbol = "513100.SH"
+role = "跨境资本流动与全球央行共振层：美元指数、离岸人民币、日元套息交易、香港金管局联系汇率、欧央行/日央行/韩央行与全球加密/ETF流动性风向。"
+keywords = [
+  "美元指数", "人民币汇率", "离岸人民币", "在岸人民币", "港元", "香港金管局",
+  "套息交易", "日本央行", "日债", "日本债券", "欧洲央行", "韩国央行", "全球央行",
+  "跨境资金", "美元流动性", "稳定币", "加密etf", "比特币etf", "ecb", "boj", "dxy", "fx"
+]
+context_keywords = ["汇率", "美元", "日元", "外资", "流动性"]
+context_required = ["央行", "贬值", "升值", "金管局", "净买", "美债", "利率", "资本", "货币"]
+exclude_keywords = ["足球", "旅游攻略", "私钥", "量子计算", "诈骗", "黑客"]
+price_hint_patterns = [
+  "基准利率[^，。；]{0,16}?\\d+(?:\\.\\d+)?%",
+  "(?:美元指数|离岸人民币|在岸人民币)[^，。；]{0,12}?\\d+(?:\\.\\d+)?",
+  "外资净买入[^，。；]{0,16}?\\d+(?:\\.\\d+)?(?:亿|万亿)(?:日元|美元|港元|元)?"
+]
+
+# --- 外环左翼：全球大宗商品与实体成本 ---
+
+[[nodes]]
+id = "gold_precious"
+name = "黄金与贵金属"
+short_name = "黄金与贵金属"
+tier = "commodity"
+cluster = "大宗商品"
+x = 215
+y = 118
+quote_key = "XAU"
+quote_label = "COMEX 黄金"
+etf_symbol = "518880.SH"
+role = "实际利率与地缘避险的核心温度计：美债实际利率飙升短期压制金价，而地缘升级、央行购金与财政赤字担忧构成长期支撑。"
+keywords = [
+  "黄金", "金价", "现货黄金", "comex黄金", "沪金", "贵金属", "白银", "现货白银",
+  "央行购金", "gold price", "bullion", "spot gold", "silver"
+]
+context_keywords = ["黄金", "白银"]
+context_required = ["盎司", "美元", "跳水", "大涨", "新高", "期货", "避险", "现货", "利率", "央行"]
+exclude_keywords = ["黄金周", "黄金时段", "黄金联赛", "黄金搭档", "白银市"]
+price_hint_patterns = [
+  "(?:现货黄金|COMEX黄金|金价)[^，。；]{0,15}?\\$?\\d{3,4}(?:\\.\\d+)?(?:美元)?",
+  "黄金(?:跳水|大涨|上涨|下跌|涨超|跌超)[^，。；]{0,10}"
+]
+
+[[nodes]]
+id = "crude_oil"
+name = "国际原油"
+short_name = "国际原油"
+tier = "commodity"
+cluster = "大宗商品"
+x = 165
+y = 270
+quote_key = "BRENT"
+quote_label = "布伦特 / WTI 原油"
+etf_symbol = "561360.SH"
+role = "全球大宗通胀与化工成本总锚：由 OPEC+ 配额、美国 EIA 周度库存、中东地缘封锁风险及全球需求预期共同定价。"
+keywords = [
+  "布伦特", "布油", "国际原油", "原油期货", "原油库存", "商业原油", "国内油价",
+  "国际油价", "委内瑞拉原油", "伊拉克原油", "战略石油储备",
+  "wti", "opec", "brent", "crude oil", "oil stocks", "oil prices"
+]
+context_keywords = ["原油", "油价", "eia", "油市"]
+context_required = ["库存", "减产", "增产", "供应", "期货", "桶", "炼厂", "opec", "霍尔木兹", "油轮", "oil"]
+exclude_keywords = ["食用油", "大豆油", "棕榈油", "菜籽油", "布伦特福德", "足球", "英超", "迷你原油跨期", "moomoo", "ft 布伦特原油期货"]
+price_hint_patterns = [
+  "(?:布伦特|WTI|国际原油)[^，。；]{0,15}?(?:\\$?\\d+(?:\\.\\d+)?美元|(?:收涨|涨超|跌超|上涨|下跌)[^，。；]{1,8}%)",
+  "EIA原油库存[^，。；]{0,16}?\\d+(?:\\.\\d+)?万桶"
+]
+
+[[nodes]]
+id = "industrial_metals"
+name = "工业金属 (铜 / 铝 / 锂)"
+short_name = "工业金属"
+tier = "commodity"
+cluster = "大宗商品"
+x = 165
+y = 428
+quote_key = "LME_CU"
+quote_label = "LME 铜 / 沪铜"
+etf_symbol = "512400.SH"
+role = "全球制造业周期与电气化需求的晴雨表（“铜博士”）：涵盖铜、铝、氧化铝、碳酸锂、稀土及钢铁等核心工业原材料。"
+keywords = [
+  "铜价", "沪铜", "伦铜", "lme铜", "氧化铝", "电解铝", "碳酸锂", "锂矿",
+  "稀土", "有色金属", "铁矿石", "螺纹钢", "钢价", "镍价", "锌价", "copper", "lithium", "iron ore"
+]
+context_keywords = ["金属", "钢铁", "铝", "铜", "锂"]
+context_required = ["期货", "现货", "涨价", "库存", "产量", "产能", "进口", "价格", "矿山", "有色"]
+exclude_keywords = ["铜牌", "钢铁侠"]
+price_hint_patterns = [
+  "(?:沪铜|伦铜|LME铜|碳酸锂|氧化铝)[^，。；]{0,15}?\\d+(?:\\.\\d+)?(?:元/吨|美元/吨|%)"
+]
+
+[[nodes]]
+id = "coal_power"
+name = "煤炭与电力能源"
+short_name = "煤炭与电力"
+tier = "commodity"
+cluster = "大宗商品"
+x = 230
+y = 572
+quote_key = "COAL"
+quote_label = "动力煤 / 电力"
+etf_symbol = "515220.SH"
+role = "中国能源安全与高耗能工业的成本底座：煤炭长协保供、火电/水电/核电出力、天然气价格及全国电力体制改革。"
+keywords = [
+  "动力煤", "原料煤", "煤价", "坑口煤", "长协煤", "焦煤", "煤炭期货", "煤炭保供",
+  "煤化工示范", "电力体制", "电价", "电网投资", "核电", "天然气价格", "lng价格"
+]
+context_keywords = ["煤炭", "电力", "天然气"]
+context_required = ["保供", "库存", "产量", "价格", "发电", "电网", "长协", "能源", "化工"]
+exclude_keywords = ["煤气罐", "充电宝"]
+price_hint_patterns = []
+
+# --- 外环底部与顶部桥梁 ---
+
+[[nodes]]
+id = "global_shipping"
+name = "国际航运与物流"
+short_name = "航运与物流"
+tier = "bridge"
+cluster = "实体流通"
+x = 525
+y = 582
+quote_key = "SCFI"
+quote_label = "航运 / 电商物流指数"
+etf_symbol = "516910.SH"
+role = "全球贸易与实体经济周转的血管：监测霍尔木兹/红海油运与集运运价扰动、港口吞吐量以及国内电商物流与库存周转景气。"
+keywords = [
+  "油轮", "vlcc", "td3c", "集运", "运价", "波罗的海", "bdi", "scfi",
+  "霍尔木兹海峡", "苏伊士", "红海航运", "电商物流指数", "中国物流与采购",
+  "港口吞吐", "航运指数", "tanker", "shipping rate"
+]
+context_keywords = ["物流", "航运", "海峡", "运力"]
+context_required = ["指数", "油轮", "集运", "运价", "原油", "港口", "封锁", "起火", "库存周转"]
+exclude_keywords = ["快递员个人", "外卖骑手"]
+price_hint_patterns = [
+  "电商物流指数[^，。；]{0,12}?\\d+(?:\\.\\d+)?点",
+  "(?:运价|BDI|SCFI|集运)[^，。；]{0,12}?\\d+(?:\\.\\d+)?(?:%|点)"
+]
+
+[[nodes]]
+id = "chemicals_materials"
+name = "化工与大宗材料"
+short_name = "化工与材料"
+tier = "bridge"
+cluster = "中游制造"
+x = 835
+y = 582
+quote_key = "CHEM_IDX"
+quote_label = "石化 / 聚烯烃 / PTA"
+etf_symbol = "159870.SZ"
+role = "直接承接原油、煤炭与轻烃成本波动的中游大宗材料枢纽：涵盖大炼化、煤化工、乙烯/丙烯、合成树脂（PP/PE/ABS/PVC）、聚酯 PTA 及化工新材料。"
+keywords = [
+  "大炼化", "炼厂", "精炼厂", "煤制烯烃", "煤化工", "乙烷裂解", "丙烷脱氢", "pdh",
+  "聚丙烯", "聚乙烯", "工程塑料", "聚氯乙烯", "聚碳酸酯", "pta指数", "化工品",
+  "乙烯项目", "石化", "化纤", "涤纶", "万华化学", "宝丰能源", "卫星化学", "荣盛石化"
+]
+context_keywords = ["乙烯", "丙烯", "塑料", "化工", "pta", "eva"]
+context_required = ["产能", "装置", "现货", "期货", "项目", "价格", "反弹", "指数", "投资", "开工", "检修", "炼化"]
+exclude_keywords = ["乙烯利", "烟草", "导热界面材料", "到访生物工程"]
+price_hint_patterns = [
+  "PTA指数[^，。；]{0,10}?\\d+(?:\\.\\d+)?",
+  "(?:聚丙烯|PP|PE|现货)[^，。；]{0,12}?(?:反弹|上涨|下跌|涨|跌)\\s*\\d+(?:\\.\\d+)?%",
+  "精炼厂设备利用率[^，。；]{0,12}?-?\\d+(?:\\.\\d+)?%"
+]
+
+[[nodes]]
+id = "us_global_equities"
+name = "美股与全球股市"
+short_name = "美股与全球股市"
+tier = "asset"
+cluster = "全球资产"
+x = 505
+y = 92
+quote_key = "NDX"
+quote_label = "纳斯达克 / 标普500"
+etf_symbol = "513100.SH"
+role = "全球风险偏好风向标：美股（纳指/标普）、欧股、日股（东证所制度改革）与港股走势直接映射全球估值锚与资金风险偏好。"
+keywords = [
+  "美股", "纳斯达克", "标普500", "道琼斯", "华尔街", "东京证交所", "东京证券交易所",
+  "日股", "日经", "欧股", "港股", "恒生指数", "港交所", "nasdaq", "s&p 500", "wall street"
+]
+context_keywords = ["股市", "交易所", "股票交易"]
+context_required = ["美国", "东京", "日本", "欧洲", "香港", "美股", "盘前", "盘后", "下跌", "上涨", "法案"]
+exclude_keywords = ["模拟炒股"]
+price_hint_patterns = [
+  "(?:纳斯达克|标普500|道指|日经|恒生)[^，。；]{0,12}?[+-]?\\d+(?:\\.\\d+)?%"
+]
+
+[[nodes]]
+id = "property_infra"
+name = "地产与基建周期"
+short_name = "地产与基建"
+tier = "sector"
+cluster = "周期内需"
+x = 835
+y = 92
+quote_key = "INFRA"
+quote_label = "房价 / 基建投资"
+etf_symbol = "516970.SH"
+role = "信用派生与内需周期压舱石：涵盖中美欧楼市景气、国内十五五重大工程/六张网基建投资、城市更新、建筑建材及化债进展。"
+keywords = [
+  "房地产", "楼市", "房价指数", "商品房", "土地出让", "城中村", "城市更新",
+  "基建投资", "重大工程", "六张网", "水利工程", "铁路投资", "水泥", "建材",
+  "house price", "rics", "real estate", "housing"
+]
+context_keywords = ["房价", "基建", "地产", "工程"]
+context_required = ["指数", "投资", "政策", "销售", "十五五", "重大", "回暖", "下滑", "英国", "美国", "中国"]
+exclude_keywords = ["租房诈骗"]
+price_hint_patterns = [
+  "房价指数[^，。；]{0,10}?-?\\d+(?:\\.\\d+)?"
+]
+
+# --- 外环右翼：资本市场与核心产业终端 ---
+
+[[nodes]]
+id = "a_share_capital"
+name = "A股与资本市场"
+short_name = "A股与资本市场"
+tier = "asset"
+cluster = "国内金融"
+x = 1125
+y = 125
+quote_key = "CSI300"
+quote_label = "沪深300 / 上证指数"
+etf_symbol = "512000.SH"
+role = "国内权益定价与制度生态中枢：证监会/交易所政策、外资流入动向、A股回购增持潮、险资/公募增量资金与券商并购生态。"
+keywords = [
+  "上交所", "深交所", "北交所", "证监会", "资本市场", "外资机构", "加码中国资产",
+  "a股回购", "回购或增持", "两融", "沪深300", "中证a500", "券商", "证券行业"
+]
+context_keywords = ["a股", "外资", "回购", "座谈会"]
+context_required = ["市场", "中国资产", "机构", "股东", "交易所", "证券", "基金", "保险", "增持"]
+exclude_keywords = ["个股涨停复盘"]
+price_hint_patterns = [
+  "超\\d+家公司披露回购",
+  "(?:上证指数|沪深300)[^，。；]{0,12}?\\d+(?:\\.\\d+)?"
+]
+
+[[nodes]]
+id = "ai_tech_semi"
+name = "AI 算力与半导体"
+short_name = "AI 与半导体"
+tier = "sector"
+cluster = "科技成长"
+x = 1195
+y = 265
+quote_key = "SEMI"
+quote_label = "半导体 / AI 资本开支"
+etf_symbol = "512480.SH"
+role = "全球科技资本开支与生产率跃迁主引擎：AI 大模型迭代、算力芯片/光模块/存储周期、晶圆代工与具身智能机器人。"
+keywords = [
+  "人工智能", "大模型", "算力", "英伟达", "nvidia", "openai", "anthropic", "deepmind",
+  "半导体", "晶圆", "光刻机", "asml", "台积电", "tsmc", "hbm", "光模块", "cpo",
+  "机器人", "具身智能", "网络安全", "云计算", "ai芯片", "artificial intelligence", "semiconductor"
+]
+context_keywords = ["芯片", "ai", "gpu", "数据中心"]
+context_required = ["算力", "模型", "半导体", "资本开支", "英伟达", "委员会", "国产", "出口", "调研", "架构"]
+exclude_keywords = ["芯片诈骗"]
+price_hint_patterns = []
+
+[[nodes]]
+id = "new_energy_ev"
+name = "新能源与汽车"
+short_name = "新能源与汽车"
+tier = "sector"
+cluster = "高端制造"
+x = 1195
+y = 418
+quote_key = "NEV"
+quote_label = "光伏 / 新能源车"
+etf_symbol = "516160.SH"
+role = "能源转型与高端制造出海支柱：涵盖光伏装机/海上风电用海政策、储能与锂电产能自律、新能源汽车渗透率与智能驾驶。"
+keywords = [
+  "光伏", "太阳能", "海上风电", "海上光伏", "储能", "锂电池", "动力电池",
+  "新能源车", "新能源汽车", "电动汽车", "乘联会", "比亚迪", "特斯拉", "反内卷",
+  "solar", "ev sales", "battery", "renewable energy"
+]
+context_keywords = ["新能源", "汽车", "电池", "风电"]
+context_required = ["产能", "装机", "政策", "销量", "用海", "吉瓦", "gw", "出口", "渗透率", "行业"]
+exclude_keywords = ["取消.*上市地位"]
+price_hint_patterns = [
+  "(?:年产能|装机)[^，。；]{0,12}?\\d+(?:\\.\\d+)?(?:吉瓦|GW|GWh)"
+]
+
+[[nodes]]
+id = "consumption_home"
+name = "内需消费与国补"
+short_name = "内需与国补"
+tier = "sector"
+cluster = "内需终端"
+x = 1125
+y = 558
+quote_key = "CPI"
+quote_label = "社零 / 国补以旧换新"
+etf_symbol = "159928.SZ"
+role = "中国经济内循环终端引擎：以旧换新/国补政策落地、社会消费品零售、即时零售、白色家电排产、文旅与食品饮料景气。"
+keywords = [
+  "以旧换新", "国补", "社零", "促消费", "消费活力", "白色家电", "家电排产",
+  "即时零售", "消费品", "居民消费", "cpi", "文旅消费", "离岛免税", "免税店", "餐饮零售", "retail sales"
+]
+context_keywords = ["消费", "家电", "零售"]
+context_required = ["政策", "补贴", "国补", "以旧换新", "增速", "活力", "实体店", "需求", "复苏"]
+exclude_keywords = ["消费者投诉个案"]
+price_hint_patterns = []
+
+# ==================== 真实宏观因果传导网络（仅展示机制，不编造天数） ====================
+
+[[edges]]
+source = "fed_rates"
+target = "global_fx_liquidity"
+relation_label = "利差与套息传导"
+coupling = 0.92
+
+[[edges]]
+source = "fed_rates"
+target = "us_global_equities"
+relation_label = "无风险利率贴现"
+coupling = 0.90
+
+[[edges]]
+source = "fed_rates"
+target = "gold_precious"
+relation_label = "实际利率反向定价"
+coupling = 0.88
+
+[[edges]]
+source = "fed_rates"
+target = "cn_macro_policy"
+relation_label = "外部政策空间约束"
+coupling = 0.72
+
+[[edges]]
+source = "cn_macro_policy"
+target = "a_share_capital"
+relation_label = "流动性与风险偏好"
+coupling = 0.88
+
+[[edges]]
+source = "cn_macro_policy"
+target = "property_infra"
+relation_label = "财政与信用扩张"
+coupling = 0.85
+
+[[edges]]
+source = "cn_macro_policy"
+target = "consumption_home"
+relation_label = "国补与内需政策"
+coupling = 0.86
+
+[[edges]]
+source = "cn_macro_policy"
+target = "new_energy_ev"
+relation_label = "能源转型与产业政策"
+coupling = 0.75
+
+[[edges]]
+source = "geopolitics_trade"
+target = "crude_oil"
+relation_label = "产区与供给冲击"
+coupling = 0.94
+
+[[edges]]
+source = "geopolitics_trade"
+target = "global_shipping"
+relation_label = "航道封锁与保费飙升"
+coupling = 0.92
+
+[[edges]]
+source = "geopolitics_trade"
+target = "gold_precious"
+relation_label = "地缘避险驱动"
+coupling = 0.85
+
+[[edges]]
+source = "geopolitics_trade"
+target = "ai_tech_semi"
+relation_label = "出口管制与供应链重构"
+coupling = 0.80
+
+[[edges]]
+source = "global_fx_liquidity"
+target = "a_share_capital"
+relation_label = "外资跨境配置"
+coupling = 0.82
+
+[[edges]]
+source = "global_fx_liquidity"
+target = "industrial_metals"
+relation_label = "美元计价与金融属性"
+coupling = 0.76
+
+[[edges]]
+source = "us_global_equities"
+target = "ai_tech_semi"
+relation_label = "海外科技估值映射"
+coupling = 0.85
+
+[[edges]]
+source = "crude_oil"
+target = "chemicals_materials"
+relation_label = "上游原料成本冲击"
+coupling = 0.92
+
+[[edges]]
+source = "crude_oil"
+target = "new_energy_ev"
+relation_label = "高油价替代效应"
+coupling = 0.68
+
+[[edges]]
+source = "coal_power"
+target = "chemicals_materials"
+relation_label = "煤化工替代成本锚"
+coupling = 0.82
+
+[[edges]]
+source = "global_shipping"
+target = "chemicals_materials"
+relation_label = "到岸运价与出口物流"
+coupling = 0.74
+
+[[edges]]
+source = "industrial_metals"
+target = "new_energy_ev"
+relation_label = "电池与电网材料成本"
+coupling = 0.78
+
+[[edges]]
+source = "industrial_metals"
+target = "property_infra"
+relation_label = "基建与工业周期共振"
+coupling = 0.72
+
+[[edges]]
+source = "chemicals_materials"
+target = "consumption_home"
+relation_label = "中游原料向终端传导"
+coupling = 0.74
+
+[[edges]]
+source = "chemicals_materials"
+target = "new_energy_ev"
+relation_label = "车用材料与光伏粒子"
+coupling = 0.72
+
+[[edges]]
+source = "property_infra"
+target = "consumption_home"
+relation_label = "地产后周期家电需求"
+coupling = 0.68
