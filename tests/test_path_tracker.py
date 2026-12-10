@@ -359,16 +359,22 @@ class TestPathTracker(unittest.TestCase):
 
             views_html = data_dir / "views" / "tracker.html"
             docs_html = data_dir / "docs" / "tracker.html"
+            docs_index_html = data_dir / "docs" / "index.html"
             self.assertTrue(views_html.is_file())
             self.assertTrue(docs_html.is_file())
+            self.assertTrue(docs_index_html.is_file())
             html = docs_html.read_text(encoding="utf-8")
             self.assertEqual(views_html.read_text(encoding="utf-8"), html)
+            self.assertEqual(docs_index_html.read_text(encoding="utf-8"), html)
             self.assertNotIn("__TRACKER_BUNDLE_DATA__", html)
             self.assertNotIn("https://cdn.", html)
             self.assertNotIn("./chain.html", html)
             self.assertNotIn("node-drawer", html)
             self.assertIn("node-map", html)
             self.assertIn("view-dock", html)
+            self.assertIn("chain-pop", html)
+            self.assertIn("macro-briefing-bar", html)
+            self.assertIn("外部制约 / 驱动输入", html)
             self.assertIn("hover-card", html)
             self.assertIn("inspector-panel", html)
             self.assertIn("master-tbody", html)
@@ -377,10 +383,11 @@ class TestPathTracker(unittest.TestCase):
             self.assertNotIn("东莞注塑", html)
             self.assertIn("宝丰能源", html)
 
-            # Verify dashboard & README link to tracker.html and NOT retired chain.html
-            idx_html = (data_dir / "docs" / "index.html").read_text(encoding="utf-8")
-            self.assertIn("./tracker.html", idx_html)
-            self.assertNotIn("./chain.html", idx_html)
+            # Verify dashboard (docs/dashboard.html) & README link cleanly and NOT retired chain.html
+            dash_html = (data_dir / "docs" / "dashboard.html").read_text(encoding="utf-8")
+            self.assertIn("./index.html", dash_html)
+            self.assertIn("宏观环境定调", dash_html)
+            self.assertNotIn("./chain.html", dash_html)
             readme_txt = (data_dir / "views" / "README.md").read_text(encoding="utf-8")
             self.assertIn("views/tracker.html", readme_txt)
             self.assertNotIn("views/chain.html", readme_txt)
@@ -666,10 +673,18 @@ class TestPathTracker(unittest.TestCase):
             self.assertIsNotNone(metal_sw["sentiment_sync"])
             self.assertGreater(metal_sw["sentiment_sync"]["total"], 0)
 
-            # Verify dashboard index.html embeds sector_chains links
-            idx_html = (data_dir / "docs" / "index.html").read_text(encoding="utf-8")
-            self.assertIn("./chains.html", idx_html)
-            self.assertIn("nvidia_ai_chain", idx_html)
+            # Verify macro edges carry explicit financial relation_type (e.g. 外部制约 instead of generic upstream/downstream)
+            fed_to_cn = next(
+                e for e in macro_view["edges"] if e["source"] == "fed_rates" and e["target"] == "cn_macro_policy"
+            )
+            self.assertEqual(fed_to_cn["relation_type"], "外部制约")
+
+            # Verify dashboard (docs/dashboard.html) embeds macro_overview & sector_chains links
+            dash_html = (data_dir / "docs" / "dashboard.html").read_text(encoding="utf-8")
+            self.assertIn("./chains.html", dash_html)
+            self.assertIn("nvidia_ai_chain", dash_html)
+            self.assertIn("macro_overview", dash_html)
+            self.assertIn("macro-pillars-grid", dash_html)
 
             # Verify README lists industry chain subpages
             readme_txt = (data_dir / "views" / "README.md").read_text(encoding="utf-8")
@@ -683,6 +698,7 @@ class TestPathTracker(unittest.TestCase):
             self.assertEqual(info["macro_nodes"], 16)
             self.assertEqual(info["events_count"], 0)
             self.assertEqual(info["daily_frames"], 0)
+            self.assertTrue((store.data_dir / "docs" / "index.html").is_file())
             self.assertTrue((store.data_dir / "docs" / "tracker.html").is_file())
             self.assertTrue((store.data_dir / "docs" / "chains.html").is_file())
             self.assertTrue((store.data_dir / "docs" / "chains" / "nvidia_ai_chain.html").is_file())

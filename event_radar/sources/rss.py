@@ -2,10 +2,64 @@
 
 from __future__ import annotations
 
+import html as html_lib
+import re
 import xml.etree.ElementTree as ET
+from datetime import UTC, datetime
+from urllib.parse import urlparse
 
-from event_radar.models import RawFeedItem, clean_text
+from event_radar.models import (
+    RawFeedItem,
+    clean_text,
+    normalize_timestamp_iso,
+    parse_iso_utc8,
+    truncate_snippet,
+)
 from event_radar.sources.base import BaseSourceAdapter
+
+_SCRIPT_STYLE_RE = re.compile(r"<(?:script|style|noscript)[^>]*>.*?</(?:script|style|noscript)>", re.S | re.I)
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+_P_TAG_RE = re.compile(r"<p[^>]*>(.*?)</p>", re.S | re.I)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_ALLOWED_STUB_HOSTS = {
+    "www.federalreserve.gov",
+    "federalreserve.gov",
+    "www.ecb.europa.eu",
+    "www.boj.or.jp",
+}
+_DECISION_PRIORITY_KWS = (
+    "target range",
+    "federal funds rate",
+    "percentage point",
+    "basis point",
+    "decided to",
+    "key ecb interest rate",
+    "policy interest rate",
+    "monetary policy",
+)
+
+
+def _extract_official_stub_excerpt(html_text: str) -> str:
+    """Extract a concise (<=240 char) decision excerpt from an official central bank HTML release in memory."""
+    cleaned = _COMMENT_RE.sub(" ", _SCRIPT_STYLE_RE.sub(" ", html_text or ""))
+    candidates: list[str] = []
+    for raw_p in _P_TAG_RE.findall(cleaned):
+        text = clean_text(html_lib.unescape(_HTML_TAG_RE.sub(" ", raw_p)))
+        if len(text) < 45:
+            continue
+        low = text.lower()
+        if low.startswith(("for media inquiries", "for release at", "last update:")):
+            continue
+        if "share" in low[:20] and "federal open market committee" not in low:
+            continue
+        candidates.append(text)
+    if not candidates:
+        return ""
+    for para in candidates[:12]:
+        low = para.lower()
+        if any(kw in low for kw in _DECISION_PRIORITY_KWS):
+            return truncate_snippet(para)
+    return truncate_snippet(candidates[0])
 
 
 def _local_name(tag: str) -> str:
@@ -119,6 +173,49 @@ def parse_rss_or_atom(
 class RssSourceAdapter(BaseSourceAdapter):
     """Fetches and parses an RSS 2.0 or Atom feed."""
 
+    def _maybe_enrich_official_stubs(self, items: list[RawFeedItem]) -> None:
+        if not bool(self.config.extra.get("enrich_stub_snippet", False)):
+            return
+        max_fetch = int(self.config.extra.get("enrich_stub_max_items", 2))
+        now_utc = datetime.now(UTC)
+        now_iso = now_utc.isoformat()
+        enriched = 0
+        for item in items:
+            if enriched >= max_fetch:
+                break
+            snip = clean_text(item.snippet or "")
+            title = clean_text(item.title or "")
+            if snip.lower() != title.lower() and len(snip) >= 75:
+                continue
+            host = (urlparse(item.url).hostname or "").lower()
+            if host not in _ALLOWED_STUB_HOSTS:
+                continue
+            if item.published_at:
+                try:
+                    pub_dt = parse_iso_utc8(
+                        normalize_timestamp_iso(item.published_at, now_iso, lang=item.lang)
+                    )
+                    if (now_utc - pub_dt.astimezone(UTC)).total_seconds() > 72 * 3600:
+                        continue
+                except Exception:
+                    pass
+            try:
+                page_bytes = self.http_fetch(
+                    item.url,
+                    self._headers({"Accept": "text/html,application/xhtml+xml"}),
+                    None,
+                    min(6, self.config.timeout_sec),
+                )
+                excerpt = _extract_official_stub_excerpt(
+                    page_bytes.decode("utf-8", errors="replace")
+                )
+                if excerpt:
+                    item.snippet = excerpt
+                    item.raw_fulltext = ""
+                    enriched += 1
+            except Exception:
+                continue
+
     def fetch(self) -> list[RawFeedItem]:
         extra_headers: dict[str, str] = {
             "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"
@@ -134,9 +231,11 @@ class RssSourceAdapter(BaseSourceAdapter):
             None,
             self.config.timeout_sec,
         )
-        return parse_rss_or_atom(
+        items = parse_rss_or_atom(
             xml_bytes=raw_bytes,
             source_id=self.config.id,
             origin_market=self.config.origin_market,
             lang=self.config.lang,
         )
+        self._maybe_enrich_official_stubs(items)
+        return items

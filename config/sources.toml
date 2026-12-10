@@ -172,6 +172,7 @@ origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
 max_items = 15
+enrich_stub_snippet = true
 
 [[sources]]
 id = "rss:fed_all"

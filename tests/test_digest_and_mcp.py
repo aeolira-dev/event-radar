@@ -243,26 +243,31 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertTrue((data_dir / "views" / "by_sector" / "通信.md").is_file())
             self.assertTrue((data_dir / "views" / "daily" / dates[0][:4] / f"{dates[0]}.md").is_file())
 
-            # Zero-CDN standalone HTML dashboard + GitHub Pages mirror + meta.json + .nojekyll
+            # Zero-CDN standalone HTML dashboard (`docs/dashboard.html`) + Star-Map homepage (`docs/index.html`) + meta.json + .nojekyll
             views_html = data_dir / "views" / "dashboard.html"
             views_meta = data_dir / "views" / "meta.json"
-            pages_html = data_dir / "docs" / "index.html"
+            pages_dash = data_dir / "docs" / "dashboard.html"
+            pages_index = data_dir / "docs" / "index.html"
             pages_meta = data_dir / "docs" / "meta.json"
             nojekyll = data_dir / "docs" / ".nojekyll"
             self.assertTrue(views_html.is_file())
             self.assertTrue(views_meta.is_file())
-            self.assertTrue(pages_html.is_file())
+            self.assertTrue(pages_dash.is_file())
+            self.assertTrue(pages_index.is_file())
             self.assertTrue(pages_meta.is_file())
             self.assertTrue(nojekyll.is_file())
-            html_text = pages_html.read_text(encoding="utf-8")
+            html_text = pages_dash.read_text(encoding="utf-8")
             self.assertEqual(views_html.read_text(encoding="utf-8"), html_text)
             meta_obj = json.loads(pages_meta.read_text(encoding="utf-8"))
             self.assertEqual(meta_obj["rules_version"], "sentiment-v2")
             self.assertEqual(meta_obj["latest_date"], dates[0])
             self.assertIn("+08:00", meta_obj["generated_at"])
             self.assertNotIn("__EVENT_RADAR_DATA__", html_text)
-            self.assertIn("Event Radar · 分行业情绪面板", html_text)
+            self.assertIn("宏观环境定调", html_text)
             self.assertIn("申万一级行业", html_text)
+            self.assertIn("er_tracker_theme", html_text)
+            # Homepage docs/index.html is now the star-map
+            self.assertIn("node-map", pages_index.read_text(encoding="utf-8"))
             self.assertIn("flt-macro_ind", html_text)
             self.assertNotIn("./chain.html", html_text)
             self.assertIn("live-clock", html_text)

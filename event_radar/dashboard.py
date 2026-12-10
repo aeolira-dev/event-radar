@@ -1,4 +1,4 @@
-"""Zero-LLM standalone interactive HTML sentiment dashboard generator (GitHub Pages & Telegram WebView ready)."""
+"""Zero-LLM standalone interactive HTML macro-first sentiment dashboard generator (unified warm editorial UI)."""
 
 from __future__ import annotations
 
@@ -9,328 +9,435 @@ from typing import Any
 
 from event_radar.config import SectorMap
 from event_radar.models import L0Event, L1Fact, now_utc8_iso
+from event_radar.quotes import load_macro_quotes_snapshot
 from event_radar.sentiment import compute_market_sentiment, load_sentiment_rules
 from event_radar.sessions import build_session_window_spec, filter_pairs_for_window
 from event_radar.storage import JsonlArchiveStore
 
+_MACRO_PULSE_KEYS: tuple[tuple[str, str], ...] = (
+    ("US10Y", "10Y 美债"),
+    ("VIX", "恐慌 VIX"),
+    ("DXY", "美元指数"),
+    ("USDCNH", "离岸人民币"),
+    ("BRENT", "布伦特原油"),
+    ("XAU", "COMEX 黄金"),
+    ("NDX", "纳指 100"),
+    ("CSI300", "沪深 300"),
+)
+
 _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Event Radar · 分行业多空情绪面板（UTC+8）</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>📡</text></svg>" />
+  <title>Event Radar · 宏观定调与分行业情绪看板（UTC+8）</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>📊</text></svg>" />
   <style>
-    :root {
-      --bg: #f6f8fa;
+    /* Unified Warm Editorial Paper & Warm Charcoal Design System (100% synced with index.html & chains.html) */
+    :root, :root[data-theme="light"] {
+      --bg: #f6f4ef;
+      --paper: #efeae1;
       --card: #ffffff;
-      --card-2: #f1f5f9;
-      --border: #e2e8f0;
-      --text: #0f172a;
-      --muted: #64748b;
-      --bull: #16a34a;
-      --bull-soft: rgba(22, 163, 74, 0.14);
-      --bear: #dc2626;
-      --bear-soft: rgba(220, 38, 38, 0.14);
-      --warn: #d97706;
-      --warn-soft: rgba(217, 119, 6, 0.14);
-      --accent: #2563eb;
-      --accent-soft: rgba(37, 99, 235, 0.12);
-      --accent-fg: #ffffff;
-      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: #0b1120;
-        --card: #111827;
-        --card-2: #1e293b;
-        --border: #26334a;
-        --text: #f1f5f9;
-        --muted: #94a3b8;
-        --bull: #22c55e;
-        --bull-soft: rgba(34, 197, 94, 0.16);
-        --bear: #f87171;
-        --bear-soft: rgba(248, 113, 113, 0.16);
-        --warn: #fbbf24;
-        --warn-soft: rgba(251, 191, 36, 0.16);
-        --accent: #3b82f6;
-        --accent-soft: rgba(59, 130, 246, 0.18);
-        --accent-fg: #ffffff;
-        --shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-      }
+      --card-glass: rgba(255, 255, 255, 0.90);
+      --border: rgba(28, 25, 20, 0.09);
+      --border-strong: rgba(28, 25, 20, 0.16);
+      --text: #1c1914;
+      --text-2: #575249;
+      --muted: #8a8377;
+      --accent: #c95628;
+      --accent-soft: rgba(201, 86, 40, 0.11);
+      --accent-2: #1d5b96;
+      --blue-soft: rgba(29, 91, 150, 0.11);
+      --bull: #15803d;
+      --bull-soft: rgba(21, 128, 61, 0.11);
+      --bear: #c2392d;
+      --bear-soft: rgba(194, 57, 45, 0.11);
+      --warn: #b4690e;
+      --warn-soft: rgba(180, 105, 14, 0.12);
+      --shadow-sm: 0 2px 8px rgba(28, 25, 20, 0.045);
+      --shadow-md: 0 12px 32px rgba(28, 25, 20, 0.075);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", sans-serif;
     }
     :root[data-theme="dark"] {
-      --bg: #0b1120;
-      --card: #111827;
-      --card-2: #1e293b;
-      --border: #26334a;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --bull: #22c55e;
-      --bull-soft: rgba(34, 197, 94, 0.16);
+      --bg: #121417;
+      --paper: #191d22;
+      --card: #1f242b;
+      --card-glass: rgba(31, 36, 43, 0.90);
+      --border: rgba(244, 240, 232, 0.09);
+      --border-strong: rgba(244, 240, 232, 0.18);
+      --text: #f1ede6;
+      --text-2: #b9b2a7;
+      --muted: #827c72;
+      --accent: #e0764a;
+      --accent-soft: rgba(224, 118, 74, 0.16);
+      --accent-2: #62a5e8;
+      --blue-soft: rgba(98, 165, 232, 0.15);
+      --bull: #34d399;
+      --bull-soft: rgba(52, 211, 153, 0.16);
       --bear: #f87171;
       --bear-soft: rgba(248, 113, 113, 0.16);
       --warn: #fbbf24;
       --warn-soft: rgba(251, 191, 36, 0.16);
-      --accent: #3b82f6;
-      --accent-soft: rgba(59, 130, 246, 0.18);
-      --accent-fg: #ffffff;
-      --shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+      --shadow-md: 0 16px 38px rgba(0, 0, 0, 0.45);
     }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 12px 12px 36px;
+      padding: 0 0 48px;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-family: var(--sans);
       font-size: 14px;
-      line-height: 1.5;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-      box-shadow: var(--shadow);
+    .page { max-width: 1360px; margin: 0 auto; padding: 14px 18px 0; display: flex; flex-direction: column; gap: 14px; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+    .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    /* Unified Editorial Top Bar */
+    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 2px 4px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 9px;
+      background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-sm);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 15px;
     }
-    .topbar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    .nav-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 13px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
+      font-size: 12.5px; font-weight: 600; text-decoration: none; cursor: pointer;
+      box-shadow: var(--shadow-sm); transition: all 0.14s ease;
     }
-    .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+    .nav-btn:hover { border-color: var(--border-strong); color: var(--text); transform: translateY(-1px); }
+    .nav-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .nav-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+    /* Hero Editorial Header */
+    .hero-head { padding: 4px 2px 2px; display: flex; flex-direction: column; gap: 6px; }
+    .hero-title { margin: 0; font-size: clamp(22px, 2.8vw, 31px); font-weight: 800; letter-spacing: -0.025em; line-height: 1.22; }
+    .hero-title .accent { color: var(--accent); }
+    .hero-sub { font-size: 13px; color: var(--text-2); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+    /* Shared Editorial Section Cards */
+    .section-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 16px 20px; box-shadow: var(--shadow-sm);
+    }
+    h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
     .badge {
       display: inline-flex; align-items: center; gap: 4px;
-      padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      border: 1px solid var(--border); background: var(--card-2); color: var(--text);
+      padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--paper); color: var(--text-2); white-space: nowrap; border: 1px solid transparent;
     }
-    .badge.bull { background: var(--bull-soft); color: var(--bull); border-color: transparent; }
-    .badge.bear { background: var(--bear-soft); color: var(--bear); border-color: transparent; }
-    .badge.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
-    .badge.info { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-    .clock-bar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-      margin-top: 10px; padding: 8px 10px; border-radius: 9px;
-      background: var(--card-2); border: 1px solid var(--border); font-size: 12px; color: var(--muted);
+    .badge.bull { background: var(--bull-soft); color: var(--bull); }
+    .badge.bear { background: var(--bear-soft); color: var(--bear); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.info { background: var(--blue-soft); color: var(--accent-2); }
+    .badge.warm { background: var(--accent-soft); color: var(--accent); }
+
+    /* Integrated Control & Clock Strip */
+    .ctrl-bar {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 12px 16px; box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; gap: 10px;
     }
-    .clock-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .clock-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-    .session-banner {
-      margin-top: 8px; padding: 7px 10px; border-radius: 8px;
-      background: var(--accent-soft); color: var(--text); font-size: 12px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+    select.ctrl-select {
+      appearance: none; background: var(--paper); color: var(--text);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 6px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer;
     }
-    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    select, button.ctrl {
-      appearance: none;
-      background: var(--card-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px;
-      padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
-    }
-    button.ctrl.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
     .seg {
-      display: inline-flex; flex-wrap: wrap; background: var(--card-2); border: 1px solid var(--border);
-      border-radius: 8px; padding: 2px; gap: 2px;
+      display: inline-flex; flex-wrap: wrap; background: var(--paper); border: 1px solid var(--border);
+      border-radius: 999px; padding: 2px; gap: 2px;
     }
     .seg button {
-      border: 0; background: transparent; color: var(--muted);
-      padding: 4px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border: 0; background: transparent; color: var(--text-2);
+      padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: all 0.14s ease;
     }
-    .seg button.active { background: var(--accent); color: var(--accent-fg); }
-    .kpis {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px;
+    .seg button.active { background: var(--text); color: var(--bg); }
+    .clock-strip {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 12px; border-radius: 12px; background: var(--paper); border: 1px solid var(--border);
+      font-size: 12px; color: var(--text-2);
     }
-    @media (max-width: 640px) {
-      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    /* Macro Verdict & 6-Pillar Weather Engine */
+    .macro-verdict {
+      padding: 13px 16px; border-radius: 14px;
+      background: linear-gradient(135deg, var(--accent-soft), var(--paper));
+      border: 1px solid var(--border-strong);
+      display: flex; flex-direction: column; gap: 8px;
     }
+    .verdict-text { font-size: 13.5px; color: var(--text); line-height: 1.6; font-weight: 500; }
+
+    /* 8-Tile Live Global Macro Quote Strip */
+    .pulse-grid {
+      display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin-top: 12px;
+    }
+    @media (max-width: 1120px) { .pulse-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .pulse-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .pulse-tile {
+      background: var(--paper); border: 1px solid var(--border); border-radius: 12px;
+      padding: 9px 11px; display: flex; flex-direction: column; gap: 3px;
+    }
+    .pulse-lbl { font-size: 11.5px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pulse-val { font-family: var(--mono); font-size: 15px; font-weight: 800; color: var(--text); }
+    .pulse-chg { font-family: var(--mono); font-size: 11.5px; font-weight: 700; }
+
+    /* 6-Pillar Macro Drivers */
+    .pillars-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px;
+    }
+    @media (max-width: 980px) { .pillars-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 620px) { .pillars-grid { grid-template-columns: 1fr; } }
+    .pillar-card {
+      text-align: left; width: 100%; cursor: pointer;
+      background: var(--paper); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 7px;
+      transition: all 0.14s ease; color: inherit; font-family: inherit;
+    }
+    .pillar-card:hover { border-color: var(--accent); background: var(--card); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+    .pillar-card.selected { border-color: var(--accent); background: var(--card); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .pillar-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .pillar-name { font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .pillar-lead {
+      font-size: 12.5px; color: var(--text-2); line-height: 1.48;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .pillar-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+
+    /* KPI Row */
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 780px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .kpi {
-      background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
-      padding: 10px 12px;
+      background: var(--paper); border: 1px solid var(--border); border-radius: 14px;
+      padding: 11px 14px;
     }
-    .kpi-label { font-size: 12px; color: var(--muted); }
-    .kpi-val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
-    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
-    .sched-panel { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kpi-val { font-size: 21px; font-weight: 800; font-family: var(--mono); font-variant-numeric: tabular-nums; margin-top: 3px; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+    /* Schedule Collapsible Panel */
+    .sched-panel { display: none; padding-top: 10px; border-top: 1px solid var(--border); }
     .sched-panel.open { display: block; }
-    .sched-grid {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px;
-    }
-    @media (max-width: 700px) {
-      .sched-grid { grid-template-columns: 1fr; }
-    }
+    .sched-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    @media (max-width: 760px) { .sched-grid { grid-template-columns: 1fr; } }
     .sched-item {
-      border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
-      background: var(--card-2); font-size: 12px;
+      border: 1px solid var(--border); border-radius: 12px; padding: 9px 11px;
+      background: var(--paper); font-size: 12px;
     }
     .sched-item.now { border-color: var(--accent); background: var(--accent-soft); }
-    .sched-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: var(--text); }
+    .sched-time { font-family: var(--mono); font-weight: 700; color: var(--text); }
     .sched-desc { color: var(--muted); margin-top: 2px; }
-    .section-head {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 8px; margin-bottom: 10px;
-    }
-    .section-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
-    .hint { font-size: 12px; color: var(--muted); }
+
+    /* Dual Bar & Donut Chart */
     .bar-head, .bar-row {
-      display: grid;
-      grid-template-columns: 144px 1fr 68px 72px;
-      align-items: center;
-      gap: 10px;
+      display: grid; grid-template-columns: 175px 1fr 76px 86px; align-items: center; gap: 12px;
     }
-    @media (max-width: 560px) {
-      .bar-head, .bar-row {
-        grid-template-columns: 92px 1fr 52px;
-        gap: 6px;
-      }
+    @media (max-width: 620px) {
+      .bar-head, .bar-row { grid-template-columns: 106px 1fr 56px; gap: 6px; }
       .hide-sm { display: none !important; }
     }
-    .bar-head { font-size: 12px; color: var(--muted); padding: 0 8px 6px; }
+    .bar-head { font-size: 12px; color: var(--muted); padding: 0 10px 8px; font-weight: 600; }
     .bar-head-mid { display: flex; justify-content: space-between; padding: 0 4px; }
     .bar-row {
       width: 100%; border: 1px solid transparent; background: transparent; color: inherit;
-      text-align: left; padding: 8px; border-radius: 9px; cursor: pointer;
-      transition: background 0.12s ease, border-color 0.12s ease;
+      text-align: left; padding: 8px 10px; border-radius: 11px; cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease; font-family: inherit;
     }
-    .bar-row:hover { background: var(--card-2); }
-    .bar-row.selected { background: var(--card-2); border-color: var(--accent); }
-    .bar-row.pinned { background: var(--card-2); border-color: var(--border); }
-    .bar-row.pinned.selected { border-color: var(--accent); }
+    .bar-row:hover { background: var(--paper); }
+    .bar-row.selected { background: var(--accent-soft); border-color: var(--accent); }
+    .bar-row.pinned { background: var(--paper); border-color: var(--border); }
+    .bar-row.pinned.selected { border-color: var(--accent); background: var(--accent-soft); }
     .pin-tag {
-      display: inline-block; font-size: 10px; font-weight: 700; padding: 0 5px;
-      border-radius: 4px; background: var(--accent); color: var(--accent-fg);
-      margin-right: 4px; vertical-align: 1px;
+      display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px;
+      border-radius: 999px; background: var(--accent); color: #ffffff;
+      margin-right: 5px; vertical-align: 1px;
     }
-    .macro-divider { height: 1px; background: var(--border); margin: 6px 8px 8px; }
-    .sec-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sec-etf { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .macro-divider { height: 1px; background: var(--border); margin: 8px 10px 10px; }
+    .sec-name { font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sec-etf { font-size: 11px; color: var(--muted); font-family: var(--mono); }
     .dual-track { display: grid; grid-template-columns: 1fr 1px 1fr; align-items: center; gap: 2px; }
     .track-left, .track-right {
-      height: 18px; background: var(--card-2); border: 1px solid var(--border); overflow: hidden; display: flex;
+      height: 18px; background: var(--paper); border: 1px solid var(--border); overflow: hidden; display: flex;
     }
-    .track-left { justify-content: flex-end; border-radius: 5px 0 0 5px; border-right: 0; }
-    .track-right { justify-content: flex-start; border-radius: 0 5px 5px 0; border-left: 0; }
+    .track-left { justify-content: flex-end; border-radius: 6px 0 0 6px; border-right: 0; }
+    .track-right { justify-content: flex-start; border-radius: 0 6px 6px 0; border-left: 0; }
     .axis-mid { width: 1px; height: 22px; background: var(--muted); opacity: 0.45; }
-    .fill-bear { height: 100%; background: var(--bear); opacity: 0.88; transition: width 0.25s ease; }
-    .fill-bull { height: 100%; background: var(--bull); opacity: 0.88; transition: width 0.25s ease; }
-    .num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; font-size: 13px; }
+    .fill-bear { height: 100%; background: var(--bear); opacity: 0.86; transition: width 0.25s ease; }
+    .fill-bull { height: 100%; background: var(--bull); opacity: 0.86; transition: width 0.25s ease; }
+    .num { font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 800; text-align: right; font-size: 13.5px; }
     .c-bull { color: var(--bull); }
     .c-bear { color: var(--bear); }
     .c-warn { color: var(--warn); }
-    .donut-grid {
-      display: grid; grid-template-columns: 200px 1fr; gap: 16px; align-items: center;
-    }
-    @media (max-width: 620px) {
-      .donut-grid { grid-template-columns: 1fr; }
-    }
-    .donut-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+    .donut-grid { display: grid; grid-template-columns: 220px 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 680px) { .donut-grid { grid-template-columns: 1fr; } }
+    .donut-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 8px; }
     .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; font-size: 12px; color: var(--muted); }
-    .events-toolbar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px;
-    }
+
+    /* Event Stream */
     .search-box {
-      background: var(--card-2); border: 1px solid var(--border); color: var(--text);
-      border-radius: 8px; padding: 6px 10px; font-size: 12px; min-width: 170px; flex: 1; max-width: 260px;
+      background: var(--paper); border: 1px solid var(--border); color: var(--text);
+      border-radius: 999px; padding: 6px 14px; font-size: 12.5px; min-width: 190px; outline: none;
     }
-    .ev-list { display: flex; flex-direction: column; gap: 8px; }
+    .search-box:focus { border-color: var(--accent); }
+    .ev-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
     .ev-item {
-      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
-      background: var(--card-2); display: flex; flex-direction: column; gap: 5px;
+      border: 1px solid var(--border); border-radius: 13px; padding: 11px 14px;
+      background: var(--paper); display: flex; flex-direction: column; gap: 6px;
     }
     .ev-item.superseded { opacity: 0.62; border-style: dashed; }
-    .ev-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-    .ev-title { font-weight: 600; font-size: 13px; color: var(--text); text-decoration: none; }
+    .ev-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .ev-title { font-weight: 600; font-size: 13.5px; color: var(--text); text-decoration: none; line-height: 1.45; }
     .ev-title:hover { color: var(--accent); text-decoration: underline; }
     .ev-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
     .pill {
-      padding: 1px 6px; border-radius: 6px; background: var(--card); border: 1px solid var(--border);
-      font-size: 11px; color: var(--muted);
+      padding: 2px 8px; border-radius: 999px; background: var(--card); border: 1px solid var(--border);
+      font-size: 11px; color: var(--text-2); font-weight: 600;
     }
-    .pill.fresh { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
-    .pill.rev { background: var(--warn-soft); color: var(--warn); border-color: transparent; font-weight: 600; }
-    .empty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 13px; }
-    .footer { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0 8px; }
+    .pill.fresh { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .pill.rev { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+    .empty { padding: 28px 14px; text-align: center; color: var(--muted); font-size: 13px; }
+    .footer { text-align: center; font-size: 12px; color: var(--muted); padding: 6px 0; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="card">
-      <div class="topbar">
-        <div class="brand">
-          <h1>📡 Event Radar · 分行业情绪面板</h1>
-          <span id="regime-badge" class="badge">加载中</span>
-          <span id="market-phase-badge" class="badge info">时间同步中</span>
-        </div>
-        <div class="controls">
-          <select id="date-select" aria-label="选择日期"></select>
+  <div class="page">
+    <!-- Unified Editorial Top Navigation -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">📊</span>
+        <span>Event Radar</span>
+        <span id="regime-badge" class="badge">加载中</span>
+        <span id="market-phase-badge" class="badge info">时间同步中</span>
+      </div>
+      <div class="grp">
+        <a class="nav-btn" href="./index.html" title="首页：全球宏观、申万31行业与分类产业链交互式星图">🧭 宏观节点星图</a>
+        <span class="nav-btn primary">📊 情绪看板</span>
+        <a class="nav-btn" href="./chains.html" title="按行业大类浏览特定产业链深度介绍专页">🧬 产业链专题库</a>
+        <button id="theme-btn" class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色炭黑">🌓</button>
+      </div>
+    </header>
+
+    <!-- Editorial Hero Header -->
+    <section class="hero-head">
+      <h1 class="hero-title">宏观先定调，<span class="accent">再看 31 行业多空温差。</span></h1>
+      <div class="hero-sub">
+        <span id="session-target-text">🎯 交易时段加载中…</span>
+        <span id="session-meta-pills" class="badge warm">规则 sentiment-v2</span>
+      </div>
+    </section>
+
+    <!-- Controls & Live UTC+8 Clock Bar -->
+    <section class="ctrl-bar">
+      <div class="row">
+        <div class="grp">
+          <select id="date-select" class="ctrl-select" aria-label="选择日期"></select>
           <div class="seg" role="tablist">
             <button id="win-rolling" type="button" onclick="setWindow('rolling')" title="近5交易日开盘消化衰减 + 政策反转覆盖">综合存续</button>
             <button id="win-pre_open" type="button" onclick="setWindow('pre_open')" title="上一交易日15:00 ~ 今日09:25，作用于今日开盘">盘前→今开</button>
             <button id="win-session_day" type="button" onclick="setWindow('session_day')" title="上一交易日15:00 ~ 今日15:00，对应今日收盘ETF">今日盘面</button>
             <button id="win-post_close" type="button" onclick="setWindow('post_close')" title="今日15:00后新增，作用于下一交易日开盘">盘后→明开</button>
           </div>
-          <a href="./tracker.html" class="ctrl" style="text-decoration:none;display:inline-flex;align-items:center;" title="宏观全景、申万行业版图与专题链交互式节点星图">🧭 宏观星图</a>
-          <a href="./chains.html" class="ctrl" style="text-decoration:none;display:inline-flex;align-items:center;" title="按行业大类浏览特定产业链深度介绍专页（如英伟达 AI 算力链、原油化工链、有色黄金链）">🧬 产业链专题</a>
-          <button id="sched-btn" type="button" class="ctrl" onclick="toggleSchedule()">⏰ 时间表</button>
-          <button id="auto-btn" type="button" class="ctrl on" onclick="toggleAutoRefresh()">🔄 自动刷新</button>
-          <button id="check-btn" type="button" class="ctrl" onclick="checkForUpdate(true)">立即同步</button>
-          <button id="theme-btn" type="button" class="ctrl" onclick="toggleTheme()">🌓</button>
+        </div>
+        <div class="grp">
+          <button id="sched-btn" type="button" class="nav-btn" onclick="toggleSchedule()">⏰ 7×24 时间表</button>
+          <button id="auto-btn" type="button" class="nav-btn on" onclick="toggleAutoRefresh()">🔄 自动刷新</button>
+          <button id="check-btn" type="button" class="nav-btn" onclick="checkForUpdate(true)">立即同步</button>
         </div>
       </div>
 
-      <div class="clock-bar">
-        <div class="clock-left">
-          <span>🕒 北京时间（统一 UTC+8）：<span id="live-clock" class="clock-mono">--:--:--</span></span>
+      <div class="clock-strip">
+        <div class="grp" style="gap:8px;">
+          <span>🕒 北京时间 (UTC+8)：<strong id="live-clock" class="mono">--:--:--</strong></span>
           <span>·</span>
-          <span>数据更新：<span id="data-updated" class="clock-mono">-</span></span>
+          <span>数据更新：<strong id="data-updated" class="mono">-</strong></span>
           <span id="stale-badge" class="badge warn" style="display:none;"></span>
         </div>
-        <div id="refresh-status" class="clock-left">自动检测更新中</div>
-      </div>
-
-      <div class="session-banner">
-        <span id="session-target-text">🎯 交易时段加载中…</span>
-        <span id="session-meta-pills" class="hint"></span>
+        <div id="refresh-status" class="muted">自动检测更新中</div>
       </div>
 
       <div id="sched-panel" class="sched-panel">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-          <strong>⏰ 7×24 采集、交易切分与 Telegram 推送时间表（全部统一北京时间 UTC+8）</strong>
-          <span class="hint">所有海外美股/美联储/币圈消息入库时自动换算为 UTC+8；高亮项为当前活跃时段</span>
+        <div class="row">
+          <strong style="font-size:13px;">⏰ 7×24 采集、交易切分与 Telegram 推送时间表（全部统一北京时间 UTC+8）</strong>
+          <span class="muted" style="font-size:12px;">海外美股/美联储/大宗消息入库时自动换算为 UTC+8；高亮为当前活跃时段</span>
         </div>
         <div id="sched-grid" class="sched-grid"></div>
       </div>
+    </section>
 
-      <div class="kpis">
-        <div class="kpi">
-          <div class="kpi-label">新鲜新增 / 存续事件</div>
-          <div id="kpi-valid" class="kpi-val">-</div>
-          <div id="kpi-noise" class="kpi-sub">-</div>
+    <!-- Flagship Section 1: Macro-First Market Sentiment & Global Price Pulse -->
+    <section class="section-card">
+      <div class="row" style="margin-bottom:10px;">
+        <div>
+          <h2>🧭 宏观环境定调 × 全球市场脉搏（先看大气候，再看细分行业）</h2>
+          <div class="sub">自动汇总全部宏观级事件（即使同时命中具体行业也不丢失）与全球核心利率/汇率/大宗基准行情，点击任一宏观支柱直接筛选明细</div>
         </div>
-        <div class="kpi">
-          <div class="kpi-label">去重后极性分布</div>
-          <div id="kpi-pol" class="kpi-val">-</div>
-          <div id="kpi-pol-sub" class="kpi-sub">-</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">全市场净催化值</div>
-          <div id="kpi-net" class="kpi-val">-</div>
-          <div id="kpi-net-sub" class="kpi-sub">-</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">最强行业 / 最弱行业</div>
-          <div id="kpi-leaders" class="kpi-val" style="font-size:15px; margin-top:5px;">-</div>
-          <div id="kpi-leaders-sub" class="kpi-sub">-</div>
+        <div class="grp">
+          <span id="macro-regime-badge" class="badge">宏观定调</span>
+          <a class="nav-btn" href="./index.html" style="padding:5px 11px;font-size:12px;">🌐 打开宏观传导星图 →</a>
         </div>
       </div>
-    </div>
 
-    <div class="card">
-      <div class="section-head">
+      <div class="macro-verdict">
+        <div class="row">
+          <div class="grp" style="gap:6px;">
+            <span class="badge warm">宏观 × 行业综合研判</span>
+            <span id="macro-score-pill" class="badge">宏观净值 -</span>
+          </div>
+          <span id="macro-pillar-hint" class="muted" style="font-size:12px;">零大模型主观预测 · 100% 由 L1 冻存事实确定性聚合</span>
+        </div>
+        <div id="macro-summary-text" class="verdict-text">加载宏观环境研判中…</div>
+      </div>
+
+      <!-- 8-Tile Live Global Macro Benchmark Quotes -->
+      <div id="macro-pulse-grid" class="pulse-grid"></div>
+
+      <!-- 6-Pillar Macro Drivers -->
+      <div id="macro-pillars-grid" class="pillars-grid"></div>
+    </section>
+
+    <!-- Key KPI Summary Strip -->
+    <section class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">新鲜新增 / 存续事件</div>
+        <div id="kpi-valid" class="kpi-val">-</div>
+        <div id="kpi-noise" class="kpi-sub">-</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">去重后极性分布</div>
+        <div id="kpi-pol" class="kpi-val">-</div>
+        <div id="kpi-pol-sub" class="kpi-sub">-</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">全市场净催化值（宏观+行业）</div>
+        <div id="kpi-net" class="kpi-val">-</div>
+        <div id="kpi-net-sub" class="kpi-sub">-</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">最强行业 / 承压行业</div>
+        <div id="kpi-leaders" class="kpi-val" style="font-size:15.5px; margin-top:6px;">-</div>
+        <div id="kpi-leaders-sub" class="kpi-sub">-</div>
+      </div>
+    </section>
+
+    <!-- Section 2: SW 2021 31-Industry Sentiment Distribution -->
+    <section class="section-card">
+      <div class="row" style="margin-bottom:12px;">
         <div>
           <h2>📊 申万一级行业多空催化分布（SW 2021 · 宏观置顶 · 轻个股）</h2>
-          <div class="hint">重宏观与各行各业，单只个股公告大幅降权；点击任意申万一级行业，下方展开逐条明细</div>
+          <div class="sub">重宏观与各行各业，单只个股公告大幅降权；点击任意申万一级行业，下方展开逐条明细与对应产业链专页</div>
         </div>
         <div class="seg">
           <button id="chart-bar" type="button" onclick="setChartMode('bar')">双向柱状图</button>
@@ -338,16 +445,17 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
       </div>
       <div id="chart-stage"></div>
-    </div>
+    </section>
 
-    <div class="card">
-      <div class="events-toolbar">
+    <!-- Section 3: Synchronized Event Detail Stream -->
+    <section class="section-card" id="detail-section">
+      <div class="row" style="margin-bottom:10px;">
         <div>
-          <h2 id="detail-title" style="margin:0; font-size:15px; font-weight:700;">行业事件拆解</h2>
-          <div id="detail-sub" class="hint"></div>
-          <div id="detail-chains" style="display:none;margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+          <h2 id="detail-title">📰 全市场事件拆解</h2>
+          <div id="detail-sub" class="sub"></div>
+          <div id="detail-chains" style="display:none;margin-top:8px;flex-wrap:wrap;gap:6px;align-items:center;"></div>
         </div>
-        <div class="controls">
+        <div class="grp">
           <div class="seg">
             <button id="flt-macro_ind" type="button" onclick="setPolFilter('macro_ind')">🏛️ 宏观/行业</button>
             <button id="flt-all" type="button" onclick="setPolFilter('all')">全部(含个股)</button>
@@ -356,11 +464,11 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button id="flt-neg" type="button" onclick="setPolFilter('negative')">🔴利空</button>
             <button id="flt-unexp" type="button" onclick="setPolFilter('unexpected')">🔥突发</button>
           </div>
-          <input id="search-input" class="search-box" type="search" placeholder="筛选关键词 / 标签 / 来源..." oninput="renderEvents()" />
+          <input id="search-input" class="search-box" type="search" placeholder="🔍 筛选关键词 / 标签 / 来源..." oninput="renderEvents()" />
         </div>
       </div>
       <div id="events-stage" class="ev-list"></div>
-    </div>
+    </section>
 
     <div id="footer-meta" class="footer"></div>
   </div>
@@ -386,7 +494,14 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       { id: "weekend", time: "周六 & 周日全天", title: "周末休市冻结 · 每 30 分钟巡检", desc: "休市期间不触发交易日衰减（k=0 保持 100%），周一 08:30 早报完整呈现周末重磅", check: (d, _h, _m) => d === 0 || d === 6 }
     ];
 
-    // Restore state cleanly across auto-reloads; auto-advance to newest date when followLatest is true
+    // Sync unified theme preference with index.html & chains.html
+    try {
+      const savedTheme = localStorage.getItem("er_tracker_theme");
+      if (savedTheme === "light" || savedTheme === "dark") {
+        document.documentElement.setAttribute("data-theme", savedTheme);
+      }
+    } catch (_e) {}
+
     let savedState = {};
     try { savedState = JSON.parse(sessionStorage.getItem("er_dash_state") || "{}"); } catch (_e) {}
     const params = new URLSearchParams(window.location.search);
@@ -406,6 +521,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       window: VALID_WINDOWS.includes(normWin) ? normWin : "rolling",
       chartMode: savedState.chartMode === "donut" ? "donut" : "bar",
       selectedSector: savedState.selectedSector || null,
+      selectedMacroPillar: savedState.selectedMacroPillar || null,
       polFilter: savedState.polFilter || "macro_ind",
       autoRefresh: savedState.autoRefresh !== false,
       nextCheckSec: 180
@@ -431,6 +547,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
           window: state.window,
           chartMode: state.chartMode,
           selectedSector: state.selectedSector,
+          selectedMacroPillar: state.selectedMacroPillar,
           polFilter: state.polFilter,
           autoRefresh: state.autoRefresh
         }));
@@ -481,7 +598,6 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       badge.textContent = phase.text;
       badge.className = "badge " + phase.cls;
 
-      // Show explicit freshness lag badge if backend archive is > 45 minutes behind live UTC+8 clock
       const staleBadge = document.getElementById("stale-badge");
       const genMs = Date.parse(DATA.generated_at || "");
       if (staleBadge && !Number.isNaN(genMs)) {
@@ -489,9 +605,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (lagMin >= 45) {
           const hrs = Math.floor(lagMin / 60);
           const mins = lagMin % 60;
-          staleBadge.textContent = hrs > 0
-            ? `⚠️ 距上次采集 ${hrs}小时${mins}分`
-            : `⚠️ 距上次采集 ${lagMin} 分钟`;
+          staleBadge.textContent = hrs > 0 ? `⚠️ 距上次采集 ${hrs}小时${mins}分` : `⚠️ 距上次采集 ${lagMin} 分钟`;
           staleBadge.style.display = "inline-flex";
         } else {
           staleBadge.style.display = "none";
@@ -506,7 +620,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
           const isNow = slot.check(t.dow, t.h, t.m);
           return `<div class="sched-item ${isNow ? "now" : ""}">
             <div class="sched-time">${esc(slot.time)} ${isNow ? '<span class="pin-tag">当前</span>' : ""}</div>
-            <div style="font-weight:600;margin-top:2px;">${esc(slot.title)}</div>
+            <div style="font-weight:700;margin-top:2px;">${esc(slot.title)}</div>
             <div class="sched-desc">${esc(slot.desc)}</div>
           </div>`;
         }).join("");
@@ -537,7 +651,6 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (meta && meta.generated_at && meta.generated_at !== DATA.generated_at) {
           statusEl.textContent = "✨ 发现新数据，正在同步最新归档…";
           saveState();
-          // Cache-bust URL to bypass browser / GitHub Pages 10-min HTML HTTP cache
           const nextUrl = new URL(window.location.href);
           nextUrl.searchParams.set("_v", meta.generated_at);
           window.location.replace(nextUrl.toString());
@@ -569,9 +682,9 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function toggleTheme() {
       const cur = document.documentElement.getAttribute("data-theme");
-      const sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      const isDark = cur ? cur === "dark" : sysDark;
-      document.documentElement.setAttribute("data-theme", isDark ? "light" : "dark");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("er_tracker_theme", next); } catch (_e) {}
     }
 
     function currentSnapshot() {
@@ -582,6 +695,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     function setWindow(win) {
       state.window = win;
       state.selectedSector = null;
+      state.selectedMacroPillar = null;
       saveState();
       renderAll();
     }
@@ -601,10 +715,25 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function selectSector(name) {
+      state.selectedMacroPillar = null;
       state.selectedSector = (state.selectedSector === name) ? null : name;
       saveState();
+      renderMacroWeather(currentSnapshot());
       renderChart();
       renderEvents();
+    }
+
+    function selectMacroPillar(pid) {
+      state.selectedSector = null;
+      state.selectedMacroPillar = (state.selectedMacroPillar === pid) ? null : pid;
+      saveState();
+      renderMacroWeather(currentSnapshot());
+      renderChart();
+      renderEvents();
+      if (state.selectedMacroPillar) {
+        const el = document.getElementById("detail-section");
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }
 
     function updateSegActive() {
@@ -637,6 +766,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       sel.onchange = () => {
         state.date = sel.value;
         state.selectedSector = null;
+        state.selectedMacroPillar = null;
         saveState();
         renderAll();
       };
@@ -649,9 +779,82 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       return "";
     }
 
+    function macroRegimeClass(reg) {
+      if (reg === "宏观顺风" || reg === "宏观偏暖") return "bull";
+      if (reg === "宏观逆风" || reg === "宏观承压") return "bear";
+      if (reg === "多空拉锯" || reg === "宏观震荡") return "warn";
+      return "";
+    }
+
+    function renderMacroPulseQuotes() {
+      const box = document.getElementById("macro-pulse-grid");
+      const items = DATA.macro_quotes || [];
+      if (!items.length) {
+        box.style.display = "none";
+        return;
+      }
+      box.style.display = "grid";
+      box.innerHTML = items.map(q => {
+        const chg = q.change_pct;
+        const chgStr = chg == null ? "-" : `${chg >= 0 ? "+" : ""}${chg}%`;
+        const cls = chg == null ? "muted" : (chg > 0 ? "c-bull" : (chg < 0 ? "c-bear" : "muted"));
+        return `<div class="pulse-tile" title="${esc(q.label)} · 更新 ${esc(q.as_of || '')}">
+          <div class="pulse-lbl">${esc(q.short_label || q.label)}</div>
+          <div class="pulse-val">${esc(q.price)}${q.unit === "%" ? "%" : ""}</div>
+          <div class="pulse-chg ${cls}">${chgStr} ${q.unit && q.unit !== "%" ? `<span class="muted" style="font-weight:500;">${esc(q.unit)}</span>` : ""}</div>
+        </div>`;
+      }).join("");
+    }
+
+    function renderMacroWeather(snap) {
+      const badge = document.getElementById("macro-regime-badge");
+      const scorePill = document.getElementById("macro-score-pill");
+      const summaryEl = document.getElementById("macro-summary-text");
+      const grid = document.getElementById("macro-pillars-grid");
+      const mo = (snap && snap.macro_overview) ? snap.macro_overview : null;
+
+      if (!mo) {
+        badge.textContent = "暂无宏观数据";
+        badge.className = "badge";
+        scorePill.textContent = "宏观净值 -";
+        summaryEl.textContent = "当前窗口暂无宏观级事件。";
+        grid.innerHTML = "";
+        return;
+      }
+
+      const mCls = macroRegimeClass(mo.regime);
+      badge.textContent = `宏观定调：${mo.regime}`;
+      badge.className = "badge " + mCls;
+      const mSign = mo.net_score > 0 ? "+" : "";
+      scorePill.textContent = `宏观净催化 ${mSign}${Math.round(mo.net_score)}（多 +${Math.round(mo.bull_score)} / 空 -${Math.round(mo.bear_score)} · ${mo.total_events}条）`;
+      scorePill.className = "badge " + mCls;
+      summaryEl.textContent = mo.market_summary_zh || "当期暂无宏观综合说明。";
+
+      const pillars = mo.pillars || [];
+      grid.innerHTML = pillars.map(p => {
+        const isSel = state.selectedMacroPillar === p.id;
+        const pCls = macroRegimeClass(p.regime);
+        const pSign = p.net_score > 0 ? "+" : "";
+        const leadTxt = p.lead_summary || "当期该维度暂无显著宏观事件";
+        const confTag = p.lead_confirmation ? (CONFIRM_ZH[p.lead_confirmation] || "") : "";
+        const ts = p.lead_captured_at ? fmtUtc8Short(p.lead_captured_at) : "";
+        return `<button type="button" class="pillar-card ${isSel ? "selected" : ""}" onclick="selectMacroPillar(${esc(JSON.stringify(p.id))})">
+          <div class="pillar-head">
+            <span class="pillar-name"><span>${esc(p.icon)}</span><span>${esc(p.name)}</span></span>
+            <span class="badge ${pCls}" style="font-size:11px;">${esc(p.regime)} ${p.count ? `${pSign}${Math.round(p.net_score)}` : ""}</span>
+          </div>
+          <div class="pillar-lead">${esc(leadTxt)}</div>
+          <div class="pillar-foot">
+            <span>${p.count} 条宏观动态${confTag ? ` · ${confTag}` : ""}</span>
+            <span class="mono">${esc(ts || (isSel ? "已筛选 ✓" : "点击拆解 →"))}</span>
+          </div>
+        </button>`;
+      }).join("");
+    }
+
     function renderKpis(snap) {
       const rb = document.getElementById("regime-badge");
-      rb.textContent = snap.market_regime;
+      rb.textContent = `全市场：${snap.market_regime}`;
       rb.className = "badge " + regimeClass(snap.net_total, snap.bull_total, snap.bear_total);
 
       document.getElementById("session-target-text").textContent =
@@ -735,12 +938,12 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         stage.innerHTML = `<div class="donut-grid">
           <div class="donut-wrap">
             <svg width="164" height="164" viewBox="0 0 164 164">
-              <circle cx="82" cy="82" r="${r}" fill="none" stroke="var(--card-2)" stroke-width="20"/>
+              <circle cx="82" cy="82" r="${r}" fill="none" stroke="var(--paper)" stroke-width="20"/>
               <circle cx="82" cy="82" r="${r}" fill="none" stroke="var(--bull)" stroke-width="20" stroke-dasharray="${lPos} ${c}" transform="rotate(-90 82 82)"/>
               <circle cx="82" cy="82" r="${r}" fill="none" stroke="var(--bear)" stroke-width="20" stroke-dasharray="${lNeg} ${c}" stroke-dashoffset="${-lPos}" transform="rotate(-90 82 82)"/>
               <circle cx="82" cy="82" r="${r}" fill="none" stroke="var(--warn)" stroke-width="20" stroke-dasharray="${lMix} ${c}" stroke-dashoffset="${-(lPos + lNeg)}" transform="rotate(-90 82 82)"/>
               <circle cx="82" cy="82" r="${r}" fill="none" stroke="var(--muted)" opacity="0.35" stroke-width="20" stroke-dasharray="${lNeu} ${c}" stroke-dashoffset="${-(lPos + lNeg + lMix)}" transform="rotate(-90 82 82)"/>
-              <text x="82" y="78" text-anchor="middle" fill="var(--text)" font-size="22" font-weight="700">${posPct}%</text>
+              <text x="82" y="78" text-anchor="middle" fill="var(--text)" font-size="22" font-weight="800">${posPct}%</text>
               <text x="82" y="98" text-anchor="middle" fill="var(--muted)" font-size="12">利多占比</text>
             </svg>
             <div class="legend">
@@ -809,11 +1012,24 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         return;
       }
 
-      let targetRows = snap.sectors;
       const chainsBox = document.getElementById("detail-chains");
       const secChainsMap = DATA.sector_chains || {};
-      if (state.selectedSector) {
-        targetRows = snap.sectors.filter(s => s.sector === state.selectedSector);
+      let events = [];
+
+      if (state.selectedMacroPillar && snap.macro_overview) {
+        const pillar = (snap.macro_overview.pillars || []).find(p => p.id === state.selectedMacroPillar);
+        if (pillar) {
+          titleEl.textContent = `${pillar.icon} 宏观支柱：${pillar.name}（再次点击取消筛选）`;
+          subEl.textContent = `状态：${pillar.regime} ｜ 多头 +${Math.round(pillar.bull_score)} ｜ 空头 -${Math.round(pillar.bear_score)} ｜ 共 ${pillar.count} 条宏观催化`;
+          events = (pillar.events || []).map(ev => ({ ...ev, _sector: pillar.name }));
+          if (chainsBox) {
+            chainsBox.style.display = "flex";
+            chainsBox.innerHTML = `<button type="button" class="nav-btn" style="padding:3px 10px;font-size:12px;" onclick="selectMacroPillar(null)">✕ 清除宏观支柱筛选</button>
+              <a href="./index.html" class="nav-btn" style="padding:3px 10px;font-size:12px;">🧭 在宏观星图查看传导 →</a>`;
+          }
+        }
+      } else if (state.selectedSector) {
+        const targetRows = snap.sectors.filter(s => s.sector === state.selectedSector);
         const row = targetRows[0];
         titleEl.textContent = `📂 ${state.selectedSector} · 事件拆解（再次点击取消筛选）`;
         subEl.textContent = row
@@ -822,33 +1038,34 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         const relChains = secChainsMap[state.selectedSector] || [];
         if (chainsBox && relChains.length) {
           chainsBox.style.display = "flex";
-          chainsBox.innerHTML = `<span class="hint" style="font-weight:700;">🧬 深入产业链专页：</span>` + relChains.map(c =>
-            `<a href="./chains/${esc(c.id)}.html" class="ctrl on" style="text-decoration:none;padding:3px 10px;">${esc(c.icon)} ${esc(c.short_name)} →</a>`
+          chainsBox.innerHTML = `<span class="muted" style="font-size:12px;font-weight:700;">🧬 深入产业链专页：</span>` + relChains.map(c =>
+            `<a href="./chains/${esc(c.id)}.html" class="nav-btn on" style="padding:3px 10px;font-size:12px;">${esc(c.icon)} ${esc(c.short_name)} →</a>`
           ).join("");
         } else if (chainsBox) {
           chainsBox.style.display = "none";
         }
+        for (const r of targetRows) {
+          for (const ev of r.events) events.push({ ...ev, _sector: r.sector });
+        }
       } else {
         titleEl.textContent = "📰 全市场事件拆解（按有效衰减权重排序 · 全部时间已统一为 UTC+8）";
-        subEl.textContent = "点击上方任意行业柱状条可聚焦单行业";
+        subEl.textContent = "点击上方宏观六大支柱或任意申万行业柱状条可精准聚焦";
         const allChains = DATA.featured_chains || [];
         if (chainsBox && allChains.length) {
           chainsBox.style.display = "flex";
-          chainsBox.innerHTML = `<span class="hint" style="font-weight:700;">🧬 热门特定产业链：</span>` + allChains.map(c =>
-            `<a href="./chains/${esc(c.id)}.html" class="ctrl" style="text-decoration:none;padding:3px 10px;">${esc(c.icon)} ${esc(c.short_name)}</a>`
-          ).join("") + `<a href="./chains.html" class="ctrl" style="text-decoration:none;padding:3px 10px;">全部专题 →</a>`;
+          chainsBox.innerHTML = `<span class="muted" style="font-size:12px;font-weight:700;">🧬 特定产业链专页：</span>` + allChains.map(c =>
+            `<a href="./chains/${esc(c.id)}.html" class="nav-btn" style="padding:3px 10px;font-size:12px;">${esc(c.icon)} ${esc(c.short_name)}</a>`
+          ).join("") + `<a href="./chains.html" class="nav-btn" style="padding:3px 10px;font-size:12px;">全部专题 →</a>`;
         } else if (chainsBox) {
           chainsBox.style.display = "none";
         }
-      }
-
-      const seen = new Set();
-      let events = [];
-      for (const row of targetRows) {
-        for (const ev of row.events) {
-          if (!state.selectedSector && seen.has(ev.event_id)) continue;
-          seen.add(ev.event_id);
-          events.push({ ...ev, _sector: row.sector });
+        const seen = new Set();
+        for (const r of snap.sectors) {
+          for (const ev of r.events) {
+            if (seen.has(ev.event_id)) continue;
+            seen.add(ev.event_id);
+            events.push({ ...ev, _sector: r.sector });
+          }
         }
       }
 
@@ -873,7 +1090,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       );
 
       if (!events.length) {
-        stage.innerHTML = `<div class="empty">当前筛选条件下暂无匹配事件（可切换至「全部(含个股)」查看个股公告）。</div>`;
+        stage.innerHTML = `<div class="empty">当前筛选条件下暂无匹配事件（可切换至「全部(含个股)」或清除筛选条件）。</div>`;
         return;
       }
 
@@ -919,6 +1136,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       updateSegActive();
       document.getElementById("data-updated").textContent = String(DATA.generated_at || "").replace("T", " ");
       const snap = currentSnapshot();
+      renderMacroPulseQuotes();
+      renderMacroWeather(snap);
       if (snap) {
         renderKpis(snap);
       } else {
@@ -929,7 +1148,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       renderChart();
       renderEvents();
       document.getElementById("footer-meta").textContent =
-        `Event Radar · 零大模型确定性聚合（${DATA.rules_version}）· 全部时间戳统一 UTC+08:00 · 生成于 ${DATA.generated_at} · 仅供客观事实复盘，非投资建议`;
+        `Event Radar · 零外部 CDN · 宏观定调 × 分行业确定性聚合（${DATA.rules_version}）· 全部时间戳统一 UTC+08:00 · 生成于 ${DATA.generated_at} · 仅供客观事实复盘，非投资建议`;
     }
 
     initDateSelect();
@@ -950,13 +1169,12 @@ def build_html_dashboard(
     max_days: int = 30,
     max_events_per_sector: int = 40,
 ) -> dict[str, Any]:
-    """Generate standalone zero-CDN interactive HTML sentiment dashboard + meta.json in views/ and docs/."""
+    """Generate standalone zero-CDN macro-first sentiment dashboard (`views/dashboard.html` & `docs/dashboard.html`)."""
     smap = sector_map or SectorMap.load()
     rules = load_sentiment_rules(rules_path)
     lookback_days = int(rules.get("freshness", {}).get("rolling_lookback_days", 7))
     all_dates = sorted(store.list_dates("l0"), reverse=True)[:max_days]
 
-    # Preload L0 + L1 once across the full span (oldest date - lookback_days .. newest date) for fast rendering
     all_pairs: list[tuple[L0Event, L1Fact | None]] = []
     if all_dates:
         earliest = (date.fromisoformat(all_dates[-1]) - timedelta(days=lookback_days + 2)).isoformat()
@@ -993,7 +1211,24 @@ def build_html_dashboard(
             win_map[win] = snap.to_dict(max_events_per_sector=max_events_per_sector)
         snapshots_by_date[date_str] = win_map
 
-    # Discover declarative industry chains so each SW2021 sector links directly to its explainer subpages
+    # Embed live global macro benchmark quotes so the macro weather panel pairs news with live pricing
+    raw_quotes = load_macro_quotes_snapshot(store)
+    macro_quotes: list[dict[str, Any]] = []
+    for qkey, short_lbl in _MACRO_PULSE_KEYS:
+        q = raw_quotes.get(qkey)
+        if isinstance(q, dict) and q.get("price") is not None:
+            macro_quotes.append(
+                {
+                    "key": qkey,
+                    "short_label": short_lbl,
+                    "label": str(q.get("label") or short_lbl),
+                    "price": q.get("price"),
+                    "change_pct": q.get("change_pct"),
+                    "unit": str(q.get("unit") or ""),
+                    "as_of": str(q.get("as_of") or ""),
+                }
+            )
+
     sector_chains: dict[str, list[dict[str, str]]] = {}
     featured_chains: list[dict[str, str]] = []
     try:
@@ -1031,6 +1266,7 @@ def build_html_dashboard(
         "rules_version": rules_version,
         "dates": all_dates,
         "snapshots": snapshots_by_date,
+        "macro_quotes": macro_quotes,
         "sector_chains": sector_chains,
         "featured_chains": featured_chains,
     }
@@ -1052,7 +1288,7 @@ def build_html_dashboard(
 
     views_html_path = store.data_dir / "views" / "dashboard.html"
     views_meta_path = store.data_dir / "views" / "meta.json"
-    docs_html_path = store.data_dir / "docs" / "index.html"
+    docs_html_path = store.data_dir / "docs" / "dashboard.html"
     docs_meta_path = store.data_dir / "docs" / "meta.json"
     nojekyll_path = store.data_dir / "docs" / ".nojekyll"
 
@@ -1067,7 +1303,8 @@ def build_html_dashboard(
     return {
         "dates_included": len(all_dates),
         "views_dashboard": str(views_html_path),
-        "pages_index": str(docs_html_path),
+        "pages_dashboard": str(docs_html_path),
         "pages_meta": str(docs_meta_path),
+        "macro_quotes_count": len(macro_quotes),
         "bytes": len(html_content.encode("utf-8")),
     }

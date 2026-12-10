@@ -212,7 +212,7 @@ short_name = "煤炭与电力"
 tier = "commodity"
 cluster = "大宗商品"
 x = 230
-y = 572
+y = 530
 quote_key = "COAL"
 quote_label = "动力煤 / 电力"
 etf_symbol = "515220.SH"
@@ -235,7 +235,7 @@ short_name = "航运与物流"
 tier = "bridge"
 cluster = "实体流通"
 x = 525
-y = 582
+y = 538
 quote_key = "SCFI"
 quote_label = "航运 / 电商物流指数"
 etf_symbol = "516910.SH"
@@ -260,7 +260,7 @@ short_name = "化工与材料"
 tier = "bridge"
 cluster = "中游制造"
 x = 835
-y = 582
+y = 538
 quote_key = "CHEM_IDX"
 quote_label = "石化 / 聚烯烃 / PTA"
 etf_symbol = "159870.SZ"
@@ -335,7 +335,7 @@ short_name = "A股与资本市场"
 tier = "asset"
 cluster = "国内金融"
 x = 1125
-y = 125
+y = 122
 quote_key = "CSI300"
 quote_label = "沪深300 / 上证指数"
 etf_symbol = "512000.SH"
@@ -359,7 +359,7 @@ short_name = "AI 与半导体"
 tier = "sector"
 cluster = "科技成长"
 x = 1195
-y = 265
+y = 258
 quote_key = "SEMI"
 quote_label = "半导体 / AI 资本开支"
 etf_symbol = "512480.SH"
@@ -381,7 +381,7 @@ short_name = "新能源与汽车"
 tier = "sector"
 cluster = "高端制造"
 x = 1195
-y = 418
+y = 398
 quote_key = "NEV"
 quote_label = "光伏 / 新能源车"
 etf_symbol = "516160.SH"
@@ -405,7 +405,7 @@ short_name = "内需与国补"
 tier = "sector"
 cluster = "内需终端"
 x = 1125
-y = 558
+y = 524
 quote_key = "CPI"
 quote_label = "社零 / 国补以旧换新"
 etf_symbol = "159928.SZ"
@@ -419,148 +419,172 @@ context_required = ["政策", "补贴", "国补", "以旧换新", "增速", "活
 exclude_keywords = ["消费者投诉个案"]
 price_hint_patterns = []
 
-# ==================== 真实宏观因果传导网络（仅展示机制，不编造天数） ====================
+# ==================== 真实宏观机制联动网络（显式标注关系类型，绝非生搬硬套的“上下游”） ====================
 
 [[edges]]
 source = "fed_rates"
 target = "global_fx_liquidity"
-relation_label = "利差与套息传导"
+relation_type = "利差联动"
+relation_label = "美债利差与套息交易"
 coupling = 0.92
 
 [[edges]]
 source = "fed_rates"
 target = "us_global_equities"
+relation_type = "利率定价"
 relation_label = "无风险利率贴现"
 coupling = 0.90
 
 [[edges]]
 source = "fed_rates"
 target = "gold_precious"
-relation_label = "实际利率反向定价"
+relation_type = "反向定价"
+relation_label = "实际利率反向约束"
 coupling = 0.88
 
 [[edges]]
 source = "fed_rates"
 target = "cn_macro_policy"
-relation_label = "外部政策空间约束"
+relation_type = "外部制约"
+relation_label = "中美利差与汇率空间约束"
 coupling = 0.72
 
 [[edges]]
 source = "cn_macro_policy"
 target = "a_share_capital"
-relation_label = "流动性与风险偏好"
+relation_type = "流动性驱动"
+relation_label = "信用与风险偏好"
 coupling = 0.88
 
 [[edges]]
 source = "cn_macro_policy"
 target = "property_infra"
+relation_type = "政策驱动"
 relation_label = "财政与信用扩张"
 coupling = 0.85
 
 [[edges]]
 source = "cn_macro_policy"
 target = "consumption_home"
-relation_label = "国补与内需政策"
+relation_type = "政策驱动"
+relation_label = "国补与内需刺激"
 coupling = 0.86
 
 [[edges]]
 source = "cn_macro_policy"
 target = "new_energy_ev"
-relation_label = "能源转型与产业政策"
+relation_type = "产业政策"
+relation_label = "能源转型与产能调控"
 coupling = 0.75
 
 [[edges]]
 source = "geopolitics_trade"
 target = "crude_oil"
-relation_label = "产区与供给冲击"
+relation_type = "供给冲击"
+relation_label = "产区与供给扰动"
 coupling = 0.94
 
 [[edges]]
 source = "geopolitics_trade"
 target = "global_shipping"
+relation_type = "供给冲击"
 relation_label = "航道封锁与保费飙升"
 coupling = 0.92
 
 [[edges]]
 source = "geopolitics_trade"
 target = "gold_precious"
-relation_label = "地缘避险驱动"
+relation_type = "避险驱动"
+relation_label = "地缘避险买盘"
 coupling = 0.85
 
 [[edges]]
 source = "geopolitics_trade"
 target = "ai_tech_semi"
+relation_type = "政策制约"
 relation_label = "出口管制与供应链重构"
 coupling = 0.80
 
 [[edges]]
 source = "global_fx_liquidity"
 target = "a_share_capital"
+relation_type = "资金联动"
 relation_label = "外资跨境配置"
 coupling = 0.82
 
 [[edges]]
 source = "global_fx_liquidity"
 target = "industrial_metals"
+relation_type = "计价锚定"
 relation_label = "美元计价与金融属性"
 coupling = 0.76
 
 [[edges]]
 source = "us_global_equities"
 target = "ai_tech_semi"
-relation_label = "海外科技估值映射"
+relation_type = "估值映射"
+relation_label = "海外科技估值与 Capex 映射"
 coupling = 0.85
 
 [[edges]]
 source = "crude_oil"
 target = "chemicals_materials"
-relation_label = "上游原料成本冲击"
+relation_type = "成本传导"
+relation_label = "石化原料成本冲击"
 coupling = 0.92
 
 [[edges]]
 source = "crude_oil"
 target = "new_energy_ev"
-relation_label = "高油价替代效应"
+relation_type = "替代效应"
+relation_label = "高油价替代驱动"
 coupling = 0.68
 
 [[edges]]
 source = "coal_power"
 target = "chemicals_materials"
+relation_type = "成本锚定"
 relation_label = "煤化工替代成本锚"
 coupling = 0.82
 
 [[edges]]
 source = "global_shipping"
 target = "chemicals_materials"
+relation_type = "物流成本"
 relation_label = "到岸运价与出口物流"
 coupling = 0.74
 
 [[edges]]
 source = "industrial_metals"
 target = "new_energy_ev"
+relation_type = "成本传导"
 relation_label = "电池与电网材料成本"
 coupling = 0.78
 
 [[edges]]
 source = "industrial_metals"
 target = "property_infra"
+relation_type = "周期共振"
 relation_label = "基建与工业周期共振"
 coupling = 0.72
 
 [[edges]]
 source = "chemicals_materials"
 target = "consumption_home"
+relation_type = "成本/需求"
 relation_label = "中游原料向终端传导"
 coupling = 0.74
 
 [[edges]]
 source = "chemicals_materials"
 target = "new_energy_ev"
+relation_type = "材料供应"
 relation_label = "车用材料与光伏粒子"
 coupling = 0.72
 
 [[edges]]
 source = "property_infra"
 target = "consumption_home"
+relation_type = "后周期联动"
 relation_label = "地产后周期家电需求"
 coupling = 0.68

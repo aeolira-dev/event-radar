@@ -178,6 +178,7 @@ class MarketSentimentSnapshot:
     carried_events: int = 0
     stale_skipped: int = 0
     superseded_count: int = 0
+    macro_overview: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self, max_events_per_sector: int = 35) -> dict[str, Any]:
         return {
@@ -203,8 +204,254 @@ class MarketSentimentSnapshot:
             "bear_total": round(self.bear_total, 1),
             "net_total": round(self.net_total, 1),
             "market_regime": self.market_regime,
+            "macro_overview": self.macro_overview,
             "sectors": [s.to_dict(max_events=max_events_per_sector) for s in self.sectors],
         }
+
+
+_MACRO_PILLAR_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
+    (
+        "central_banks",
+        "🏛️",
+        "全球央行与利率",
+        (
+            "美联储", "fomc", "加息", "降息", "点阵图", "沃什", "鲍威尔", "美债",
+            "联邦基金利率", "利率决议", "欧央行", "欧洲央行", "日央行", "日本央行",
+            "加拿大央行", "韩国央行", "federal reserve", "rate hike", "rate cut",
+            "treasury yield", "warsh", "powell", "central bank",
+        ),
+    ),
+    (
+        "cn_policy",
+        "🇨🇳",
+        "国内政策与流动性",
+        (
+            "国常会", "政治局", "人民银行", "央行", "降准", "lpr", "mlf", "dr007",
+            "发改委", "财政部", "能源局", "工信部", "证监会", "自然资源部", "商务部",
+            "稳股市", "国补", "以旧换新", "特别国债", "社融", "十五五",
+        ),
+    ),
+    (
+        "energy_commodities",
+        "🛢️",
+        "能源与大宗通胀",
+        (
+            "原油", "布伦特", "wti", "opec", "eia", "霍尔木兹", "油轮", "油价",
+            "黄金", "白银", "贵金属", "伦铜", "沪铜", "铜价", "铝价", "碳酸锂",
+            "美国cpi", "核心pce", "通胀", "天然气", "动力煤", "crude oil", "gold",
+        ),
+    ),
+    (
+        "fx_risk",
+        "💱",
+        "汇率与跨境风险",
+        (
+            "美元指数", "人民币", "离岸人民币", "cnh", "日元", "套息", "外资",
+            "美股", "纳斯达克", "标普500", "港股", "vix", "沪深300", "dxy",
+            "nasdaq", "s&p 500", "wall street", "yen",
+        ),
+    ),
+    (
+        "geopolitics_trade",
+        "🌐",
+        "地缘与关税贸易",
+        (
+            "关税", "制裁", "出口管制", "实体清单", "贸易战", "贸易摩擦", "中东",
+            "伊朗", "以色列", "胡塞", "红海", "俄乌", "停火", "tariff", "sanction",
+            "export control", "hormuz",
+        ),
+    ),
+    (
+        "tech_cycle",
+        "🤖",
+        "全球科技与产业周期",
+        (
+            "英伟达", "nvidia", "ai算力", "算力", "半导体", "台积电", "cowos",
+            "hbm", "大模型", "资本开支", "capex", "光伏", "新能源车", "机器人",
+            "semiconductor", "openai", "blackwell",
+        ),
+    ),
+)
+
+_PREVIEW_DEMOTE_KWS = (
+    "静待", "前瞻", "关注点", "即将", "今夜", "今晚", "能否", "会否",
+    "ahead of", "awaits", "expected to", "poised to", "looms", "what to expect",
+    "名家点金", "早报：", "早餐",
+)
+_TIER1_MACRO_KWS = (
+    "12-0", "fomc", "点阵图", "美联储如期", "美联储宣布", "美联储主席", "联邦基金利率",
+    "政治局会议", "国常会", "全面降准", "央行降息", "lpr",
+    "raises interest rates", "cuts interest rates", "fomc statement",
+)
+_DECISION_BOOST_KWS = (
+    "12-0", "点阵图", "宣布加息", "宣布降息", "如期加息", "如期降息", "加息25",
+    "降息25", "维持利率", "政策利率升至", "政策利率降至", "新闻发布会要点",
+    "国常会", "政治局", "正式批复", "印发通知", "一揽子政策",
+    "raises interest rates", "cuts interest rates", "fomc statement", "target range",
+)
+
+
+def _classify_macro_regime(bull: float, bear: float, net: float) -> str:
+    peak = max(bull, bear)
+    if peak < 1.0:
+        return "中性观望"
+    ratio = net / peak
+    if ratio >= 0.42 and net >= 25.0:
+        return "宏观顺风"
+    if ratio >= 0.18 and net >= 12.0:
+        return "宏观偏暖"
+    if ratio <= -0.42 and net <= -25.0:
+        return "宏观逆风"
+    if ratio <= -0.18 and net <= -12.0:
+        return "宏观承压"
+    if bull >= 20.0 and bear >= 20.0:
+        return "多空拉锯"
+    return "宏观震荡"
+
+
+def _macro_headline_priority(c: SectorEventContribution) -> tuple[int, float, str]:
+    """Rank macro events so official central-bank/top-policy landed decisions outrank previews & punditry."""
+    text = f"{c.summary} {c.title}".lower()
+    conf_bonus = {"official": 2.0, "media_reported": 1.15, "rumor_or_commentary": 0.45}.get(
+        c.confirmation_level, 1.0
+    )
+    is_tier1 = any(k in text for k in _TIER1_MACRO_KWS)
+    is_decision = any(k in text for k in _DECISION_BOOST_KWS)
+    is_preview = any(k in text for k in _PREVIEW_DEMOTE_KWS)
+    has_zh = any("\u4e00" <= ch <= "\u9fff" for ch in (c.summary or ""))
+    score = (c.bull_delta + c.bear_delta + 12.0) * conf_bonus
+    if is_tier1:
+        score *= 1.45
+    elif is_decision:
+        score *= 1.25
+    if is_preview and not is_decision:
+        score *= 0.40
+    if has_zh:
+        score *= 1.12
+    if c.is_fresh:
+        score *= 1.15
+    return (1 if c.superseded else 0, -round(score, 2), c.captured_at)
+
+
+def _build_macro_overview(
+    base_entries: list[tuple[SectorEventContribution, list[str]]],
+    sector_rows: list[SectorSentimentRow],
+) -> dict[str, Any]:
+    """Synthesize a deterministic 6-pillar macro weather report from all macro-scope events (even if sector-tagged)."""
+    seen_ids: set[str] = set()
+    macro_contribs: list[SectorEventContribution] = []
+    for contrib, sectors in base_entries:
+        if contrib.event_id in seen_ids:
+            continue
+        is_macro = (
+            contrib.impact_scope == "macro"
+            or contrib.event_type == "policy_macro"
+            or MACRO_FALLBACK_SECTOR in sectors
+        )
+        if not is_macro:
+            continue
+        seen_ids.add(contrib.event_id)
+        macro_contribs.append(contrib)
+
+    macro_bull = round(sum(c.bull_delta for c in macro_contribs), 1)
+    macro_bear = round(sum(c.bear_delta for c in macro_contribs), 1)
+    macro_net = round(macro_bull - macro_bear, 1)
+    macro_regime = _classify_macro_regime(macro_bull, macro_bear, macro_net)
+
+    pillar_buckets: dict[str, list[SectorEventContribution]] = {p[0]: [] for p in _MACRO_PILLAR_SPECS}
+    for c in macro_contribs:
+        blob = f"{c.summary} {c.title}".lower()
+        scores: list[tuple[int, str]] = []
+        for pid, _icon, _name, kws in _MACRO_PILLAR_SPECS:
+            if pid == "cn_policy" and any(k in blob for k in ("美联储", "fomc", "欧央行", "日央行", "加拿大央行", "federal reserve")):
+                if not any(ck in blob for ck in ("中国", "人民银行", "国常会", "发改委", "财政部", "政治局", "工信部", "证监会", "能源局")):
+                    continue
+            hits = sum(1 for k in kws if k in blob)
+            if hits > 0:
+                scores.append((hits, pid))
+        if not scores:
+            continue
+        scores.sort(key=lambda x: -x[0])
+        # Assign to primary pillar (and secondary only if equally strong or explicit cross-impact)
+        top_hits = scores[0][0]
+        for hits, pid in scores[:2]:
+            if hits == top_hits or hits >= 2:
+                pillar_buckets[pid].append(c)
+
+    pillars_out: list[dict[str, Any]] = []
+    used_leads: set[str] = set()
+    for pid, icon, pname, _kws in _MACRO_PILLAR_SPECS:
+        items = sorted(pillar_buckets[pid], key=_macro_headline_priority)
+        pbull = round(sum(x.bull_delta for x in items), 1)
+        pbear = round(sum(x.bear_delta for x in items), 1)
+        pnet = round(pbull - pbear, 1)
+        preg = _classify_macro_regime(pbull, pbear, pnet) if items else "静默"
+        lead = next((x for x in items if x.event_id not in used_leads), items[0] if items else None)
+        if lead:
+            used_leads.add(lead.event_id)
+        pillars_out.append(
+            {
+                "id": pid,
+                "icon": icon,
+                "name": pname,
+                "count": len(items),
+                "bull_score": pbull,
+                "bear_score": pbear,
+                "net_score": pnet,
+                "regime": preg,
+                "lead_summary": lead.summary if lead else "",
+                "lead_url": lead.url if lead else "",
+                "lead_captured_at": lead.captured_at if lead else "",
+                "lead_confirmation": lead.confirmation_level if lead else "",
+                "lead_polarity": lead.fact_polarity if lead else "neutral",
+                "events": [x.to_dict() for x in items[:10]],
+            }
+        )
+
+    ranked_macro = sorted(macro_contribs, key=_macro_headline_priority)
+    top_events = [c.to_dict() for c in ranked_macro[:10]]
+
+    # Build deterministic 2-part market-level synthesis (Macro Weather × Industry Breadth)
+    active_pillars = sorted(
+        [p for p in pillars_out if p["count"] > 0],
+        key=lambda p: (-(p["bull_score"] + p["bear_score"]), -p["count"]),
+    )
+    ind_rows = [r for r in sector_rows if r.sector != MACRO_FALLBACK_SECTOR and (r.bull_score > 0 or r.bear_score > 0)]
+    bull_ind = [r for r in ind_rows if r.net_score >= 15.0]
+    bear_ind = [r for r in ind_rows if r.net_score <= -15.0]
+    summary_parts: list[str] = []
+    if macro_contribs:
+        top_p_names = "、".join(f"{p['name']}({p['regime']})" for p in active_pillars[:2])
+        lead_txt = ranked_macro[0].summary[:68] if ranked_macro else ""
+        net_sign = f"+{macro_net:.1f}" if macro_net > 0 else f"{macro_net:.1f}"
+        summary_parts.append(
+            f"宏观层面【{macro_regime} · 净 {net_sign}】：共 {len(macro_contribs)} 条宏观催化，核心焦点为 {top_p_names}"
+            + (f"；首要事实「{lead_txt}」" if lead_txt else "")
+            + "。"
+        )
+    else:
+        summary_parts.append("宏观层面【中性观望】：当期暂无新增宏观重磅事件。")
+
+    if ind_rows:
+        top_bull = sorted(bull_ind, key=lambda r: -r.net_score)[:2]
+        top_bear = sorted(bear_ind, key=lambda r: r.net_score)[:2]
+        ind_desc = f"行业广度：活跃 {len(ind_rows)} 个申万行业（偏多 {len(bull_ind)} / 偏空 {len(bear_ind)}）"
+        if top_bull:
+            ind_desc += "，偏强主线 " + "、".join(f"{r.sector}(+{r.net_score:.0f})" for r in top_bull)
+        if top_bear:
+            ind_desc += "，承压板块 " + "、".join(f"{r.sector}({r.net_score:.0f})" for r in top_bear)
+        summary_parts.append(ind_desc + "。")
+
+    return {
+        "regime": macro_regime,
+        "bull_score": macro_bull,
+        "bear_score": macro_bear,
+        "net_score": macro_net,
+        "total_events": len(macro_contribs),
+        "market_summary_zh": "".join(summary_parts),
+        "pillars": pillars_out,
+        "top_events": top_events,
+    }
 
 
 def _classify_regime(bull: float, bear: float, net: float) -> str:
@@ -614,6 +861,13 @@ def compute_market_sentiment(
         base = float(et_weights.get(fact.event_type, 10.0))
         c_mul = float(conf_mults.get(fact.confirmation_level, 1.0))
         l_mul = float(link_mults.get(fact.a_share_link_level, 1.0))
+        if fact.impact_scope == "macro":
+            # Global/domestic macro decisions (FOMC, PBOC, CPI, tariffs) are market-wide pricing anchors
+            # and must never be crushed by the A-share stock-level `theme_only=0.40` penalty.
+            if fact.confirmation_level == "official":
+                l_mul = max(l_mul, 1.0)
+            elif fact.confirmation_level == "media_reported":
+                l_mul = max(l_mul, 0.85)
         sc_mul = float(scope_mults.get(fact.impact_scope, 1.0))
         if fact.event_type == "risk_negative" and fact.impact_scope == "company":
             sc_mul = max(sc_mul, 0.45)
@@ -759,6 +1013,7 @@ def compute_market_sentiment(
     bull_total = round(sum(r.bull_score for r in sector_rows), 1)
     bear_total = round(sum(r.bear_score for r in sector_rows), 1)
     net_total = round(bull_total - bear_total, 1)
+    macro_overview = _build_macro_overview(base_entries=base_entries, sector_rows=sector_rows)
 
     return MarketSentimentSnapshot(
         date=date_str,
@@ -784,6 +1039,7 @@ def compute_market_sentiment(
         carried_events=carried_events,
         stale_skipped=stale_skipped,
         superseded_count=superseded_count,
+        macro_overview=macro_overview,
     )
 
 
