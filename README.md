@@ -14,6 +14,7 @@
 - 仓库协作守则与工程红线：[AGENTS.md](AGENTS.md)
 - 需求背景与四大场景：[docs/requirements.md](docs/requirements.md)
 - 系统架构与 L0/L1/L2 数据契约：[docs/architecture.md](docs/architecture.md)
+- 强时效数据接入与防过时开发硬规范：[docs/freshness_and_live_data.md](docs/freshness_and_live_data.md)
 - 公开仓 0 元启用与 VPS 迁移指南：[docs/setup_guide.md](docs/setup_guide.md)
 
 ## 快速体验（离线冒烟）
