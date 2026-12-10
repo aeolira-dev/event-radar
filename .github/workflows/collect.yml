@@ -66,7 +66,7 @@ jobs:
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
       LLM_MODEL: ${{ vars.LLM_MODEL || secrets.LLM_MODEL || 'deepseek-flash' }}
       LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT || 'low' }}
-      LLM_MAX_ITEMS_PER_RUN: ${{ vars.LLM_MAX_ITEMS_PER_RUN || '150' }}
+      LLM_MAX_ITEMS_PER_RUN: ${{ vars.LLM_MAX_ITEMS_PER_RUN || '300' }}
       DEEPSEEK_SEARCH_API_KEY: ${{ secrets.DEEPSEEK_SEARCH_API_KEY }}
       WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
       FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
@@ -152,10 +152,10 @@ jobs:
             --state-dir ./.cache/event-radar-state \
             $DRY_FLAG
 
-      - name: Build zero-LLM Markdown views & interactive HTML sentiment dashboard
+      - name: Build zero-LLM Markdown views, quotes snapshot, sentiment dashboard & chain pages
         if: steps.check_cfg.outputs.ready == 'true'
         run: |
-          python3 -m event_radar build-views --data-dir ./_data_repo
+          python3 -m event_radar build-views --data-dir ./_data_repo --refresh-quotes
 
       - name: Commit and push append-only JSONL + derived views/dashboard to data repository (only if changed)
         if: steps.check_cfg.outputs.ready == 'true'

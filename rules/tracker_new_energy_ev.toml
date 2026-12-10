@@ -1,0 +1,444 @@
+# 新能源（光伏 / 锂电储能 / 智能汽车）产业链声明式规则与百科配置
+# 所属大类：新能源与高端制造（子分类专页）
+# 严格遵循全市场通用百科标准：零个人持仓硬编码、零主观涨跌预测、零虚构传导天数。
+
+id = "new_energy_ev_chain"
+icon = "🔋"
+version = "tracker-v1"
+category_id = "new_energy_mfg"
+category = "新能源与高端制造"
+category_icon = "⚡"
+featured_anchor = "光伏 · 锂电储能 · 智能汽车"
+parent_macro_nodes = ["new_energy_ev", "cn_macro_policy", "industrial_metals"]
+parent_sectors = ["电力设备", "汽车", "公用事业"]
+name = "新能源与智能汽车链（锂硅原料 → 电池/光伏/风电逆变器 → 整车智驾与风光储装机）"
+short_name = "新能源与智驾链"
+commodity_group = "新能源与智能汽车"
+subtitle = "贯通碳酸锂/工业硅上游资源、锂电池/固态电池、光伏组件与反内卷出清、逆变器储能、海上风电电网至新能源汽车与高阶智能驾驶全链路"
+reference_market = "碳酸锂 / 工业硅期货 / TSLA / 新能源 ETF (516160.SH) / 汽车 ETF (516110.SH)"
+default_route = "all"
+
+[intro]
+tagline = "中国高端制造全球出海核心名片：周期出清、技术迭代（固态电池/高阶智驾）与全球储能爆发的交汇点"
+summary = "新能源与智能汽车产业链已从早期高资本开支扩张期步入「产能自律/反内卷出清 + 新技术升级 + 全球出海」的新阶段。上游盯碳酸锂与工业硅/多晶硅价格拐点；中游看锂电头部盈利壁垒与固态电池进度、光伏供给侧自律、以及高毛利的逆变器大储和海风特高压；下游看新能源车渗透率、端到端高阶智能驾驶（FSD/城区NOA）落地与全球能源转型装机节奏。"
+value_chain_flow = "碳酸锂 / 工业硅与多晶硅 → 动力与储能锂电池（含固态电池） · 光伏硅片电池组件 · 逆变器与储能集成 · 海风与特高压电网 → 新能源整车 · 高阶智能驾驶 Robotaxi · 全球风光储装机与国补政策"
+core_bottlenecks = [
+  "光伏主产业链「反内卷」与供给侧自律：多晶硅能耗标准、行业限产稳价与海外产能合规决定盈利修复节奏",
+  "锂电从液态向半固态/全固态电池演进：硫化物电解质、硅碳负极与干法电极是下一代技术跃迁核心",
+  "大储与海外光储并网爆发：欧美/中东电网消纳与 AI 算力电力缺口推动储能逆变器与大储系统高景气出海",
+  "汽车进入智能化下半场：高阶端到端智驾（城市 NOA / FSD / Robotaxi）与智能网联法规正重塑车企估值体系"
+]
+
+[[intro.key_drivers]]
+title = "光伏「反内卷」供给侧自律与排产价格"
+desc = "跟踪多晶硅、硅片、电池片、组件周度报价与行业自律限产执行，判断光伏制造端毛利率何时走出底部。"
+watch_signal = "工业硅期货、多晶硅现货价、行业自律会议与海外光伏关税变动"
+
+[[intro.key_drivers]]
+title = "全球大储装机与逆变器出海订单"
+desc = "欧美、中东、亚非拉大型储能与工商储需求高增，叠加海外电网调节需求，驱动头部储能系统与逆变器放量。"
+watch_signal = "海外储能大单签约、逆变器月度出口数据、各国电网并网政策"
+
+[[intro.key_drivers]]
+title = "固态电池中试线与头部电池厂排产"
+desc = "动力与储能电芯月度排产反映真实景气度；全固态电池装车时间表与关键材料（硫化物/锂金属）突破催化技术估值。"
+watch_signal = "头部电池厂月度排产环比、固态电池量产节点与碳酸锂价格走势"
+
+[[intro.key_drivers]]
+title = "新能源车以旧换新国补与高阶智驾落地"
+desc = "国内汽车以旧换新政策与乘联会渗透率决定销量底盘；L3 试点法规、FSD 入华与 Robotaxi 商业化决定智能化弹性。"
+watch_signal = "乘联会新能源渗透率、车企月度交付量、智能网联准入与智驾险政策"
+
+[[stages]]
+index = 0
+id = "ne_materials"
+name = "01 · 锂硅上游与关键材料"
+short_name = "锂硅原料"
+color = "#d97706"
+description = "碳酸锂、正负极/隔膜电解液与工业硅/多晶硅原料成本底座。"
+
+[[stages]]
+index = 1
+id = "ne_solar_wind"
+name = "02 · 光伏制造与海风电网"
+short_name = "光伏·风电·电网"
+color = "#2563eb"
+description = "光伏硅片电池组件与胶膜、海上风电用海政策与特高压电网消纳。"
+
+[[stages]]
+index = 2
+id = "ne_battery_storage"
+name = "03 · 锂电池、固态电池与储能"
+short_name = "电池与储能"
+color = "#7c3aed"
+description = "动力电芯、全固态电池技术突破、储能变流器 PCS 与大储系统集成。"
+
+[[stages]]
+index = 3
+id = "ne_ev_adas"
+name = "04 · 新能源整车与智能驾驶"
+short_name = "整车与智驾"
+color = "#16a34a"
+description = "全球新能源整车竞争格局、端到端自动驾驶、激光雷达与汽车零部件。"
+
+[[stages]]
+index = 4
+id = "ne_policy_install"
+name = "05 · 能源政策与终端装机"
+short_name = "政策与装机"
+color = "#0891b2"
+description = "风光储全球装机目标、海上用海/并网政策、汽车国补以旧换新与贸易关税。"
+
+[[routes]]
+id = "all"
+name = "新能源与智驾全链"
+short_name = "全产业链"
+desc = "涵盖锂硅原料 → 光伏/风电/锂电储能 → 整车与智能驾驶 → 装机政策全部 12 个节点"
+
+[[routes]]
+id = "solar_grid"
+name = "光伏 / 风电 / 电网链"
+short_name = "风光电网"
+desc = "工业硅多晶硅 → 光伏组件胶膜 / 海上风电 / 逆变器与特高压电网 → 终端装机"
+
+[[routes]]
+id = "battery_storage"
+name = "锂电 / 固态电池 / 储能链"
+short_name = "锂电与储能"
+desc = "碳酸锂与电池材料 → 动力与储能电芯 / 固态电池 / 逆变器 → 储能装机与整车"
+
+[[routes]]
+id = "ev_smart_driving"
+name = "新能源整车与高阶智驾链"
+short_name = "整车与智驾"
+desc = "锂电池与智能化核心件 → 新能源整车 / 高阶智驾与 Robotaxi → 政策补贴与销量"
+
+[signal_rules]
+price_up = ["涨价", "提价", "反弹", "上调", "挺价", "限产保价", "反内卷", "创新高"]
+price_down = ["降价", "价格战", "下跌", "承压", "跌破", "产能过剩", "亏现金"]
+price_quote = ["GW", "GWh", "吉瓦", "万辆", "渗透率", "元/吨", "排产", "装机"]
+supply_tight = ["反内卷", "限产", "自律", "停产", "产能出清", "订单饱满", "缺口", "满产"]
+supply_loose = ["扩产", "投产", "产能过剩", "新增产能", "放量"]
+margin = ["毛利率", "盈利修复", "业绩超预期", "中标", "大单", "出口大增"]
+policy_geo = ["以旧换新", "国补", "反内卷", "用海", "关税", "双反", "并网", "L3", "试点", "能源转型"]
+risk = ["关税", "双反", "召回", "起火", "停产", "亏损", "价格战", "限制"]
+
+[company_noise]
+patterns = [
+  "委托理财", "证券投资", "董事会", "股东大会", "股东会", "监事会",
+  "关联交易", "回购.*股", "变更会计师", "审计机构", "股权激励", "质押"
+]
+
+[[nodes]]
+id = "ne_lithium_mat"
+name = "碳酸锂与锂电四大材料"
+short_name = "碳酸锂与材料"
+sw_sector = "有色金属"
+stage = 0
+order = 0
+x = 155
+y = 215
+routes = ["all", "battery_storage", "ev_smart_driving"]
+quote_key = "LC_FUT"
+etf_symbol = "512400.SH"
+role = "锂电成本锚：碳酸锂/氢氧化锂与正极（磷酸铁锂/三元）、负极、隔膜、电解液四大核心材料。"
+bottleneck = "高压实密度磷酸铁锂、硅碳负极与碳酸锂出清盈利线。"
+cost_share = "占锂电电芯直接材料成本 70%+"
+global_players = ["雅保 Albemarle", "SQM", "恩捷/旭化成"]
+cn_players = ["天齐锂业", "赣锋锂业", "湖南裕能", "尚太科技", "天赐材料", "恩捷股份"]
+track_metrics = ["碳酸锂连续合约价", "磷酸铁锂加工费", "六氟磷酸锂价格"]
+keywords = ["碳酸锂", "磷酸铁锂", "三元材料", "锂电材料", "隔膜", "电解液", "六氟磷酸锂", "负极材料", "正极材料"]
+context_keywords = ["锂矿", "材料"]
+context_required = ["锂电", "电池", "储能", "新能源", "加工费", "排产"]
+exclude_keywords = []
+
+[[nodes]]
+id = "ne_silicon_poly"
+name = "工业硅与多晶硅（硅料）"
+short_name = "工业硅与多晶硅"
+sw_sector = "电力设备"
+stage = 0
+order = 1
+x = 155
+y = 465
+routes = ["all", "solar_grid"]
+quote_key = "SI_FUT"
+etf_symbol = "516160.SH"
+role = "光伏主产业链最上游产能开关：工业硅与颗粒硅/N型致密多晶硅，直接决定全链供给侧出清进度。"
+bottleneck = "高耗能电耗标准门槛与头部大厂联合限产自律执行度。"
+cost_share = "光伏供给侧「反内卷」政策最先见效的上游环节"
+global_players = ["瓦克化学 Wacker", "OCI"]
+cn_players = ["通威股份", "协鑫科技", "大全能源", "合盛硅业", "新特能源"]
+track_metrics = ["工业硅期货价格", "N 型多晶硅致密料周度均价", "硅料行业开工率"]
+keywords = ["多晶硅", "硅料", "工业硅", "颗粒硅", "通威股份", "协鑫科技", "大全能源", "合盛硅业", "polysilicon"]
+context_keywords = ["硅", "限产"]
+context_required = ["光伏", "组件", "多晶硅", "反内卷", "开工率"]
+exclude_keywords = ["硅光", "碳化硅", "晶圆"]
+
+[[nodes]]
+id = "ne_solar_module"
+name = "光伏硅片、电池片、组件与辅材"
+short_name = "光伏组件与辅材"
+sw_sector = "电力设备"
+stage = 1
+order = 0
+x = 435
+y = 185
+routes = ["all", "solar_grid"]
+quote_key = "ETF_516160.SH"
+etf_symbol = "516160.SH"
+role = "光伏制造中游：TOPCon/BC/HJT 高效电池技术迭代、组件招投标价格以及光伏玻璃/EVA 胶膜辅材。"
+bottleneck = "组件招标价格能否重回现金成本以上，以及海外（中东/美/印）建厂规避贸易壁垒能力。"
+cost_share = "中国占据全球 80%+ 制造份额，出海与技术差决定龙头盈利分化"
+global_players = ["First Solar (美国薄膜光伏)"]
+cn_players = ["隆基绿能", "晶科能源", "晶澳科技", "天合光能", "福斯特 (胶膜)", "福莱特 (玻璃)"]
+track_metrics = ["组件开标均价 (元/W)", "BC/TOPCon 电池转化效率", "光伏组件月度出口额"]
+keywords = ["光伏", "光伏组件", "光伏电池", "光伏硅片", "topcon", "hjt", "bc电池", "光伏玻璃", "光伏胶膜", "隆基绿能", "晶科能源", "晶澳科技", "天合光能", "solar module", "solar panel"]
+context_keywords = ["太阳能", "组件", "装机"]
+context_required = ["光伏", "吉瓦", "gw", "反内卷", "排产", "出海", "关税"]
+exclude_keywords = []
+
+[[nodes]]
+id = "ne_wind_grid"
+name = "海上风电与特高压电网设备"
+short_name = "海风与特高压电网"
+sw_sector = "电力设备"
+stage = 1
+order = 1
+x = 435
+y = 480
+routes = ["all", "solar_grid"]
+quote_key = "ETF_516160.SH"
+etf_symbol = "516160.SH"
+role = "解决新能源消纳与远距离送电的刚性基建：海上风电用海审批、海缆/管桩、特高压直流与海外电网变压器出海。"
+bottleneck = "海上风电用海审批与核准进度、海外高压电网设备认证与交期。"
+cost_share = "盈利格局相对稳固、海内外共振的高确定性赛道"
+global_players = ["Vestas", "西门子能源", "GE Vernova", "伊顿"]
+cn_players = ["东方电缆", "明阳智能", "金风科技", "国电南瑞", "特变电工", "思源电气", "海力风电"]
+track_metrics = ["海风项目核准与招标 GW", "国网特高压招标批次", "变压器与电表月度出口增速"]
+keywords = ["海上风电", "风电", "海缆", "风电整机", "特高压", "电网设备", "电网投资", "变压器", "海上光伏", "用海", "国电南瑞", "东方电缆", "思源电气", "offshore wind"]
+context_keywords = ["风机", "电网", "输电"]
+context_required = ["风电", "招标", "核准", "投资", "特高压", "并网", "出海"]
+exclude_keywords = []
+
+[[nodes]]
+id = "ne_battery_solid"
+name = "动力 / 储能锂电池与固态电池"
+short_name = "锂电与固态电池"
+sw_sector = "电力设备"
+stage = 2
+order = 0
+x = 715
+y = 215
+routes = ["all", "battery_storage", "ev_smart_driving"]
+quote_key = "NEV"
+etf_symbol = "516160.SH"
+role = "全球能源存储的核心心脏：涵盖龙头电池厂动储双轮驱动、快充大圆柱与下一代全固态电池产业化突破。"
+bottleneck = "龙头规模效应、海外产能落地（欧洲/中东）及全固态电池界面阻抗与量产良率。"
+cost_share = "占新能源汽车整车成本约 30%-40%，头部集中度极高"
+global_players = ["LG 新能源 LGES", "三星 SDI", "松下", "QuantumScape"]
+cn_players = ["宁德时代", "比亚迪弗迪电池", "亿纬锂能", "国轩高科", "欣旺达", "中创新航"]
+track_metrics = ["全球动力电池装机市占率", "龙头单 Wh 盈利水平", "全固态电池中试线良率与装车节点"]
+keywords = ["动力电池", "锂电池", "固态电池", "全固态电池", "半固态", "宁德时代", "亿纬锂能", "国轩高科", "电芯", "电池装机", "solid-state battery", "ev battery"]
+context_keywords = ["电池", "锂电"]
+context_required = ["储能", "新能源", "固态", "排产", "装机", "量产", "gwh", "汽车"]
+exclude_keywords = ["充电宝", "手机电池"]
+
+[[nodes]]
+id = "ne_inverter_ess"
+name = "逆变器与大型储能系统 (ESS)"
+short_name = "逆变器与储能"
+sw_sector = "电力设备"
+stage = 2
+order = 1
+x = 715
+y = 465
+routes = ["all", "solar_grid", "battery_storage"]
+quote_key = "NEV"
+etf_symbol = "516160.SH"
+role = "新能源产业链现金流与出海毛利最亮眼的环节之一：光伏逆变器、构网型储能变流器（PCS）与全球大储/户储系统。"
+bottleneck = "海外电网构网型认证壁垒、全球售后渠道网络与高毛利大储集成能力。"
+cost_share = "随新能源渗透率与 AIDC 备电需求攀升，全球大储增速持续领跑"
+global_players = ["Tesla Energy (Megapack)", "Fluence", "SMA", "Enphase"]
+cn_players = ["阳光电源", "德业股份", "锦浪科技", "固德威", "上能电气", "海博思创", "阿特斯"]
+track_metrics = ["全球大储中标与出货 GWh", "逆变器月度出口金额", "欧美/中东光储配储比例"]
+keywords = ["储能", "大储", "户储", "工商业储能", "逆变器", "pcs", "构网型储能", "阳光电源", "德业股份", "megapack", "energy storage", "inverter"]
+context_keywords = ["储能系统", "变流器"]
+context_required = ["光伏", "电池", "电站", "订单", "装机", "出口", "电网", "gwh"]
+exclude_keywords = []
+
+[[nodes]]
+id = "ne_ev_oem"
+name = "新能源汽车整车与全球出海"
+short_name = "新能源整车"
+sw_sector = "汽车"
+stage = 3
+order = 0
+x = 995
+y = 215
+routes = ["all", "battery_storage", "ev_smart_driving"]
+quote_key = "TSLA"
+etf_symbol = "516110.SH"
+role = "全球汽车电动化变革主战场：头部自主品牌凭借插混/纯电供应链成本优势加速替代合资并出海建厂。"
+bottleneck = "国内价格战下的单车毛利守卫、欧美关税壁垒与海外本土化工厂爬坡。"
+cost_share = "下游核心销量与现金流总入口"
+global_players = ["特斯拉 Tesla", "大众/丰田电动化转型"]
+cn_players = ["比亚迪", "赛力斯 (问界)", "理想汽车", "小米汽车", "小鹏汽车", "吉利/零跑", "长安汽车"]
+track_metrics = ["乘联会新能源月度零售渗透率", "自主品牌月度交付与出口量", "整车毛利率"]
+keywords = ["新能源汽车", "新能源车", "电动汽车", "乘联会", "比亚迪", "特斯拉", "tesla", "小米汽车", "问界", "赛力斯", "理想汽车", "小鹏汽车", "蔚来", "ev sales", "electric vehicle"]
+context_keywords = ["汽车", "车企", "交付量"]
+context_required = ["新能源", "电动", "销量", "渗透率", "出口", "补贴", "以旧换新"]
+exclude_keywords = ["取消.*上市地位"]
+
+[[nodes]]
+id = "ne_adas_robotaxi"
+name = "高阶智能驾驶、激光雷达与 Robotaxi"
+short_name = "高阶智驾与无人车"
+sw_sector = "汽车"
+stage = 3
+order = 1
+x = 995
+y = 465
+routes = ["all", "ev_smart_driving"]
+quote_key = "ETF_516110.SH"
+etf_symbol = "516110.SH"
+role = "汽车从「电动化」跃迁至「智能化」的第二增长曲线：端到端大模型智驾、激光雷达平权、域控制器、线控底盘与 Robotaxi。"
+bottleneck = "长尾 Corner Case 安全性、L3/L4 法规与智驾专属保险责任界定。"
+cost_share = "智驾硬件标配向 10-15 万元主流车型下沉，拉动传感器与域控放量"
+global_players = ["Tesla FSD", "Waymo", "Mobileye", "NVIDIA DRIVE"]
+cn_players = ["华为乾崑智驾", "德赛西威", "速腾聚创 / 禾赛科技", "伯特利 (线控制动)", "萝卜快跑 / 小马智行"]
+track_metrics = ["城区 NOA 标配渗透率", "L3 准入试点进展与智驾险落地", "Robotaxi 单城日均单量"]
+keywords = ["智能驾驶", "自动驾驶", "高阶智驾", "智驾", "智能网联", "fsd", "robotaxi", "waymo", "无人驾驶", "激光雷达", "域控制器", "线控底盘", "autonomous driving"]
+context_keywords = ["车联网", "智能汽车"]
+context_required = ["驾驶", "试点", "保险", "芯片", "雷达", "法规", "量产"]
+exclude_keywords = ["酒驾"]
+
+[[nodes]]
+id = "ne_policy_subsidy"
+name = "反内卷、以旧换新国补与贸易政策"
+short_name = "产业政策与国补"
+sw_sector = "宏观与全市场"
+stage = 4
+order = 0
+x = 1235
+y = 225
+routes = ["all", "solar_grid", "battery_storage", "ev_smart_driving"]
+quote_key = "CPI"
+etf_symbol = "516160.SH"
+role = "决定新能源周期斜率的外部政策大阀门：国内光伏/锂电反内卷自律、汽车以旧换新国补延续、以及欧美关税与用海政策。"
+bottleneck = "财政补贴延续力度与海外双反/碳边境关税落地节奏。"
+cost_share = "行业估值中枢与周期拐点的关键催化剂"
+global_players = ["美国 IRA / 欧盟碳关税 CBAM"]
+cn_players = ["发改委 / 工信部 / 国家能源局 / 商务部 / 自然资源部政策"]
+track_metrics = ["以旧换新补贴资金规模", "光伏/锂电行业规范条件修订", "欧盟/美国新能源关税谈判"]
+keywords = ["反内卷", "以旧换新", "汽车补贴", "国补", "能源局", "光伏关税", "双反", "用海政策", "新能源政策", "碳中和", "绿色转型"]
+context_keywords = ["补贴", "政策", "关税"]
+context_required = ["新能源", "汽车", "光伏", "储能", "风电", "电池", "反内卷"]
+exclude_keywords = []
+
+[[nodes]]
+id = "ne_install_demand"
+name = "海内外风光储终端装机与绿电消纳"
+short_name = "风光储终端装机"
+sw_sector = "公用事业"
+stage = 4
+order = 1
+x = 1235
+y = 455
+routes = ["all", "solar_grid", "battery_storage"]
+quote_key = "ETF_516160.SH"
+etf_symbol = "516160.SH"
+role = "检验中游制造真实消化的终极需求表：国内年度风光新增装机 GW、绿电直连 AIDC 与中东/欧洲新能源大基地并网。"
+bottleneck = "电网消纳率、弃风弃光红线与市场化电价收益率。"
+cost_share = "决定上游制造需求天花板的终端锚点"
+global_players = ["中东主权新能源基地", "欧洲可再生能源开发商"]
+cn_players = ["三峡能源", "龙源电力", "中国核电", "华能国际 (绿电运营)"]
+track_metrics = ["国内月度光伏/风电新增装机 GW", "全国可再生能源利用率", "绿电交易规模"]
+keywords = ["光伏装机", "风电装机", "新增装机", "绿电", "可再生能源", "新能源并网", "清洁能源", "风光大基地", "renewable energy"]
+context_keywords = ["装机", "发电量", "能源转型"]
+context_required = ["光伏", "风电", "储能", "吉瓦", "gw", "绿电", "新能源"]
+exclude_keywords = []
+
+[[edges]]
+source = "ne_lithium_mat"
+target = "ne_battery_solid"
+relation = "cost_push"
+mechanism = "锂盐与四大材料成本传导"
+coupling = 0.94
+
+[[edges]]
+source = "ne_silicon_poly"
+target = "ne_solar_module"
+relation = "cost_push"
+mechanism = "硅料限产挺价传导至组件"
+coupling = 0.92
+
+[[edges]]
+source = "ne_solar_module"
+target = "ne_inverter_ess"
+relation = "demand_pull"
+mechanism = "光储一体化逆变器配套"
+coupling = 0.86
+
+[[edges]]
+source = "ne_solar_module"
+target = "ne_install_demand"
+relation = "cost_push"
+mechanism = "低组件成本激发装机需求"
+coupling = 0.88
+
+[[edges]]
+source = "ne_wind_grid"
+target = "ne_install_demand"
+relation = "cost_push"
+mechanism = "海风并网与特高压消纳支撑"
+coupling = 0.88
+
+[[edges]]
+source = "ne_battery_solid"
+target = "ne_inverter_ess"
+relation = "cost_push"
+mechanism = "储能电芯配套大储系统"
+coupling = 0.90
+
+[[edges]]
+source = "ne_battery_solid"
+target = "ne_ev_oem"
+relation = "cost_push"
+mechanism = "动力与固态电池装车核心"
+coupling = 0.95
+
+[[edges]]
+source = "ne_inverter_ess"
+target = "ne_install_demand"
+relation = "demand_pull"
+mechanism = "大储出海与电网调峰落地"
+coupling = 0.90
+
+[[edges]]
+source = "ne_ev_oem"
+target = "ne_adas_robotaxi"
+relation = "demand_pull"
+mechanism = "车企智能化军备竞赛放量"
+coupling = 0.92
+
+[[edges]]
+source = "ne_policy_subsidy"
+target = "ne_ev_oem"
+relation = "macro_link"
+mechanism = "国补以旧换新拉动购车"
+coupling = 0.88
+
+[[edges]]
+source = "ne_policy_subsidy"
+target = "ne_silicon_poly"
+relation = "macro_link"
+mechanism = "反内卷政策推动产能自律"
+coupling = 0.88
+
+[[edges]]
+source = "ne_policy_subsidy"
+target = "ne_wind_grid"
+relation = "macro_link"
+mechanism = "海上用海与电网规划审批"
+coupling = 0.84

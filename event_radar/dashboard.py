@@ -271,6 +271,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button id="win-post_close" type="button" onclick="setWindow('post_close')" title="今日15:00后新增，作用于下一交易日开盘">盘后→明开</button>
           </div>
           <a href="./tracker.html" class="ctrl" style="text-decoration:none;display:inline-flex;align-items:center;" title="宏观全景、申万行业版图与专题链交互式节点星图">🧭 宏观星图</a>
+          <a href="./chains.html" class="ctrl" style="text-decoration:none;display:inline-flex;align-items:center;" title="按行业大类浏览特定产业链深度介绍专页（如英伟达 AI 算力链、原油化工链、有色黄金链）">🧬 产业链专题</a>
           <button id="sched-btn" type="button" class="ctrl" onclick="toggleSchedule()">⏰ 时间表</button>
           <button id="auto-btn" type="button" class="ctrl on" onclick="toggleAutoRefresh()">🔄 自动刷新</button>
           <button id="check-btn" type="button" class="ctrl" onclick="checkForUpdate(true)">立即同步</button>
@@ -344,6 +345,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div>
           <h2 id="detail-title" style="margin:0; font-size:15px; font-weight:700;">行业事件拆解</h2>
           <div id="detail-sub" class="hint"></div>
+          <div id="detail-chains" style="display:none;margin-top:6px;flex-wrap:wrap;gap:6px;align-items:center;"></div>
         </div>
         <div class="controls">
           <div class="seg">
@@ -808,6 +810,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       let targetRows = snap.sectors;
+      const chainsBox = document.getElementById("detail-chains");
+      const secChainsMap = DATA.sector_chains || {};
       if (state.selectedSector) {
         targetRows = snap.sectors.filter(s => s.sector === state.selectedSector);
         const row = targetRows[0];
@@ -815,9 +819,27 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         subEl.textContent = row
           ? `多头 +${Math.round(row.bull_score)} ｜ 空头 -${Math.round(row.bear_score)} ｜ 净值 ${row.net_score >= 0 ? "+" : ""}${Math.round(row.net_score)} ｜ 基准 ${row.etf_symbol}`
           : "";
+        const relChains = secChainsMap[state.selectedSector] || [];
+        if (chainsBox && relChains.length) {
+          chainsBox.style.display = "flex";
+          chainsBox.innerHTML = `<span class="hint" style="font-weight:700;">🧬 深入产业链专页：</span>` + relChains.map(c =>
+            `<a href="./chains/${esc(c.id)}.html" class="ctrl on" style="text-decoration:none;padding:3px 10px;">${esc(c.icon)} ${esc(c.short_name)} →</a>`
+          ).join("");
+        } else if (chainsBox) {
+          chainsBox.style.display = "none";
+        }
       } else {
         titleEl.textContent = "📰 全市场事件拆解（按有效衰减权重排序 · 全部时间已统一为 UTC+8）";
         subEl.textContent = "点击上方任意行业柱状条可聚焦单行业";
+        const allChains = DATA.featured_chains || [];
+        if (chainsBox && allChains.length) {
+          chainsBox.style.display = "flex";
+          chainsBox.innerHTML = `<span class="hint" style="font-weight:700;">🧬 热门特定产业链：</span>` + allChains.map(c =>
+            `<a href="./chains/${esc(c.id)}.html" class="ctrl" style="text-decoration:none;padding:3px 10px;">${esc(c.icon)} ${esc(c.short_name)}</a>`
+          ).join("") + `<a href="./chains.html" class="ctrl" style="text-decoration:none;padding:3px 10px;">全部专题 →</a>`;
+        } else if (chainsBox) {
+          chainsBox.style.display = "none";
+        }
       }
 
       const seen = new Set();
@@ -971,12 +993,46 @@ def build_html_dashboard(
             win_map[win] = snap.to_dict(max_events_per_sector=max_events_per_sector)
         snapshots_by_date[date_str] = win_map
 
+    # Discover declarative industry chains so each SW2021 sector links directly to its explainer subpages
+    sector_chains: dict[str, list[dict[str, str]]] = {}
+    featured_chains: list[dict[str, str]] = []
+    try:
+        from event_radar.chain_pages import _CATEGORY_ORDER, _CHAIN_DISPLAY_ORDER
+        from event_radar.path_tracker import discover_tracker_rule_files, load_tracker_rules
+
+        loaded_cfgs = [load_tracker_rules(p) for p in discover_tracker_rule_files()]
+        loaded_cfgs.sort(
+            key=lambda c: (
+                _CATEGORY_ORDER.get(str(c.get("category_id", "")), 99),
+                _CHAIN_DISPLAY_ORDER.get(str(c.get("id", "")), 99),
+                str(c.get("id", "")),
+            )
+        )
+        for cfg in loaded_cfgs:
+            cid = str(cfg.get("id", ""))
+            if not cid:
+                continue
+            ref = {
+                "id": cid,
+                "icon": str(cfg.get("icon", "🧬")),
+                "short_name": str(cfg.get("short_name", cid)),
+                "category": str(cfg.get("category", cfg.get("commodity_group", "专题产业链"))),
+            }
+            featured_chains.append(ref)
+            for sec_name in cfg.get("parent_sectors", []):
+                sector_chains.setdefault(str(sec_name), []).append(ref)
+    except Exception:
+        sector_chains = {}
+        featured_chains = []
+
     generated_at = now_utc8_iso()
     payload = {
         "generated_at": generated_at,
         "rules_version": rules_version,
         "dates": all_dates,
         "snapshots": snapshots_by_date,
+        "sector_chains": sector_chains,
+        "featured_chains": featured_chains,
     }
     json_blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html_content = _DASHBOARD_HTML_TEMPLATE.replace("__EVENT_RADAR_DATA__", json_blob)

@@ -157,7 +157,13 @@ def discover_tracker_rule_files(rules_dir: Path | None = None) -> list[Path]:
     if not base.is_dir():
         return []
     files = sorted(base.glob("tracker_*.toml"))
-    priority = {"tracker_crude_oil.toml": 0, "tracker_ai_tech.toml": 1}
+    priority = {
+        "tracker_crude_oil.toml": 0,
+        "tracker_ai_tech.toml": 1,
+        "tracker_nvidia_ai.toml": 2,
+        "tracker_metals_gold.toml": 3,
+        "tracker_new_energy_ev.toml": 4,
+    }
     return sorted(files, key=lambda p: (priority.get(p.name, 99), p.name))
 
 
@@ -515,6 +521,20 @@ def _match_text_for_event(ev: L0Event, fact: L1Fact) -> str:
     return " ".join(p for p in parts if p)
 
 
+def _resolve_live_quote(
+    quotes_map: dict[str, dict[str, Any]],
+    quote_key: str = "",
+    etf_symbol: str = "",
+) -> dict[str, Any] | None:
+    if quote_key and quote_key in quotes_map:
+        return quotes_map[quote_key]
+    if etf_symbol:
+        etf_key = f"ETF_{etf_symbol.strip().upper()}"
+        if etf_key in quotes_map:
+            return quotes_map[etf_key]
+    return None
+
+
 def collect_macro_map_dataset(
     store: JsonlArchiveStore,
     macro_cfg: dict[str, Any] | None = None,
@@ -544,29 +564,33 @@ def collect_macro_map_dataset(
     all_dates = sorted(store.list_dates("l0"))
 
     base_nodes = []
+    node_by_id: dict[str, dict[str, Any]] = {}
     for n in nodes_cfg:
         q_key = str(n.get("quote_key", ""))
-        live_q = quotes_map.get(q_key) if q_key else None
-        base_nodes.append(
-            {
-                "id": str(n["id"]),
-                "name": str(n["name"]),
-                "short_name": str(n.get("short_name", n["name"])),
-                "tier": str(n.get("tier", "sector")),
-                "cluster": str(n.get("cluster", "宏观")),
-                "x": float(n.get("x", 680)),
-                "y": float(n.get("y", 340)),
-                "routes": ["all"],
-                "sw_sector": str(n.get("cluster", "宏观")),
-                "etf_symbol": str(n.get("etf_symbol", "")),
-                "quote_label": str(n.get("quote_label", "")),
-                "live_quote": live_q,
-                "role": str(n.get("role", "")),
-                "spot_ref": str(n.get("quote_label", "")),
-                "inventory_cycle": "",
-                "lead_time_note": "",
-            }
-        )
+        etf_sym = str(n.get("etf_symbol", ""))
+        live_q = _resolve_live_quote(quotes_map, quote_key=q_key, etf_symbol=etf_sym)
+        node_obj = {
+            "id": str(n["id"]),
+            "name": str(n["name"]),
+            "short_name": str(n.get("short_name", n["name"])),
+            "tier": str(n.get("tier", "sector")),
+            "cluster": str(n.get("cluster", "宏观")),
+            "x": float(n.get("x", 680)),
+            "y": float(n.get("y", 340)),
+            "routes": ["all"],
+            "sw_sector": str(n.get("cluster", "宏观")),
+            "etf_symbol": etf_sym,
+            "quote_label": str(n.get("quote_label", "")),
+            "live_quote": live_q,
+            "l0_quote_hint": "",
+            "linked_chains": [],
+            "role": str(n.get("role", "")),
+            "spot_ref": str(n.get("quote_label", "")),
+            "inventory_cycle": "",
+            "lead_time_note": "",
+        }
+        base_nodes.append(node_obj)
+        node_by_id[node_obj["id"]] = node_obj
 
     base_edges = [
         {
@@ -617,15 +641,29 @@ def collect_macro_map_dataset(
     l1_by_id = {f.event_id: f for f in store.iter_l1(date_from=date_from, date_to=date_to)}
 
     candidates: list[dict[str, Any]] = []
+    latest_l0_hint: dict[str, tuple[str, str]] = {}
     scanned = 0
     for ev in l0_list:
         fact = l1_by_id.get(ev.event_id)
-        if fact is None or fact.is_noise:
+        if fact is None:
             continue
-        scanned += 1
         if max_publish_lag_hours > 0 and publish_lag_hours(ev) > max_publish_lag_hours:
             continue
 
+        # Even pure-price L0 flashes marked is_noise=True can provide verified PIT spot price hints
+        if fact.is_noise:
+            raw_txt = f"{ev.title} {ev.snippet[:160]}"
+            for m in matchers:
+                pats = price_hint_res.get(m.node_id, [])
+                if pats and m.matches(raw_txt):
+                    found_h = _extract_price_hints(raw_txt, pats)
+                    if found_h:
+                        prev = latest_l0_hint.get(m.node_id)
+                        if prev is None or ev.captured_at >= prev[0]:
+                            latest_l0_hint[m.node_id] = (ev.captured_at, found_h[0])
+            continue
+
+        scanned += 1
         match_text = _match_text_for_event(ev, fact)
         matched_nodes = [m.node_id for m in matchers if m.matches(match_text)]
         if not matched_nodes:
@@ -676,6 +714,10 @@ def collect_macro_map_dataset(
             }
         )
 
+    for nid, (_ts, hint_val) in latest_l0_hint.items():
+        if nid in node_by_id:
+            node_by_id[nid]["l0_quote_hint"] = hint_val
+
     deduped, dedup_merged = _dedup_matched_events(candidates)
     daily_frames, session_frames = _build_frames(deduped, selected_dates)
     macro_cnt = sum(1 for e in deduped if not e["is_company_routine"])
@@ -707,9 +749,11 @@ def collect_sw_industry_dataset(
     sector_map: SectorMap | None = None,
     max_days: int = 30,
     max_publish_lag_hours: float = 48.0,
+    quotes: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build 31-industry constellation synced 1:1 with Sentiment v2 (`docs/index.html`)."""
     smap = sector_map or SectorMap.load()
+    quotes_map = quotes if quotes is not None else load_macro_quotes_snapshot(store)
     all_dates = sorted(store.list_dates("l0"))
 
     # Disjoint clockwise placement of all 31 industries across alternating outer/inner rings around (680, 340)
@@ -738,7 +782,9 @@ def collect_sw_industry_dataset(
             "sw_sector": "宏观与全市场",
             "etf_symbol": "510300.SH",
             "quote_label": "沪深300 / 全市场",
-            "live_quote": None,
+            "live_quote": _resolve_live_quote(quotes_map, quote_key="CSI300", etf_symbol="510300.SH"),
+            "l0_quote_hint": "",
+            "linked_chains": [],
             "sentiment_sync": None,
             "role": "全市场宏观政策、利率汇率、地缘与流动性总枢纽，与情绪看板同步计算并向 31 个一级行业辐射定价影响。",
             "spot_ref": "全市场宏观基准",
@@ -775,7 +821,9 @@ def collect_sw_industry_dataset(
             "sw_sector": sec_name,
             "etf_symbol": sec_def.etf_symbol,
             "quote_label": f"基准 ETF {sec_def.etf_symbol}" if sec_def.etf_symbol else "",
-            "live_quote": None,
+            "live_quote": _resolve_live_quote(quotes_map, etf_symbol=sec_def.etf_symbol),
+            "l0_quote_hint": "",
+            "linked_chains": [],
             "sentiment_sync": None,
             "role": f"{cluster_name}板块 · 基准 ETF {sec_def.etf_symbol or '-'}，与情绪看板共享同一套规则（rules/sentiment_v1.toml）实时同步方向与强度。",
             "spot_ref": f"ETF {sec_def.etf_symbol}" if sec_def.etf_symbol else sec_name,
@@ -955,7 +1003,20 @@ def collect_tracker_dataset(
     matchers = [compile_node_matcher(n) for n in nodes_cfg]
     all_dates = sorted(store.list_dates("l0"))
 
-    chain_quote_keys = {"brent_crude": "BRENT", "thermal_coal": "COAL"}
+    chain_quote_keys = {
+        "brent_crude": "BRENT",
+        "thermal_coal": "COAL",
+        "us_ngl_ethane": "LPG_FUT",
+        "vlcc_shipping": "SCFI",
+        "cnooc": "SC_CRUDE",
+        "oil_refining": "SC_CRUDE",
+        "pdh_propane": "LPG_FUT",
+        "spot_pp": "PP_FUT",
+        "spot_pe": "PE_FUT",
+        "spot_abs": "EB_FUT",
+        "spot_pvc": "PVC_FUT",
+        "spot_pta": "PTA_FUT",
+    }
     default_icon = "💻" if "tech" in str(cfg.get("id", "")).lower() else "🛢️"
 
     def _edge_label(e: dict[str, Any]) -> str:
@@ -965,8 +1026,12 @@ def collect_tracker_dataset(
         return _RELATION_LABEL_MAP.get(str(e.get("relation", "cost_push")), "上下游传导")
 
     def _node_schema(n: dict[str, Any]) -> dict[str, Any]:
+        nid = str(n["id"])
+        q_key = str(n.get("quote_key", "") or chain_quote_keys.get(nid, ""))
+        etf_sym = str(n.get("etf_symbol", ""))
+        live_q = _resolve_live_quote(quotes_map, quote_key=q_key, etf_symbol=etf_sym)
         obj: dict[str, Any] = {
-            "id": str(n["id"]),
+            "id": nid,
             "name": str(n["name"]),
             "short_name": str(n.get("short_name", n["name"])),
             "sw_sector": str(n.get("sw_sector", "")),
@@ -977,15 +1042,21 @@ def collect_tracker_dataset(
             "kind": str(n.get("kind", "")),
             "routes": list(n.get("routes", ["all"])),
             "symbol": str(n.get("symbol", "")),
-            "etf_symbol": str(n.get("etf_symbol", "")),
+            "etf_symbol": etf_sym,
             "spot_ref": str(n.get("spot_ref", "")),
-            "quote_label": str(n.get("symbol", "")),
-            "live_quote": quotes_map.get(chain_quote_keys.get(str(n["id"]), "")),
+            "quote_label": str(n.get("symbol", "") or q_key),
+            "live_quote": live_q,
+            "l0_quote_hint": "",
             "unit": str(n.get("unit", "")),
             "pricing_power": float(n.get("pricing_power", 0.5)),
             "lead_time_note": str(n.get("lead_time_note", "")),
             "inventory_cycle": str(n.get("inventory_cycle", "")),
             "role": str(n.get("role", "")),
+            "bottleneck": str(n.get("bottleneck", "")),
+            "cost_share": str(n.get("cost_share", "")),
+            "global_players": [str(x) for x in n.get("global_players", [])],
+            "cn_players": [str(x) for x in n.get("cn_players", [])],
+            "track_metrics": [str(x) for x in n.get("track_metrics", [])],
             "watch_points": list(n.get("watch_points", [])),
             "regime_notes": dict(n.get("regime_notes", {})),
         }
@@ -994,11 +1065,36 @@ def collect_tracker_dataset(
             obj["y"] = float(n["y"])
         return obj
 
+    raw_intro = cfg.get("intro")
+    intro_schema: dict[str, Any] = {}
+    if isinstance(raw_intro, dict):
+        intro_schema = {
+            "tagline": str(raw_intro.get("tagline", "")),
+            "summary": str(raw_intro.get("summary", "")),
+            "value_chain_flow": str(raw_intro.get("value_chain_flow", "")),
+            "core_bottlenecks": [str(x) for x in raw_intro.get("core_bottlenecks", [])],
+            "key_drivers": [
+                {
+                    "title": str(d.get("title", "")),
+                    "desc": str(d.get("desc", "")),
+                    "watch_signal": str(d.get("watch_signal", "")),
+                }
+                for d in raw_intro.get("key_drivers", [])
+                if isinstance(d, dict)
+            ],
+        }
+
     base_schema: dict[str, Any] = {
         "id": str(cfg.get("id", "crude_oil_plastics")),
         "kind": "chain",
         "icon": str(cfg.get("icon", default_icon)),
         "version": str(cfg.get("version", "tracker-v1")),
+        "category_id": str(cfg.get("category_id", "general")),
+        "category": str(cfg.get("category", cfg.get("commodity_group", "专题产业链"))),
+        "category_icon": str(cfg.get("category_icon", cfg.get("icon", default_icon))),
+        "featured_anchor": str(cfg.get("featured_anchor", "")),
+        "parent_macro_nodes": [str(x) for x in cfg.get("parent_macro_nodes", [])],
+        "parent_sectors": [str(x) for x in cfg.get("parent_sectors", [])],
         "name": str(cfg.get("name", "能源化工专题链")),
         "short_name": str(cfg.get("short_name", "能源化工链")),
         "commodity_group": str(cfg.get("commodity_group", "能源化工")),
@@ -1006,6 +1102,7 @@ def collect_tracker_dataset(
         "reference_market": str(cfg.get("reference_market", "")),
         "default_route": str(cfg.get("default_route", "all")),
         "default_hide_quiet": False,
+        "intro": intro_schema,
         "stages": [
             {
                 "index": int(s.get("index", 0)),
@@ -1553,6 +1650,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="grp">
         <a class="nav-btn" href="./index.html">📊 情绪看板</a>
         <span class="nav-btn primary">🧭 宏观节点星图</span>
+        <a class="nav-btn" href="./chains.html">🧬 产业链专题库</a>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色星图">🌓</button>
       </div>
     </header>
@@ -1563,6 +1661,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="hero-sub">
         <span id="header-sub"></span>
         <span class="hero-chip">🧭 确定性影响权重 · 严格 PIT</span>
+        <a id="hero-chain-cta" class="nav-btn" href="./chains.html" style="padding:3px 11px;font-size:12px;display:none;"></a>
       </div>
     </section>
 
@@ -1863,6 +1962,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         byNode[n.id] = {
           node: n,
           events: [],
+          allInRangeEvents: [],
           priceHints: [],
           rawTotal: 0,
           bullW: 0,
@@ -1871,10 +1971,16 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         };
       }
 
+      for (const ev of inRange) {
+        for (const nid of ev.matched_nodes) {
+          if (byNode[nid]) byNode[nid].allInRangeEvents.push(ev);
+        }
+      }
+
       const isQuantHint = h => /[%$点桶元美元吉瓦GW]|利率|收益率|指数/.test(h);
       for (const ev of events) {
         const w = Number(ev.impact_weight) || 10;
-        const perNode = ev.price_hints_by_node || null;
+        const perNode = (ev.price_hints_by_node && Object.keys(ev.price_hints_by_node).length > 0) ? ev.price_hints_by_node : null;
         for (const nid of ev.matched_nodes) {
           const st = byNode[nid];
           if (!st) continue;
@@ -1894,11 +2000,16 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       for (const st of Object.values(byNode)) {
         st.events.sort((a, b) => (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at));
+        st.allInRangeEvents.sort((a, b) => (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at));
         const useSync = v.kind === "industry" && isLatestCum && Boolean(st.node.sentiment_sync);
         st.impact = summarizeNodeImpact(st, useSync);
+        // When an industry node is lit via Sentiment v2 sync but only has company filings in-range, surface them cleanly
+        if (st.events.length === 0 && st.impact.score > 0 && st.allInRangeEvents.length > 0) {
+          st.events = st.allInRangeEvents;
+        }
         st.priceHints.sort((a, b) => (isQuantHint(b) ? 1 : 0) - (isQuantHint(a) ? 1 : 0));
         st.priceHints = st.priceHints.slice(0, 2);
-        // Resolve honest macro price text (live quote > PIT news mention > Sentiment v2 sync > empty)
+        // Resolve honest macro price text (live quote > PIT news mention > L0 flash quote > Sentiment v2 sync > empty)
         if (st.node.live_quote && st.node.live_quote.price != null) {
           const lq = st.node.live_quote;
           const pctStr = lq.change_pct != null ? ` (${lq.change_pct >= 0 ? "+" : ""}${lq.change_pct}%)` : "";
@@ -1907,6 +2018,9 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         } else if (st.priceHints.length > 0) {
           st.priceDisplay = st.priceHints.join(" · ");
           st.priceSource = "当期新闻提及参考";
+        } else if (st.node.l0_quote_hint) {
+          st.priceDisplay = st.node.l0_quote_hint;
+          st.priceSource = "快讯现货参考";
         } else if (useSync && st.node.sentiment_sync && st.node.sentiment_sync.total > 0) {
           const ss = st.node.sentiment_sync;
           const netStr = `${ss.net >= 0 ? "+" : ""}${ss.net}`;
@@ -2177,6 +2291,10 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const evHtml = topEvs.length
         ? topEvs.map(e => `<div class="hc-ev"><span class="mono muted" style="font-size:11px;margin-right:5px;">${esc(e.captured_at.slice(5, 16).replace("T"," "))}</span>${esc(e.summary)}</div>`).join("")
         : `<div class="muted" style="font-size:12px;">当前时间窗暂无直接宏观催化。</div>`;
+      const linked = st.node.linked_chains || [];
+      const chainHint = linked.length
+        ? `<div style="font-size:11.5px;color:var(--accent);font-weight:700;padding-top:4px;border-top:1px dashed var(--border);">🧬 含专属产业链子页：${linked.map(c => esc(c.short_name)).join(" · ")}（点击进入）</div>`
+        : "";
       card.innerHTML = `
         <div class="row" style="gap:6px;">
           <strong style="font-size:14px;">${esc(st.node.name)}</strong>
@@ -2184,7 +2302,8 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
         ${priceHtml}
         <div style="display:flex;flex-direction:column;gap:6px;">${evHtml}</div>
-        <div class="muted" style="font-size:11px;border-top:1px solid var(--border);padding-top:6px;">点击节点锁定完整明细与上下游跳转 · 按住可拖拽</div>
+        ${chainHint}
+        <div class="muted" style="font-size:11px;border-top:1px solid var(--border);padding-top:6px;">点击节点锁定完整明细、产业链专页与上下游跳转 · 按住可拖拽</div>
       `;
       card.classList.add("show");
       card.setAttribute("aria-hidden", "false");
@@ -2237,10 +2356,34 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       stEl.textContent = st.impact.score > 0 ? `影响权重 ${st.impact.signedLabel} · ${st.impact.regime}` : "静默";
       document.getElementById("insp-sub").textContent = `${n.cluster || ""}${n.etf_symbol ? ` · 参考 ETF ${n.etf_symbol}` : ""}`;
 
+      const linkedChains = n.linked_chains || [];
+      const linkedHtml = linkedChains.length ? `
+        <div style="padding:10px 12px;border-radius:12px;background:var(--accent-soft);border:1px solid var(--border-strong);display:flex;flex-direction:column;gap:7px;">
+          <div style="font-size:12px;font-weight:800;color:var(--accent);">🧬 深入特定产业链专页（深度拆解与百科）</div>
+          <div class="jump-chips">
+            ${linkedChains.map(c => `<a class="nav-btn primary" href="${esc(c.page_href)}" style="padding:5px 11px;font-size:12px;">${esc(c.icon)} ${esc(c.short_name)}专页 →</a>`).join("")}
+          </div>
+        </div>
+      ` : (view.kind === "chain" ? `
+        <div style="display:flex;justify-content:flex-end;">
+          <a class="nav-btn primary" href="./chains/${esc(view.id)}.html" style="padding:5px 11px;font-size:12px;">📖 打开「${esc(view.short_name)}」完整百科专页 →</a>
+        </div>
+      ` : "");
+
+      const encyHtml = (n.bottleneck || (n.global_players && n.global_players.length) || (n.cn_players && n.cn_players.length)) ? `
+        <div style="padding:9px 11px;border-radius:11px;background:var(--paper);border:1px solid var(--border);display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-2);">
+          ${n.bottleneck ? `<div><strong style="color:var(--text);">🔒 核心壁垒：</strong>${esc(n.bottleneck)}</div>` : ""}
+          ${(n.global_players && n.global_players.length) ? `<div><strong style="color:var(--text);">🌍 全球代表：</strong>${esc(n.global_players.join(" · "))}</div>` : ""}
+          ${(n.cn_players && n.cn_players.length) ? `<div><strong style="color:var(--text);">🇨🇳 国内映射：</strong>${esc(n.cn_players.join(" · "))}</div>` : ""}
+        </div>
+      ` : "";
+
       document.getElementById("insp-body").innerHTML = `
         ${st.priceDisplay ? `<div class="hc-price"><span class="muted">${esc(st.priceSource)}</span><strong class="mono" style="color:var(--accent);">${esc(st.priceDisplay)}</strong></div>` : ""}
+        ${linkedHtml}
         ${n.sentiment_sync ? `<div style="display:flex;justify-content:flex-end;"><a class="nav-btn" href="./index.html" style="padding:4px 10px;font-size:11.5px;">📊 打开情绪看板对照完整打分 →</a></div>` : ""}
         <div style="font-size:12.5px;color:var(--text-2);line-height:1.55;">${esc(n.role)}</div>
+        ${encyHtml}
         <div>
           <div class="insp-sec-title">上游传导来源（点击跳转节点）</div>
           <div class="jump-chips">
@@ -2405,6 +2548,20 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       state.comp = computeState();
       const { view, frames, idx, frame, events, routineHidden, ranked } = state.comp;
       document.getElementById("header-sub").textContent = `${view.name} · 活跃节点 ${ranked.length}/${view.nodes.length} · 更新于 ${BUNDLE.generated_at.slice(0, 16).replace("T"," ")}`;
+      const cta = document.getElementById("hero-chain-cta");
+      if (cta) {
+        if (view.kind === "chain") {
+          cta.href = `./chains/${encodeURIComponent(view.id)}.html`;
+          cta.textContent = `📖 打开「${view.short_name || view.name}」深度介绍与百科专页 →`;
+          cta.style.display = "inline-flex";
+        } else if ((BUNDLE.chains || []).length > 0) {
+          cta.href = "./chains.html";
+          cta.textContent = `🧬 浏览 ${BUNDLE.chains.length} 大特定产业链专页 →`;
+          cta.style.display = "inline-flex";
+        } else {
+          cta.style.display = "none";
+        }
+      }
       document.getElementById("gran-daily").classList.toggle("active", state.gran === "daily");
       document.getElementById("gran-session").classList.toggle("active", state.gran === "session");
       document.getElementById("win-frame").classList.toggle("active", state.win === "frame");
@@ -2599,6 +2756,14 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
     } catch (_) {}
 
+    try {
+      const reqView = new URLSearchParams(window.location.search).get("view");
+      if (reqView) {
+        const hitIdx = (BUNDLE.views || []).findIndex(v => v.id === reqView);
+        if (hitIdx >= 0) state.viewIdx = hitIdx;
+      }
+    } catch (_) {}
+
     initView();
     bindMapInteractions();
     renderAll();
@@ -2615,7 +2780,9 @@ def build_path_tracker(
     max_days: int = 30,
     max_publish_lag_hours: float = 48.0,
 ) -> dict[str, Any]:
-    """Generate standalone zero-CDN universal macro & industry interactive node map HTML."""
+    """Generate standalone zero-CDN universal macro/industry map + chain directory & subpages."""
+    from event_radar.chain_pages import build_chain_catalog_meta, build_chain_pages
+
     quotes = load_macro_quotes_snapshot(store)
     macro_ds = collect_macro_map_dataset(
         store=store,
@@ -2627,6 +2794,7 @@ def build_path_tracker(
         store=store,
         max_days=max_days,
         max_publish_lag_hours=max_publish_lag_hours,
+        quotes=quotes,
     )
 
     rule_files = [rules_path] if rules_path else discover_tracker_rule_files()
@@ -2644,6 +2812,28 @@ def build_path_tracker(
             quotes=quotes,
         )
         chains_payload.append(ds)
+
+    # Wire contextual specific-chain subpage links onto Macro Hub & SW31 Industry nodes
+    catalog_meta = build_chain_catalog_meta(chains_payload)
+    by_macro_node: dict[str, list[dict[str, str]]] = defaultdict(list)
+    by_sw_sector: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for item in catalog_meta:
+        link_ref = {
+            "id": item["id"],
+            "icon": item["icon"],
+            "short_name": item["short_name"],
+            "category": item["category"],
+            "page_href": item["page_href"],
+        }
+        for mn in item.get("parent_macro_nodes", []):
+            by_macro_node[mn].append(link_ref)
+        for sec in item.get("parent_sectors", []):
+            by_sw_sector[sec].append(link_ref)
+
+    for node in macro_ds.get("nodes", []):
+        node["linked_chains"] = by_macro_node.get(str(node["id"]), [])
+    for node in sw_ds.get("nodes", []):
+        node["linked_chains"] = by_sw_sector.get(str(node.get("sw_sector", "")), [])
 
     views_payload = [macro_ds, sw_ds, *chains_payload]
     generated_at = now_utc8_iso()
@@ -2670,6 +2860,12 @@ def build_path_tracker(
     if not nojekyll_path.exists():
         nojekyll_path.write_text("", encoding="utf-8")
 
+    chain_pages_info = build_chain_pages(
+        store=store,
+        chains_payload=chains_payload,
+        quotes_count=len(quotes),
+    )
+
     primary = chains_payload[0]
     return {
         "views_count": len(views_payload),
@@ -2677,6 +2873,9 @@ def build_path_tracker(
         "macro_nodes": len(macro_ds["nodes"]),
         "macro_events_count": macro_ds["stats"]["events_count"],
         "chains_count": len(chains_payload),
+        "chain_subpages": chain_pages_info["subpages_count"],
+        "chain_subpage_ids": chain_pages_info["subpage_ids"],
+        "quotes_loaded": len(quotes),
         "primary_chain_id": primary["id"],
         "version": primary["version"],
         "nodes": len(primary["nodes"]),
@@ -2689,5 +2888,6 @@ def build_path_tracker(
         "session_frames": len(primary["session_frames"]),
         "views_tracker": str(views_path),
         "pages_tracker": str(docs_path),
+        "pages_chains_index": chain_pages_info["chains_index"],
         "bytes": len(html_content.encode("utf-8")),
     }

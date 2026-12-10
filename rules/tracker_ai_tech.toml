@@ -4,12 +4,44 @@
 id = "ai_tech_chain"
 icon = "💻"
 version = "tracker-v1"
+category_id = "tech_ai"
+category = "科技与 AI 算力"
+category_icon = "💻"
+featured_anchor = "AI 全景 · 大模型 · 具身智能"
+parent_macro_nodes = ["ai_tech_semi", "us_global_equities"]
+parent_sectors = ["电子", "通信", "计算机", "机械设备", "传媒", "汽车"]
 name = "科技与 AI 算力链（芯片/设备 → 算力基建 → 大模型 → 终端与具身应用）"
 short_name = "科技与 AI 链"
 commodity_group = "科技与 AI 算力"
 subtitle = "覆盖全球与国内半导体设备/晶圆、GPU/ASIC、HBM存储、光模块CPO、AIDC液冷供电、前沿/国产大模型、人形机器人、智能驾驶与出口管制全链路"
-reference_market = "全球科技与半导体供应链基准"
+reference_market = "费城半导体 SOX / NVDA / TSM / AAPL / A股电子·通信·计算机·机器人 ETF"
 default_route = "all"
+
+[intro]
+tagline = "从底层硅片算力到前沿大模型、再到人形机器人与智能终端的泛科技产业全景图"
+summary = "与聚焦英伟达硬件供应链的「英伟达 AI 算力链」互补，本全景链横向打通全球与中国泛科技主线：覆盖上游半导体设备/晶圆/GPU/HBM、中游光模块/服务器/AIDC电力基建、核心海外与国产大模型云生态，以及下游 AI 手机/PC 端侧硬件、人形机器人具身智能、智能驾驶、数字人应用与网安量子前沿。"
+value_chain_flow = "晶圆与设备 / AI算力芯片 / HBM存储 → 光模块CPO / AI服务器 / AIDC液冷供电 → 海外前沿大模型 & 国产模型云算力 → 端侧AI硬件 / 人形机器人 / 智能驾驶 / AI应用 → 出口管制与网安量子"
+core_bottlenecks = [
+  "上游算力供给与自主可控：先进制程、HBM 存储与国产替代设备的突破节奏",
+  "AIDC 电力与散热硬约束：超大型数据中心审批、配套供电与液冷扩容",
+  "大模型商业化与端侧落地：从云端训练走向端侧 AI 手机/PC、人形机器人与企业 Agent 的变现闭环",
+  "合规与安全外生变量：芯片出口管制、AI 立法监管与关键基础设施网络安全"
+]
+
+[[intro.key_drivers]]
+title = "海内外大模型迭代与推理成本下降"
+desc = "OpenAI、Anthropic、Google 与 DeepSeek/通义/豆包等持续迭代，低成本推理加速应用与具身智能普及。"
+watch_signal = "重磅模型发布、API 推理降价幅度与云厂 AI 业务增速"
+
+[[intro.key_drivers]]
+title = "人形机器人与端侧 AI 硬件量产落地"
+desc = "世界模型与物理智能体赋能人形机器人进入工厂实训；苹果/安卓 AI 手机与智能眼镜催化消费电子换机。"
+watch_signal = "人形机器人量产订单与关键零部件进度、AI 手机/眼镜新品出货"
+
+[[intro.key_drivers]]
+title = "全球半导体周期与国产替代"
+desc = "费城半导体 SOX、台积电先进制程稼动率、存储涨价周期与国内晶圆厂扩产招标共振。"
+watch_signal = "SOX 指数、DRAM/NAND 合约价、国内半导体设备招标"
 
 # ==================== 1. 五大产业阶段 ====================
 
@@ -110,8 +142,13 @@ order = 0
 x = 165
 y = 165
 routes = ["all", "compute", "domestic_sec"]
+quote_key = "TSM"
 etf_symbol = "512480.SH"
 role = "半导体制造最上游瓶颈：覆盖 EUV/DUV 光刻机、晶圆代工先进制程（台积电/中芯）与国产半导体设备替代。"
+bottleneck = "EUV 光刻机独家供给与 3nm/2nm 先进制程及 CoWoS 产能紧张。"
+global_players = ["台积电 TSMC", "ASML", "应用材料 AMAT", "东京电子 TEL"]
+cn_players = ["中芯国际", "北方华创", "中微公司", "拓荆科技"]
+track_metrics = ["台积电月度营收与资本开支", "ASML EUV 订单额", "国产设备招标量"]
 keywords = [
   "光刻机", "晶圆", "晶圆代工", "asml", "台积电", "tsmc", "中芯国际", "北方华创",
   "先进制程", "半导体设备", "硅片", "光刻胶", "foundry", "lithography", "wafer"
@@ -130,8 +167,13 @@ order = 1
 x = 165
 y = 340
 routes = ["all", "compute", "domestic_sec"]
+quote_key = "NVDA"
 etf_symbol = "512480.SH"
 role = "全球算力定价总锚：涵盖英伟达 GPU、博通/谷歌 TPU 等定制 ASIC 及国产昇腾/寒武纪算力芯片。"
+bottleneck = "CUDA 生态护城河、先进制程配额与定制 ASIC 架构迭代。"
+global_players = ["NVIDIA 英伟达", "AMD", "博通 Broadcom (定制ASIC)", "谷歌 TPU"]
+cn_players = ["华为昇腾", "寒武纪", "海光信息", "景嘉微"]
+track_metrics = ["NVIDIA 数据中心营收", "Blackwell/Rubin 交付进度", "国产算力卡招标份额"]
 keywords = [
   "英伟达", "nvidia", "blackwell", "gb200", "gb300", "rubin", "h200", "h20", "b200",
   "ai芯片", "算力芯片", "寒武纪", "昇腾", "海光信息", "博通", "broadcom", "amd",
@@ -151,8 +193,13 @@ order = 2
 x = 165
 y = 515
 routes = ["all", "compute"]
+quote_key = "MU"
 etf_symbol = "512480.SH"
 role = "AI 推理与训练的核心内存瓶颈：HBM3E/HBM4 高带宽内存、DRAM/NAND 合约价周期与先进封装 CoWoS。"
+bottleneck = "HBM3E/HBM4 堆叠良率与产能锁单周期，决定 AI 芯片显存带宽上限。"
+global_players = ["SK 海力士", "美光 Micron", "三星电子"]
+cn_players = ["兆易创新", "澜起科技", "长鑫存储", "江波龙", "雅克科技"]
+track_metrics = ["DRAM/NAND 季度合约价", "HBM 产能稼动率与良率"]
 keywords = [
   "hbm", "hbm3", "hbm4", "sk海力士", "海力士", "美光", "micron", "三星存储",
   "存储芯片", "dram", "nand", "闪存", "内存涨价", "cowos", "先进封装", "长鑫", "兆易创新"
@@ -171,8 +218,13 @@ order = 0
 x = 455
 y = 155
 routes = ["all", "compute"]
+quote_key = "ETF_515880.SH"
 etf_symbol = "515880.SH"
 role = "超大规模 GPU 集群的高速通信动脉：800G/1.6T 光模块、硅光 CPO 共封装光学、高速铜缆与光芯片。"
+bottleneck = "EML/CW 高端光芯片紧缺与 1.6T / 硅光方案良率爬坡。"
+global_players = ["Coherent", "Lumentum", "安费诺 Amphenol"]
+cn_players = ["中际旭创", "新易盛", "天孚通信", "沃尔核材", "光迅科技"]
+track_metrics = ["800G/1.6T 光模块出货指引", "CPO 共封装光学商用进度"]
 keywords = [
   "光模块", "cpo", "800g", "1.6t", "中际旭创", "新易盛", "天孚通信",
   "高速铜缆", "硅光", "光通信", "光芯片", "交换机", "optical transceiver"
@@ -191,8 +243,13 @@ order = 1
 x = 455
 y = 340
 routes = ["all", "compute"]
+quote_key = "SMCI"
 etf_symbol = "512720.SH"
 role = "从芯片到集群的整机集成中枢：AI 服务器 ODM/OEM、液冷机柜、高速 PCB 与跨境服务器供应链合规。"
+bottleneck = "L11 级整机柜系统集成测试、高速 PCB 供给与跨境合规交付。"
+global_players = ["鸿海/工业富联", "广达", "超微电脑 SMCI", "戴尔 Dell"]
+cn_players = ["工业富联", "浪潮信息", "中科曙光", "沪电股份", "胜宏科技"]
+track_metrics = ["台厂 ODM 月度营收", "AI 服务器整机柜交付节拍"]
 keywords = [
   "ai服务器", "人工智能服务器", "计算机服务器", "工业富联", "浪潮信息", "中科曙光",
   "超微", "supermicro", "megaspeed", "戴尔ai", "服务器机柜", "ai server", "服务器pcb"
@@ -211,8 +268,13 @@ order = 2
 x = 455
 y = 525
 routes = ["all", "compute"]
+quote_key = "VRT"
 etf_symbol = "516160.SH"
 role = "算力扩张的物理硬约束：超大型 AI 数据中心建设、液冷散热系统、配套电力/核电/燃气轮机供电与审批政策。"
+bottleneck = "120kW+ 高密机柜散热强制液冷化，叠加海外电网并网与电力扩容审批周期。"
+global_players = ["维谛技术 Vertiv", "施耐德电气", "伊顿 Eaton", "台达电"]
+cn_players = ["英维克", "申菱环境", "麦格米特", "润泽科技", "科华数据"]
+track_metrics = ["新建 AIDC 液冷渗透率", "数据中心电力/燃气轮机审批进度"]
 keywords = [
   "ai数据中心", "智算中心", "算力中心", "aidc", "液冷", "算力电力",
   "数据中心建设", "数据中心供电", "data center", "ai infrastructure"
@@ -231,8 +293,13 @@ order = 0
 x = 755
 y = 215
 routes = ["all", "compute", "embodied"]
+quote_key = "MSFT"
 etf_symbol = "513100.SH"
 role = "全球 AI 技术迭代与算力资本开支的源头：OpenAI、Anthropic、Google DeepMind、xAI、Meta 等模型发布与商业化。"
+bottleneck = "前沿模型推理商业化 ROI 与多模态/长程 Agent 能力突破。"
+global_players = ["OpenAI", "Anthropic", "Google DeepMind", "xAI", "Meta AI"]
+cn_players = ["纳指科技/海外云生态映射 (513100.SH)"]
+track_metrics = ["北美四大云厂季度 Capex", "前沿模型 ARR 商业化收入"]
 keywords = [
   "openai", "anthropic", "claude", "deepmind", "gemini", "xai", "grok",
   "gpt-5", "gpt-4", "llama", "meta ai", "sora", "前沿大模型", "基础模型"
@@ -251,8 +318,13 @@ order = 1
 x = 755
 y = 465
 routes = ["all", "compute", "embodied", "domestic_sec"]
+quote_key = "ETF_512720.SH"
 etf_symbol = "512720.SH"
 role = "国内 AI 生态与云厂商 Capex 引擎：DeepSeek、通义、豆包、智谱、开源世界模型及国内云计算/算力租赁平台。"
+bottleneck = "国产算力卡软件栈适配效率与国内云厂 AI 资本开支兑现。"
+global_players = ["开源大模型全球开发者生态"]
+cn_players = ["DeepSeek", "阿里云", "腾讯云", "字节火山引擎", "华为云", "科大讯飞", "金山办公"]
+track_metrics = ["国内头部云厂季度 Capex", "开源模型 API Token 调用增速"]
 keywords = [
   "deepseek", "通义千问", "豆包", "智谱", "kimi", "国产大模型", "开源模型",
   "世界模型", "阿里云", "腾讯云", "华为云", "火山引擎", "云计算", "算力租赁", "人工智能"
@@ -271,8 +343,13 @@ order = 0
 x = 1045
 y = 135
 routes = ["all", "embodied"]
+quote_key = "AAPL"
 etf_symbol = "512480.SH"
 role = "消费电子换机周期催化：苹果/安卓 AI 手机、AI PC、智能眼镜 XR、鸿蒙生态与果链核心部件。"
+bottleneck = "端侧小模型杀手级场景能否点燃存量手机/PC 换机潮与眼镜轻量化。"
+global_players = ["Apple 苹果", "Meta Ray-Ban", "高通 Qualcomm"]
+cn_players = ["立讯精密", "蓝思科技", "歌尔股份", "鹏鼎控股", "领益智造", "恒玄科技"]
+track_metrics = ["全球智能手机与 AI 眼镜季度出货量", "苹果新品备货指引"]
 keywords = [
   "ai手机", "aipc", "ai pc", "ai眼镜", "端侧ai", "苹果", "apple", "iphone",
   "macbook", "鸿蒙", "折叠屏", "消费电子", "果链", "可穿戴"
@@ -291,8 +368,13 @@ order = 1
 x = 1045
 y = 300
 routes = ["all", "embodied"]
+quote_key = "ETF_159886.SZ"
 etf_symbol = "159886.SZ"
 role = "AI 从数字世界走向物理世界的最大增量载体：人形机器人整机、具身世界模型、灵巧手、丝杠与减速器。"
+bottleneck = "具身大模型泛化操作能力、行星滚柱丝杠/力传感器降本与万台级量产。"
+global_players = ["Tesla Optimus", "Figure AI", "波士顿动力"]
+cn_players = ["宇树科技", "优必选", "三花智控", "拓普集团", "绿的谐波", "鸣志电器", "北特科技"]
+track_metrics = ["头部整机厂年度量产交付台数", "核心关节总成单机成本下降曲线"]
 keywords = [
   "人形机器人", "具身智能", "物理智能体", "宇树", "optimus", "机器人",
   "灵巧手", "行星滚柱丝杠", "谐波减速器", "大晓机器人", "humanoid robot", "embodied ai"
@@ -311,8 +393,13 @@ order = 2
 x = 1045
 y = 460
 routes = ["all", "embodied"]
+quote_key = "TSLA"
 etf_symbol = "516110.SH"
 role = "高阶端到端智驾落地与商业闭环：L3/L4 自动驾驶、Robotaxi、智能网联汽车险种与激光雷达/域控制器。"
+bottleneck = "端到端智驾安全接管率、L3/L4 法规准入与激光雷达规模化降本。"
+global_players = ["Tesla FSD", "Waymo", "Mobileye"]
+cn_players = ["华为乾崑智驾", "比亚迪天神之眼", "德赛西威", "速腾聚创", "禾赛科技"]
+track_metrics = ["高阶智驾新车标配渗透率", "L3 准入与 Robotaxi 商业化运营规模"]
 keywords = [
   "智能驾驶", "自动驾驶", "高阶智驾", "智驾", "智能网联", "fsd", "robotaxi",
   "无人驾驶", "激光雷达", "车端ai", "autonomous driving", "waymo"
@@ -331,8 +418,13 @@ order = 3
 x = 1045
 y = 595
 routes = ["all", "embodied"]
+quote_key = "ETF_512980.SH"
 etf_symbol = "512980.SH"
 role = "软件与应用层变现主线：AI Agent 智能体、数字人国家标准、AI 视频/编程/营销与企业级 SaaS 落地。"
+bottleneck = "B 端企业付费转化率与 C 端爆款 AI 原生应用的留存曲线。"
+global_players = ["Salesforce Agentforce", "Palantir", "AppLovin", "Cursor"]
+cn_players = ["金山办公", "科大讯飞", "昆仑万维", "蓝色光标", "万兴科技"]
+track_metrics = ["AI 订阅付费率与 ARR", "多模态视频/数字人商业化案例"]
 keywords = [
   "数字人", "元宇宙", "ai应用", "ai agent", "智能体", "ai视频", "ai编程",
   "ai营销", "多模态应用", "saas", "copilot"
@@ -351,8 +443,13 @@ order = 0
 x = 1235
 y = 230
 routes = ["all", "compute", "domestic_sec"]
+quote_key = "SOX"
 etf_symbol = "512480.SH"
 role = "全球科技估值与供应链格局的外生政策阀门：美国对华芯片管制、国会 AI 委员会、暂停数据中心法案与反垄断。"
+bottleneck = "地缘科技脱钩规则与各国数据中心/AI 立法节奏。"
+global_players = ["美国商务部 BIS", "欧美 AI 监管机构"]
+cn_players = ["国内自主可控设备/算力替代方向"]
+track_metrics = ["BIS 出口管制清单更新", "AI 监管法案与反垄断裁决"]
 keywords = [
   "出口管制", "芯片禁令", "实体清单", "输华芯片", "人工智能委员会", "ai法案",
   "暂停新建ai数据中心", "芯片法案", "技术封锁", "反垄断调查", "export control", "chip ban"
@@ -371,8 +468,13 @@ order = 1
 x = 1235
 y = 450
 routes = ["all", "domestic_sec"]
+quote_key = "ETF_512720.SH"
 etf_symbol = "512720.SH"
 role = "关键信息基础设施安全与下一代计算范式：国家级网络安全检查、量子计算突破（抗量子加密）与信创自主可控。"
+bottleneck = "量子比特纠错容错率与关键基础设施信创/抗量子密码升级投入。"
+global_players = ["IBM Quantum", "Google Quantum AI", "IonQ", "CrowdStrike"]
+cn_players = ["国盾量子", "启明星辰", "深信服", "奇安信", "三六零"]
+track_metrics = ["逻辑量子比特纠错突破", "国家级网络安全与信创采购预算"]
 keywords = [
   "网络安全", "量子计算", "量子计算机", "量子芯片", "抗量子", "信创", "自主可控",
   "关键设施", "数据安全", "cybersecurity", "quantum computer", "quantum computing"

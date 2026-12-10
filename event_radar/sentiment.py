@@ -364,10 +364,14 @@ def _resolve_sentiment_sectors(
                 for norm in sector_map.normalize_sector_name(tgt, text_hint=text_hint):
                     _add(norm)
 
-    if not sectors and fact.a_share_link_level != "theme_only":
-        direct, supply, _excluded = sector_map.match_text(text_hint)
-        for sec in (*direct, *supply):
-            _add(sec)
+    if not sectors:
+        direct, supply, excluded = sector_map.match_text(text_hint)
+        if fact.a_share_link_level != "theme_only":
+            for sec in (*direct, *supply):
+                _add(sec)
+        elif not excluded:
+            for sec in direct:
+                _add(sec)
 
     if not sectors and (
         fact.event_type == "policy_macro"
