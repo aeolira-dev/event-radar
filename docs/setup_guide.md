@@ -41,9 +41,23 @@
 4. 此后 Actions 将自动按以下节奏无人值守运行（全部错开 `:00/:15/:30/:45` 高峰分钟降低丢包）：
    - **每 15 分钟**（`:07 / :22 / :37 / :52`）采集一次并自动刷新 `views/` 与 `docs/` 面板；
    - **每日 08:28 与 20:28（UTC+8）**触发早晚简报推送。
-5. **可选 · 解决 GitHub 免费 Cron 延迟/冷启动漏跑（0 元 100% 准点）**：
-   - `collect.yml` 已原生支持 `repository_dispatch`（事件类型 `collect` / `digest` / `both`）；
-   - 将仓库内置的 `scripts/cf_worker_cron.js` 粘贴到 **Cloudflare Workers 免费版**，配置环境变量 `GITHUB_REPO` 与 `GITHUB_PAT`（仅需代码仓 `Contents: Read and write`），再添加一个 `*/15 * * * *` Cron Trigger，即可实现全年 0 元、误差 < 3 秒的精准触发。
+5. **推荐 · 解决 GitHub 免费 Cron 延迟/冷启动漏跑（Cloudflare Workers 0 元 100% 准点）**：
+   - `collect.yml` 已原生支持 `repository_dispatch`（事件类型 `collect` / `digest` / `both`，并支持 `client_payload.dry_run` 静默联调）；
+   - 仓库已内置生产级 **Cloudflare Worker 定时调度器**（`scripts/cf_worker_cron.js` + `workers/cron-dispatcher/wrangler.toml`），默认 `CADENCE_MODE = "smart"` 自动对齐 A 股盘中 15 分钟、16:00–17:59 错峰 1 小时、晚间/美股半价 15 分钟、周末 30 分钟，并在每日 `08:30` / `20:30`（UTC+8）固定触发 `both` 早晚简报；同时暴露零密钥泄漏的 `GET /health` 健康检查与可选鉴权 `POST /trigger` 手动联调接口。
+   - **一键部署（Wrangler CLI 或 Cloudflare MCP）**：
+     ```bash
+     # 1. 部署 Worker 并绑定你的代码仓（不要写数据仓）
+     npx wrangler deploy \
+       --config workers/cron-dispatcher/wrangler.toml \
+       --var GITHUB_REPO:<your-github-owner>/event-radar
+
+     # 2. 写入最小权限 GitHub PAT（仅授权代码仓 Contents: Read and write）
+     npx wrangler secret put GITHUB_PAT --config workers/cron-dispatcher/wrangler.toml
+
+     # 3. （可选）写入手动触发口令，启用 POST /trigger 做 dry_run 联调
+     npx wrangler secret put TRIGGER_SECRET --config workers/cron-dispatcher/wrangler.toml
+     ```
+   - 也可以在 Cloudflare Dashboard 直接新建 Worker，粘贴 `scripts/cf_worker_cron.js`，添加 `GITHUB_REPO`（Variable）与 `GITHUB_PAT`（Secret）并绑定 `*/15 * * * *` Cron Trigger。部署后访问 `https://<your-worker>.workers.dev/health` 确认 `configured.github_repo` 与 `configured.github_pat` 均为 `true` 即可全年 0 元、误差 < 3 秒精准触发。
 
 ---
 
