@@ -1,0 +1,1212 @@
+# 物品生产路径跟踪统计大表 · 声明式规则配置（原油 → 塑胶全路径）
+# 设计原则：
+# 1. 零代码跨物品复用：新增 PVC/半导体/锂电/铜铝/农产品，只需新建一份 rules/tracker_<id>.toml；
+# 2. 精准匹配优先：支持 keywords（直接命中）+ context_keywords/context_required（需同现行业上下文）+ exclude_keywords（排噪词），杜绝 PC CPU / 乙烯利 / 泛新闻误匹配；
+# 3. 纯客观结构化归因：零主观涨跌打分，全部信号维度（价格/供给/库存/价差/政策/风险）均由 L0+L1 事实确定性提取。
+
+id = "crude_oil_plastics"
+version = "tracker-v1"
+name = "能源化工链（原油/煤炭 → 工艺路线 → 合成树脂 → 终端制造）"
+short_name = "能源化工链"
+commodity_group = "能源化工与材料"
+subtitle = "以国际原油、国内煤炭与轻烃为成本起点，贯穿四大工艺路线、合成树脂与聚酯链至下游终端制造的宏观级专题图谱"
+reference_market = "EIA / 大商所·郑商所化工期货 / 华东华南基准现货 / 生意社"
+default_route = "all"
+
+# ==================== 1. 五大生产阶段（源头 → 终端）====================
+
+[[stages]]
+index = 0
+id = "feedstock"
+name = "0 · 源头原料与运价锚"
+short_name = "源头锚"
+color = "#f59e0b"
+description = "原油、煤炭、轻烃进口原料与 VLCC 航运成本，决定全链成本底盘与路线替代剪刀差"
+
+[[stages]]
+index = 1
+id = "process"
+name = "1 · 采掘与四大工艺路线"
+short_name = "工艺路线"
+color = "#3b82f6"
+description = "油头大炼化、煤制烯烃 CTO、乙烷裂解 C2、PDH 丙烷脱氢四大工艺产能与盈利博弈"
+
+[[stages]]
+index = 2
+id = "resin"
+name = "2 · 合成树脂与基础化工层"
+short_name = "树脂与聚酯"
+color = "#10b981"
+description = "大宗通用树脂与聚酯主力品种（PP / PE / ABS / PVC / PC·MDI / EVA / PTA）"
+
+[[stages]]
+index = 3
+id = "converter"
+name = "3 · 改性 / 制品 / 化纤胶膜"
+short_name = "中游加工"
+color = "#8b5cf6"
+description = "连接大宗化工原料与终端需求的加工层：改性材料、塑料制品加工、涤纶长丝与光伏胶膜"
+
+[[stages]]
+index = 4
+id = "demand"
+name = "4 · 终端制造与政策需求"
+short_name = "终端需求"
+color = "#06b6d4"
+description = "白色家电、汽车与新能源车、光伏组件、快消包装与出口订单的真实拉动开关"
+
+# ==================== 2. 细分产品/工艺路径选择器（一键收敛大表）====================
+
+[[routes]]
+id = "all"
+name = "全部路径"
+short_name = "全部"
+desc = "展示原油/煤炭至终端制造全链 25 个标准化宏观与行业环节"
+
+[[routes]]
+id = "pp"
+name = "PP 聚丙烯路径"
+short_name = "PP 聚丙烯"
+desc = "原油/煤炭/丙烷 → 油头·煤头·PDH 三线竞合 → PP 拉丝/共聚 → 改性/制品加工 → 家电/汽车/包装"
+
+[[routes]]
+id = "pe"
+name = "PE 聚乙烯路径"
+short_name = "PE 聚乙烯"
+desc = "原油/煤炭/乙烷 → 油头·煤头·乙烷裂解 → PE 现货 → 改性/薄膜加工 → 包装/农膜/管材"
+
+[[routes]]
+id = "abs_pc"
+name = "ABS / PC 工程塑料"
+short_name = "ABS · PC"
+desc = "原油/煤炭 → 大炼化/苯乙烯/万华一体化 → ABS/PC·MDI → 改性/制品外壳 → 白电/汽车"
+
+[[routes]]
+id = "pvc"
+name = "PVC 聚氯乙烯"
+short_name = "PVC 建材"
+desc = "动力煤/原盐/原油 → 煤炭保供·大炼化 → 电石法/乙烯法 PVC → 管材型材加工"
+
+[[routes]]
+id = "eva_pta"
+name = "EVA / PTA 新材料化纤"
+short_name = "EVA · PTA"
+desc = "原油/乙烷 → 炼化/乙烷裂解 → EVA 粒子与 PX/PTA → 光伏胶膜/涤纶长丝 → 光伏装机/纺服"
+
+[[routes]]
+id = "routes_compare"
+name = "四大工艺路线对比"
+short_name = "路线成本对比"
+desc = "聚焦油头 vs 煤制 CTO vs 乙烷裂解 vs PDH 丙烷脱氢原料与核心塑胶竞品"
+
+# ==================== 3. 四大工艺路线横向对比配置 ====================
+
+[[process_routes]]
+id = "route_oil"
+name = "油头石脑油大炼化"
+badge = "基准定价锚"
+feedstock_node = "brent_crude"
+process_node = "oil_refining"
+output_nodes = ["spot_pp", "spot_pe", "spot_abs", "spot_pta"]
+cost_formula_note = "石脑油裂解成本 80%+ 挂钩布伦特/SC 原油与油运到岸价"
+breakeven_note = "原油温和 + 下游顺价时加工费最佳；原油单边急涨易阶段性挤压裂解价差"
+strength = "一体化规模大（4000万吨级）、芳烃/烯烃全副产对冲，决定国内石化出厂挂牌价"
+vulnerability = "高油价且下游拒买时加工费承压，被迫检修降负挺价"
+
+[[process_routes]]
+id = "route_cto"
+name = "煤制烯烃 CTO / MTO"
+badge = "高油价替代赢家"
+feedstock_node = "thermal_coal"
+process_node = "cto_coal_chem"
+output_nodes = ["spot_pp", "spot_pe", "spot_pvc"]
+cost_formula_note = "坑口原料煤长协锁底，产品售价跟随油头聚烯烃体系"
+breakeven_note = "对应原油盈亏平衡线约 ~48 美元/桶；油煤价差越宽单吨超额利润越高"
+strength = "现金流安全垫居全球成本曲线最左侧，高油价周期具备全力满产与抢份额优势"
+vulnerability = "原油暴跌或国内煤价飙升收窄剪刀差；高耗水/碳排放受环保政策约束"
+
+[[process_routes]]
+id = "route_ethane"
+name = "轻烃乙烷裂解 C2"
+badge = "超高乙烯收率"
+feedstock_node = "us_ngl_ethane"
+process_node = "ethane_cracker"
+output_nodes = ["spot_pe", "spot_eva"]
+cost_formula_note = "美湾页岩气副产乙烷海运进口，乙烯收率约 78%（远超石脑油 ~32%）"
+breakeven_note = "油气比价走阔时盈利领先石脑油路线；高度依赖美湾出口终端与关税豁免"
+strength = "高收率低能耗，对 PE 与光伏级 EVA 原料形成显著成本优势"
+vulnerability = "核心命门在中美贸易关税摩擦、专属 VLEC 船运力与美湾乙烷报价跳涨"
+
+[[process_routes]]
+id = "route_pdh"
+name = "PDH 丙烷脱氢 C3"
+badge = "PP 边际调节阀"
+feedstock_node = "us_ngl_ethane"
+process_node = "pdh_propane"
+output_nodes = ["spot_pp"]
+cost_formula_note = "1.2 吨进口 CP 丙烷 ≈ 1 吨丙烯 → 聚丙烯 PP，加工链路最短"
+breakeven_note = "长期贴近现金流盈亏线（开工率常在 65%-80% 剧烈摇摆）"
+strength = "产品单一纯度高、启停灵活，是观察 PP 现货供给拐点的最敏感先行指标"
+vulnerability = "丙烷偏贵且 PP 难顺价时最先现金流倒挂，主动停车检修反而收紧现货供应"
+
+# ==================== 4. 确定性运营信号抽取词典（零大模型）====================
+
+[signal_rules]
+price_up = [
+  "涨价", "提价", "上调", "反弹", "大涨", "飙升", "走强", "收涨", "涨超",
+  "涨近", "跳涨", "挺价", "创新高", "调涨", "拉涨", "surge", "rally", "rises", "higher prices", "price hike"
+]
+price_down = [
+  "下跌", "下调", "暴跌", "回落", "承压", "让利", "贴水", "跌破", "走弱",
+  "收跌", "大跌", "降价", "甩卖", "折价", "slump", "drop", "falls", "cuts forecast", "lower prices"
+]
+price_quote = [
+  "报价", "现货", "挂牌价", "出厂价", "结算价", "指数", "期货", "主力合约",
+  "元/吨", "美元/桶", "华东现货", "生意社", "price forecast", "spot price"
+]
+supply_tight = [
+  "检修", "停产", "停车", "降负", "减产", "断供", "关停", "爆炸", "起火",
+  "袭击", "封锁", "停运", "限产", "大调整", "砍到", "紧缺", "惜售", "供应中断",
+  "outage", "closure", "disruption", "cuts", "shutdown", "attack", "tight supply"
+]
+supply_loose = [
+  "投产", "扩产", "复产", "增产", "新产能", "产能释放", "供应过剩", "过剩",
+  "发运未减", "流量回升", "满产", "放量", "oversupply", "glut", "production increase", "opening of"
+]
+inventory_draw = [
+  "库存下降", "库存大幅下降", "库存大降", "库存骤降", "去库", "降库", "低库存", "补库", "库存减少",
+  "stocks drop", "inventory draw", "inventories fall"
+]
+inventory_build = [
+  "累库", "库存累积", "库存增加", "库存高企", "库存积压", "库存上升",
+  "stocks increasing", "highest natural gas inventories", "inventory build", "stockpile"
+]
+margin = [
+  "价差", "加工费", "利润", "毛利", "倒挂", "油煤价差", "裂解价差",
+  "盈亏平衡", "现金流", "桶油成本", "成本优势", "margin", "spread", "crack spread"
+]
+policy_geo = [
+  "opec", "霍尔木兹", "红海", "中东", "伊朗", "沙特", "胡塞", "制裁",
+  "关税", "以旧换新", "国补", "发改委", "工信部", "能源局", "反内卷",
+  "eia", "国务院", "生物燃料", "hormuz", "tariff", "sanction", "policy"
+]
+
+[company_noise]
+# 个股日常杂讯过滤词（默认在生产路径大表中静默折叠，突出宏观与全行业供需/价格/库存信号；前端可一键展开查看）
+patterns = [
+  "委托理财", "证券投资", "董事会", "股东大会", "股东会", "关联交易", "金融服务框架协议",
+  "优先购买权", "回购", "增持", "减持", "会计师事务所", "会计估计", "募集资金",
+  "分红回报", "取消.*上市地位", "退市", "独立董事", "出售.*船", "成立.*综合能源公司",
+  "开展技术交流", "核查意见", "问询函"
+]
+
+# ==================== 5. 25 个核心生产路径节点 ====================
+
+[[nodes]]
+id = "brent_crude"
+sw_sector = "石油石化"
+order = 10
+name = "布伦特 / WTI / SC 原油"
+short_name = "布伦特原油"
+stage = 0
+kind = "feedstock"
+routes = ["all", "pp", "pe", "abs_pc", "pvc", "eva_pta", "routes_compare"]
+symbol = "BRENT / WTI / SC"
+etf_symbol = "561360.SH"
+spot_ref = "参考锚 ~75 美元/桶"
+unit = "美元/桶"
+pricing_power = 0.92
+lead_time_note = "全链总起点（T+0 定价）"
+inventory_cycle = "周度 EIA 商业库存"
+role = "全球能化总成本锚：OPEC+ 产量配额、EIA 周度库存、霍尔木兹地缘与美元流动性共振定价，决定石脑油及下游树脂成本重心。"
+keywords = [
+  "布伦特", "布油", "国际原油", "原油期货", "原油市场", "原油库存", "商业原油",
+  "国内油价", "国际油价", "委内瑞拉原油", "伊拉克原油", "战略石油储备",
+  "wti", "opec", "brent", "crude oil", "oil stocks", "oil production", "oil demand", "oil prices"
+]
+context_keywords = ["原油", "油价", "eia", "油市", "霍尔木兹"]
+context_required = ["油", "库存", "减产", "增产", "供应", "期货", "桶", "炼厂", "opec", "crude", "oil", "hormuz"]
+exclude_keywords = ["食用油", "大豆油", "棕榈油", "菜籽油", "橄榄油", "原油宝纠纷", "布伦特福德", "足球", "英超", "懂球帝", "到访生物工程", "迷你原油跨期", "moomoo", "ft 布伦特原油期货"]
+watch_points = ["每周三晚 EIA 美国商业原油库存变动", "OPEC+ 产量会议与沙特官价（OSP）", "中东/霍尔木兹航道冲突与油轮遇袭预警"]
+regime_notes = { tight_or_up = "油价走强推升全链成本底，石脑油路线承压而煤化工/乙烷替代剪刀差走阔", loose_or_down = "油价回落释放炼化与改性塑料成本红利，边际油田趋于控产", watch = "窄幅震荡区间，紧盯 EIA 周库存与中东地缘脉冲是否持续" }
+
+[[nodes]]
+id = "thermal_coal"
+sw_sector = "煤炭"
+order = 20
+name = "国内动力煤 / 原料煤"
+short_name = "原料煤锚"
+stage = 0
+kind = "feedstock"
+routes = ["all", "pp", "pe", "abs_pc", "pvc", "routes_compare"]
+symbol = "Q5500 坑口/港口"
+etf_symbol = "515220.SH"
+spot_ref = "参考锚 ~820 元/吨"
+unit = "元/吨"
+pricing_power = 0.72
+lead_time_note = "1-2 周传导至煤化工"
+inventory_cycle = "港口/电厂周度库存"
+role = "中国煤化工独有的低波动成本锚：坑口长协保供稳定，当原油急涨而煤价平稳时，煤制 PP/PE/PVC 盈利剪刀差剧烈扩张。"
+keywords = ["动力煤", "原料煤", "煤价", "坑口煤", "长协煤", "煤炭保供", "煤化工示范", "煤炭期货", "焦煤", "电石法"]
+context_keywords = ["煤炭", "煤业", "伊泰"]
+context_required = ["煤", "电", "化工", "坑口", "港口", "产量", "库存", "长协", "煤化"]
+exclude_keywords = ["煤气罐", "燃气灶"]
+watch_points = ["秦皇岛 Q5500 现货与坑口长协价差", "西北煤化工集群原料煤到厂成本", "安监/主产区降雨对煤矿开工影响"]
+regime_notes = { tight_or_up = "煤价偏强抬升煤化工成本底线，采掘盈利增厚", loose_or_down = "煤价回落直接增厚煤制烯烃 CTO 与电石法 PVC 利润垫", watch = "长协保供稳价主导，国内化工用煤供应充裕" }
+
+[[nodes]]
+id = "us_ngl_ethane"
+sw_sector = "石油石化"
+order = 30
+name = "进口乙烷 / CP 丙烷轻烃"
+short_name = "乙烷 / 丙烷"
+stage = 0
+kind = "feedstock"
+routes = ["all", "pp", "pe", "eva_pta", "routes_compare"]
+symbol = "US Ethane / Saudi CP"
+etf_symbol = "159870.SZ"
+spot_ref = "美乙烷 ~22¢/gal · 丙烷 CP"
+unit = "美元/吨"
+pricing_power = 0.68
+lead_time_note = "1-2 周船期传导至轻烃/PDH"
+inventory_cycle = "月度 CP 官价 + 港口罐容"
+role = "乙烷裂解（C2）与丙烷脱氢 PDH（C3）的核心进口原料，同时受页岩气产出、沙特阿美月度 CP 官价与中美关税政策约束。"
+keywords = ["乙烷", "丙烷", "轻烃", "沙特cp", "cp丙烷", "页岩气", "lpg期货", "液化石油气", "ethane", "propane", "ngl"]
+context_keywords = ["天然气库存", "natural gas inventories", "关税"]
+context_required = ["乙烷", "丙烷", "轻烃", "页岩气", "石化", "化工", "塑料", "natural gas", "lng", "lpg"]
+exclude_keywords = ["打火机", "烧烤炉", "car trips", "chip stock"]
+watch_points = ["沙特阿美月底公布的次月丙烷/丁烷 CP 官价", "美国天然气与乙烷库存及美湾出口终端运力", "中美轻烃/石化原料关税与豁免清单动态"]
+regime_notes = { tight_or_up = "轻烃原料涨价直接挤压国内 PDH 与乙烷裂解单吨价差", loose_or_down = "美湾乙烷/丙烷过剩低价，轻烃化工迎来超额成本红利", watch = "紧盯月底 CP 官价与美湾出口装船节奏" }
+
+[[nodes]]
+id = "vlcc_shipping"
+sw_sector = "交通运输"
+order = 40
+name = "VLCC 油运与霍尔木兹航道"
+short_name = "VLCC 油运"
+stage = 0
+kind = "logistics"
+routes = ["all", "pp", "pe", "abs_pc", "eva_pta", "routes_compare"]
+symbol = "600026.SH / TD3C"
+etf_symbol = "516910.SH"
+spot_ref = "TD3C 中东-中国航线"
+unit = "WS 点 / 美元/天"
+pricing_power = 0.70
+lead_time_note = "1-3 天传导至到岸成本"
+inventory_cycle = "即时运力与保费"
+role = "地缘冲突与绕航放大器：油轮供给刚性，霍尔木兹/红海油轮遇袭或航道封锁时，运价与保险费弹性常高于原油本身。"
+keywords = ["油运", "vlcc", "中远海能", "招商轮船", "油轮", "霍尔木兹海峡", "红海航运", "原油过驳", "hormuz", "oil tanker", "tanker"]
+context_keywords = ["能源设施", "航道", "运价"]
+context_required = ["原油", "油轮", "石油", "沙特", "伊朗", "霍尔木兹", "红海", "胡塞", "海运", "油运"]
+exclude_keywords = ["集装箱电商", "快递运价"]
+watch_points = ["霍尔木兹海峡/红海通航流量与油轮安全事件", "TD3C 中东-中国超大型油轮日租金变化", "美国对制裁油轮清单的扩围动作"]
+regime_notes = { tight_or_up = "航道风险与绕航拉长吨海里需求，船东挺价且国内原油到岸价抬升", loose_or_down = "航道流量回升、地缘缓和，运价回吐战争溢价", watch = "运力紧平衡，高度关注中东航道突发安全快讯" }
+
+[[nodes]]
+id = "cnooc"
+sw_sector = "石油石化"
+order = 50
+name = "上游油气采掘 · 中国海油 / 三桶油"
+short_name = "上游采掘"
+stage = 1
+kind = "process"
+routes = ["all", "routes_compare"]
+symbol = "600938.SH / 601857.SH"
+etf_symbol = "561360.SH"
+spot_ref = "桶油完全成本 ~29 美元"
+unit = "美元/桶"
+pricing_power = 0.85
+lead_time_note = "T+0 同步原油价格"
+inventory_cycle = "年度增储上产指引"
+role = "高油价最直接的确定性盈利环节：超低桶油成本带来丰厚现金流安全垫与资本开支能力。"
+keywords = ["中国海油", "中国石油", "油气开采", "增储上产", "桶油成本", "海洋油气", "油服", "海洋平台", "cnooc", "petrochina"]
+context_keywords = ["石油公司", "勘探开发"]
+context_required = ["油气", "原油", "石油", "海油", "钻井", "油田"]
+exclude_keywords = []
+watch_points = ["布伦特油价中枢与单桶实现油价", "国内海洋油气产量增速与资本开支计划", "油服/海工装备订单落地节奏"]
+regime_notes = { tight_or_up = "高油价直接放大单桶净利，现金流与高股息弹性充分释放", loose_or_down = "低油价压缩弹性，但低桶油成本线仍保盈利底", watch = "维持稳产增储与高股息回报节奏" }
+
+[[nodes]]
+id = "shenhua"
+sw_sector = "煤炭"
+order = 60
+name = "煤炭保供长协 · 中国神华 / 陕煤"
+short_name = "煤炭保供"
+stage = 1
+kind = "process"
+routes = ["all", "pvc", "routes_compare"]
+symbol = "601088.SH / 601225.SH"
+etf_symbol = "515220.SH"
+spot_ref = "煤电运一体化长协"
+unit = "元/吨"
+pricing_power = 0.78
+lead_time_note = "平滑煤化工原料波动"
+inventory_cycle = "年度长协比例锁定"
+role = "煤炭供给压舱石，通过煤电运一体化平滑周期波动，为西北煤化工与电石法 PVC 提供稳定底座。"
+keywords = ["中国神华", "陕西煤业", "中煤能源", "兖矿能源", "伊泰b股", "伊泰Ｂ股", "煤炭保供", "长协煤"]
+context_keywords = ["煤企", "煤矿"]
+context_required = ["煤炭", "产能", "产量", "保供", "长协", "煤化"]
+exclude_keywords = []
+watch_points = ["年度长协履约价与现货煤价差", "煤矿安全核查与核增产能审批"]
+regime_notes = { tight_or_up = "煤价坚挺增厚现货敞口收益，现金流充裕", loose_or_down = "高长协比例托底业绩与分红稳定性", watch = "盈利高度稳健，长协定价主导运行" }
+
+[[nodes]]
+id = "oil_refining"
+sw_sector = "石油石化"
+order = 70
+name = "油头大炼化 · 荣盛 / 恒力 / 中石化"
+short_name = "油头大炼化"
+stage = 1
+kind = "process"
+routes = ["all", "pp", "pe", "abs_pc", "pvc", "eva_pta", "routes_compare"]
+symbol = "002493.SZ / 600346.SH"
+etf_symbol = "159870.SZ"
+spot_ref = "石脑油裂解 + 芳烃一体化"
+unit = "元/吨加工费"
+pricing_power = 0.56
+lead_time_note = "3-7 天传导至塑胶挂牌价"
+inventory_cycle = "原油在途 + 成品油/烯烃库"
+role = "4000 万吨级民营与央企大炼化：决定国内石化出厂挂牌价。原油单边急涨时短期挤压裂解价差，温和油价+下游顺价时盈利最佳。"
+keywords = [
+  "荣盛石化", "恒力石化", "东方盛虹", "中国石化", "中石化炼化", "浙石化", "盛虹炼化",
+  "大炼化", "石脑油", "裂解价差", "炼厂", "炼化一体化", "石化出厂价", "refinery", "naphtha"
+]
+context_keywords = ["炼化", "装置检修", "石化"]
+context_required = ["原油", "乙烯", "丙烯", "芳烃", "炼油", "装置", "开工", "产能", "石化", "炼化"]
+exclude_keywords = ["技术交流", "到访生物工程"]
+watch_points = ["石脑油裂解价差与汽柴油/芳烃副产盈利", "华东/华南大炼化集中检修计划与负荷调整", "中石化/中石油聚烯烃每日出厂挂牌价变动"]
+regime_notes = { tight_or_up = "装置集中检修收紧烯烃现货供应；若因原油急涨挤压加工费，大厂多挺价或降负", loose_or_down = "原油回落改善裂解毛利，装置倾向高负荷满产", watch = "按裂解价差与成品库存动态微调开工率" }
+
+[[nodes]]
+id = "cto_coal_chem"
+sw_sector = "基础化工"
+order = 80
+name = "煤制烯烃 CTO · 宝丰能源 / 华鲁"
+short_name = "煤化工 CTO"
+stage = 1
+kind = "process"
+routes = ["all", "pp", "pe", "pvc", "routes_compare"]
+symbol = "600989.SH / 600426.SH"
+etf_symbol = "159870.SZ"
+spot_ref = "盈亏平衡 ~48 美元/桶原油"
+unit = "元/吨单吨净利"
+pricing_power = 0.64
+lead_time_note = "5-10 天煤制货源冲击现货"
+inventory_cycle = "高周转满产直发"
+role = "高油价最大结构性受益路线：原料锚在煤炭、售价锚在油头聚烯烃，油煤价差越宽单吨超额利润越丰厚，低价煤制 PP/PE 直供华东华南。"
+keywords = ["宝丰能源", "华鲁恒升", "鲁西化工", "煤化工", "煤制烯烃", "煤制甲醇", "油煤价差", "甲醇制烯烃", "cto", "mto"]
+context_keywords = ["甲醇"]
+context_required = ["烯烃", "煤", "化工", "聚丙烯", "聚乙烯", "装置", "产能", "价差"]
+exclude_keywords = ["甲醇汽车", "甲醇燃料电池乘用车"]
+watch_points = ["油煤价差（布油折算 vs 坑口煤）走阔幅度", "内蒙古/宁夏大型 CTO 新产能投产与满产率", "绿氢耦合煤化工等降碳扩产项目进度"]
+regime_notes = { tight_or_up = "油煤剪刀差拉大，煤制 PP/PE 成本优势扩大，满产抢占油头市场份额", loose_or_down = "油价暴跌或煤价大涨收窄替代利润垫", watch = "成本曲线居行业最左侧，淡季仍维持高开工" }
+
+[[nodes]]
+id = "ethane_cracker"
+sw_sector = "基础化工"
+order = 90
+name = "乙烷轻烃裂解 C2 · 卫星化学"
+short_name = "乙烷裂解 C2"
+stage = 1
+kind = "process"
+routes = ["all", "pe", "eva_pta", "routes_compare"]
+symbol = "002648.SZ"
+etf_symbol = "159870.SZ"
+spot_ref = "乙烯收率 ~78% · 美乙烷路线"
+unit = "元/吨乙烯价差"
+pricing_power = 0.60
+lead_time_note = "5-10 天直供 PE / EVA"
+inventory_cycle = "VLEC 船期 + 乙烯装置负荷"
+role = "全球成本曲线左侧另一极：高乙烯收率在「高油价+低乙烷」组合下盈利领跑石脑油，但需紧盯大型乙烯项目资本开支调整与中美关税。"
+keywords = ["卫星化学", "乙烷裂解", "轻烃裂解", "乙烯项目", "乙烯装置", "乙烯产能", "裂解乙烯", "乙烷/乙烯运输船", "乙烷运输船", "vlec", "steam cracker", "ethylene"]
+context_keywords = ["乙烯", "轻烃"]
+context_required = ["项目", "装置", "产能", "裂解", "石化", "炼化", "投资", "检修", "价格", "聚乙烯", "eva"]
+exclude_keywords = ["乙烯利", "烟草", "叶酚", "植物激素", "催熟", "果蔬", "候选基因", "代谢"]
+watch_points = ["油气比价与美湾乙烷现货到岸成本", "国内大型乙烯项目审批、调整或延期动态", "中美关税对进口乙烷与 VLEC 航运影响"]
+regime_notes = { tight_or_up = "大型乙烯项目砍减或检修缓和远期过剩预期；高油低气时单吨净利突出", loose_or_down = "美乙烷涨价或关税摩擦直接抬升原料成本", watch = "重点紧盯美湾乙烷船货与国内新乙烯项目投产节奏" }
+
+[[nodes]]
+id = "pdh_propane"
+sw_sector = "石油石化"
+order = 100
+name = "PDH 丙烷脱氢 C3 · 东华能源"
+short_name = "PDH 丙烷脱氢"
+stage = 1
+kind = "process"
+routes = ["all", "pp", "routes_compare"]
+symbol = "002221.SZ"
+etf_symbol = "159870.SZ"
+spot_ref = "高敏边际产能（开工 65-80%）"
+unit = "元/吨 PDH 价差"
+pricing_power = 0.35
+lead_time_note = "3-7 天停车直接收紧 PP"
+inventory_cycle = "极低耐受度 · 倒挂即停"
+role = "丙烯/聚丙烯行业最敏感的边际调节阀：一旦 CP 丙烷偏贵导致价差倒挂，PDH 装置率先降负停车检修，直接为 PP 现货价格托底。"
+keywords = ["东华能源", "丙烷脱氢", "pdh", "丙烯装置", "丙烯价格", "pdh装置", "pdh开工"]
+context_keywords = ["丙烯", "降负", "停产检修"]
+context_required = ["丙烷", "聚丙烯", "石化", "化工", "装置", "开工", "价差", "pdh", "pp"]
+exclude_keywords = ["聚丙烯酰胺水处理"]
+watch_points = ["PDH 实时单吨加工利润是否跌破现金流线", "华东/华南 PDH 装置行业开工率周度变化", "集中停车检修公告（PP 短期反弹先行信号）"]
+regime_notes = { tight_or_up = "PDH 集中降负停车立刻收紧华东/华南丙烯与 PP 现货供给", loose_or_down = "丙烷回落+PP 走强驱动前期停车装置重启复产", watch = "长期贴近盈亏线运行，开工率随 CP 丙烷报价剧烈摇摆" }
+
+[[nodes]]
+id = "spot_pp"
+sw_sector = "基础化工"
+order = 110
+name = "PP 聚丙烯 · 期货与基准现货"
+short_name = "PP 聚丙烯"
+stage = 2
+kind = "resin"
+routes = ["all", "pp", "routes_compare"]
+symbol = "DCE PP 主力 / 华东华南现货"
+etf_symbol = "159870.SZ"
+spot_ref = "基准现货 ~7,650 元/吨"
+unit = "元/吨"
+pricing_power = 0.50
+lead_time_note = "行业参考：数日内反映至下游制品厂"
+inventory_cycle = "石化两油库存 + 社会库存"
+role = "核心大宗通用合成树脂：汇聚油头、煤头、PDH 三大路线供给，下游直连改性塑料、汽车/家电件与日用包装。"
+keywords = ["聚丙烯", "拉丝料", "共聚pp", "均聚pp", "pp期货", "pp现货", "pp主力", "高端聚丙烯", "polypropylene"]
+context_keywords = ["pp", "塑胶", "塑料期货"]
+context_required = ["聚丙烯", "塑料", "塑胶", "石化", "期货", "现货", "拉丝", "共聚", "报价", "涨价", "反弹", "库存"]
+exclude_keywords = ["apple", "app", "ppm", "ppt", "paypal", "pp棉玩偶"]
+watch_points = ["大商所 PP 主力合约与华东/华南现货基差", "石化两油库存去化节奏", "油头/煤头/PDH 检修集中度与新产能投产节奏"]
+regime_notes = { tight_or_up = "成本推动或集中检修叠加补库，现货重心上移", loose_or_down = "原料坍塌或新产能压制，现货让利去库", watch = "紧盯石化出厂挂牌价与下游制品开工率" }
+
+[[nodes]]
+id = "spot_pe"
+sw_sector = "基础化工"
+order = 120
+name = "PE 聚乙烯 · 期货与基准现货"
+short_name = "PE 聚乙烯"
+stage = 2
+kind = "resin"
+routes = ["all", "pe", "routes_compare"]
+symbol = "DCE L 主力 / 华东华南现货"
+etf_symbol = "159870.SZ"
+spot_ref = "基准现货 ~8,350 元/吨"
+unit = "元/吨"
+pricing_power = 0.48
+lead_time_note = "行业参考：数日内反映至吹膜/包装厂"
+inventory_cycle = "石化库 + 农膜/包装旺季"
+role = "最大宗通用塑料单品（LDPE/LLDPE/HDPE）：成本强绑定乙烯（油头+煤头+乙烷裂解），广泛应用于包装薄膜、农膜与管材。"
+keywords = ["聚乙烯", "hdpe", "lldpe", "ldpe", "塑料主力", "线型聚乙烯", "高压聚乙烯", "低压聚乙烯", "polyethylene"]
+context_keywords = ["pe", "塑料期货", "吹膜"]
+context_required = ["聚乙烯", "乙烯", "塑料", "塑胶", "石化", "现货", "期货", "报价", "薄膜", "管材"]
+exclude_keywords = ["市盈率", "pe估值", "pe倍数", "私募股权", "vc/pe", "ethylene", "乙烯利", "烟草", "perplexity"]
+watch_points = ["大商所塑料 L 主力合约与 LLDPE/HDPE 现货价差", "进口到港量与石化库存", "农膜春秋旺季及快递包装需求启动节奏"]
+regime_notes = { tight_or_up = "油价与旺季共振带动石化上调挂牌价，贸易商适度补库", loose_or_down = "油价回落叠加新乙烯产能释放，现货贴水去库", watch = "供需弱平衡，包装农膜按刚需节奏拿货" }
+
+[[nodes]]
+id = "spot_abs"
+sw_sector = "基础化工"
+order = 130
+name = "ABS 工程塑料 · 基准现货"
+short_name = "ABS 工程塑料"
+stage = 2
+kind = "resin"
+routes = ["all", "abs_pc"]
+symbol = "华东/华南 ABS 基准"
+etf_symbol = "159870.SZ"
+spot_ref = "基准现货 ~11,200 元/吨"
+unit = "元/吨"
+pricing_power = 0.52
+lead_time_note = "行业参考：联动白电/电子排产"
+inventory_cycle = "白电排产强联动"
+role = "家电与消费电子外壳的实时晴雨表：原料为苯乙烯+丁二烯+丙烯腈，高度联动国内白色家电排产与改性塑料厂需求。"
+keywords = ["abs塑料", "abs树脂", "abs现货", "abs报价", "苯乙烯", "丁二烯", "丙烯腈", "工程塑料", "家电外壳"]
+context_keywords = ["abs"]
+context_required = ["塑料", "塑胶", "树脂", "苯乙烯", "石化", "报价", "现货", "改性", "注塑", "外壳"]
+exclude_keywords = ["资产证券化", "信贷abs", "防抱死", "abs刹车", "腹肌"]
+watch_points = ["上游苯乙烯/丁二烯现货成本变化", "白电（空调/冰箱/洗衣机）月度排产计划", "ABS 行业开工率与新增产能消化进度"]
+regime_notes = { tight_or_up = "家电以旧换新排产旺盛叠加苯乙烯成本支撑，现货顺畅提价", loose_or_down = "苯乙烯高企但下单偏弱时成本倒挂，ABS 厂倾向降负荷保价", watch = "高度跟踪白电排产与现货成交放量情况" }
+
+[[nodes]]
+id = "spot_pvc"
+sw_sector = "基础化工"
+order = 140
+name = "PVC 聚氯乙烯 · 煤电石/乙烯双线"
+short_name = "PVC 聚氯乙烯"
+stage = 2
+kind = "resin"
+routes = ["all", "pvc", "routes_compare"]
+symbol = "DCE V 主力 / 华南华东现货"
+etf_symbol = "159870.SZ"
+spot_ref = "基准现货 ~5,500 元/吨"
+unit = "元/吨"
+pricing_power = 0.42
+lead_time_note = "行业参考：联动地产建材与出口窗口"
+inventory_cycle = "高社会库存 + 出口窗口"
+role = "中国特色煤化工塑胶代表（国内 ~75% 为电石法煤制路线、~25% 为乙烯法），对煤炭/烧碱联动、国内地产建材与印度/东南亚出口套利极度敏感。"
+keywords = ["聚氯乙烯", "pvc期货", "pvc现货", "pvc主力", "电石法", "乙烯法pvc", "烧碱", "氯碱", "polyvinyl chloride"]
+context_keywords = ["pvc"]
+context_required = ["塑料", "塑胶", "树脂", "电石", "烧碱", "期货", "现货", "管材", "型材", "报价", "化工", "出口"]
+exclude_keywords = ["手办", "盲盒", "pv系统"]
+watch_points = ["华南/华东 PVC 社会库存去化速度", "氯碱综合盈利（烧碱补 PVC 亏损效应）", "印度/东南亚 PVC 出口套利窗口与反倾销政策"]
+regime_notes = { tight_or_up = "氯碱检修叠加出口放量或政策稳地产，现货去库反弹", loose_or_down = "社会库存高企且地产管材需求弱，价格贴近电石法成本线震荡", watch = "紧盯烧碱价格、电石开工与印度进口需求" }
+
+[[nodes]]
+id = "spot_pc_mdi"
+sw_sector = "基础化工"
+order = 150
+name = "PC 聚碳酸酯 / MDI · 聚氨酯链"
+short_name = "PC · MDI"
+stage = 2
+kind = "resin"
+routes = ["all", "abs_pc"]
+symbol = "600309.SH · 聚碳酸酯/MDI"
+etf_symbol = "159870.SZ"
+spot_ref = "全球 MDI 寡头 + PC 工程塑料"
+unit = "元/吨"
+pricing_power = 0.88
+lead_time_note = "行业参考：月度挂牌价定价"
+inventory_cycle = "寡头控盘 · 强顺价"
+role = "高壁垒化工定价权标杆：MDI 全球寡头格局 + PC 工程塑料（汽车灯罩/电子件/耐力板），具备石油+煤炭双气头一体化优势。"
+keywords = ["万华化学", "聚碳酸酯", "聚氨酯", "聚合mdi", "纯mdi", "mdi挂牌价", "pc塑料", "pc树脂", "双酚a", "polycarbonate"]
+context_keywords = ["pc", "mdi"]
+context_required = ["聚碳酸酯", "聚氨酯", "万华", "塑料", "塑胶", "树脂", "双酚a", "工程塑料", "挂牌价", "化工"]
+exclude_keywords = ["pc cpu", "个人电脑", "ai pc", "pc端", "pc出货", "主板", "显卡", "基板", "英特尔", "fc-bga", "游戏pc"]
+watch_points = ["万华化学月度聚合/纯 MDI 挂牌价", "欧洲巴斯夫/科思创等海外装置不可抗力与检修", "双酚 A → PC 工程塑料价差与汽车/家电需求"]
+regime_notes = { tight_or_up = "海外装置扰动或下游回暖叠加寡头挺价，毛利与开工率双升", loose_or_down = "原料波动短暂扰动价差，强定价权可通过月度挂牌价逐步传导", watch = "紧盯月度挂牌价与欧洲装置运行动态" }
+
+[[nodes]]
+id = "spot_eva"
+sw_sector = "基础化工"
+order = 160
+name = "EVA / POE 光伏粒子 · 联泓新科"
+short_name = "EVA · POE 粒子"
+stage = 2
+kind = "resin"
+routes = ["all", "eva_pta"]
+symbol = "003022.SZ · 光伏级 EVA"
+etf_symbol = "159870.SZ"
+spot_ref = "光伏级 EVA ~11,500 元/吨"
+unit = "元/吨"
+pricing_power = 0.64
+lead_time_note = "1-2 周直连光伏胶膜厂"
+inventory_cycle = "强跟随组件月度排产"
+role = "乙烯下游高弹性特种塑胶粒子：景气度由光伏组件月度排产主导，抢装期价格弹性远高于普通聚烯烃，淡季可转产发泡/电缆料保现金流。"
+keywords = ["光伏粒子", "eva粒子", "eva树脂", "poe粒子", "联泓新科", "斯尔邦", "胶膜料", "发泡料"]
+context_keywords = ["eva", "poe"]
+context_required = ["光伏", "胶膜", "粒子", "乙烯", "发泡", "联泓", "盛虹", "树脂", "报价", "石化"]
+exclude_keywords = ["新世纪福音战士", "供电poe", "以太网供电", "evaluation"]
+watch_points = ["光伏组件月度排产环比变动", "光伏级 EVA 与发泡级 EVA 价差及转产切换", "国产 POE 工业化量产与进口替代进度"]
+regime_notes = { tight_or_up = "组件排产上修引发粒子紧缺，加工费快速走阔", loose_or_down = "光伏去库期粒子回落，装置灵活切回发泡/电缆料", watch = "核心紧盯组件排产与光伏级粒子出厂价" }
+
+[[nodes]]
+id = "spot_pta"
+sw_sector = "石油石化"
+order = 170
+name = "PX → PTA 聚酯链（瓶片/长丝）"
+short_name = "PX · PTA 链"
+stage = 2
+kind = "resin"
+routes = ["all", "eva_pta"]
+symbol = "CZCE TA 主力 / 生意社 PTA 指数"
+etf_symbol = "159870.SZ"
+spot_ref = "PTA 加工费 ~380 元/吨"
+unit = "元/吨 / 指数"
+pricing_power = 0.44
+lead_time_note = "1-5 天直连江浙聚酯"
+inventory_cycle = "高频期现与加工费锚定"
+role = "原油芳烃直连主干道：高度跟随原油波动，连接大炼化 PX 与瓶片（PET 塑胶瓶）/江浙涤纶长丝产业集群。"
+keywords = ["pta", "pta指数", "pta期货", "pta加工费", "聚酯瓶片", "pet瓶片", "对二甲苯", "恒逸石化", "芳烃"]
+context_keywords = ["px", "聚酯"]
+context_required = ["pta", "芳烃", "炼化", "长丝", "涤纶", "瓶片", "石化", "指数", "加工费", "荣盛", "恒力"]
+exclude_keywords = ["像素", "pixel", "px单位", "css"]
+watch_points = ["生意社 PTA 指数与郑商所 TA 主力合约走势", "PTA 现货加工费是否跌破 300 元/吨现金流检修线", "下游聚酯及江浙织机综合开工率"]
+regime_notes = { tight_or_up = "原油上行叠加聚酯旺季补库，PX/PTA 同步走强", loose_or_down = "加工费击穿现金流线，老旧装置快速检修去库", watch = "紧盯 PTA 加工费与聚酯开工率剪刀差" }
+
+[[nodes]]
+id = "kingfa"
+sw_sector = "基础化工"
+order = 180
+name = "改性塑料龙头 · 金发科技 / 普利特"
+short_name = "改性塑料龙头"
+stage = 3
+kind = "converter"
+routes = ["all", "pp", "pe", "abs_pc"]
+symbol = "600143.SH / 002324.SZ"
+etf_symbol = "159870.SZ"
+spot_ref = "采购 PP/PE/ABS/PC 配方改性"
+unit = "毛利率 %"
+pricing_power = 0.66
+lead_time_note = "1-3 周传导 · 季度调价顺价"
+inventory_cycle = "1~2 个月原料+成品周转"
+role = "连接基础合成树脂与汽车/家电/机器人的中游改性龙头：原料跌价期毛利率显著扩张，急涨期短期承压后通过配方壁垒顺价。"
+keywords = ["金发科技", "普利特", "国恩股份", "会通股份", "改性塑料", "改性pp", "车用塑料", "特种工程塑料", "peek材料", "以塑代钢"]
+context_keywords = ["peek", "改性"]
+context_required = ["塑料", "塑胶", "聚合物", "汽车", "机器人", "家电", "金发", "树脂", "轻量化"]
+exclude_keywords = []
+watch_points = ["PP/ABS 现货拐点（原料下行=改性毛利扩张窗口）", "新能源车单车改性料用量与机器人 PEEK 订单", "下游主机厂调价传导节奏"]
+regime_notes = { tight_or_up = "上游树脂急涨短期挤压季度毛利，龙头优先保大客户并推进顺价", loose_or_down = "基础树脂跌价 + 汽车/家电放量迎来毛利与订单双击", watch = "配方护城河平滑周期，跟踪大宗树脂拐点" }
+
+[[nodes]]
+id = "plastic_processing"
+sw_sector = "基础化工"
+order = 190
+name = "塑料制品与薄膜注塑加工业"
+short_name = "塑料制品加工"
+stage = 3
+kind = "converter"
+routes = ["all", "pp", "pe", "abs_pc", "pvc"]
+symbol = "国内塑料制品 / 包装膜加工"
+etf_symbol = "159870.SZ"
+spot_ref = "全国注塑/吹膜/管材开工率"
+unit = "开工率 / 库存"
+pricing_power = 0.26
+lead_time_note = "行业参考：直观反映终端真实拿货意愿"
+inventory_cycle = "低库存按单周转"
+role = "连接大宗合成树脂与终端消费的通用加工行业：涵盖注塑成型、包装吹膜、管材型材与再生料替代，上游若脱离需求硬拉涨价，制品厂会通过去库或切回料形成负反馈。"
+keywords = ["塑料制品", "注塑加工", "塑胶加工", "再生塑料", "包装薄膜", "塑料薄膜", "塑料管材", "塑编"]
+context_keywords = ["注塑", "吹膜", "塑料加工"]
+context_required = ["原料", "报价", "开工率", "库存", "订单", "回料", "pp", "pe", "abs", "pvc", "塑料"]
+exclude_keywords = ["塑胶跑道", "整容"]
+watch_points = ["上游涨价时下游是否真实放量接货（辨别真顺价 vs 虚涨）", "全国注塑/吹膜/管材行业平均开工率", "原生料与再生回料价差（价差过大引发替代）"]
+regime_notes = { tight_or_up = "上游硬涨但终端不给涨价时易触发去库与降负", loose_or_down = "原料跌至合理区间且订单回暖，补库与开工意愿回升", watch = "按单采购为主，跟踪行业开工率与社零快递需求" }
+
+[[nodes]]
+id = "tongkun"
+sw_sector = "石油石化"
+order = 200
+name = "涤纶长丝龙头 · 桐昆 / 新凤鸣"
+short_name = "涤纶长丝"
+stage = 3
+kind = "converter"
+routes = ["all", "eva_pta"]
+symbol = "601233.SH / 603225.SH"
+etf_symbol = "159870.SZ"
+spot_ref = "POY / FDY 长丝价差"
+unit = "元/吨价差"
+pricing_power = 0.58
+lead_time_note = "1-5 天承接 PTA 波动"
+inventory_cycle = "长丝 POY 库存天数"
+role = "国内聚酯长丝高集中度寡头（CR6 主导），具备协同自律挺价能力，对江浙织机开工与纺服补库周期高度敏感。"
+keywords = ["桐昆股份", "新凤鸣", "涤纶长丝", "长丝价差", "织机开工", "江浙织机", "poy", "fdy", "dty"]
+context_keywords = ["涤纶", "化纤"]
+context_required = ["长丝", "聚酯", "pta", "织机", "库存", "开工", "涨价", "纺服"]
+exclude_keywords = []
+watch_points = ["江浙织机开工率与 POY/FDY 产销率", "头部大厂联合减产/保价自律动态", "上游 PTA 与乙二醇原料走势"]
+regime_notes = { tight_or_up = "旺季织机高开工叠加行业协同挺价，现金流与去库双升", loose_or_down = "原油急涨叠加织造淡季导致库存积压，倒逼联合减产", watch = "监测江浙织机开工与长丝库存天数" }
+
+[[nodes]]
+id = "first_eva"
+sw_sector = "电力设备"
+order = 210
+name = "光伏胶膜龙头 · 福斯特"
+short_name = "光伏胶膜"
+stage = 3
+kind = "converter"
+routes = ["all", "eva_pta"]
+symbol = "603806.SH"
+etf_symbol = "516160.SH"
+spot_ref = "全球光伏胶膜市占 ~50%"
+unit = "元/平米"
+pricing_power = 0.68
+lead_time_note = "1-2 周承接 EVA/POE 粒子"
+inventory_cycle = "粒子安全库存 + 组件账期"
+role = "光伏胶膜绝对霸主：粒子成本占比超 80%，装机旺季粒子温和涨价可赚低价库存增值与顺价利润。"
+keywords = ["福斯特", "海优新材", "光伏胶膜", "eva胶膜", "poe胶膜", "epe胶膜"]
+context_keywords = ["胶膜"]
+context_required = ["光伏", "eva", "poe", "组件", "福斯特", "排产"]
+exclude_keywords = []
+watch_points = ["EVA/POE 粒子价格拐点与胶膜月度调价", "N 型组件对 POE/EPE 高毛利胶膜渗透率"]
+regime_notes = { tight_or_up = "装机排产上行叠加粒子平稳，满产交付并扩大份额", loose_or_down = "组件厂压价或粒子急涨短期压缩加工毛利", watch = "锚定组件月度排产与粒子备库节奏" }
+
+[[nodes]]
+id = "appliances"
+sw_sector = "家用电器"
+order = 220
+name = "白色家电 · 美的 / 海尔 / 格力"
+short_name = "白色家电"
+stage = 4
+kind = "demand"
+routes = ["all", "pp", "abs_pc"]
+symbol = "000333.SZ / 600690.SH"
+etf_symbol = "159996.SZ"
+spot_ref = "ABS / PP / MDI 核心消费大户"
+unit = "月度排产同比 %"
+pricing_power = 0.82
+lead_time_note = "2-4 周拉动 ABS/改性下单"
+inventory_cycle = "月度空调/冰箱排产计划"
+role = "塑胶外壳与聚氨酯保温层核心终端引擎：国内「以旧换新/国补」与海外补库直接撬动排产，决定 ABS、改性 PP 与 MDI 需求弹性。"
+keywords = ["美的集团", "海尔智家", "格力电器", "白色家电", "家电以旧换新", "以旧换新", "国补", "空调排产", "冰箱产量"]
+context_keywords = ["家电"]
+context_required = ["以旧换新", "国补", "排产", "销量", "出口", "美的", "海尔", "格力", "补贴", "消费"]
+exclude_keywords = ["回购增持升温"]
+watch_points = ["产业在线月度空调/冰箱/洗衣机排产同比", "国内消费品以旧换新补贴延续与核销节奏", "欧美及新兴市场白电出口订单"]
+regime_notes = { tight_or_up = "以旧换新与出海排产饱满，向上游 ABS/改性厂大规模拉货", loose_or_down = "内需透支或出口放缓导致排产下修，压制 ABS/PP 补库", watch = "紧盯国补政策节奏与月度排产数据" }
+
+[[nodes]]
+id = "auto_ev"
+sw_sector = "汽车"
+order = 230
+name = "汽车与新能源车 · 比亚迪 / 轮胎"
+short_name = "汽车 / 新能源"
+stage = 4
+kind = "demand"
+routes = ["all", "pp", "abs_pc"]
+symbol = "002594.SZ / 601058.SH"
+etf_symbol = "516110.SH"
+spot_ref = "改性 PP/ABS + 合成橡胶"
+unit = "月度产销同比 %"
+pricing_power = 0.74
+lead_time_note = "2-4 周拉动车用改性料"
+inventory_cycle = "乘联会周度/月度零售"
+role = "单车用塑量持续提升（轻量化以塑代钢）：且高油价反而刺激新能源车渗透率提升，反向拉动车用改性塑料、工程塑胶与轮胎需求。"
+keywords = ["比亚迪", "乘联会", "汽车产销", "汽车销量", "新能源车销量", "新能源汽车", "赛轮轮胎", "玲珑轮胎", "车用塑料", "汽车以旧换新"]
+context_keywords = ["车市", "汽车出口"]
+context_required = ["销量", "产销", "新能源", "以旧换新", "补贴", "轮胎", "整车", "乘用车"]
+exclude_keywords = ["商业保险", "自动驾驶芯片", "无人驾驶出租车", "导热界面材料", "芯片领域"]
+watch_points = ["乘联会月度乘用车零售与新能源渗透率", "汽车以旧换新置换补贴与出口增速", "整车厂价格战对上游零部件/改性厂年降压力"]
+regime_notes = { tight_or_up = "产销与出口高增直接拉动车用改性 PP/ABS 与轮胎刚性需求", loose_or_down = "整车价格战加剧时向改性塑料供应商压价降本", watch = "跟踪乘联会销量数据与车企排产节奏" }
+
+[[nodes]]
+id = "solar_install"
+sw_sector = "电力设备"
+order = 240
+name = "光伏组件装机与排产需求"
+short_name = "光伏装机"
+stage = 4
+kind = "demand"
+routes = ["all", "eva_pta"]
+symbol = "光伏装机 GW / 组件排产"
+etf_symbol = "516160.SH"
+spot_ref = "决定 EVA/POE 粒子景气开关"
+unit = "GW / 月"
+pricing_power = 0.48
+lead_time_note = "2-4 周拉动胶膜与 EVA 粒子"
+inventory_cycle = "组件库存与反内卷限产"
+role = "EVA/POE 粒子与光伏胶膜的终极需求开关，受国内能源局装机政策、行业「反内卷」产能自律与海外能源替代三重驱动。"
+keywords = ["光伏装机", "组件排产", "海上光伏", "光伏发电", "光伏产能", "隆基绿能", "晶科能源", "通威股份", "光伏反内卷", "太阳能产能"]
+context_keywords = ["光伏", "太阳能"]
+context_required = ["装机", "排产", "组件", "产能", "政策", "反内卷", "吉瓦", "gw", "海上", "需求"]
+exclude_keywords = []
+watch_points = ["能源局月度光伏新增装机与海上光伏政策", "行业协会反内卷自律控产落地情况", "全球高油/高电价刺激的海外光储抢装"]
+regime_notes = { tight_or_up = "装机放量或反内卷稳价见效，组件排产上修点燃 EVA 补库", loose_or_down = "过剩控产期排产保守，向上游胶膜与粒子压价", watch = "紧盯月度组件排产环比与政策催化" }
+
+[[nodes]]
+id = "packaging_textile"
+sw_sector = "轻工制造"
+order = 250
+name = "包装薄膜、纺服与外贸出口链"
+short_name = "包装与纺服出口"
+stage = 4
+kind = "demand"
+routes = ["all", "pp", "pe", "eva_pta"]
+symbol = "社零 / 快递 / 纺服出口"
+etf_symbol = "159928.SZ"
+spot_ref = "PE 薄膜 + PP 包装 + 长丝底盘"
+unit = "社零 / 出口同比 %"
+pricing_power = 0.42
+lead_time_note = "1-2 周直连 PE/PP/长丝刚需"
+inventory_cycle = "电商大促 + 外贸抢运周期"
+role = "通用塑胶 PE/PP 薄膜与涤纶长丝最庞大的消费底盘，直接反映国内社零快递包裹量与外贸出口冷暖。"
+keywords = ["快递包装", "包装膜", "塑料包装", "纺织服装", "服装出口", "纺服出口", "社零数据", "社会消费品零售", "外贸出口", "出口集装箱"]
+context_keywords = ["包装", "纺织", "社零"]
+context_required = ["塑料", "薄膜", "快递", "服装", "出口", "订单", "消费", "同比", "零售", "集装箱"]
+exclude_keywords = ["港股公司上市", "ipo", "私募基石", "生物燃料", "农业法案", "e15"]
+watch_points = ["社零消费与快递业务量月度增速", "纺织服装与塑料制品海关出口同比", "跨境关税与东南亚订单转移节奏"]
+regime_notes = { tight_or_up = "内需回暖或外贸抢运，包装与织造厂提前备货 PE/长丝", loose_or_down = "外需转弱叠加工费微薄，中小包材厂按单零散采购", watch = "跟踪社零、快递单量与海关出口月度数据" }
+
+# ==================== 6. 上下游因果传导连线（含经验滞后期）====================
+
+[[edges]]
+source = "brent_crude"
+target = "cnooc"
+coupling = 0.95
+relation = "profit_lift"
+lag_days = "即时 T+0"
+lag_days_min = 0
+lag_days_max = 1
+mechanism = "售价直连原油 · 桶油成本约 $29"
+
+[[edges]]
+source = "brent_crude"
+target = "vlcc_shipping"
+coupling = 0.78
+relation = "logistics"
+lag_days = "1-3 天"
+lag_days_min = 1
+lag_days_max = 3
+mechanism = "中东地缘/航距共振推升运价"
+
+[[edges]]
+source = "brent_crude"
+target = "oil_refining"
+coupling = 0.94
+relation = "cost_push"
+lag_days = "1-5 天"
+lag_days_min = 1
+lag_days_max = 5
+mechanism = "石脑油原油成本占比 >80%"
+
+[[edges]]
+source = "brent_crude"
+target = "cto_coal_chem"
+coupling = 0.86
+relation = "substitute_benefit"
+lag_days = "3-7 天"
+lag_days_min = 3
+lag_days_max = 7
+mechanism = "高油价拉宽油煤盈利剪刀差"
+
+[[edges]]
+source = "brent_crude"
+target = "ethane_cracker"
+coupling = 0.76
+relation = "substitute_benefit"
+lag_days = "3-7 天"
+lag_days_min = 3
+lag_days_max = 7
+mechanism = "高油价扩大乙烷裂解超额收益"
+
+[[edges]]
+source = "brent_crude"
+target = "spot_pta"
+coupling = 0.84
+relation = "cost_push"
+lag_days = "1-3 天"
+lag_days_min = 1
+lag_days_max = 3
+mechanism = "芳烃/PX 紧跟原油定价"
+
+[[edges]]
+source = "thermal_coal"
+target = "shenhua"
+coupling = 0.88
+relation = "profit_lift"
+lag_days = "即时 T+0"
+lag_days_min = 0
+lag_days_max = 1
+mechanism = "煤炭售价直连"
+
+[[edges]]
+source = "thermal_coal"
+target = "cto_coal_chem"
+coupling = 0.84
+relation = "cost_push"
+lag_days = "1-2 周"
+lag_days_min = 7
+lag_days_max = 14
+mechanism = "煤制甲醇/烯烃核心原料成本"
+
+[[edges]]
+source = "thermal_coal"
+target = "spot_pvc"
+coupling = 0.86
+relation = "cost_push"
+lag_days = "1-2 周"
+lag_days_min = 7
+lag_days_max = 14
+mechanism = "国内 75% 电石法 PVC 核心煤电成本"
+
+[[edges]]
+source = "thermal_coal"
+target = "spot_pc_mdi"
+coupling = 0.42
+relation = "cost_push"
+lag_days = "2-3 周"
+lag_days_min = 14
+lag_days_max = 21
+mechanism = "煤气化合成气辅助成本"
+
+[[edges]]
+source = "us_ngl_ethane"
+target = "ethane_cracker"
+coupling = 0.92
+relation = "cost_push"
+lag_days = "1-2 周"
+lag_days_min = 7
+lag_days_max = 14
+mechanism = "美湾乙烷进口船货成本命门"
+
+[[edges]]
+source = "us_ngl_ethane"
+target = "pdh_propane"
+coupling = 0.94
+relation = "cost_push"
+lag_days = "1-2 周"
+lag_days_min = 7
+lag_days_max = 14
+mechanism = "CP 丙烷决定 PDH 盈亏生死线"
+
+[[edges]]
+source = "vlcc_shipping"
+target = "oil_refining"
+coupling = 0.56
+relation = "cost_push"
+lag_days = "1-2 周"
+lag_days_min = 5
+lag_days_max = 14
+mechanism = "中东原油到岸海运费抬升"
+
+[[edges]]
+source = "oil_refining"
+target = "spot_pp"
+coupling = 0.86
+relation = "cost_push"
+lag_days = "3-7 天"
+lag_days_min = 3
+lag_days_max = 7
+mechanism = "石化出厂挂牌价定价核心"
+
+[[edges]]
+source = "oil_refining"
+target = "spot_pe"
+coupling = 0.88
+relation = "cost_push"
+lag_days = "3-7 天"
+lag_days_min = 3
+lag_days_max = 7
+mechanism = "油头乙烯直供 PE 现货"
+
+[[edges]]
+source = "oil_refining"
+target = "spot_abs"
+coupling = 0.78
+relation = "cost_push"
+lag_days = "5-10 天"
+lag_days_min = 5
+lag_days_max = 10
+mechanism = "苯乙烯/丁二烯传导至 ABS"
+
+[[edges]]
+source = "oil_refining"
+target = "spot_pvc"
+coupling = 0.54
+relation = "cost_push"
+lag_days = "5-10 天"
+lag_days_min = 5
+lag_days_max = 10
+mechanism = "乙烯法 PVC 边际成本锚"
+
+[[edges]]
+source = "oil_refining"
+target = "spot_pta"
+coupling = 0.82
+relation = "cost_push"
+lag_days = "3-7 天"
+lag_days_min = 3
+lag_days_max = 7
+mechanism = "大炼化 PX 一体化直供 PTA"
+
+[[edges]]
+source = "cto_coal_chem"
+target = "spot_pp"
+coupling = 0.78
+relation = "substitute_benefit"
+lag_days = "5-10 天"
+lag_days_min = 5
+lag_days_max = 10
+mechanism = "低成本煤制 PP 货源投放"
+
+[[edges]]
+source = "cto_coal_chem"
+target = "spot_pe"
+coupling = 0.74
+relation = "substitute_benefit"
+lag_days = "5-10 天"
+lag_days_min = 5
+lag_days_max = 10
+mechanism = "煤制 PE 成本锚压制油头"
+
+[[edges]]
+source = "ethane_cracker"
+target = "spot_pe"
+coupling = 0.72
+relation = "substitute_benefit"
+lag_days = "5-10 天"
+lag_days_min = 5
+lag_days_max = 10
+mechanism = "轻烃低价乙烯直供 PE"
+
+[[edges]]
+source = "ethane_cracker"
+target = "spot_eva"
+coupling = 0.64
+relation = "cost_push"
+lag_days = "1-2 周"
+lag_days_min = 7
+lag_days_max = 14
+mechanism = "乙烯原料供应 EVA 装置"
+
+[[edges]]
+source = "pdh_propane"
+target = "spot_pp"
+coupling = 0.76
+relation = "cost_push"
+lag_days = "3-7 天"
+lag_days_min = 3
+lag_days_max = 7
+mechanism = "PDH 检修停车直接收紧 PP 现货"
+
+[[edges]]
+source = "spot_pp"
+target = "kingfa"
+coupling = 0.86
+relation = "cost_push"
+lag_days = "1-3 周"
+lag_days_min = 7
+lag_days_max = 21
+mechanism = "改性塑料最大宗基础原料"
+
+[[edges]]
+source = "spot_pe"
+target = "kingfa"
+coupling = 0.68
+relation = "cost_push"
+lag_days = "1-3 周"
+lag_days_min = 7
+lag_days_max = 21
+mechanism = "PE 改性料核心成本"
+
+[[edges]]
+source = "spot_abs"
+target = "kingfa"
+coupling = 0.82
+relation = "cost_push"
+lag_days = "1-3 周"
+lag_days_min = 7
+lag_days_max = 21
+mechanism = "家电/汽车改性 ABS 核心成本"
+
+[[edges]]
+source = "spot_pc_mdi"
+target = "kingfa"
+coupling = 0.66
+relation = "cost_push"
+lag_days = "2-4 周"
+lag_days_min = 14
+lag_days_max = 28
+mechanism = "高端 PC/ABS 合金料供应"
+
+[[edges]]
+source = "spot_pp"
+target = "plastic_processing"
+coupling = 0.92
+relation = "cost_push"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "聚丙烯树脂向制品加工传导"
+
+[[edges]]
+source = "spot_pe"
+target = "plastic_processing"
+coupling = 0.86
+relation = "cost_push"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "聚乙烯向薄膜与注塑加工传导"
+
+[[edges]]
+source = "spot_abs"
+target = "plastic_processing"
+coupling = 0.90
+relation = "cost_push"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "ABS 工程塑料向家电电子外壳传导"
+
+[[edges]]
+source = "spot_pvc"
+target = "plastic_processing"
+coupling = 0.62
+relation = "cost_push"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "PVC 向管材与型材加工传导"
+
+[[edges]]
+source = "spot_pta"
+target = "tongkun"
+coupling = 0.92
+relation = "cost_push"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "PTA 占涤纶长丝成本 ~85%"
+
+[[edges]]
+source = "spot_eva"
+target = "first_eva"
+coupling = 0.90
+relation = "cost_push"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "EVA 粒子占胶膜成本 >80%"
+
+[[edges]]
+source = "kingfa"
+target = "auto_ev"
+coupling = 0.84
+relation = "demand_pull"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "车用改性塑料/轻量化件直供"
+
+[[edges]]
+source = "kingfa"
+target = "appliances"
+coupling = 0.82
+relation = "demand_pull"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "白电改性外壳料供货"
+
+[[edges]]
+source = "spot_pc_mdi"
+target = "appliances"
+coupling = 0.72
+relation = "demand_pull"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "冰箱冷柜保温层 MDI 刚需"
+
+[[edges]]
+source = "plastic_processing"
+target = "appliances"
+coupling = 0.74
+relation = "demand_pull"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "家电与电子配件注塑交付"
+
+[[edges]]
+source = "plastic_processing"
+target = "packaging_textile"
+coupling = 0.78
+relation = "demand_pull"
+lag_days = ""
+lag_days_min = 0
+lag_days_max = 0
+mechanism = "日用包装/快递膜/容器直供"
+
+[[edges]]
+source = "tongkun"
+target = "packaging_textile"
+coupling = 0.84
+relation = "demand_pull"
+lag_days = "1-2 周"
+lag_days_min = 7
+lag_days_max = 14
+mechanism = "涤纶长丝直供纺织服装集群"
+
+[[edges]]
+source = "first_eva"
+target = "solar_install"
+coupling = 0.90
+relation = "demand_pull"
+lag_days = "2-4 周"
+lag_days_min = 14
+lag_days_max = 28
+mechanism = "光伏胶膜直供组件封装"

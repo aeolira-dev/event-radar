@@ -17,18 +17,18 @@ class TestLabelingAndScoring(unittest.TestCase):
     def _write_sample_csv_bars(self, path: Path) -> None:
         # Semiconductor ETF 512480.SH and AI ETF 515070.SH across 6 trading days (Mon-Fri + Mon)
         rows = [
-            # 512480.SH (半导体): Monday 12-07..Monday 12-14
+            # 512480.SH (电子): Monday 12-07..Monday 12-14
             {"ts_code": "512480.SH", "trade_date": "20261207", "open": 1.02, "high": 1.06, "low": 1.01, "close": 1.05, "pre_close": 1.00},
             {"ts_code": "512480.SH", "trade_date": "20261208", "open": 1.08, "high": 1.12, "low": 1.04, "close": 1.06, "pre_close": 1.05},
             {"ts_code": "512480.SH", "trade_date": "20261209", "open": 1.06, "high": 1.15, "low": 1.05, "close": 1.10, "pre_close": 1.06},
             {"ts_code": "512480.SH", "trade_date": "20261210", "open": 1.10, "high": 1.13, "low": 1.08, "close": 1.12, "pre_close": 1.10},
             {"ts_code": "512480.SH", "trade_date": "20261211", "open": 1.12, "high": 1.18, "low": 1.11, "close": 1.16, "pre_close": 1.12},
             {"ts_code": "512480.SH", "trade_date": "20261214", "open": 1.16, "high": 1.20, "low": 1.14, "close": 1.18, "pre_close": 1.16},
-            # 515070.SH (AI算力): gap up +4% then fade negative on T1
-            {"ts_code": "515070.SH", "trade_date": "20261207", "open": 2.00, "high": 2.04, "low": 1.98, "close": 2.00, "pre_close": 2.00},
-            {"ts_code": "515070.SH", "trade_date": "20261208", "open": 2.08, "high": 2.10, "low": 2.01, "close": 2.02, "pre_close": 2.00},
-            {"ts_code": "515070.SH", "trade_date": "20261209", "open": 2.02, "high": 2.05, "low": 1.97, "close": 1.98, "pre_close": 2.02},
-            {"ts_code": "515070.SH", "trade_date": "20261210", "open": 1.98, "high": 2.00, "low": 1.95, "close": 1.96, "pre_close": 1.98},
+            # 515880.SH (通信): gap up +4% then fade negative on T1
+            {"ts_code": "515880.SH", "trade_date": "20261207", "open": 2.00, "high": 2.04, "low": 1.98, "close": 2.00, "pre_close": 2.00},
+            {"ts_code": "515880.SH", "trade_date": "20261208", "open": 2.08, "high": 2.10, "low": 2.01, "close": 2.02, "pre_close": 2.00},
+            {"ts_code": "515880.SH", "trade_date": "20261209", "open": 2.02, "high": 2.05, "low": 1.97, "close": 1.98, "pre_close": 2.02},
+            {"ts_code": "515880.SH", "trade_date": "20261210", "open": 1.98, "high": 2.00, "low": 1.95, "close": 1.96, "pre_close": 1.98},
         ]
         with path.open("w", encoding="utf-8", newline="") as fh:
             writer = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
@@ -58,8 +58,8 @@ class TestLabelingAndScoring(unittest.TestCase):
             ev_intra = RawFeedItem(
                 source="rss:nvidia",
                 url="https://example.com/ai-intra",
-                title="NVIDIA GB300 Surprise",
-                snippet="Cluster speed +50%",
+                title="NVIDIA GB300 Optical Interconnect Surprise",
+                snippet="1.6T cluster speed +50%",
                 published_at="2026-12-07T08:00:00+08:00",
             ).to_l0_event(captured_at="2026-12-07T10:30:00+08:00")
 
@@ -76,7 +76,7 @@ class TestLabelingAndScoring(unittest.TestCase):
                 origin_market="A_share",
                 entities=["北方华创"],
                 a_share_link_level="core_supply_chain",
-                linked_targets=["半导体"],
+                linked_targets=["电子"],
                 key_numbers=["30%"],
             )
             f_intra = L1Fact(
@@ -90,14 +90,14 @@ class TestLabelingAndScoring(unittest.TestCase):
                 origin_market="US_tech",
                 entities=["NVIDIA"],
                 a_share_link_level="core_supply_chain",
-                linked_targets=["AI算力"],
+                linked_targets=["通信"],
                 key_numbers=["50%"],
             )
             store.append_l1([f_pre, f_intra], {ev_pre.event_id: "2026-12-07", ev_intra.event_id: "2026-12-07"})
 
-            # 1. Sector filter test: only 半导体
+            # 1. Sector filter test: only 电子
             semi_recs, _ = label_impulse_dataset(
-                store=store, market_path=csv_path, sector_filter="半导体", write_l2=False
+                store=store, market_path=csv_path, sector_filter="电子", write_l2=False
             )
             self.assertEqual(len(semi_recs), 1)
             self.assertEqual(semi_recs[0].target_symbol, "512480.SH")
@@ -108,7 +108,7 @@ class TestLabelingAndScoring(unittest.TestCase):
             self.assertEqual(stats["written_l2"], 2)
             by_sym = {r.target_symbol: r for r in recs}
 
-            # Verify exact PIT math for pre-open Semiconductor event
+            # Verify exact PIT math for pre-open Electronics event
             r_semi = by_sym["512480.SH"]
             self.assertEqual(r_semi.t1_date, "2026-12-07")
             self.assertEqual(r_semi.t3_date, "2026-12-09")
@@ -117,8 +117,8 @@ class TestLabelingAndScoring(unittest.TestCase):
             self.assertAlmostEqual(r_semi.max_impulse_3d_pct, (1.15 / 1.02 - 1) * 100, places=3)
             self.assertAlmostEqual(r_semi.close_t3_pct, (1.10 / 1.02 - 1) * 100, places=3)
 
-            # Verify exact PIT math for intraday AI event (MUST NOT use 2026-12-07!)
-            r_ai = by_sym["515070.SH"]
+            # Verify exact PIT math for intraday Telecom event (MUST NOT use 2026-12-07!)
+            r_ai = by_sym["515880.SH"]
             self.assertEqual(r_ai.t1_date, "2026-12-08")
             self.assertAlmostEqual(r_ai.next_open_gap_pct, 4.0, places=3)
             self.assertLess(r_ai.open_to_close_t1_pct, 0.0)  # High-open fade!
@@ -127,10 +127,10 @@ class TestLabelingAndScoring(unittest.TestCase):
             rep_v1 = run_score_replay(store=store, group_by="sector")
             self.assertEqual(rep_v1["total_samples"], 2)
             g_by_key = {g["group_key"]: g for g in rep_v1["groups"]}
-            self.assertEqual(g_by_key["半导体"]["t1_win_rate_pct"], 100.0)
-            self.assertEqual(g_by_key["半导体"]["high_open_fade_rate_pct"], 0.0)
-            self.assertEqual(g_by_key["AI算力"]["t1_win_rate_pct"], 0.0)
-            self.assertEqual(g_by_key["AI算力"]["high_open_fade_rate_pct"], 100.0)
+            self.assertEqual(g_by_key["电子"]["t1_win_rate_pct"], 100.0)
+            self.assertEqual(g_by_key["电子"]["high_open_fade_rate_pct"], 0.0)
+            self.assertEqual(g_by_key["通信"]["t1_win_rate_pct"], 0.0)
+            self.assertEqual(g_by_key["通信"]["high_open_fade_rate_pct"], 100.0)
 
             # 4. Replay with modified scoring_v2.toml (zero re-fetch, zero LLM)
             v2_path = Path(tmp) / "scoring_v2.toml"

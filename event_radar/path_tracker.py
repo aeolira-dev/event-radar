@@ -1,0 +1,2693 @@
+"""Zero-LLM Universal Macro & Industry Interactive Node Map Engine (v3).
+
+Builds a unified, zero-CDN, warm editorial interactive node constellation
+(`views/tracker.html` & `docs/tracker.html`) strictly from immutable L0 + L1
+(and optional L2 + optional derived `views/quotes.json`) archive files:
+
+1. **Default View — `🌐 宏观全景` (`rules/macro_map.toml`)**:
+   16 universal global & China macro hubs (Fed rates, China monetary/fiscal,
+   geopolitics/tariffs, global FX/liquidity, crude oil, gold, industrial metals,
+   coal/power, shipping, chemicals, equities, property/infra, A-share capital,
+   AI/semiconductors, new energy/EV, consumption) on a clean universal dot-grid
+   concentric field — zero hardcoded plastic background boxes.
+2. **View 2 — `🏭 行业版图` (Official SW 2021 Level-1 31 Industries)**:
+   Macro hub connected to active official Shenwan 2021 Level-1 industries using
+   deterministic macro/industry weighting (quiet zero-activity nodes hidden by
+   default with a 1-click toggle).
+3. **View 3+ — Topic Drill-Down Chains (`rules/tracker_*.toml`, e.g. `🛢️ 能源化工链`)**:
+   Standardized national/macro industry chains (zero local city/shop bias).
+
+Key intellectual-honesty principles:
+- Universal node metric is deterministic **影响权重** (`0..99`, signed `+`/`-`/`±`
+  by objective event polarity, scope, confirmation authority, and surprise — NOT
+  raw news counts and NEVER subjective LLM stock-price predictions).
+- Graph edges show ONLY real causal mechanism labels (`成本冲击`, `利率传导`,
+  `政策拉动`, etc.) — NEVER fabricated hardcoded lag days.
+- Hovering any node reveals a floating preview card showing real macro reference
+  prices (from optional `views/quotes.json` or verified PIT news rate/price
+  mentions; cleanly omitted when unavailable) plus top key events.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from event_radar.config import SectorMap, load_toml, project_root
+from event_radar.models import L0Event, L1Fact, L2ImpulseRecord, now_utc8_iso, parse_iso_utc8
+from event_radar.quotes import load_macro_quotes_snapshot
+from event_radar.sentiment import (
+    _resolve_sentiment_sectors,
+    compute_market_sentiment,
+    load_sentiment_rules,
+)
+from event_radar.sessions import publish_lag_hours
+from event_radar.storage import JsonlArchiveStore
+
+_ASCII_SHORT_RE = re.compile(r"^[a-z0-9_+.-]{1,5}$")
+_SHINGLE_CLEAN_RE = re.compile(r"[^\w\u4e00-\u9fff]+", re.UNICODE)
+_CODE_IN_TEXT_RE = re.compile(r"(?:stockCode=|(?<!\d))([0369]\d{5})(?:\.(?:SH|SZ|BJ))?(?!\d)")
+_METRIC_RE = re.compile(
+    r"(?:"
+    r"[+-]?\d+(?:\.\d+)?\s*(?:%|个基点|bps|bp|个百分点|美元/桶|元/吨|万元/吨|万桶|亿吨|万吨|亿元|亿(?!人|次)|万美元|亿美元|吉瓦|GW|套|美元|港元)"
+    r"|(?:指数为|指数报)\s*\d+(?:\.\d+)?"
+    r"|\$\s*\d+(?:\.\d+)?(?:\s*[BMK])?"
+    r")",
+    re.IGNORECASE,
+)
+
+_CONF_ORDER = {"official": 0, "media_reported": 1, "rumor_or_commentary": 2}
+_SENTIMENT_RULES_CACHE: dict[str, Any] | None = None
+_RELATION_LABEL_MAP: dict[str, str] = {
+    "cost_push": "成本传导",
+    "substitute_benefit": "路线替代",
+    "profit_lift": "盈利直连",
+    "demand_pull": "需求拉动",
+    "logistics": "航运物流",
+    "macro_link": "宏观映射",
+}
+_OPS_TAGS = frozenset(
+    {
+        "price_up",
+        "price_down",
+        "price_quote",
+        "supply_tight",
+        "supply_loose",
+        "inventory_draw",
+        "inventory_build",
+        "margin",
+        "policy_geo",
+    }
+)
+
+# Disjoint clockwise grouping of all 31 official SW2021 Level-1 industries around central Macro hub (680, 340)
+_SW_CLUSTER_GROUPS: list[tuple[str, list[str]]] = [
+    ("金融与地产", ["非银金融", "银行", "房地产", "建筑装饰", "综合"]),
+    ("科技与数字", ["电子", "计算机", "通信", "传媒"]),
+    ("高端制造", ["电力设备", "汽车", "机械设备", "国防军工", "交通运输", "公用事业", "环保"]),
+    ("消费与医药", ["医药生物", "家用电器", "食品饮料", "农林牧渔", "社会服务", "商贸零售", "轻工制造", "纺织服饰", "美容护理"]),
+    ("能源与周期", ["石油石化", "基础化工", "煤炭", "有色金属", "钢铁", "建筑材料"]),
+]
+
+
+def _sentiment_rules() -> dict[str, Any]:
+    global _SENTIMENT_RULES_CACHE
+    if _SENTIMENT_RULES_CACHE is None:
+        _SENTIMENT_RULES_CACHE = load_sentiment_rules()
+    return _SENTIMENT_RULES_CACHE
+
+
+def _compile_keyword_pattern(raw_kw: str) -> re.Pattern[str] | None:
+    kw = str(raw_kw).strip().lower()
+    if not kw:
+        return None
+    escaped = re.escape(kw)
+    if _ASCII_SHORT_RE.match(kw):
+        return re.compile(rf"(?<![a-z0-9]){escaped}(?![a-z0-9])", re.IGNORECASE)
+    return re.compile(escaped, re.IGNORECASE)
+
+
+def _compile_pattern_list(keywords: list[str]) -> list[re.Pattern[str]]:
+    out: list[re.Pattern[str]] = []
+    for raw in keywords:
+        pat = _compile_keyword_pattern(raw)
+        if pat is not None:
+            out.append(pat)
+    return out
+
+
+@dataclass(slots=True)
+class NodeMatcher:
+    node_id: str
+    direct_patterns: list[re.Pattern[str]]
+    context_patterns: list[re.Pattern[str]]
+    required_context_patterns: list[re.Pattern[str]]
+    exclude_patterns: list[re.Pattern[str]]
+
+    def matches(self, text: str) -> bool:
+        if any(p.search(text) for p in self.exclude_patterns):
+            return False
+        if any(p.search(text) for p in self.direct_patterns):
+            return True
+        if self.context_patterns and any(p.search(text) for p in self.context_patterns):
+            if not self.required_context_patterns:
+                return True
+            return any(p.search(text) for p in self.required_context_patterns)
+        return False
+
+
+def compile_node_matcher(node_cfg: dict[str, Any]) -> NodeMatcher:
+    return NodeMatcher(
+        node_id=str(node_cfg["id"]),
+        direct_patterns=_compile_pattern_list(list(node_cfg.get("keywords", []))),
+        context_patterns=_compile_pattern_list(list(node_cfg.get("context_keywords", []))),
+        required_context_patterns=_compile_pattern_list(list(node_cfg.get("context_required", []))),
+        exclude_patterns=_compile_pattern_list(list(node_cfg.get("exclude_keywords", []))),
+    )
+
+
+def discover_tracker_rule_files(rules_dir: Path | None = None) -> list[Path]:
+    base = rules_dir or (project_root() / "rules")
+    if not base.is_dir():
+        return []
+    files = sorted(base.glob("tracker_*.toml"))
+    priority = {"tracker_crude_oil.toml": 0, "tracker_ai_tech.toml": 1}
+    return sorted(files, key=lambda p: (priority.get(p.name, 99), p.name))
+
+
+def load_tracker_rules(path: Path | None = None) -> dict[str, Any]:
+    target = path or (project_root() / "rules" / "tracker_crude_oil.toml")
+    return load_toml(target)
+
+
+def load_macro_map_rules(path: Path | None = None) -> dict[str, Any]:
+    target = path or (project_root() / "rules" / "macro_map.toml")
+    return load_toml(target)
+
+
+def _text_shingles(text: str) -> set[str]:
+    cleaned = _SHINGLE_CLEAN_RE.sub("", text.lower())
+    if not cleaned:
+        return set()
+    if len(cleaned) <= 3:
+        return {cleaned}
+    return {cleaned[i : i + 3] for i in range(len(cleaned) - 2)}
+
+
+def _jaccard(a: set[str], b: set[str]) -> float:
+    if not a or not b:
+        return 0.0
+    inter = len(a & b)
+    if inter == 0:
+        return 0.0
+    return inter / float(len(a | b))
+
+
+def _extract_metrics(text: str, fact: L1Fact) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in fact.key_numbers:
+        val = str(raw).strip()
+        if val and val.lower() not in seen and len(val) <= 22:
+            seen.add(val.lower())
+            out.append(val)
+    for m in _METRIC_RE.findall(text):
+        val = re.sub(r"\s+", "", str(m).strip())
+        val = re.sub(r"^(?:指数为|指数报)", "", val)
+        if val and val.lower() not in seen and len(val) <= 20:
+            seen.add(val.lower())
+            out.append(val)
+        if len(out) >= 3:
+            break
+    return out[:3]
+
+
+def _extract_price_hints(text: str, patterns: list[re.Pattern[str]]) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for pat in patterns:
+        for m in pat.findall(text):
+            val = re.sub(r"\s+", " ", str(m).strip())
+            if val and val.lower() not in seen and len(val) <= 34:
+                seen.add(val.lower())
+                out.append(val)
+            if len(out) >= 2:
+                return out
+    return out
+
+
+def _compile_signal_rules(cfg: dict[str, Any]) -> dict[str, list[re.Pattern[str]]]:
+    raw_rules = cfg.get("signal_rules", {})
+    compiled: dict[str, list[re.Pattern[str]]] = {}
+    for sig_key, words in raw_rules.items():
+        if isinstance(words, list):
+            compiled[str(sig_key)] = _compile_pattern_list([str(w) for w in words])
+    return compiled
+
+
+def _compile_company_noise_patterns(cfg: dict[str, Any]) -> list[re.Pattern[str]]:
+    section = cfg.get("company_noise", {})
+    patterns = section.get("patterns", []) if isinstance(section, dict) else []
+    out: list[re.Pattern[str]] = []
+    for raw in patterns:
+        try:
+            out.append(re.compile(str(raw), re.IGNORECASE))
+        except re.error:
+            continue
+    return out
+
+
+def _is_company_routine(
+    ev: L0Event,
+    fact: L1Fact,
+    signal_tags: list[str],
+    noise_patterns: list[re.Pattern[str]],
+    text: str,
+) -> bool:
+    """Identify routine single-company announcements (board/wealth-mgmt/buyback/etc.)."""
+    if any(p.search(text) for p in noise_patterns):
+        return True
+    if fact.impact_scope == "company":
+        has_ops = any(t in _OPS_TAGS for t in signal_tags)
+        if not has_ops and fact.event_type not in {"industry_supply", "policy_macro"}:
+            return True
+    if ev.source.startswith("cninfo:") and fact.impact_scope == "company":
+        if fact.event_type == "other" and not any(t in _OPS_TAGS for t in signal_tags):
+            return True
+    return False
+
+
+def _extract_signal_tags(
+    text: str,
+    fact: L1Fact,
+    compiled_signals: dict[str, list[re.Pattern[str]]],
+) -> list[str]:
+    tags: list[str] = []
+    for sig_key, patterns in compiled_signals.items():
+        if any(p.search(text) for p in patterns):
+            tags.append(sig_key)
+    if fact.event_type == "risk_negative" and "risk" not in tags:
+        tags.append("risk")
+    if fact.event_type == "policy_macro" and "policy_geo" not in tags:
+        tags.append("policy_geo")
+    return tags
+
+
+def _compute_event_impact_weight(
+    fact: L1Fact,
+    signal_tags: list[str] | None = None,
+    source_count: int = 1,
+) -> float:
+    """Deterministic objective event impact weight aligned 1:1 with `rules/sentiment_v1.toml`."""
+    rules = _sentiment_rules()
+    et_w = rules.get("event_type_strength", {})
+    conf_m_cfg = rules.get("confirmation_multiplier", {})
+    link_m_cfg = rules.get("link_level_multiplier", {})
+    scope_m_cfg = rules.get("impact_scope_multiplier", {})
+    unexp_cfg = rules.get("unexpected_multiplier", {})
+    dedup_cfg = rules.get("dedup", {})
+
+    base = float(et_w.get(fact.event_type, 10.0))
+    scope_m = float(scope_m_cfg.get(fact.impact_scope, 1.0))
+    conf_m = float(conf_m_cfg.get(fact.confirmation_level, 1.0))
+    link_m = float(link_m_cfg.get(fact.a_share_link_level, 1.0))
+    unexp_m = float(
+        unexp_cfg.get("unexpected_true", 1.35) if fact.is_unexpected else unexp_cfg.get("unexpected_false", 0.85)
+    )
+    num_bonus = float(unexp_cfg.get("has_key_numbers_bonus", 1.10)) if fact.key_numbers else 1.0
+    ops_bonus = 1.12 if signal_tags and any(t in _OPS_TAGS for t in signal_tags) else 1.0
+    corrob_step = float(dedup_cfg.get("corroboration_step", 0.08))
+    corrob_max = float(dedup_cfg.get("corroboration_max_extra", 0.24))
+    corrob = 1.0 + min(corrob_max, corrob_step * max(0, source_count - 1))
+    return round(base * scope_m * conf_m * link_m * unexp_m * num_bonus * ops_bonus * corrob, 1)
+
+
+def _session_bucket(cap_dt: datetime) -> tuple[str, str, str, str]:
+    d_str = cap_dt.strftime("%Y-%m-%d")
+    md_str = cap_dt.strftime("%m-%d")
+    hh = cap_dt.hour
+    if hh < 8:
+        return (
+            f"{d_str}#01_overnight",
+            f"{d_str} 00:00–08:00 凌晨外盘",
+            f"{md_str} 凌晨",
+            f"{d_str}T07:59:59+08:00",
+        )
+    if hh < 12:
+        return (
+            f"{d_str}#02_morning",
+            f"{d_str} 08:00–12:00 盘前早盘",
+            f"{md_str} 早盘",
+            f"{d_str}T11:59:59+08:00",
+        )
+    if hh < 15:
+        return (
+            f"{d_str}#03_afternoon",
+            f"{d_str} 12:00–15:00 午后盘面",
+            f"{md_str} 午后",
+            f"{d_str}T14:59:59+08:00",
+        )
+    return (
+        f"{d_str}#04_postclose",
+        f"{d_str} 15:00–24:00 盘后晚间",
+        f"{md_str} 盘后",
+        f"{d_str}T23:59:59+08:00",
+    )
+
+
+def _dedup_matched_events(
+    candidates: list[dict[str, Any]],
+    jaccard_threshold: float = 0.42,
+    window_hours: float = 36.0,
+) -> tuple[list[dict[str, Any]], int]:
+    """Cross-source deduplication preserving earliest PIT `captured_at` & highest confirmation."""
+    ordered = sorted(
+        candidates,
+        key=lambda c: (
+            _CONF_ORDER.get(c["confirmation_level"], 9),
+            -float(c.get("impact_weight", 0.0)),
+            0 if c["metrics"] else 1,
+            -len(c["summary"]),
+            c["captured_at"],
+        ),
+    )
+
+    clusters: list[dict[str, Any]] = []
+    merged_count = 0
+
+    for item in ordered:
+        shingles = _text_shingles(item["summary"])
+        item_dt = parse_iso_utc8(item["captured_at"])
+        item_nodes = set(item["matched_nodes"])
+        item_nums = {m.lower() for m in item["metrics"]}
+
+        matched: dict[str, Any] | None = None
+        for cl in clusters:
+            cl_dt = cl["_cap_dt"]
+            if abs((item_dt - cl_dt).total_seconds()) > window_hours * 3600:
+                continue
+            if cl["polarity"] != item["polarity"]:
+                continue
+            sim = _jaccard(shingles, cl["_shingles"])
+            node_overlap = bool(item_nodes & cl["_node_set"])
+            if sim >= jaccard_threshold and node_overlap:
+                matched = cl
+                break
+            if item_nums and cl["_num_set"] and (item_nums & cl["_num_set"]) and node_overlap and sim >= 0.22:
+                matched = cl
+                break
+
+        if matched is not None:
+            matched["_sources"].add(item["source"])
+            matched["_node_set"].update(item_nodes)
+            matched["is_company_routine"] = matched["is_company_routine"] and item["is_company_routine"]
+            matched["impact_weight"] = max(float(matched["impact_weight"]), float(item["impact_weight"]))
+            for tag in item["signal_tags"]:
+                if tag not in matched["signal_tags"]:
+                    matched["signal_tags"].append(tag)
+            for met in item["metrics"]:
+                if met.lower() not in matched["_num_set"] and len(matched["metrics"]) < 3:
+                    matched["metrics"].append(met)
+                    matched["_num_set"].add(met.lower())
+            for ph in item.get("price_hints", []):
+                if ph not in matched["price_hints"] and len(matched["price_hints"]) < 2:
+                    matched["price_hints"].append(ph)
+            for nid, ph_list in (item.get("price_hints_by_node") or {}).items():
+                dst = matched["price_hints_by_node"].setdefault(nid, [])
+                for ph in ph_list:
+                    if ph not in dst and len(dst) < 2:
+                        dst.append(ph)
+            if item_dt < matched["_cap_dt"]:
+                matched["_cap_dt"] = item_dt
+                matched["captured_at"] = item["captured_at"]
+                matched["date"] = item["date"]
+                matched["bucket_id"] = item["bucket_id"]
+                matched["bucket_label"] = item["bucket_label"]
+                matched["bucket_short"] = item["bucket_short"]
+                matched["bucket_end"] = item["bucket_end"]
+            merged_count += 1
+        else:
+            cl = dict(item)
+            cl["price_hints"] = list(item.get("price_hints", []))
+            cl["price_hints_by_node"] = {
+                k: list(v) for k, v in (item.get("price_hints_by_node") or {}).items()
+            }
+            cl["_shingles"] = shingles
+            cl["_cap_dt"] = item_dt
+            cl["_node_set"] = set(item_nodes)
+            cl["_num_set"] = set(item_nums)
+            cl["_sources"] = {item["source"]}
+            clusters.append(cl)
+
+    result: list[dict[str, Any]] = []
+    for cl in clusters:
+        cl["matched_nodes"] = sorted(cl["_node_set"])
+        cl["source_count"] = len(cl["_sources"])
+        cl["sources"] = sorted(cl["_sources"])
+        corrob = min(1.25, 1.0 + 0.08 * max(0, cl["source_count"] - 1))
+        cl["impact_weight"] = round(float(cl["impact_weight"]) * corrob, 1)
+        for k in ("_shingles", "_cap_dt", "_node_set", "_num_set", "_sources"):
+            cl.pop(k, None)
+        result.append(cl)
+
+    result.sort(key=lambda x: x["captured_at"])
+    return result, merged_count
+
+
+def _build_frames(
+    deduped: list[dict[str, Any]],
+    selected_dates: list[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    daily_counts: dict[str, int] = {d: 0 for d in selected_dates}
+    daily_core_counts: dict[str, int] = {d: 0 for d in selected_dates}
+    for item in deduped:
+        d = item["date"]
+        daily_counts[d] = daily_counts.get(d, 0) + 1
+        if not item["is_company_routine"]:
+            daily_core_counts[d] = daily_core_counts.get(d, 0) + 1
+
+    daily_frames = [
+        {
+            "id": d,
+            "label": f"{d}（全天 UTC+8）",
+            "short_label": d[5:],
+            "date": d,
+            "end_at": f"{d}T23:59:59+08:00",
+            "count": daily_counts.get(d, 0),
+            "core_count": daily_core_counts.get(d, 0),
+        }
+        for d in sorted(daily_counts.keys())
+    ]
+
+    buckets_map: dict[str, dict[str, Any]] = {}
+    for item in deduped:
+        bid = item["bucket_id"]
+        if bid not in buckets_map:
+            buckets_map[bid] = {
+                "id": bid,
+                "label": item["bucket_label"],
+                "short_label": item["bucket_short"],
+                "date": item["date"],
+                "end_at": item["bucket_end"],
+                "count": 0,
+                "core_count": 0,
+            }
+        buckets_map[bid]["count"] += 1
+        if not item["is_company_routine"]:
+            buckets_map[bid]["core_count"] += 1
+
+    session_frames = [buckets_map[k] for k in sorted(buckets_map.keys())][-48:]
+
+    for item in deduped:
+        item.pop("bucket_label", None)
+        item.pop("bucket_short", None)
+        item.pop("bucket_end", None)
+
+    return daily_frames, session_frames
+
+
+def _serialize_l2(rec: L2ImpulseRecord) -> dict[str, Any]:
+    return {
+        "target_symbol": rec.target_symbol,
+        "sector": rec.sector,
+        "t1_date": rec.t1_date,
+        "horizon_days": rec.horizon_days,
+        "next_open_gap_pct": rec.next_open_gap_pct,
+        "open_to_close_t1_pct": rec.open_to_close_t1_pct,
+        "max_impulse_3d_pct": rec.max_impulse_3d_pct,
+        "close_t3_pct": rec.close_t3_pct,
+        "max_impulse_5d_pct": rec.max_impulse_5d_pct,
+        "close_t5_pct": rec.close_t5_pct,
+    }
+
+
+def _match_text_for_event(ev: L0Event, fact: L1Fact) -> str:
+    summary = (fact.fact_summary or ev.title).strip()
+    parts = [ev.title, summary, " ".join(fact.entities)]
+    if summary == ev.title and len(ev.title) < 40 and ev.snippet:
+        parts.append(ev.snippet[:160])
+    return " ".join(p for p in parts if p)
+
+
+def collect_macro_map_dataset(
+    store: JsonlArchiveStore,
+    macro_cfg: dict[str, Any] | None = None,
+    max_days: int = 30,
+    max_publish_lag_hours: float = 48.0,
+    quotes: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build universal global & China macro node constellation dataset (read-only PIT)."""
+    cfg = macro_cfg or load_macro_map_rules()
+    meta = cfg.get("meta", {})
+    nodes_cfg = list(cfg.get("nodes", []))
+    edges_cfg = list(cfg.get("edges", []))
+    quotes_map = quotes if quotes is not None else load_macro_quotes_snapshot(store)
+
+    matchers = [compile_node_matcher(n) for n in nodes_cfg]
+    price_hint_res: dict[str, list[re.Pattern[str]]] = {}
+    for n in nodes_cfg:
+        pats: list[re.Pattern[str]] = []
+        for raw_p in n.get("price_hint_patterns", []):
+            try:
+                pats.append(re.compile(str(raw_p), re.IGNORECASE))
+            except re.error:
+                continue
+        price_hint_res[str(n["id"])] = pats
+
+    company_noise_patterns = _compile_company_noise_patterns(cfg)
+    all_dates = sorted(store.list_dates("l0"))
+
+    base_nodes = []
+    for n in nodes_cfg:
+        q_key = str(n.get("quote_key", ""))
+        live_q = quotes_map.get(q_key) if q_key else None
+        base_nodes.append(
+            {
+                "id": str(n["id"]),
+                "name": str(n["name"]),
+                "short_name": str(n.get("short_name", n["name"])),
+                "tier": str(n.get("tier", "sector")),
+                "cluster": str(n.get("cluster", "宏观")),
+                "x": float(n.get("x", 680)),
+                "y": float(n.get("y", 340)),
+                "routes": ["all"],
+                "sw_sector": str(n.get("cluster", "宏观")),
+                "etf_symbol": str(n.get("etf_symbol", "")),
+                "quote_label": str(n.get("quote_label", "")),
+                "live_quote": live_q,
+                "role": str(n.get("role", "")),
+                "spot_ref": str(n.get("quote_label", "")),
+                "inventory_cycle": "",
+                "lead_time_note": "",
+            }
+        )
+
+    base_edges = [
+        {
+            "source": str(e["source"]),
+            "target": str(e["target"]),
+            "coupling": float(e.get("coupling", 0.7)),
+            "relation_label": str(e.get("relation_label", "宏观传导")),
+        }
+        for e in edges_cfg
+    ]
+
+    base_schema: dict[str, Any] = {
+        "id": str(meta.get("id", "macro_global")),
+        "kind": "macro",
+        "icon": "🌐",
+        "name": str(meta.get("name", "全球与中国宏观全景星图")),
+        "short_name": str(meta.get("short_name", "宏观全景")),
+        "version": str(meta.get("version", "macro-map-v1")),
+        "subtitle": str(meta.get("description", "")),
+        "reference_market": str(meta.get("reference_market", "全球宏观")),
+        "default_hide_quiet": False,
+        "routes": [{"id": "all", "name": "全部宏观节点", "short_name": "全部", "desc": str(meta.get("description", ""))}],
+        "process_routes": [],
+        "nodes": base_nodes,
+        "edges": base_edges,
+    }
+
+    if not all_dates:
+        return {
+            **base_schema,
+            "stats": {
+                "latest_date": "",
+                "date_count": 0,
+                "scanned_events": 0,
+                "events_count": 0,
+                "macro_industry_count": 0,
+                "company_routine_count": 0,
+                "dedup_merged": 0,
+            },
+            "daily_frames": [],
+            "session_frames": [],
+            "events": [],
+        }
+
+    selected_dates = all_dates[-max_days:]
+    date_from, date_to = selected_dates[0], selected_dates[-1]
+    l0_list = list(store.iter_l0(date_from=date_from, date_to=date_to))
+    l1_by_id = {f.event_id: f for f in store.iter_l1(date_from=date_from, date_to=date_to)}
+
+    candidates: list[dict[str, Any]] = []
+    scanned = 0
+    for ev in l0_list:
+        fact = l1_by_id.get(ev.event_id)
+        if fact is None or fact.is_noise:
+            continue
+        scanned += 1
+        if max_publish_lag_hours > 0 and publish_lag_hours(ev) > max_publish_lag_hours:
+            continue
+
+        match_text = _match_text_for_event(ev, fact)
+        matched_nodes = [m.node_id for m in matchers if m.matches(match_text)]
+        if not matched_nodes:
+            continue
+
+        summary = (fact.fact_summary or ev.title).strip()
+        metrics = _extract_metrics(f"{summary} {ev.title}", fact)
+        hints_by_node: dict[str, list[str]] = {}
+        hints: list[str] = []
+        for nid in matched_nodes:
+            node_hints = _extract_price_hints(f"{summary} {ev.title}", price_hint_res.get(nid, []))
+            if node_hints:
+                hints_by_node[nid] = node_hints
+                for h in node_hints:
+                    if h not in hints and len(hints) < 2:
+                        hints.append(h)
+
+        is_routine = _is_company_routine(ev, fact, [], company_noise_patterns, f"{ev.title} {summary}")
+        cap_dt = parse_iso_utc8(ev.captured_at)
+        bid, blabel, bshort, bend = _session_bucket(cap_dt)
+        candidates.append(
+            {
+                "event_id": ev.event_id,
+                "date": cap_dt.strftime("%Y-%m-%d"),
+                "bucket_id": bid,
+                "bucket_label": blabel,
+                "bucket_short": bshort,
+                "bucket_end": bend,
+                "captured_at": ev.captured_at,
+                "published_at": ev.published_at,
+                "source": ev.source,
+                "url": ev.url,
+                "title": ev.title,
+                "summary": summary,
+                "polarity": fact.fact_polarity,
+                "confirmation_level": fact.confirmation_level,
+                "event_type": fact.event_type,
+                "is_unexpected": fact.is_unexpected,
+                "impact_scope": fact.impact_scope,
+                "is_company_routine": is_routine,
+                "matched_nodes": matched_nodes,
+                "signal_tags": [],
+                "metrics": metrics,
+                "price_hints": hints,
+                "price_hints_by_node": hints_by_node,
+                "impact_weight": _compute_event_impact_weight(fact),
+                "l2": [],
+            }
+        )
+
+    deduped, dedup_merged = _dedup_matched_events(candidates)
+    daily_frames, session_frames = _build_frames(deduped, selected_dates)
+    macro_cnt = sum(1 for e in deduped if not e["is_company_routine"])
+
+    return {
+        **base_schema,
+        "stats": {
+            "latest_date": date_to,
+            "date_count": len(daily_frames),
+            "scanned_events": scanned,
+            "events_count": len(deduped),
+            "macro_industry_count": macro_cnt,
+            "company_routine_count": len(deduped) - macro_cnt,
+            "dedup_merged": dedup_merged,
+        },
+        "daily_frames": daily_frames,
+        "session_frames": session_frames,
+        "events": deduped,
+    }
+
+
+def _resolve_sw_sectors_for_event(ev: L0Event, fact: L1Fact, smap: SectorMap) -> list[str]:
+    """Delegate directly to Sentiment v2 sector resolver so 行业版图 and 情绪看板 stay 100% synced."""
+    return _resolve_sentiment_sectors(ev, fact, smap)
+
+
+def collect_sw_industry_dataset(
+    store: JsonlArchiveStore,
+    sector_map: SectorMap | None = None,
+    max_days: int = 30,
+    max_publish_lag_hours: float = 48.0,
+) -> dict[str, Any]:
+    """Build 31-industry constellation synced 1:1 with Sentiment v2 (`docs/index.html`)."""
+    smap = sector_map or SectorMap.load()
+    all_dates = sorted(store.list_dates("l0"))
+
+    # Disjoint clockwise placement of all 31 industries across alternating outer/inner rings around (680, 340)
+    ordered_sectors: list[tuple[str, str]] = []
+    seen_secs: set[str] = set()
+    for cluster_name, sec_list in _SW_CLUSTER_GROUPS:
+        for sec_name in sec_list:
+            if sec_name in smap.by_name and sec_name not in seen_secs:
+                seen_secs.add(sec_name)
+                ordered_sectors.append((cluster_name, sec_name))
+    for sec_name in smap.by_name:
+        if sec_name not in seen_secs:
+            seen_secs.add(sec_name)
+            ordered_sectors.append(("其他行业", sec_name))
+
+    nodes: list[dict[str, Any]] = [
+        {
+            "id": "sw_macro",
+            "name": "宏观与全市场",
+            "short_name": "宏观与全市场",
+            "tier": "core",
+            "cluster": "宏观中枢",
+            "x": 680.0,
+            "y": 340.0,
+            "routes": ["all"],
+            "sw_sector": "宏观与全市场",
+            "etf_symbol": "510300.SH",
+            "quote_label": "沪深300 / 全市场",
+            "live_quote": None,
+            "sentiment_sync": None,
+            "role": "全市场宏观政策、利率汇率、地缘与流动性总枢纽，与情绪看板同步计算并向 31 个一级行业辐射定价影响。",
+            "spot_ref": "全市场宏观基准",
+            "inventory_cycle": "",
+            "lead_time_note": "",
+        }
+    ]
+    edges: list[dict[str, Any]] = []
+    sec_to_id: dict[str, str] = {"宏观与全市场": "sw_macro"}
+    node_by_sec: dict[str, dict[str, Any]] = {"宏观与全市场": nodes[0]}
+
+    total_secs = max(1, len(ordered_sectors))
+    for idx_0, (cluster_name, sec_name) in enumerate(ordered_sectors):
+        sec_def = smap.by_name[sec_name]
+        nid = f"sw_{idx_0 + 1:02d}"
+        sec_to_id[sec_name] = nid
+        # Evenly spread across 360° starting from top-left (-115°) with alternating outer/inner rings
+        deg = -115.0 + (360.0 * idx_0 / float(total_secs))
+        rad = math.radians(deg)
+        outer = (idx_0 % 2 == 0)
+        rx = 548.0 if outer else 356.0
+        ry = 268.0 if outer else 182.0
+        x = max(108.0, min(1252.0, 680.0 + rx * math.cos(rad)))
+        y = max(86.0, min(598.0, 340.0 + ry * math.sin(rad)))
+        node_obj: dict[str, Any] = {
+            "id": nid,
+            "name": sec_name,
+            "short_name": sec_name,
+            "tier": "sector",
+            "cluster": cluster_name,
+            "x": round(x, 1),
+            "y": round(y, 1),
+            "routes": ["all"],
+            "sw_sector": sec_name,
+            "etf_symbol": sec_def.etf_symbol,
+            "quote_label": f"基准 ETF {sec_def.etf_symbol}" if sec_def.etf_symbol else "",
+            "live_quote": None,
+            "sentiment_sync": None,
+            "role": f"{cluster_name}板块 · 基准 ETF {sec_def.etf_symbol or '-'}，与情绪看板共享同一套规则（rules/sentiment_v1.toml）实时同步方向与强度。",
+            "spot_ref": f"ETF {sec_def.etf_symbol}" if sec_def.etf_symbol else sec_name,
+            "inventory_cycle": "",
+            "lead_time_note": "",
+        }
+        nodes.append(node_obj)
+        node_by_sec[sec_name] = node_obj
+        edges.append(
+            {
+                "source": "sw_macro",
+                "target": nid,
+                "coupling": 0.65,
+                "relation_label": f"{cluster_name}映射",
+            }
+        )
+
+    base_schema: dict[str, Any] = {
+        "id": "sw_industries",
+        "kind": "industry",
+        "icon": "🏭",
+        "name": "全市场 31 行业情绪同步星图",
+        "short_name": "行业版图",
+        "version": "sw-map-v2",
+        "subtitle": "覆盖全部 31 个一级行业与宏观中枢，方向与分值直接同步情绪看板（rules/sentiment_v1.toml · 含交易日衰减与反转覆盖，默认隐藏零催化静默行业）",
+        "reference_market": "全市场 31 行业（与情绪看板 1:1 同步）",
+        "default_hide_quiet": True,
+        "routes": [{"id": "all", "name": "全部 31 行业", "short_name": "全部", "desc": "覆盖全部 31 个一级行业，与情绪看板 1:1 同步"}],
+        "process_routes": [],
+        "nodes": nodes,
+        "edges": edges,
+    }
+
+    if not all_dates:
+        return {
+            **base_schema,
+            "stats": {
+                "latest_date": "",
+                "date_count": 0,
+                "scanned_events": 0,
+                "events_count": 0,
+                "macro_industry_count": 0,
+                "company_routine_count": 0,
+                "dedup_merged": 0,
+                "synced_active_sectors": 0,
+            },
+            "daily_frames": [],
+            "session_frames": [],
+            "events": [],
+        }
+
+    selected_dates = all_dates[-max_days:]
+    date_from, date_to = selected_dates[0], selected_dates[-1]
+    l0_list = list(store.iter_l0(date_from=date_from, date_to=date_to))
+    l1_by_id = {f.event_id: f for f in store.iter_l1(date_from=date_from, date_to=date_to)}
+    macro_cfg = load_macro_map_rules()
+    company_noise_patterns = _compile_company_noise_patterns(macro_cfg)
+
+    # 1:1 Sync with Sentiment v2 (rolling window on latest archive date)
+    sentiment_pairs = [(ev, l1_by_id.get(ev.event_id)) for ev in l0_list]
+    snap = compute_market_sentiment(
+        pairs=sentiment_pairs,
+        date_str=date_to,
+        window="rolling",
+        sector_map=smap,
+    )
+    synced_active = 0
+    for row in snap.sectors:
+        target_node = node_by_sec.get(row.sector)
+        if target_node is not None:
+            target_node["sentiment_sync"] = {
+                "bull": round(row.bull_score, 1),
+                "bear": round(row.bear_score, 1),
+                "net": round(row.net_score, 1),
+                "regime": row.regime,
+                "pos": row.pos_count,
+                "neg": row.neg_count,
+                "mixed": row.mixed_count,
+                "neu": row.neu_count,
+                "total": row.total_count,
+            }
+            if row.total_count > 0:
+                synced_active += 1
+
+    candidates: list[dict[str, Any]] = []
+    scanned = 0
+    for ev in l0_list:
+        fact = l1_by_id.get(ev.event_id)
+        if fact is None or fact.is_noise:
+            continue
+        scanned += 1
+        if max_publish_lag_hours > 0 and publish_lag_hours(ev) > max_publish_lag_hours:
+            continue
+        secs = _resolve_sw_sectors_for_event(ev, fact, smap)
+        matched_ids = [sec_to_id[s] for s in secs if s in sec_to_id]
+        if not matched_ids:
+            continue
+
+        summary = (fact.fact_summary or ev.title).strip()
+        is_routine = _is_company_routine(ev, fact, [], company_noise_patterns, f"{ev.title} {summary}")
+        cap_dt = parse_iso_utc8(ev.captured_at)
+        bid, blabel, bshort, bend = _session_bucket(cap_dt)
+        candidates.append(
+            {
+                "event_id": ev.event_id,
+                "date": cap_dt.strftime("%Y-%m-%d"),
+                "bucket_id": bid,
+                "bucket_label": blabel,
+                "bucket_short": bshort,
+                "bucket_end": bend,
+                "captured_at": ev.captured_at,
+                "published_at": ev.published_at,
+                "source": ev.source,
+                "url": ev.url,
+                "title": ev.title,
+                "summary": summary,
+                "polarity": fact.fact_polarity,
+                "confirmation_level": fact.confirmation_level,
+                "event_type": fact.event_type,
+                "is_unexpected": fact.is_unexpected,
+                "impact_scope": fact.impact_scope,
+                "is_company_routine": is_routine,
+                "matched_nodes": matched_ids,
+                "signal_tags": [],
+                "metrics": _extract_metrics(f"{summary} {ev.title}", fact),
+                "price_hints": [],
+                "impact_weight": _compute_event_impact_weight(fact),
+                "l2": [],
+            }
+        )
+
+    deduped, dedup_merged = _dedup_matched_events(candidates)
+    daily_frames, session_frames = _build_frames(deduped, selected_dates)
+    macro_cnt = sum(1 for e in deduped if not e["is_company_routine"])
+
+    return {
+        **base_schema,
+        "stats": {
+            "latest_date": date_to,
+            "date_count": len(daily_frames),
+            "scanned_events": scanned,
+            "events_count": len(deduped),
+            "macro_industry_count": macro_cnt,
+            "company_routine_count": len(deduped) - macro_cnt,
+            "dedup_merged": dedup_merged,
+            "synced_active_sectors": synced_active,
+            "sentiment_market_regime": snap.market_regime,
+            "sentiment_net_total": round(snap.net_total, 1),
+        },
+        "daily_frames": daily_frames,
+        "session_frames": session_frames,
+        "events": deduped,
+    }
+
+
+def collect_tracker_dataset(
+    store: JsonlArchiveStore,
+    tracker_cfg: dict[str, Any] | None = None,
+    max_days: int = 30,
+    max_publish_lag_hours: float = 48.0,
+    quotes: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build strict Point-in-Time topic chain dataset (read-only on L0/L1/L2)."""
+    cfg = tracker_cfg or load_tracker_rules()
+    stages_cfg = sorted(list(cfg.get("stages", [])), key=lambda s: int(s.get("index", 0)))
+    routes_cfg = list(cfg.get("routes", []))
+    process_routes_cfg = list(cfg.get("process_routes", []))
+    nodes_cfg = sorted(
+        list(cfg.get("nodes", [])),
+        key=lambda n: (int(n.get("stage", 0)), int(n.get("order", 0))),
+    )
+    edges_cfg = list(cfg.get("edges", []))
+    quotes_map = quotes if quotes is not None else load_macro_quotes_snapshot(store)
+
+    compiled_signals = _compile_signal_rules(cfg)
+    company_noise_patterns = _compile_company_noise_patterns(cfg)
+    matchers = [compile_node_matcher(n) for n in nodes_cfg]
+    all_dates = sorted(store.list_dates("l0"))
+
+    chain_quote_keys = {"brent_crude": "BRENT", "thermal_coal": "COAL"}
+    default_icon = "💻" if "tech" in str(cfg.get("id", "")).lower() else "🛢️"
+
+    def _edge_label(e: dict[str, Any]) -> str:
+        mech = str(e.get("mechanism", "")).strip()
+        if mech and len(mech) <= 14:
+            return mech
+        return _RELATION_LABEL_MAP.get(str(e.get("relation", "cost_push")), "上下游传导")
+
+    def _node_schema(n: dict[str, Any]) -> dict[str, Any]:
+        obj: dict[str, Any] = {
+            "id": str(n["id"]),
+            "name": str(n["name"]),
+            "short_name": str(n.get("short_name", n["name"])),
+            "sw_sector": str(n.get("sw_sector", "")),
+            "cluster": str(n.get("sw_sector", str(cfg.get("commodity_group", "专题链")))),
+            "stage": int(n.get("stage", 0)),
+            "tier": "core" if int(n.get("stage", 0)) == 0 else "sector",
+            "order": int(n.get("order", 0)),
+            "kind": str(n.get("kind", "")),
+            "routes": list(n.get("routes", ["all"])),
+            "symbol": str(n.get("symbol", "")),
+            "etf_symbol": str(n.get("etf_symbol", "")),
+            "spot_ref": str(n.get("spot_ref", "")),
+            "quote_label": str(n.get("symbol", "")),
+            "live_quote": quotes_map.get(chain_quote_keys.get(str(n["id"]), "")),
+            "unit": str(n.get("unit", "")),
+            "pricing_power": float(n.get("pricing_power", 0.5)),
+            "lead_time_note": str(n.get("lead_time_note", "")),
+            "inventory_cycle": str(n.get("inventory_cycle", "")),
+            "role": str(n.get("role", "")),
+            "watch_points": list(n.get("watch_points", [])),
+            "regime_notes": dict(n.get("regime_notes", {})),
+        }
+        if n.get("x") is not None and n.get("y") is not None:
+            obj["x"] = float(n["x"])
+            obj["y"] = float(n["y"])
+        return obj
+
+    base_schema: dict[str, Any] = {
+        "id": str(cfg.get("id", "crude_oil_plastics")),
+        "kind": "chain",
+        "icon": str(cfg.get("icon", default_icon)),
+        "version": str(cfg.get("version", "tracker-v1")),
+        "name": str(cfg.get("name", "能源化工专题链")),
+        "short_name": str(cfg.get("short_name", "能源化工链")),
+        "commodity_group": str(cfg.get("commodity_group", "能源化工")),
+        "subtitle": str(cfg.get("subtitle", "")),
+        "reference_market": str(cfg.get("reference_market", "")),
+        "default_route": str(cfg.get("default_route", "all")),
+        "default_hide_quiet": False,
+        "stages": [
+            {
+                "index": int(s.get("index", 0)),
+                "id": str(s.get("id", "")),
+                "name": str(s.get("name", "")),
+                "short_name": str(s.get("short_name", s.get("name", ""))),
+                "color": str(s.get("color", "#64748b")),
+                "description": str(s.get("description", "")),
+            }
+            for s in stages_cfg
+        ],
+        "routes": [
+            {
+                "id": str(r["id"]),
+                "name": str(r["name"]),
+                "short_name": str(r.get("short_name", r["name"])),
+                "desc": str(r.get("desc", "")),
+            }
+            for r in routes_cfg
+        ],
+        "process_routes": process_routes_cfg,
+        "nodes": [_node_schema(n) for n in nodes_cfg],
+        "edges": [
+            {
+                "source": str(e["source"]),
+                "target": str(e["target"]),
+                "coupling": float(e.get("coupling", 0.5)),
+                "relation": str(e.get("relation", "cost_push")),
+                "relation_label": _edge_label(e),
+                "mechanism": str(e.get("mechanism", "")),
+            }
+            for e in edges_cfg
+        ],
+    }
+
+    if not all_dates:
+        return {
+            **base_schema,
+            "stats": {
+                "latest_date": "",
+                "date_count": 0,
+                "scanned_events": 0,
+                "stale_skipped": 0,
+                "raw_matched_events": 0,
+                "dedup_merged": 0,
+                "events_count": 0,
+                "macro_industry_count": 0,
+                "company_routine_count": 0,
+                "l2_records": 0,
+            },
+            "daily_frames": [],
+            "session_frames": [],
+            "events": [],
+        }
+
+    selected_dates = all_dates[-max_days:]
+    date_from = selected_dates[0]
+    date_to = selected_dates[-1]
+
+    l0_list: list[L0Event] = list(store.iter_l0(date_from=date_from, date_to=date_to))
+    l1_by_id: dict[str, L1Fact] = {
+        f.event_id: f for f in store.iter_l1(date_from=date_from, date_to=date_to)
+    }
+    l2_by_id: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for rec in store.iter_l2(date_from=date_from, date_to=date_to):
+        l2_by_id[rec.event_id].append(_serialize_l2(rec))
+
+    scanned = 0
+    stale_skipped = 0
+    candidates: list[dict[str, Any]] = []
+
+    for ev in l0_list:
+        fact = l1_by_id.get(ev.event_id)
+        if fact is None or fact.is_noise:
+            continue
+        scanned += 1
+        if max_publish_lag_hours > 0:
+            lag_h = publish_lag_hours(ev)
+            if lag_h > max_publish_lag_hours:
+                stale_skipped += 1
+                continue
+
+        match_text = _match_text_for_event(ev, fact)
+        matched_nodes = [m.node_id for m in matchers if m.matches(match_text)]
+        if not matched_nodes:
+            continue
+
+        summary = (fact.fact_summary or ev.title).strip()
+        signal_text = f"{ev.title} {summary} {ev.snippet[:160]}"
+        signal_tags = _extract_signal_tags(signal_text, fact, compiled_signals)
+        metrics = _extract_metrics(f"{summary} {ev.title}", fact)
+        is_routine = _is_company_routine(ev, fact, signal_tags, company_noise_patterns, signal_text)
+        price_hints = [m for m in metrics if re.search(r"(?:%|元/吨|美元|万桶|^\d+\.\d+$)", m)][:2]
+        cap_dt = parse_iso_utc8(ev.captured_at)
+        bid, blabel, bshort, bend = _session_bucket(cap_dt)
+        candidates.append(
+            {
+                "event_id": ev.event_id,
+                "date": cap_dt.strftime("%Y-%m-%d"),
+                "bucket_id": bid,
+                "bucket_label": blabel,
+                "bucket_short": bshort,
+                "bucket_end": bend,
+                "captured_at": ev.captured_at,
+                "published_at": ev.published_at,
+                "source": ev.source,
+                "url": ev.url,
+                "title": ev.title,
+                "summary": summary,
+                "polarity": fact.fact_polarity,
+                "confirmation_level": fact.confirmation_level,
+                "event_type": fact.event_type,
+                "is_unexpected": fact.is_unexpected,
+                "impact_scope": fact.impact_scope,
+                "is_company_routine": is_routine,
+                "matched_nodes": matched_nodes,
+                "signal_tags": signal_tags,
+                "metrics": metrics,
+                "price_hints": price_hints,
+                "impact_weight": _compute_event_impact_weight(fact, signal_tags),
+                "l2": l2_by_id.get(ev.event_id, []),
+            }
+        )
+
+    deduped, dedup_merged = _dedup_matched_events(candidates)
+    daily_frames, session_frames = _build_frames(deduped, selected_dates)
+
+    macro_cnt = sum(1 for e in deduped if not e["is_company_routine"])
+    routine_cnt = len(deduped) - macro_cnt
+    l2_attached = sum(len(item["l2"]) for item in deduped)
+    return {
+        **base_schema,
+        "stats": {
+            "latest_date": date_to,
+            "date_count": len(daily_frames),
+            "scanned_events": scanned,
+            "stale_skipped": stale_skipped,
+            "raw_matched_events": len(candidates),
+            "dedup_merged": dedup_merged,
+            "events_count": len(deduped),
+            "macro_industry_count": macro_cnt,
+            "company_routine_count": routine_cnt,
+            "l2_records": l2_attached,
+        },
+        "daily_frames": daily_frames,
+        "session_frames": session_frames,
+        "events": deduped,
+    }
+
+
+_TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Event Radar · 宏观与行业节点星图</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>🧭</text></svg>" />
+  <style>
+    :root {
+      --bg: #faf8f3;
+      --paper: #f3efe6;
+      --card: #ffffff;
+      --card-glass: rgba(255, 255, 255, 0.95);
+      --border: #e6dfd3;
+      --border-strong: #d4cab9;
+      --text: #1a1d21;
+      --text-2: #474d56;
+      --muted: #7c7a74;
+      --accent: #b85d3b;
+      --accent-2: #2563eb;
+      --accent-soft: rgba(184, 93, 59, 0.11);
+      --blue-soft: rgba(37, 99, 235, 0.10);
+      --bull: #2a9d56;
+      --bull-soft: rgba(42, 157, 86, 0.13);
+      --bear: #d6453d;
+      --bear-soft: rgba(214, 69, 61, 0.13);
+      --warn: #c98a1c;
+      --warn-soft: rgba(201, 138, 28, 0.14);
+      --orb-anchor: #1f2937;
+      --orb-quiet: #c0b9ad;
+      --orb-ring: #ffffff;
+      --dot-color: rgba(168, 154, 134, 0.30);
+      --orbit-stroke: rgba(168, 154, 134, 0.30);
+      --edge-idle: rgba(140, 131, 118, 0.19);
+      --edge-active: rgba(42, 157, 86, 0.45);
+      --edge-up: #d97706;
+      --edge-down: #2a9d56;
+      --pill-bg: #ffffff;
+      --pill-border: rgba(26, 29, 33, 0.08);
+      --shadow-sm: 0 2px 8px rgba(32, 26, 18, 0.05);
+      --shadow-md: 0 12px 32px rgba(32, 26, 18, 0.10);
+      --serif: "Songti SC", "Noto Serif SC", Georgia, "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    :root[data-theme="dark"] {
+      --bg: #0e1218;
+      --paper: #141a23;
+      --card: #18202c;
+      --card-glass: rgba(24, 32, 44, 0.95);
+      --border: #263143;
+      --border-strong: #374761;
+      --text: #f3f5f8;
+      --text-2: #c5cedb;
+      --muted: #8b96a8;
+      --accent: #e07a52;
+      --accent-2: #60a5fa;
+      --accent-soft: rgba(224, 122, 82, 0.16);
+      --blue-soft: rgba(96, 165, 250, 0.16);
+      --bull: #4ade80;
+      --bull-soft: rgba(74, 222, 128, 0.15);
+      --bear: #f87171;
+      --bear-soft: rgba(248, 113, 113, 0.15);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.16);
+      --orb-anchor: #3b82f6;
+      --orb-quiet: #4e5d73;
+      --orb-ring: #18202c;
+      --dot-color: rgba(148, 163, 184, 0.16);
+      --orbit-stroke: rgba(148, 163, 184, 0.18);
+      --edge-idle: rgba(148, 163, 184, 0.16);
+      --edge-active: rgba(74, 222, 128, 0.44);
+      --edge-up: #fbbf24;
+      --edge-down: #4ade80;
+      --pill-bg: #1c2533;
+      --pill-border: rgba(148, 163, 184, 0.18);
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+      --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.48);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--sans); font-size: 14px; line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page { max-width: 1400px; margin: 0 auto; padding: 14px 18px 64px; display: flex; flex-direction: column; gap: 16px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+
+    /* Minimal Topbar */
+    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 2px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+      background: var(--text); color: var(--bg); font-size: 14px;
+    }
+    .nav-btn, a.nav-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
+      text-decoration: none; cursor: pointer; transition: all 0.14s ease; box-shadow: var(--shadow-sm);
+    }
+    .nav-btn:hover, a.nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.primary, span.nav-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .nav-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+    /* Hero Title */
+    .hero-head { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .hero-title {
+      margin: 0; font-family: var(--serif); font-size: clamp(22px, 3vw, 33px); font-weight: 800;
+      letter-spacing: -0.02em; line-height: 1.22;
+    }
+    .hero-title .accent { color: var(--accent); }
+    .hero-sub { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+    .hero-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--accent-2); color: #fff;
+    }
+
+    /* Timeline Bar */
+    .tl-bar {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 10px 16px; box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .seg {
+      display: inline-flex; padding: 3px; border-radius: 999px;
+      background: var(--paper); border: 1px solid var(--border); gap: 2px;
+    }
+    .seg button {
+      border: 0; background: transparent; color: var(--muted);
+      padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .seg button.active { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .tl-dots { display: flex; align-items: center; gap: 6px; overflow-x: auto; flex: 1 1 280px; }
+    .tl-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--paper); color: var(--text-2); font-size: 12px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s;
+    }
+    .tl-pill:hover { border-color: var(--accent); }
+    .tl-pill.in-win { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+    .tl-pill.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .tl-slider-wrap { display: flex; align-items: center; gap: 10px; }
+    .tl-slider-wrap input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; height: 4px; }
+
+    /* Universal Editorial Dot-Grid Node Map */
+    .map-shell {
+      position: relative;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+      height: clamp(520px, 69vh, 680px);
+      user-select: none;
+      touch-action: none;
+    }
+    #node-map { width: 100%; height: 100%; display: block; cursor: grab; position: relative; z-index: 1; isolation: isolate; }
+    #node-map.panning { cursor: grabbing; }
+
+    .hud-tl {
+      position: absolute; top: 14px; left: 16px; z-index: 5;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+      pointer-events: none;
+    }
+    .hud-pill {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 999px;
+      background: var(--card-glass); border: 1px solid var(--border);
+      backdrop-filter: blur(8px); box-shadow: var(--shadow-sm);
+      font-size: 12px; color: var(--text-2);
+    }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .hud-tr {
+      position: absolute; top: 14px; right: 16px; z-index: 6;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .map-search {
+      width: 205px; padding: 7px 13px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card-glass);
+      backdrop-filter: blur(8px); color: var(--text); font-size: 12.5px;
+      outline: none; box-shadow: var(--shadow-sm); transition: width 0.18s, border-color 0.15s;
+    }
+    .map-search:focus { width: 245px; border-color: var(--accent); }
+    .zoom-grp {
+      display: inline-flex; align-items: center; padding: 3px; border-radius: 999px;
+      background: var(--card-glass); border: 1px solid var(--border);
+      backdrop-filter: blur(8px); box-shadow: var(--shadow-sm); gap: 2px;
+    }
+    .zoom-btn {
+      width: 28px; height: 28px; border-radius: 50%; border: 0; background: transparent;
+      color: var(--text-2); font-size: 14px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .zoom-btn:hover { background: var(--paper); color: var(--text); }
+
+    /* Universal Floating Bottom Category Switcher Dock */
+    .view-dock-wrap {
+      position: absolute; bottom: 16px; left: 16px; right: 16px; z-index: 6;
+      display: flex; justify-content: center; pointer-events: none;
+    }
+    .view-dock {
+      pointer-events: auto;
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 8px; border-radius: 999px;
+      background: var(--card-glass); border: 1px solid var(--border);
+      backdrop-filter: blur(10px); box-shadow: var(--shadow-md);
+      overflow-x: auto; max-width: 100%;
+    }
+    .dock-item {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: 999px; border: 1px solid transparent;
+      background: transparent; color: var(--text-2); font-size: 12.5px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s ease;
+    }
+    .dock-item:hover { background: var(--paper); color: var(--text); }
+    .dock-item.active {
+      background: var(--card); color: var(--text); border-color: var(--border-strong);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    .dock-meta {
+      font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--accent);
+      padding-left: 6px; border-left: 1px solid var(--border);
+    }
+
+    /* Rich Floating Hover Preview Card (Shows Macro Price + Top Related News!) */
+    .hover-card {
+      position: absolute; z-index: 40; width: 332px; max-width: calc(100% - 32px);
+      background: var(--card); border: 1px solid var(--border-strong);
+      border-radius: 15px; padding: 13px 15px;
+      box-shadow: 0 18px 42px rgba(26, 22, 16, 0.16), 0 2px 6px rgba(26, 22, 16, 0.06);
+      pointer-events: none;
+      display: flex; flex-direction: column; gap: 8px;
+      visibility: hidden; opacity: 0;
+      transform: translate3d(0, 0, 0);
+      will-change: transform, opacity;
+    }
+    .hover-card.show { visibility: visible; opacity: 1; }
+    .hc-price {
+      padding: 6px 9px; border-radius: 9px;
+      background: var(--paper); border: 1px solid var(--border);
+      font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .hc-ev {
+      font-size: 12px; color: var(--text-2); line-height: 1.45;
+      padding-left: 9px; border-left: 2px solid var(--border-strong);
+    }
+
+    /* SVG Graph Animations */
+    @keyframes dashflow { to { stroke-dashoffset: -28; } }
+    @keyframes orbPulse {
+      0%, 100% { transform: scale(1); opacity: 0.28; }
+      50% { transform: scale(1.42); opacity: 0.07; }
+    }
+    .edge-path { fill: none; stroke-linecap: round; transition: opacity 0.2s ease, stroke-width 0.2s ease, stroke 0.2s ease; }
+    .edge-path.animated { animation: dashflow 1.8s linear infinite; }
+    .edge-path.dimmed { opacity: 0.05 !important; }
+    .edge-rel-g { pointer-events: none; transition: opacity 0.16s ease; }
+    .node-g { cursor: pointer; transition: opacity 0.2s ease; }
+    .node-g.dragging { cursor: grabbing; }
+    .node-g.dimmed { opacity: 0.18; }
+    .node-g.ghost { opacity: 0.14; }
+    .node-g.hidden-quiet { display: none; }
+    .node-g.search-hit .pill-rect { stroke: var(--accent); stroke-width: 2; }
+    .node-g .pulse-ring { transform-box: fill-box; transform-origin: center; animation: orbPulse 2.8s ease-in-out infinite; }
+    .node-g:hover .orb-rim { stroke: var(--accent); stroke-width: 2; }
+    .node-g.selected .orb-rim { stroke: var(--text); stroke-width: 2.2; }
+
+    /* Right Floating Editorial Inspector Panel (Shown ONLY on Click) */
+    .inspector {
+      position: absolute; top: 58px; right: 16px; bottom: 72px; width: 395px; max-width: calc(100% - 32px);
+      z-index: 16;
+      background: var(--card-glass); border: 1px solid var(--border-strong);
+      border-radius: 18px; backdrop-filter: blur(12px); box-shadow: var(--shadow-md);
+      display: flex; flex-direction: column; overflow: hidden;
+      transform: translateX(440px); opacity: 0; pointer-events: none;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+    }
+    .inspector.open { transform: translateX(0); opacity: 1; pointer-events: auto; }
+    .insp-head {
+      padding: 14px 16px 12px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    }
+    .insp-body { flex: 1; overflow-y: auto; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 13px; }
+    .insp-close {
+      width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border);
+      background: var(--paper); color: var(--text-2); cursor: pointer; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
+    }
+    .insp-close:hover { border-color: var(--accent); color: var(--text); }
+    .insp-sec-title { font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; margin-bottom: 6px; }
+    .jump-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .jump-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--paper); color: var(--text); font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all 0.14s;
+    }
+    .jump-chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .ev-card {
+      padding: 10px 12px; border-radius: 12px; background: var(--paper);
+      border: 1px solid var(--border); display: flex; flex-direction: column; gap: 5px;
+    }
+    .ev-card a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 13px; line-height: 1.45; }
+    .ev-card a:hover { color: var(--accent); text-decoration: underline; }
+    .ev-meta { font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--paper); color: var(--text-2); white-space: nowrap;
+    }
+    .badge.bull { background: var(--bull-soft); color: var(--bull); }
+    .badge.bear { background: var(--bear-soft); color: var(--bear); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.info { background: var(--blue-soft); color: var(--accent-2); }
+    .badge.warm { background: var(--accent-soft); color: var(--accent); }
+
+    /* Editorial Sections Below Map */
+    .section-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 18px 20px; box-shadow: var(--shadow-sm);
+    }
+    h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .sub-routes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+    .r-pill {
+      padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--paper); color: var(--text-2); cursor: pointer;
+    }
+    .r-pill.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .tbl-wrap { margin-top: 12px; overflow-x: auto; border: 1px solid var(--border); border-radius: 13px; }
+    table.tbl { width: 100%; border-collapse: collapse; min-width: 780px; }
+    table.tbl th {
+      background: var(--paper); color: var(--muted); font-size: 12px; font-weight: 700;
+      text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    table.tbl tr.n-row { cursor: pointer; transition: background 0.1s; }
+    table.tbl tr.n-row td { padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    table.tbl tr.n-row:hover td { background: var(--paper); }
+    table.tbl tr.n-row.open td { background: var(--accent-soft); }
+    table.tbl tr.n-row.quiet td { opacity: 0.58; }
+    table.tbl tr.n-row.quiet:hover td { opacity: 1; }
+    .n-title { font-weight: 700; font-size: 13.5px; }
+    .n-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .weight-num { font-family: var(--mono); font-weight: 800; font-size: 14px; }
+    .fact-line {
+      font-size: 13px; color: var(--text-2);
+      display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    table.tbl tr.exp-row td { padding: 12px 14px 16px; background: var(--paper); border-bottom: 1.5px solid var(--accent); }
+    .exp-grid { display: grid; grid-template-columns: 320px 1fr; gap: 14px; }
+    @media (max-width: 900px) { .exp-grid { grid-template-columns: 1fr; } }
+    .exp-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+
+    .stream-item {
+      padding: 12px 14px; border-radius: 12px; background: var(--paper); border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .stream-item a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 13.5px; }
+    .stream-item a:hover { color: var(--accent); text-decoration: underline; }
+    .node-chip {
+      border: 0; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--accent-soft); color: var(--accent); cursor: pointer;
+    }
+    .empty { padding: 26px 14px; text-align: center; color: var(--muted); font-size: 13px; }
+    .footer { text-align: center; font-size: 12px; color: var(--muted); }
+
+    @media (max-width: 760px) {
+      .hud-tl { display: none; }
+      .map-search { width: 150px; }
+      .map-search:focus { width: 180px; }
+      .hover-card { display: none !important; }
+      .inspector { top: auto; left: 10px; right: 10px; bottom: 68px; width: auto; max-width: none; height: 56%; transform: translateY(115%); }
+      .inspector.open { transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- Minimal Editorial Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">🧭</span>
+        <span>Event Radar</span>
+        <span id="sync-badge" class="badge warn" style="display:none;cursor:pointer;"></span>
+      </div>
+      <div class="grp">
+        <a class="nav-btn" href="./index.html">📊 情绪看板</a>
+        <span class="nav-btn primary">🧭 宏观节点星图</span>
+        <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色星图">🌓</button>
+      </div>
+    </header>
+
+    <!-- Editorial Hero Title -->
+    <section class="hero-head">
+      <h1 class="hero-title" id="hero-title">全球宏观冲击，<span class="accent">如何传导至每一环。</span></h1>
+      <div class="hero-sub">
+        <span id="header-sub"></span>
+        <span class="hero-chip">🧭 确定性影响权重 · 严格 PIT</span>
+      </div>
+    </section>
+
+    <!-- Compact Integrated Timeline Bar -->
+    <section class="tl-bar">
+      <div class="row">
+        <div class="grp">
+          <div class="seg">
+            <button id="gran-daily" type="button" onclick="setGran('daily')">按日</button>
+            <button id="gran-session" type="button" onclick="setGran('session')">按时段</button>
+          </div>
+          <div class="seg">
+            <button id="win-frame" type="button" onclick="setWin('frame')">仅看当期</button>
+            <button id="win-all" type="button" onclick="setWin('all')">累计至当期</button>
+          </div>
+          <button id="play-btn" class="nav-btn" type="button" onclick="togglePlay()">▶ 回放</button>
+        </div>
+        <div id="tl-dots" class="tl-dots"></div>
+        <div class="grp">
+          <span id="pit-summary" class="badge warm"></span>
+          <button id="quiet-btn" class="nav-btn" type="button" onclick="toggleQuiet()">隐藏静默节点</button>
+          <button id="company-btn" class="nav-btn" type="button" onclick="toggleCompanyNoise()">含个股公告</button>
+        </div>
+      </div>
+      <div class="tl-slider-wrap">
+        <span id="tl-start" class="mono muted" style="font-size:11.5px;"></span>
+        <input id="tl-slider" type="range" min="0" max="0" value="0" oninput="onSlider()" />
+        <span id="tl-end" class="mono muted" style="font-size:11.5px;"></span>
+      </div>
+    </section>
+
+    <!-- Universal Editorial Dot-Grid Interactive Node Map -->
+    <section class="map-shell" id="map-shell">
+      <div class="hud-tl">
+        <div class="hud-pill" title="影响权重(0-99)由事件级别×权威度×突发度去重加权归一，绿正/红负/琥珀分歧">
+          <span><span class="legend-dot" style="background:var(--bull);"></span> 偏多催化 (+)</span>
+          <span><span class="legend-dot" style="background:var(--bear);"></span> 风险承压 (−)</span>
+          <span><span class="legend-dot" style="background:var(--warn);"></span> 多空分歧 (±)</span>
+          <span><span class="legend-dot" style="background:var(--orb-anchor);"></span> 中性关注</span>
+        </div>
+        <div class="hud-pill muted">悬停看参考价与要闻 · 拖拽节点 · 滚轮缩放</div>
+      </div>
+
+      <div class="hud-tr">
+        <input id="search-box" class="map-search" type="search" placeholder="🔍 搜索宏观节点或关键词..." oninput="onSearch()" />
+        <div class="zoom-grp">
+          <button class="zoom-btn" type="button" onclick="zoomBy(1.18)" title="放大">+</button>
+          <button class="zoom-btn" type="button" onclick="zoomBy(0.85)" title="缩小">−</button>
+          <button class="zoom-btn" type="button" onclick="resetView()" title="视野复位">⌖</button>
+          <button class="zoom-btn" type="button" onclick="resetPositions()" title="重置拖拽排版">↺</button>
+        </div>
+      </div>
+
+      <svg id="node-map" viewBox="0 -44 1360 768" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <pattern id="canvas-dots" width="16" height="16" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r="1.05" fill="var(--dot-color)" />
+          </pattern>
+          <filter id="pill-shadow" x="-18%" y="-25%" width="136%" height="165%">
+            <feDropShadow dx="0" dy="2.5" stdDeviation="3.5" flood-color="#1a1814" flood-opacity="0.10" />
+          </filter>
+          <marker id="arr-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--edge-up)" />
+          </marker>
+          <marker id="arr-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--edge-down)" />
+          </marker>
+          <marker id="arr-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+            <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--edge-active)" />
+          </marker>
+        </defs>
+        <!-- Pure universal warm-paper fine dot-grid background (zero hardcoded industry text) -->
+        <rect x="-600" y="-400" width="2600" height="1600" fill="url(#canvas-dots)" />
+        <g id="viewport">
+          <g id="orbits-layer"></g>
+          <g id="edges-layer"></g>
+          <g id="rels-layer"></g>
+          <g id="nodes-layer"></g>
+        </g>
+      </svg>
+
+      <!-- Rich Floating Hover Preview Card -->
+      <div id="hover-card" class="hover-card" aria-hidden="true"></div>
+
+      <!-- Right Floating Editorial Inspector Panel (Shown ONLY on Click) -->
+      <aside id="inspector-panel" class="inspector" aria-label="节点细则">
+        <div class="insp-head">
+          <div>
+            <div class="grp" style="gap:6px;">
+              <h2 id="insp-title" style="font-size:16px;"></h2>
+              <span id="insp-status" class="badge"></span>
+            </div>
+            <div id="insp-sub" class="sub"></div>
+          </div>
+          <button class="insp-close" type="button" onclick="selectNode(null)" title="关闭 (Esc)">✕</button>
+        </div>
+        <div id="insp-body" class="insp-body"></div>
+      </aside>
+
+      <!-- Bottom Universal Category Switcher Dock -->
+      <div class="view-dock-wrap">
+        <div id="view-dock" class="view-dock"></div>
+      </div>
+    </section>
+
+    <!-- Synchronized Editorial Summary Table -->
+    <section class="section-card" id="master-card">
+      <div class="row">
+        <div>
+          <h2 id="table-title">📊 宏观节点影响权重总表</h2>
+          <div id="table-desc" class="sub"></div>
+        </div>
+        <div class="grp">
+          <button id="only-active-btn" class="nav-btn" type="button" onclick="toggleOnlyActive()">仅看有动态</button>
+          <button class="nav-btn" type="button" onclick="exportCsv()">⬇ 导出 CSV</button>
+        </div>
+      </div>
+      <div id="sub-routes" class="sub-routes" style="display:none;"></div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th style="width:195px;">节点 / 分类</th>
+              <th style="width:125px;">影响权重</th>
+              <th style="width:185px;">宏观参考价 / 关键指标</th>
+              <th style="width:130px;">方向状态</th>
+              <th>最重要宏观与行业动态（点击行联动星图）</th>
+            </tr>
+          </thead>
+          <tbody id="master-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Bottom Macro & Industry Stream -->
+    <section class="section-card">
+      <div class="row" style="margin-bottom:12px;">
+        <h2>🌊 当期高权重动态流水</h2>
+        <div id="bottom-meta" class="muted" style="font-size:12.5px;"></div>
+      </div>
+      <div id="bottom-body"></div>
+    </section>
+
+    <div class="footer">Event Radar · 零外部 CDN · 严格 PIT 不可变 JSONL 派生 · 影响权重由事件级别×权威度×突发度去重归一，绝不编造传导天数</div>
+  </div>
+
+  <script>
+    const BUNDLE = __TRACKER_BUNDLE_DATA__;
+    const SCOPE_ZH = { macro: "宏观", industry: "行业", company: "个股" };
+    const CONF_ZH = { official: "官宣", media_reported: "媒体", rumor_or_commentary: "传闻" };
+
+    // Clean organic coordinates for chain drill-down view when x/y aren't explicitly set in TOML
+    const CHAIN_PRESET_POS = {
+      brent_crude: [145, 162], vlcc_shipping: [210, 295], us_ngl_ethane: [140, 428], thermal_coal: [200, 550],
+      cnooc: [392, 108], oil_refining: [452, 210], pdh_propane: [368, 308], ethane_cracker: [456, 405], cto_coal_chem: [374, 502], shenhua: [446, 588],
+      spot_pta: [678, 112], spot_abs: [766, 188], spot_pp: [646, 276], spot_pe: [762, 362], spot_eva: [648, 452], spot_pc_mdi: [768, 530], spot_pvc: [656, 596],
+      tongkun: [974, 148], kingfa: [946, 286], plastic_processing: [1018, 414], first_eva: [956, 548],
+      packaging_textile: [1208, 155], appliances: [1242, 294], auto_ev: [1192, 428], solar_install: [1234, 556]
+    };
+
+    const state = {
+      viewIdx: 0,
+      gran: "session",
+      win: "all",
+      frameIdx: 0,
+      routeId: "all",
+      search: "",
+      onlyActive: false,
+      hideQuiet: false,
+      includeCompany: false,
+      selectedId: null,
+      hoverId: null,
+      playing: false,
+      timer: null,
+      comp: null,
+      pos: {},
+      view: { x: 0, y: 0, k: 1 },
+      drag: null,
+    };
+
+    const esc = s => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    const safeUrl = u => { const s = String(u || "").trim(); return (s.startsWith("http://") || s.startsWith("https://")) ? s : "#"; };
+    const curView = () => (BUNDLE.views || [])[state.viewIdx] || (BUNDLE.views || [])[0];
+    const curFrames = () => {
+      const v = curView();
+      return (state.gran === "session" && v.session_frames && v.session_frames.length) ? v.session_frames : (v.daily_frames || []);
+    };
+
+    function visualWidth(str) {
+      let w = 0;
+      for (const ch of String(str || "")) w += /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(ch) ? 12.2 : 7.0;
+      return w;
+    }
+
+    function computeDefaultPositions(v) {
+      const pos = {};
+      const byStage = {};
+      for (const n of v.nodes) {
+        if (typeof n.x === "number" && typeof n.y === "number") {
+          pos[n.id] = { x: n.x, y: n.y };
+        } else if (CHAIN_PRESET_POS[n.id]) {
+          pos[n.id] = { x: CHAIN_PRESET_POS[n.id][0], y: CHAIN_PRESET_POS[n.id][1] };
+        } else {
+          const stIdx = typeof n.stage === "number" ? n.stage : 2;
+          (byStage[stIdx] = byStage[stIdx] || []).push(n);
+        }
+      }
+      const stageXs = [165, 412, 706, 976, 1218];
+      for (const [sIdx, list] of Object.entries(byStage)) {
+        const bx = stageXs[Number(sIdx)] || (160 + Number(sIdx) * 260);
+        const step = Math.max(82, Math.min(130, 500 / Math.max(1, list.length)));
+        const startY = 340 - ((list.length - 1) * step) / 2;
+        list.forEach((n, i) => {
+          pos[n.id] = { x: bx + (i % 2 === 0 ? -36 : 36), y: startY + i * step };
+        });
+      }
+      return pos;
+    }
+
+    function initView() {
+      const v = curView();
+      const dLen = (v.daily_frames || []).length;
+      const sLen = (v.session_frames || []).length;
+      state.gran = (dLen <= 3 && sLen >= 2) ? "session" : "daily";
+      state.frameIdx = Math.max(0, curFrames().length - 1);
+      state.routeId = "all";
+      state.hideQuiet = Boolean(v.default_hide_quiet);
+      state.selectedId = null;
+      state.hoverId = null;
+      state.pos = computeDefaultPositions(v);
+      state.view = { x: 0, y: 0, k: 1 };
+    }
+
+    function summarizeNodeImpact(st, useSync) {
+      const ss = useSync ? st.node.sentiment_sync : null;
+      if (ss && ss.total > 0) {
+        const mag = Math.max(ss.bull + ss.bear, Math.abs(ss.net), st.rawTotal, 10);
+        const score = Math.min(99, Math.max(1, Math.round(21.5 * Math.log1p(mag / 26))));
+        const reg = ss.regime || "中性观望";
+        if (reg === "多头主线" || reg === "偏多催化") {
+          return { score, signedLabel: `+${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "bull", orb: "var(--bull)", ring: score >= 55 ? "pulse" : "soft" };
+        }
+        if (reg === "风险密集" || reg === "偏空承压") {
+          return { score, signedLabel: `-${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "bear", orb: "var(--bear)", ring: score >= 55 ? "pulse" : "soft" };
+        }
+        if (reg === "多空分歧") {
+          return { score, signedLabel: `±${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "warn", orb: "var(--warn)", ring: score >= 55 ? "pulse" : "soft" };
+        }
+        return { score, signedLabel: `${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "info", orb: "var(--orb-anchor)", ring: "none" };
+      }
+
+      const rawTotal = st.rawTotal;
+      if (rawTotal <= 0 || st.events.length === 0) {
+        return {
+          score: 0,
+          signedLabel: "",
+          orbText: "",
+          regime: "静默",
+          shortTag: "",
+          cls: "",
+          orb: "var(--orb-quiet)",
+          ring: "none",
+        };
+      }
+      const score = Math.min(99, Math.max(1, Math.round(21.5 * Math.log1p(rawTotal / 26))));
+      const bull = st.bullW, bear = st.bearW;
+      if (bull >= 18 && bull > bear * 1.25) {
+        return { score, signedLabel: `+${score}`, orbText: `${score}`, regime: "偏多催化", shortTag: "偏多催化", cls: "bull", orb: "var(--bull)", ring: score >= 55 ? "pulse" : "soft" };
+      }
+      if (bear >= 18 && bear > bull * 1.25) {
+        return { score, signedLabel: `-${score}`, orbText: `${score}`, regime: "风险 / 承压", shortTag: "风险承压", cls: "bear", orb: "var(--bear)", ring: score >= 55 ? "pulse" : "soft" };
+      }
+      if (bull >= 18 && bear >= 18) {
+        return { score, signedLabel: `±${score}`, orbText: `${score}`, regime: "多空分歧", shortTag: "多空博弈", cls: "warn", orb: "var(--warn)", ring: score >= 55 ? "pulse" : "soft" };
+      }
+      return { score, signedLabel: `${score}`, orbText: `${score}`, regime: "中性关注", shortTag: "中性关注", cls: "info", orb: "var(--orb-anchor)", ring: score >= 55 ? "soft" : "none" };
+    }
+
+    function computeState() {
+      const v = curView();
+      const frames = curFrames();
+      const idx = Math.max(0, Math.min(state.frameIdx, frames.length - 1));
+      const frame = frames[idx] || null;
+      const isLatestCum = state.win === "all" && (frames.length === 0 || idx === frames.length - 1);
+      const inRange = v.events.filter(ev => {
+        if (!frame) return true;
+        if (state.win === "frame") return state.gran === "session" ? ev.bucket_id === frame.id : ev.date === frame.date;
+        return ev.captured_at <= frame.end_at;
+      });
+      const routineHidden = inRange.filter(ev => ev.is_company_routine && !state.includeCompany).length;
+      const events = inRange.filter(ev => state.includeCompany || !ev.is_company_routine).sort((a, b) =>
+        (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at)
+      );
+
+      const nodeMap = Object.fromEntries(v.nodes.map(n => [n.id, n]));
+      const byNode = {};
+      for (const n of v.nodes) {
+        byNode[n.id] = {
+          node: n,
+          events: [],
+          priceHints: [],
+          rawTotal: 0,
+          bullW: 0,
+          bearW: 0,
+          upActive: [],
+        };
+      }
+
+      const isQuantHint = h => /[%$点桶元美元吉瓦GW]|利率|收益率|指数/.test(h);
+      for (const ev of events) {
+        const w = Number(ev.impact_weight) || 10;
+        const perNode = ev.price_hints_by_node || null;
+        for (const nid of ev.matched_nodes) {
+          const st = byNode[nid];
+          if (!st) continue;
+          st.events.push(ev);
+          st.rawTotal += w;
+          if (ev.polarity === "positive") st.bullW += w;
+          else if (ev.polarity === "negative") st.bearW += w;
+          else if (ev.polarity === "mixed") { st.bullW += w * 0.45; st.bearW += w * 0.45; }
+          const nodeHints = perNode ? (perNode[nid] || []) : (ev.price_hints || []);
+          for (const ph of nodeHints) {
+            const numSig = (ph.match(/\d+(?:\.\d+)?/g) || []).join("|");
+            const dup = st.priceHints.some(ex => ex === ph || (numSig && (ex.match(/\d+(?:\.\d+)?/g) || []).join("|") === numSig));
+            if (!dup && st.priceHints.length < 4) st.priceHints.push(ph);
+          }
+        }
+      }
+
+      for (const st of Object.values(byNode)) {
+        st.events.sort((a, b) => (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at));
+        const useSync = v.kind === "industry" && isLatestCum && Boolean(st.node.sentiment_sync);
+        st.impact = summarizeNodeImpact(st, useSync);
+        st.priceHints.sort((a, b) => (isQuantHint(b) ? 1 : 0) - (isQuantHint(a) ? 1 : 0));
+        st.priceHints = st.priceHints.slice(0, 2);
+        // Resolve honest macro price text (live quote > PIT news mention > Sentiment v2 sync > empty)
+        if (st.node.live_quote && st.node.live_quote.price != null) {
+          const lq = st.node.live_quote;
+          const pctStr = lq.change_pct != null ? ` (${lq.change_pct >= 0 ? "+" : ""}${lq.change_pct}%)` : "";
+          st.priceDisplay = `${lq.label} ${lq.price}${lq.unit ? " " + lq.unit : ""}${pctStr}`;
+          st.priceSource = "公开参考行情";
+        } else if (st.priceHints.length > 0) {
+          st.priceDisplay = st.priceHints.join(" · ");
+          st.priceSource = "当期新闻提及参考";
+        } else if (useSync && st.node.sentiment_sync && st.node.sentiment_sync.total > 0) {
+          const ss = st.node.sentiment_sync;
+          const netStr = `${ss.net >= 0 ? "+" : ""}${ss.net}`;
+          st.priceDisplay = `多 +${ss.bull} / 空 -${ss.bear} · 净 ${netStr}`;
+          st.priceSource = `情绪看板同步 (${ss.regime})`;
+        } else {
+          st.priceDisplay = "";
+          st.priceSource = "";
+        }
+      }
+
+      for (const e of v.edges) {
+        const s = byNode[e.source], t = byNode[e.target];
+        if (s && t && s.impact.score > 0) t.upActive.push({ edge: e, src: s });
+      }
+      const ranked = Object.values(byNode).filter(x => x.impact.score > 0).sort((a, b) => b.impact.score - a.impact.score);
+      const topIds = new Set(ranked.slice(0, 3).map(x => x.node.id));
+      for (const st of Object.values(byNode)) st.isHot = topIds.has(st.node.id);
+
+      return { view: v, frames, idx, frame, events, routineHidden, nodeMap, byNode, ranked };
+    }
+
+    function applyViewportTransform() {
+      document.getElementById("viewport").setAttribute(
+        "transform",
+        `translate(${state.view.x.toFixed(1)}, ${state.view.y.toFixed(1)}) scale(${state.view.k.toFixed(3)})`
+      );
+    }
+
+    function edgeCurve(p1, p2) {
+      const dx = p2.x - p1.x, dy = p2.y - p1.y;
+      const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+      const dist = Math.hypot(dx, dy) || 1;
+      const arch = Math.min(48, dist * 0.13) * (dy >= 0 ? -1 : 1);
+      const cx = mx - (dy / dist) * arch * 0.30;
+      const cy = my + (dx / dist) * arch * 0.40 - Math.min(20, dist * 0.05);
+      const lx = 0.25 * p1.x + 0.5 * cx + 0.25 * p2.x;
+      const ly = 0.25 * p1.y + 0.5 * cy + 0.25 * p2.y;
+      return { d: `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`, lx, ly };
+    }
+
+    function updateEdgeGeometry() {
+      const { view } = state.comp;
+      for (let i = 0; i < view.edges.length; i++) {
+        const e = view.edges[i];
+        const p1 = state.pos[e.source], p2 = state.pos[e.target];
+        if (!p1 || !p2) continue;
+        const c = edgeCurve(p1, p2);
+        const pel = document.getElementById("edge-" + i);
+        if (pel) pel.setAttribute("d", c.d);
+        const rel = document.getElementById("rel-" + i);
+        if (rel) rel.setAttribute("transform", `translate(${c.lx.toFixed(1)}, ${c.ly.toFixed(1)})`);
+      }
+    }
+
+    function applyGraphHighlight() {
+      const { view, byNode } = state.comp;
+      const focusId = state.hoverId || state.selectedId;
+      const q = state.search.trim().toLowerCase();
+      const inRoute = new Set(view.nodes.filter(n => state.routeId === "all" || (n.routes || ["all"]).includes(state.routeId)).map(n => n.id));
+      const upSet = new Set(), downSet = new Set();
+      if (focusId) {
+        for (const e of view.edges) {
+          if (e.target === focusId) upSet.add(e.source);
+          if (e.source === focusId) downSet.add(e.target);
+        }
+      }
+      const searchHits = new Set();
+      if (q) {
+        for (const n of view.nodes) {
+          const st = byNode[n.id];
+          const hay = `${n.name} ${n.short_name} ${n.cluster} ${st.priceDisplay} ${st.events.slice(0,5).map(e=>e.summary).join(" ")}`.toLowerCase();
+          if (hay.includes(q)) searchHits.add(n.id);
+        }
+      }
+
+      const hiddenNodes = new Set();
+      for (const el of document.querySelectorAll("#nodes-layer .node-g")) {
+        const id = el.getAttribute("data-nid");
+        const st = byNode[id];
+        const isQuiet = st && st.impact.score === 0;
+        const hideThis = state.hideQuiet && isQuiet && state.selectedId !== id && !searchHits.has(id);
+        if (hideThis) hiddenNodes.add(id);
+        el.classList.toggle("hidden-quiet", hideThis);
+
+        const onRoute = inRoute.has(id);
+        const isSel = state.selectedId === id;
+        const isFocus = focusId === id;
+        const isRel = upSet.has(id) || downSet.has(id);
+        const isSearchHit = searchHits.has(id);
+        const isGhost = !onRoute && !isFocus && !isRel;
+        let isDim = false;
+        if (focusId) isDim = !isFocus && !isRel;
+        else if (q) isDim = !isSearchHit;
+        el.classList.toggle("selected", isSel);
+        el.classList.toggle("ghost", isGhost);
+        el.classList.toggle("dimmed", !isGhost && isDim);
+        el.classList.toggle("search-hit", isSearchHit);
+      }
+
+      for (let i = 0; i < view.edges.length; i++) {
+        const e = view.edges[i];
+        const pel = document.getElementById("edge-" + i);
+        const rel = document.getElementById("rel-" + i);
+        if (!pel) continue;
+        if (hiddenNodes.has(e.source) || hiddenNodes.has(e.target)) {
+          pel.setAttribute("opacity", "0");
+          if (rel) rel.setAttribute("opacity", "0");
+          continue;
+        }
+        const bothOnRoute = inRoute.has(e.source) && inRoute.has(e.target);
+        const srcActive = byNode[e.source] && byNode[e.source].impact.score >= 30;
+        const dstActive = byNode[e.target] && byNode[e.target].impact.score > 0;
+        const isUp = focusId && e.target === focusId;
+        const isDown = focusId && e.source === focusId;
+
+        pel.classList.remove("animated", "dimmed");
+        if (isUp) {
+          pel.setAttribute("stroke", "var(--edge-up)");
+          pel.setAttribute("stroke-width", "2.5");
+          pel.setAttribute("stroke-dasharray", "6 5");
+          pel.setAttribute("opacity", "0.95");
+          pel.setAttribute("marker-end", "url(#arr-up)");
+          pel.classList.add("animated");
+          if (rel) rel.setAttribute("opacity", "1");
+        } else if (isDown) {
+          pel.setAttribute("stroke", "var(--edge-down)");
+          pel.setAttribute("stroke-width", "2.5");
+          pel.setAttribute("stroke-dasharray", "6 5");
+          pel.setAttribute("opacity", "0.95");
+          pel.setAttribute("marker-end", "url(#arr-down)");
+          pel.classList.add("animated");
+          if (rel) rel.setAttribute("opacity", "1");
+        } else if (focusId) {
+          pel.setAttribute("stroke", "var(--edge-idle)");
+          pel.setAttribute("stroke-width", "1");
+          pel.setAttribute("stroke-dasharray", "3 5");
+          pel.removeAttribute("marker-end");
+          pel.classList.add("dimmed");
+          if (rel) rel.setAttribute("opacity", "0");
+        } else if (state.routeId !== "all" && bothOnRoute) {
+          pel.setAttribute("stroke", srcActive ? "var(--edge-down)" : "var(--edge-active)");
+          pel.setAttribute("stroke-width", srcActive ? "2.2" : "1.5");
+          pel.setAttribute("stroke-dasharray", "6 5");
+          pel.setAttribute("opacity", srcActive ? "0.84" : "0.42");
+          pel.setAttribute("marker-end", srcActive ? "url(#arr-down)" : "url(#arr-active)");
+          if (srcActive) pel.classList.add("animated");
+          if (rel) rel.setAttribute("opacity", "0");
+        } else if (srcActive && dstActive) {
+          pel.setAttribute("stroke", "var(--edge-active)");
+          pel.setAttribute("stroke-width", "1.7");
+          pel.setAttribute("stroke-dasharray", "5 5");
+          pel.setAttribute("opacity", "0.40");
+          pel.setAttribute("marker-end", "url(#arr-active)");
+          pel.classList.add("animated");
+          if (rel) rel.setAttribute("opacity", "0");
+        } else {
+          pel.setAttribute("stroke", "var(--edge-idle)");
+          pel.setAttribute("stroke-width", "1.1");
+          pel.setAttribute("stroke-dasharray", "3 5");
+          pel.setAttribute("opacity", state.routeId !== "all" ? "0.05" : "0.22");
+          pel.removeAttribute("marker-end");
+          if (rel) rel.setAttribute("opacity", "0");
+        }
+      }
+    }
+
+    function renderGraph() {
+      const { view, byNode } = state.comp;
+
+      // Subtle universal concentric field rings (zero hardcoded industry/plastic text!)
+      const orbits = document.getElementById("orbits-layer");
+      if (view.kind === "macro" || view.kind === "industry") {
+        orbits.innerHTML = `
+          <ellipse cx="680" cy="340" rx="285" ry="155" fill="none" stroke="var(--orbit-stroke)" stroke-width="1.2" stroke-dasharray="4 6" />
+          <ellipse cx="680" cy="340" rx="560" ry="285" fill="none" stroke="var(--orbit-stroke)" stroke-width="1.1" stroke-dasharray="3 7" opacity="0.72" />
+        `;
+      } else {
+        orbits.innerHTML = "";
+      }
+
+      // Curved Dashed Edges + Honest Relationship Mechanism Labels (ZERO fake lag days!)
+      let eHtml = "", rHtml = "";
+      for (let i = 0; i < view.edges.length; i++) {
+        const e = view.edges[i];
+        const p1 = state.pos[e.source], p2 = state.pos[e.target];
+        if (!p1 || !p2) continue;
+        const c = edgeCurve(p1, p2);
+        eHtml += `<path id="edge-${i}" class="edge-path" d="${c.d}" />`;
+        const relText = e.relation_label || "传导关联";
+        const rw = Math.max(54, visualWidth(relText) + 14);
+        rHtml += `<g id="rel-${i}" class="edge-rel-g" opacity="0" transform="translate(${c.lx.toFixed(1)}, ${c.ly.toFixed(1)})">
+          <rect x="${(-rw / 2).toFixed(1)}" y="-10" width="${rw.toFixed(1)}" height="20" rx="10" fill="var(--pill-bg)" stroke="var(--border-strong)" stroke-width="1" />
+          <text x="0" y="3.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-2)">${esc(relText)}</text>
+        </g>`;
+      }
+      document.getElementById("edges-layer").innerHTML = eHtml;
+      document.getElementById("rels-layer").innerHTML = rHtml;
+
+      // Circular Orbs + Floating Elevated White Pill Labels (Impact Weight)
+      document.getElementById("nodes-layer").innerHTML = view.nodes.map(n => {
+        const p = state.pos[n.id] || { x: 680, y: 340 };
+        const st = byNode[n.id];
+        const sc = st.impact.score;
+        const orbR = sc >= 70 ? 15.5 : (sc >= 35 ? 13 : (sc > 0 ? 10.5 : 7.5));
+        const rightStr = st.impact.signedLabel;
+        const nameW = visualWidth(n.short_name);
+        const rightW = rightStr ? visualWidth(rightStr) + 10 : 0;
+        const pillW = Math.max(76, 22 + nameW + rightW + 10);
+        const pillY = -(orbR + 36);
+        const rightColor = st.impact.cls === "bear" ? "var(--bear)" : (st.impact.cls === "bull" ? "var(--bull)" : (st.impact.cls === "warn" ? "var(--warn)" : "var(--accent)"));
+
+        return `<g class="node-g" data-nid="${esc(n.id)}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})"
+          onmouseenter="onNodeHover('${esc(n.id)}', event)" onmousemove="moveHoverCard(event)" onmouseleave="onNodeLeave()">
+          ${st.impact.ring === "pulse" || st.isHot ? `
+            <circle class="pulse-ring" cx="0" cy="0" r="${orbR + 10}" fill="${st.impact.orb}" />
+            <circle cx="0" cy="0" r="${orbR + 5.5}" fill="${st.impact.orb}" opacity="0.16" />
+          ` : (sc > 0 ? `<circle cx="0" cy="0" r="${orbR + 4.5}" fill="${st.impact.orb}" opacity="0.13" />` : "")}
+          ${st.isHot ? `<circle cx="0" cy="0" r="${orbR + 8.5}" fill="none" stroke="${st.impact.orb}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.65" />` : ""}
+          <circle class="orb-rim" cx="0" cy="0" r="${orbR + 3.5}" fill="var(--orb-ring)" filter="url(#pill-shadow)" />
+          <circle cx="0" cy="0" r="${orbR}" fill="${st.impact.orb}" />
+          ${sc > 0 ? `<text x="0" y="3.5" text-anchor="middle" font-size="9.5" font-weight="800" font-family="var(--mono)" fill="#ffffff" pointer-events="none">${esc(st.impact.orbText)}</text>` : ""}
+
+          <g transform="translate(0, ${pillY})">
+            <rect class="pill-rect" x="${(-pillW / 2).toFixed(1)}" y="0" width="${pillW.toFixed(1)}" height="26" rx="13"
+              fill="var(--pill-bg)" stroke="var(--pill-border)" stroke-width="1" filter="url(#pill-shadow)" />
+            <circle cx="${(-pillW / 2 + 11).toFixed(1)}" cy="13" r="3.6" fill="${st.impact.orb}" />
+            <text x="${(-pillW / 2 + 20).toFixed(1)}" y="17" font-size="12" font-weight="700" fill="var(--text)">${esc(n.short_name)}</text>
+            ${rightStr ? `<text x="${(pillW / 2 - 9).toFixed(1)}" y="17" text-anchor="end" font-size="11.5" font-weight="800" font-family="var(--mono)" fill="${rightColor}">${esc(rightStr)}</text>` : ""}
+          </g>
+
+          ${st.isHot && st.impact.shortTag ? `<text x="0" y="${orbR + 17}" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="0.03em" fill="${st.impact.orb}">${esc(st.impact.shortTag)}</text>` : ""}
+        </g>`;
+      }).join("");
+
+      applyViewportTransform();
+      applyGraphHighlight();
+      renderViewDock();
+    }
+
+    // ---- Rich Floating Hover Preview Card (Macro Price + Top Key News!) ----
+    function positionHoverCard(clientX, clientY) {
+      const card = document.getElementById("hover-card");
+      const shell = document.getElementById("map-shell");
+      const rect = shell.getBoundingClientRect();
+      const cw = 332, ch = card.offsetHeight || 235;
+      let left = (clientX - rect.left) + 28;
+      let top = (clientY - rect.top) - 24;
+      if (left + cw > rect.width - 14) left = (clientX - rect.left) - cw - 28;
+      if (left < 14) left = 14;
+      if (top + ch > rect.height - 68) top = rect.height - ch - 72;
+      if (top < 54) top = 54;
+      card.style.left = left.toFixed(0) + "px";
+      card.style.top = top.toFixed(0) + "px";
+    }
+
+    function onNodeHover(nid, ev) {
+      if (state.drag) return;
+      state.hoverId = nid;
+      applyGraphHighlight();
+      const st = state.comp.byNode[nid];
+      if (!st || state.selectedId === nid) return;
+      const card = document.getElementById("hover-card");
+      const priceHtml = st.priceDisplay
+        ? `<div class="hc-price"><span class="muted">${esc(st.priceSource)}</span><strong class="mono" style="color:var(--accent);">${esc(st.priceDisplay)}</strong></div>`
+        : "";
+      const topEvs = st.events.slice(0, 3);
+      const evHtml = topEvs.length
+        ? topEvs.map(e => `<div class="hc-ev"><span class="mono muted" style="font-size:11px;margin-right:5px;">${esc(e.captured_at.slice(5, 16).replace("T"," "))}</span>${esc(e.summary)}</div>`).join("")
+        : `<div class="muted" style="font-size:12px;">当前时间窗暂无直接宏观催化。</div>`;
+      card.innerHTML = `
+        <div class="row" style="gap:6px;">
+          <strong style="font-size:14px;">${esc(st.node.name)}</strong>
+          <span class="badge ${st.impact.cls}">${st.impact.score > 0 ? `影响权重 ${esc(st.impact.signedLabel)}` : "静默"}</span>
+        </div>
+        ${priceHtml}
+        <div style="display:flex;flex-direction:column;gap:6px;">${evHtml}</div>
+        <div class="muted" style="font-size:11px;border-top:1px solid var(--border);padding-top:6px;">点击节点锁定完整明细与上下游跳转 · 按住可拖拽</div>
+      `;
+      card.classList.add("show");
+      card.setAttribute("aria-hidden", "false");
+      if (ev) positionHoverCard(ev.clientX, ev.clientY);
+    }
+
+    function moveHoverCard(ev) {
+      const card = document.getElementById("hover-card");
+      if (card.classList.contains("show")) positionHoverCard(ev.clientX, ev.clientY);
+    }
+
+    function onNodeLeave() {
+      if (state.drag) return;
+      state.hoverId = null;
+      applyGraphHighlight();
+      const card = document.getElementById("hover-card");
+      card.classList.remove("show");
+      card.setAttribute("aria-hidden", "true");
+    }
+
+    function renderViewDock() {
+      const views = BUNDLE.views || [];
+      document.getElementById("view-dock").innerHTML = views.map((v, i) => {
+        const isAct = i === state.viewIdx;
+        const cnt = state.includeCompany ? v.stats.events_count : v.stats.macro_industry_count;
+        return `<button type="button" class="dock-item ${isAct ? "active" : ""}" onclick="switchView(${i})">
+          <span>${esc(v.icon || "•")}</span>
+          <span>${esc(v.short_name || v.name)}</span>
+          <span class="dock-meta">${cnt}条</span>
+        </button>`;
+      }).join("");
+    }
+
+    function renderInspector() {
+      const panel = document.getElementById("inspector-panel");
+      if (!state.selectedId || !state.comp.byNode[state.selectedId]) {
+        panel.classList.remove("open");
+        return;
+      }
+      document.getElementById("hover-card").classList.remove("show");
+      const { view, byNode } = state.comp;
+      const st = byNode[state.selectedId];
+      const n = st.node;
+      const ups = view.edges.filter(e => e.target === n.id);
+      const downs = view.edges.filter(e => e.source === n.id);
+
+      document.getElementById("insp-title").textContent = n.name;
+      const stEl = document.getElementById("insp-status");
+      stEl.className = `badge ${st.impact.cls}`;
+      stEl.textContent = st.impact.score > 0 ? `影响权重 ${st.impact.signedLabel} · ${st.impact.regime}` : "静默";
+      document.getElementById("insp-sub").textContent = `${n.cluster || ""}${n.etf_symbol ? ` · 参考 ETF ${n.etf_symbol}` : ""}`;
+
+      document.getElementById("insp-body").innerHTML = `
+        ${st.priceDisplay ? `<div class="hc-price"><span class="muted">${esc(st.priceSource)}</span><strong class="mono" style="color:var(--accent);">${esc(st.priceDisplay)}</strong></div>` : ""}
+        ${n.sentiment_sync ? `<div style="display:flex;justify-content:flex-end;"><a class="nav-btn" href="./index.html" style="padding:4px 10px;font-size:11.5px;">📊 打开情绪看板对照完整打分 →</a></div>` : ""}
+        <div style="font-size:12.5px;color:var(--text-2);line-height:1.55;">${esc(n.role)}</div>
+        <div>
+          <div class="insp-sec-title">上游传导来源（点击跳转节点）</div>
+          <div class="jump-chips">
+            ${ups.length ? ups.map(e => {
+              const sSt = byNode[e.source];
+              return sSt ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.source)}')">← ${esc(sSt.node.short_name)} <span class="muted">${esc(e.relation_label)}</span></button>` : "";
+            }).join("") : `<span class="muted" style="font-size:12px;">本节点为宏观顶层起点</span>`}
+          </div>
+        </div>
+        <div>
+          <div class="insp-sec-title">下游传导去向（点击跳转节点）</div>
+          <div class="jump-chips">
+            ${downs.length ? downs.map(e => {
+              const tSt = byNode[e.target];
+              return tSt ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.target)}')">→ ${esc(tSt.node.short_name)} <span class="muted">${esc(e.relation_label)}</span></button>` : "";
+            }).join("") : `<span class="muted" style="font-size:12px;">本节点为终端映射方向</span>`}
+          </div>
+        </div>
+        <div>
+          <div class="insp-sec-title">本节点重要相关动态（按影响权重排序 · 共 ${st.events.length} 条）</div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${st.events.length ? st.events.slice(0, 20).map(ev => `
+              <div class="ev-card">
+                <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
+                <div class="ev-meta">
+                  <span class="mono">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span>
+                  <span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span>
+                  <span>${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span>
+                  ${ev.source_count > 1 ? `<span style="color:var(--accent-2);font-weight:700;">跨源×${ev.source_count}</span>` : ""}
+                  <span>${esc(ev.source)}</span>
+                </div>
+              </div>
+            `).join("") : `<div class="empty" style="padding:14px 8px;">当前时间窗暂无直接命中事件。</div>`}
+          </div>
+        </div>
+      `;
+      panel.classList.add("open");
+    }
+
+    function renderTable() {
+      const { view, byNode } = state.comp;
+      document.getElementById("table-title").textContent = `📊 ${view.short_name} · 影响权重统计总表`;
+      document.getElementById("table-desc").textContent = view.subtitle || "";
+      document.getElementById("only-active-btn").classList.toggle("on", state.onlyActive);
+      document.getElementById("quiet-btn").classList.toggle("on", state.hideQuiet);
+      document.getElementById("quiet-btn").textContent = state.hideQuiet ? "已隐藏静默节点 ✓" : "隐藏静默节点";
+      document.getElementById("company-btn").classList.toggle("on", state.includeCompany);
+      document.getElementById("company-btn").textContent = state.includeCompany ? "已含个股公告 ✓" : "含个股公告";
+
+      const subEl = document.getElementById("sub-routes");
+      if (view.routes && view.routes.length > 1) {
+        subEl.style.display = "flex";
+        subEl.innerHTML = view.routes.map(r => `<button type="button" class="r-pill ${r.id === state.routeId ? "active" : ""}" onclick="setRoute('${esc(r.id)}')">${esc(r.short_name || r.name)}</button>`).join("");
+      } else {
+        subEl.style.display = "none";
+      }
+
+      const q = state.search.trim().toLowerCase();
+      const rows = view.nodes.map(n => byNode[n.id]).filter(st => {
+        const n = st.node;
+        if (state.routeId !== "all" && !(n.routes || ["all"]).includes(state.routeId)) return false;
+        if ((state.onlyActive || state.hideQuiet) && st.impact.score === 0) return false;
+        if (q) {
+          const hay = `${n.name} ${n.short_name} ${n.cluster} ${st.priceDisplay} ${st.events.slice(0,5).map(e=>e.summary).join(" ")}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }).sort((a, b) => b.impact.score - a.impact.score);
+
+      const tbody = document.getElementById("master-tbody");
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="5"><div class="empty">当前筛选条件下暂无节点。</div></td></tr>`;
+        return;
+      }
+
+      let html = "";
+      for (const st of rows) {
+        const n = st.node;
+        const isOpen = state.selectedId === n.id;
+        const wColor = st.impact.cls === "bear" ? "var(--bear)" : (st.impact.cls === "bull" ? "var(--bull)" : (st.impact.cls === "warn" ? "var(--warn)" : "var(--text)"));
+        const factText = st.events[0]
+          ? `<div class="fact-line"><span class="mono muted" style="margin-right:6px;font-size:12px;">${esc(st.events[0].captured_at.slice(5, 16).replace("T"," "))}</span>${esc(st.events[0].summary)}</div>`
+          : `<div class="fact-line muted">${esc(n.role)}</div>`;
+
+        html += `<tr id="row-${esc(n.id)}" class="n-row ${isOpen ? "open" : ""} ${st.impact.score === 0 ? "quiet" : ""}" onclick="toggleRow('${esc(n.id)}')">
+          <td>
+            <div class="n-title">${esc(n.short_name)}</div>
+            <div class="n-meta">${esc(n.cluster || "")}</div>
+          </td>
+          <td><span class="weight-num" style="color:${wColor};">${st.impact.score > 0 ? esc(st.impact.signedLabel) : "—"}</span></td>
+          <td>${st.priceDisplay ? `<span class="mono" style="font-size:12px;font-weight:700;color:var(--accent);">${esc(st.priceDisplay)}</span>` : `<span class="muted" style="font-size:12px;">—</span>`}</td>
+          <td><span class="badge ${st.impact.cls}">${esc(st.impact.regime)}</span></td>
+          <td>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div style="min-width:0;flex:1;">${factText}</div>
+              <span class="muted" style="font-size:12px;flex-shrink:0;">${isOpen ? "收起 ▴" : "细则 ▾"}</span>
+            </div>
+          </td>
+        </tr>`;
+
+        if (isOpen) {
+          html += `<tr class="exp-row"><td colspan="5">
+            <div class="exp-grid">
+              <div class="exp-box">
+                <div class="row">
+                  <strong style="font-size:13.5px;">${esc(n.name)}</strong>
+                  <button type="button" class="nav-btn" style="padding:4px 10px;font-size:11.5px;" onclick="event.stopPropagation();focusOnMap('${esc(n.id)}')">🧭 在星图定位</button>
+                </div>
+                ${st.priceDisplay ? `<div class="hc-price"><span class="muted">${esc(st.priceSource)}</span><strong class="mono" style="color:var(--accent);">${esc(st.priceDisplay)}</strong></div>` : ""}
+                <div style="font-size:12.5px;color:var(--text-2);">${esc(n.role)}</div>
+              </div>
+              <div class="exp-box">
+                <div class="muted" style="font-size:12px;font-weight:700;">当期高权重动态（共 ${st.events.length} 条）</div>
+                ${st.events.length ? st.events.slice(0, 6).map(ev => `
+                  <div class="ev-card">
+                    <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
+                    <div class="ev-meta"><span class="mono">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span><span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span><span>${esc(ev.source)}</span></div>
+                  </div>
+                `).join("") : `<div class="muted" style="font-size:12.5px;">当前窗口暂无直接动态。</div>`}
+              </div>
+            </div>
+          </td></tr>`;
+        }
+      }
+      tbody.innerHTML = html;
+    }
+
+    function renderBottom() {
+      const { events, nodeMap } = state.comp;
+      const q = state.search.trim().toLowerCase();
+      const filtered = events.filter(ev => {
+        if (state.routeId !== "all" && !ev.matched_nodes.some(id => ((nodeMap[id] || {}).routes || ["all"]).includes(state.routeId))) return false;
+        if (q && !`${ev.summary} ${ev.source}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      document.getElementById("bottom-meta").textContent = `按影响权重排序 · 共 ${filtered.length} 条（点击橙色节点标签在星图定位）`;
+      const body = document.getElementById("bottom-body");
+      if (!filtered.length) {
+        body.innerHTML = `<div class="empty">当前窗口暂无宏观/行业动态。</div>`;
+        return;
+      }
+      body.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;">${filtered.slice(0, 50).map(ev => `
+        <div class="stream-item">
+          <div class="row">
+            <div class="grp" style="gap:6px;">
+              <span class="mono" style="font-size:12px;font-weight:700;color:var(--accent);">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span>
+              <span class="badge">${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span>
+              <span class="badge">${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span>
+              ${ev.source_count > 1 ? `<span class="badge info">跨源×${ev.source_count}</span>` : ""}
+            </div>
+            <div class="grp" style="gap:5px;">
+              ${ev.matched_nodes.map(id => nodeMap[id] ? `<button type="button" class="node-chip" onclick="focusOnMap('${esc(id)}')">${esc(nodeMap[id].short_name)}</button>` : "").join("")}
+            </div>
+          </div>
+          <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
+          <div class="muted" style="font-size:12px;">来源：${esc(ev.source)}</div>
+        </div>
+      `).join("")}</div>`;
+    }
+
+    function renderAll() {
+      state.comp = computeState();
+      const { view, frames, idx, frame, events, routineHidden, ranked } = state.comp;
+      document.getElementById("header-sub").textContent = `${view.name} · 活跃节点 ${ranked.length}/${view.nodes.length} · 更新于 ${BUNDLE.generated_at.slice(0, 16).replace("T"," ")}`;
+      document.getElementById("gran-daily").classList.toggle("active", state.gran === "daily");
+      document.getElementById("gran-session").classList.toggle("active", state.gran === "session");
+      document.getElementById("win-frame").classList.toggle("active", state.win === "frame");
+      document.getElementById("win-all").classList.toggle("active", state.win === "all");
+      document.getElementById("play-btn").textContent = state.playing ? "⏸ 暂停" : "▶ 回放";
+
+      if (frame) {
+        document.getElementById("pit-summary").textContent = `活跃 ${ranked.length}/${view.nodes.length} 节点 · ${events.length} 条动态${routineHidden > 0 ? ` · 已折叠 ${routineHidden} 条个股公告` : ""}`;
+        document.getElementById("tl-dots").innerHTML = frames.map((f, i) => {
+          const isCur = i === idx, inWin = state.win === "all" && i < idx;
+          return `<button type="button" class="tl-pill ${isCur ? "active" : (inWin ? "in-win" : "")}" onclick="jumpFrame(${i})">${esc(f.short_label)}</button>`;
+        }).join("");
+        const sl = document.getElementById("tl-slider");
+        sl.max = String(Math.max(0, frames.length - 1));
+        sl.value = String(idx);
+        document.getElementById("tl-start").textContent = frames[0].short_label;
+        document.getElementById("tl-end").textContent = frames[frames.length - 1].short_label;
+      } else {
+        document.getElementById("pit-summary").textContent = "暂无归档时间切片";
+        document.getElementById("tl-dots").innerHTML = "";
+      }
+
+      renderGraph();
+      renderInspector();
+      renderTable();
+      renderBottom();
+    }
+
+    function clientToSvg(clientX, clientY) {
+      const svg = document.getElementById("node-map");
+      let sx = 0, sy = 0;
+      const ctm = svg.getScreenCTM();
+      if (ctm && typeof DOMPoint !== "undefined") {
+        const pt = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
+        sx = pt.x; sy = pt.y;
+      } else {
+        const rect = svg.getBoundingClientRect();
+        sx = ((clientX - rect.left) / Math.max(1, rect.width)) * 1360;
+        sy = -44 + ((clientY - rect.top) / Math.max(1, rect.height)) * 768;
+      }
+      return { sx, sy, wx: (sx - state.view.x) / state.view.k, wy: (sy - state.view.y) / state.view.k };
+    }
+
+    function bindMapInteractions() {
+      const svg = document.getElementById("node-map");
+      svg.addEventListener("pointerdown", e => {
+        if (e.button !== 0) return;
+        const nodeG = e.target.closest(".node-g");
+        const pt = clientToSvg(e.clientX, e.clientY);
+        document.getElementById("hover-card").classList.remove("show");
+        if (nodeG) {
+          const nid = nodeG.getAttribute("data-nid");
+          const p = state.pos[nid];
+          state.drag = { type: "node", nid, nodeG, startClientX: e.clientX, startClientY: e.clientY, offX: p.x - pt.wx, offY: p.y - pt.wy, moved: false };
+          nodeG.classList.add("dragging");
+          svg.setPointerCapture(e.pointerId);
+        } else {
+          state.drag = { type: "pan", startClientX: e.clientX, startClientY: e.clientY, startVx: state.view.x, startVy: state.view.y, startSx: pt.sx, startSy: pt.sy, moved: false };
+          svg.classList.add("panning");
+          svg.setPointerCapture(e.pointerId);
+        }
+      });
+
+      svg.addEventListener("pointermove", e => {
+        if (!state.drag) return;
+        if (Math.hypot(e.clientX - state.drag.startClientX, e.clientY - state.drag.startClientY) > 5) state.drag.moved = true;
+        const pt = clientToSvg(e.clientX, e.clientY);
+        if (state.drag.type === "node" && state.drag.moved) {
+          const nx = Math.max(40, Math.min(1320, pt.wx + state.drag.offX));
+          const ny = Math.max(52, Math.min(648, pt.wy + state.drag.offY));
+          state.pos[state.drag.nid] = { x: nx, y: ny };
+          state.drag.nodeG.setAttribute("transform", `translate(${nx.toFixed(1)}, ${ny.toFixed(1)})`);
+          updateEdgeGeometry();
+        } else if (state.drag.type === "pan" && state.drag.moved) {
+          state.view.x = state.drag.startVx + (pt.sx - state.drag.startSx);
+          state.view.y = state.drag.startVy + (pt.sy - state.drag.startSy);
+          applyViewportTransform();
+        }
+      });
+
+      const finish = e => {
+        if (!state.drag) return;
+        const d = state.drag;
+        state.drag = null;
+        svg.classList.remove("panning");
+        if (d.nodeG) d.nodeG.classList.remove("dragging");
+        try { svg.releasePointerCapture(e.pointerId); } catch (_) {}
+        if (!d.moved) {
+          if (d.type === "node") selectNode(state.selectedId === d.nid ? null : d.nid);
+          else if (d.type === "pan" && state.selectedId) selectNode(null);
+        }
+      };
+      svg.addEventListener("pointerup", finish);
+      svg.addEventListener("pointercancel", finish);
+
+      svg.addEventListener("wheel", e => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.91;
+        const pt = clientToSvg(e.clientX, e.clientY);
+        const nk = Math.max(0.55, Math.min(2.4, state.view.k * factor));
+        state.view.x = pt.sx - pt.wx * nk;
+        state.view.y = pt.sy - pt.wy * nk;
+        state.view.k = nk;
+        applyViewportTransform();
+      }, { passive: false });
+
+      svg.addEventListener("dblclick", e => { if (!e.target.closest(".node-g")) resetView(); });
+      document.addEventListener("keydown", e => { if (e.key === "Escape" && state.selectedId) selectNode(null); });
+    }
+
+    function stopPlay() { state.playing = false; if (state.timer) { clearInterval(state.timer); state.timer = null; } }
+    function switchView(i) { stopPlay(); state.viewIdx = i; initView(); renderAll(); }
+    function setGran(g) { stopPlay(); state.gran = g; state.frameIdx = Math.max(0, curFrames().length - 1); renderAll(); }
+    function setWin(w) { state.win = w; renderAll(); }
+    function jumpFrame(i) { const fs = curFrames(); if (!fs.length) return; state.frameIdx = Math.max(0, Math.min(i, fs.length - 1)); renderAll(); }
+    function onSlider() { stopPlay(); jumpFrame(Number(document.getElementById("tl-slider").value) || 0); }
+    function togglePlay() {
+      const fs = curFrames();
+      if (fs.length <= 1) return;
+      if (state.playing) { stopPlay(); renderAll(); return; }
+      state.playing = true;
+      if (state.frameIdx >= fs.length - 1) state.frameIdx = 0;
+      renderAll();
+      state.timer = setInterval(() => {
+        if (state.frameIdx >= curFrames().length - 1) { stopPlay(); renderAll(); return; }
+        state.frameIdx += 1; renderAll();
+      }, 1150);
+    }
+    function setRoute(rid) { state.routeId = rid; applyGraphHighlight(); renderTable(); renderBottom(); }
+    function onSearch() { state.search = document.getElementById("search-box").value; applyGraphHighlight(); renderTable(); renderBottom(); }
+    function toggleOnlyActive() { state.onlyActive = !state.onlyActive; renderTable(); }
+    function toggleQuiet() { state.hideQuiet = !state.hideQuiet; applyGraphHighlight(); renderTable(); }
+    function toggleCompanyNoise() { state.includeCompany = !state.includeCompany; renderAll(); }
+    function selectNode(nid) {
+      state.selectedId = nid;
+      applyGraphHighlight();
+      renderInspector();
+      renderTable();
+    }
+    function toggleRow(nid) { selectNode(state.selectedId === nid ? null : nid); }
+    function focusOnMap(nid) {
+      selectNode(nid);
+      document.getElementById("map-shell").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function zoomBy(factor) {
+      const cx = 680, cy = 340;
+      const wx = (cx - state.view.x) / state.view.k, wy = (cy - state.view.y) / state.view.k;
+      const nk = Math.max(0.55, Math.min(2.4, state.view.k * factor));
+      state.view.x = cx - wx * nk;
+      state.view.y = cy - wy * nk;
+      state.view.k = nk;
+      applyViewportTransform();
+    }
+    function resetView() { state.view = { x: 0, y: 0, k: 1 }; applyViewportTransform(); }
+    function resetPositions() { state.pos = computeDefaultPositions(curView()); resetView(); renderGraph(); }
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute("data-theme");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("er_tracker_theme", next); } catch (_) {}
+    }
+    function exportCsv() {
+      const { view, frame, byNode } = state.comp;
+      const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+      const lines = [["时间锚点","分类","节点","影响权重","方向状态","宏观参考价/指标","最新动态"].map(q).join(",")];
+      for (const n of view.nodes) {
+        const st = byNode[n.id];
+        if (!st || (state.hideQuiet && st.impact.score === 0)) continue;
+        lines.push([frame ? frame.label : "", n.cluster, n.name, st.impact.signedLabel || "0", st.impact.regime, st.priceDisplay, st.events[0] ? st.events[0].summary : ""].map(q).join(","));
+      }
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = `event-radar-${view.id}-${frame ? frame.date : "snapshot"}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    async function pollMeta() {
+      if (location.protocol === "file:" || location.protocol === "about:" || location.hostname === "127.0.0.1" || location.hostname === "localhost") return;
+      try {
+        const res = await fetch("./meta.json?t=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) return;
+        const meta = await res.json();
+        if (meta && meta.generated_at && meta.generated_at !== BUNDLE.generated_at) {
+          const b = document.getElementById("sync-badge");
+          b.style.display = "inline-flex"; b.textContent = "有新数据 · 点击刷新"; b.onclick = () => location.reload();
+        }
+      } catch (_) {}
+    }
+    try {
+      const saved = localStorage.getItem("er_tracker_theme");
+      if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+    } catch (_) {}
+
+    initView();
+    bindMapInteractions();
+    renderAll();
+    setInterval(pollMeta, 180000);
+  </script>
+</body>
+</html>
+"""
+
+
+def build_path_tracker(
+    store: JsonlArchiveStore,
+    rules_path: Path | None = None,
+    max_days: int = 30,
+    max_publish_lag_hours: float = 48.0,
+) -> dict[str, Any]:
+    """Generate standalone zero-CDN universal macro & industry interactive node map HTML."""
+    quotes = load_macro_quotes_snapshot(store)
+    macro_ds = collect_macro_map_dataset(
+        store=store,
+        max_days=max_days,
+        max_publish_lag_hours=max_publish_lag_hours,
+        quotes=quotes,
+    )
+    sw_ds = collect_sw_industry_dataset(
+        store=store,
+        max_days=max_days,
+        max_publish_lag_hours=max_publish_lag_hours,
+    )
+
+    rule_files = [rules_path] if rules_path else discover_tracker_rule_files()
+    if not rule_files:
+        rule_files = [project_root() / "rules" / "tracker_crude_oil.toml"]
+
+    chains_payload: list[dict[str, Any]] = []
+    for rpath in rule_files:
+        cfg = load_tracker_rules(rpath)
+        ds = collect_tracker_dataset(
+            store=store,
+            tracker_cfg=cfg,
+            max_days=max_days,
+            max_publish_lag_hours=max_publish_lag_hours,
+            quotes=quotes,
+        )
+        chains_payload.append(ds)
+
+    views_payload = [macro_ds, sw_ds, *chains_payload]
+    generated_at = now_utc8_iso()
+    bundle = {
+        "schema_version": "tracker-bundle-v3",
+        "generated_at": generated_at,
+        "default_view": "macro_global",
+        "views": views_payload,
+        "chains": chains_payload,
+    }
+
+    json_blob = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    html_content = _TRACKER_HTML_TEMPLATE.replace("__TRACKER_BUNDLE_DATA__", json_blob)
+    store.guard.assert_clean(html_content, context="path_tracker_html")
+
+    views_path = store.data_dir / "views" / "tracker.html"
+    docs_path = store.data_dir / "docs" / "tracker.html"
+    nojekyll_path = store.data_dir / "docs" / ".nojekyll"
+
+    for target in (views_path, docs_path):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(html_content, encoding="utf-8")
+    nojekyll_path.parent.mkdir(parents=True, exist_ok=True)
+    if not nojekyll_path.exists():
+        nojekyll_path.write_text("", encoding="utf-8")
+
+    primary = chains_payload[0]
+    return {
+        "views_count": len(views_payload),
+        "default_view": "macro_global",
+        "macro_nodes": len(macro_ds["nodes"]),
+        "macro_events_count": macro_ds["stats"]["events_count"],
+        "chains_count": len(chains_payload),
+        "primary_chain_id": primary["id"],
+        "version": primary["version"],
+        "nodes": len(primary["nodes"]),
+        "edges": len(primary["edges"]),
+        "events_count": primary["stats"]["events_count"],
+        "macro_industry_count": primary["stats"]["macro_industry_count"],
+        "company_routine_count": primary["stats"]["company_routine_count"],
+        "dedup_merged": primary["stats"]["dedup_merged"],
+        "daily_frames": len(primary["daily_frames"]),
+        "session_frames": len(primary["session_frames"]),
+        "views_tracker": str(views_path),
+        "pages_tracker": str(docs_path),
+        "bytes": len(html_content.encode("utf-8")),
+    }

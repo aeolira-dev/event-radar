@@ -25,17 +25,17 @@ official = 1.25
 media_reported = 1.0
 rumor_or_commentary = 0.65
 
-# 4. 产业链关联强度乘数
+# 4. 产业链关联强度乘数（行业/供应链主线优先于单只个股公告）
 [link_level_multiplier]
-direct_company = 1.15
-core_supply_chain = 1.0
-theme_only = 0.45
+direct_company = 0.80
+core_supply_chain = 1.15
+theme_only = 0.40
 
-# 5. 影响范围乘数（缓解单家小公司新闻对整个行业 ETF 情绪的过度放大）
+# 5. 影响范围乘数（重宏观、重各行各业，大幅弱化单家个股日常公告对行业情绪的干扰）
 [impact_scope_multiplier]
-macro = 1.25
-industry = 1.15
-company = 0.55
+macro = 1.40
+industry = 1.25
+company = 0.22
 
 # 6. 突发意外度乘数 & 含客观数值加成
 [unexpected_multiplier]
@@ -109,18 +109,22 @@ negative = [0.0, 1.0]
 mixed = [0.45, 0.45]
 neutral = [0.0, 0.0]
 
-# 12. 单行业校准系数（后续各行业精细化调优时直接改这里）
+# 12. 申万一级行业校准系数（未显式列出者默认 1.0，可按需针对单行业微调）
 [sector_multipliers]
-"AI算力" = { bull = 1.0, bear = 1.0 }
-"半导体" = { bull = 1.0, bear = 1.0 }
-"机器人" = { bull = 1.0, bear = 1.0 }
-"消费电子" = { bull = 1.0, bear = 1.0 }
-"新能源储能" = { bull = 1.0, bear = 1.0 }
-"智能汽车" = { bull = 1.0, bear = 1.0 }
-"医药生物" = { bull = 1.0, bear = 1.0 }
-"军工航天" = { bull = 1.0, bear = 1.0 }
-"游戏传媒" = { bull = 1.0, bear = 1.0 }
-"金融券商" = { bull = 1.0, bear = 1.0 }
-"能源化工" = { bull = 1.0, bear = 1.0 }
-"加密与流动性" = { bull = 1.0, bear = 1.0 }
 "宏观与全市场" = { bull = 1.0, bear = 1.0 }
+"石油石化" = { bull = 1.0, bear = 1.0 }
+"基础化工" = { bull = 1.0, bear = 1.0 }
+"煤炭" = { bull = 1.0, bear = 1.0 }
+"有色金属" = { bull = 1.0, bear = 1.0 }
+"电子" = { bull = 1.0, bear = 1.0 }
+"通信" = { bull = 1.0, bear = 1.0 }
+"计算机" = { bull = 1.0, bear = 1.0 }
+"电力设备" = { bull = 1.0, bear = 1.0 }
+"机械设备" = { bull = 1.0, bear = 1.0 }
+"汽车" = { bull = 1.0, bear = 1.0 }
+"国防军工" = { bull = 1.0, bear = 1.0 }
+"医药生物" = { bull = 1.0, bear = 1.0 }
+"家用电器" = { bull = 1.0, bear = 1.0 }
+"银行" = { bull = 1.0, bear = 1.0 }
+"非银金融" = { bull = 1.0, bear = 1.0 }
+"交通运输" = { bull = 1.0, bear = 1.0 }

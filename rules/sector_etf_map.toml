@@ -1,126 +1,226 @@
-# 行业优先映射表（Sector-First ETF / 指数基准与核心供应链锚点）
+# 申万 2021 版 31 个一级行业映射表（全市场通用标准 + ETF/申万指数锚点 + 跨市场关键词）
 # 用途：
-# 1. L1 规则降级与 LLM 标准化输出统一使用此处的标准行业标签；
-# 2. L2 `label-impulse` 按此表将行业标签映射至对应 A 股行业 ETF / 指数做脉冲对齐；
-# 3. 建议按研究节奏“一个行业一个行业”逐步微调关键词与 ETF 代码。
+# 1. L1 规则降级与 LLM 标准化输出统一使用申万 2021 版 31 个一级行业名称；
+# 2. A 股个股公告优先通过 rules/sw_l1_stock_map.json（5,917 只 A 股官方代码映射）100% 精准归类，杜绝保荐机构/关键词误标；
+# 3. 跨行业热门题材（如 AI算力、人形机器人、低空经济、原油石化链）保留在 L1.tags，不污染主行业口径；
+# 4. 历史旧归档（早期 12 个自定义标签）在视图层通过 [legacy_aliases] 确定性平滑兼容，绝不改写历史 JSONL。
 
-version = "sector-map-v1"
+version = "sw2021-l1-v2"
+
+[legacy_aliases]
+# 兼容早期 l1.v1 / l1.v2 归档中的 12 个旧行业标签（只读映射，不修改底稿）
+"半导体" = ["电子"]
+"消费电子" = ["电子"]
+"AI算力" = ["电子", "通信", "计算机"]
+"机器人" = ["机械设备"]
+"新能源储能" = ["电力设备"]
+"智能汽车" = ["汽车"]
+"游戏传媒" = ["传媒"]
+"医药生物" = ["医药生物"]
+"军工航天" = ["国防军工"]
+"金融券商" = ["非银金融"]
+"能源化工" = ["石油石化", "基础化工", "煤炭"]
+"加密与流动性" = ["宏观与全市场"]
+
+# ==================== 申万 2021 版 31 个一级行业 ====================
 
 [[sectors]]
-name = "半导体"
-etf_symbol = "512480.SH"
-index_symbol = "H30184.CSI"
+name = "石油石化"
+sw_code = "801960.SI"
+etf_symbol = "561360.SH"
+index_symbol = "801960.SI"
 direct_keywords = [
-  "半导体", "芯片", "晶圆", "光刻机", "光刻胶", "封装测试", "封测",
-  "存储芯片", "模拟芯片", "功率半导体", "碳化硅", "第三代半导体",
-  "中芯国际", "北方华创", "海光信息", "寒武纪", "中微公司", "韦尔股份", "兆易创新", "澜起科技"
+  "石油石化", "布伦特", "布油", "国际原油", "原油期货", "原油库存", "商业原油", "成品油",
+  "大炼化", "石脑油", "裂解价差", "炼厂", "炼化一体化", "PX", "PTA", "涤纶长丝", "油气开采",
+  "中国海油", "中国石油", "中国石化", "荣盛石化", "恒力石化", "东方盛虹", "桐昆股份", "新凤鸣", "东华能源"
+]
+supply_chain_anchors = [
+  "crude oil", "brent", "wti", "opec", "opec+", "eia", "hormuz", "霍尔木兹",
+  "refinery", "naphtha", "战略石油储备", "油轮", "输油管"
+]
+theme_only_exclusions = ["食用油", "大豆油", "棕榈油", "布伦特福德"]
+
+[[sectors]]
+name = "基础化工"
+sw_code = "801030.SI"
+etf_symbol = "159870.SZ"
+index_symbol = "801030.SI"
+direct_keywords = [
+  "基础化工", "煤化工", "煤制烯烃", "乙烷裂解", "聚丙烯", "聚乙烯", "聚氯乙烯", "聚碳酸酯",
+  "ABS塑料", "改性塑料", "塑胶原料", "普拉司", "MDI", "聚氨酯", "纯碱", "烧碱", "氯碱",
+  "氟化工", "制冷剂", "磷化工", "化肥", "尿素", "钾肥", "农药", "钛白粉", "有机硅", "EVA粒子",
+  "万华化学", "宝丰能源", "卫星化学", "华鲁恒升", "金发科技", "龙佰集团", "云天化", "巨化股份"
+]
+supply_chain_anchors = [
+  "polypropylene", "polyethylene", "pvc", "petrochemical", "ethylene", "propylene",
+  "油煤价差", "电石法", "丙烷脱氢", "pdh", "乙烯项目", "化工涨价"
+]
+theme_only_exclusions = ["乙烯利", "烟草", "塑胶跑道"]
+
+[[sectors]]
+name = "煤炭"
+sw_code = "801950.SI"
+etf_symbol = "515220.SH"
+index_symbol = "801950.SI"
+direct_keywords = [
+  "煤炭", "动力煤", "焦煤", "焦炭", "炼焦煤", "坑口煤", "长协煤", "煤炭保供", "煤价",
+  "中国神华", "陕西煤业", "中煤能源", "兖矿能源", "山西焦煤", "潞安环能", "伊泰"
+]
+supply_chain_anchors = ["thermal coal", "coking coal", "秦皇岛煤价", "煤矿安监"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "有色金属"
+sw_code = "801050.SI"
+etf_symbol = "512400.SH"
+index_symbol = "801050.SI"
+direct_keywords = [
+  "有色金属", "黄金", "白银", "沪金", "沪铜", "铜价", "电解铝", "氧化铝", "铝土矿",
+  "碳酸锂", "锂矿", "稀土", "稀土永磁", "钨", "钼", "锡", "镍", "钴", "锑", "镓", "锗",
+  "紫金矿业", "洛阳钼业", "中国铝业", "山东黄金", "中金黄金", "北方稀土", "天齐锂业", "赣锋锂业", "华友钴业"
+]
+supply_chain_anchors = [
+  "copper price", "gold price", "lme copper", "comex gold", "lithium carbonate",
+  "rare earth", "alumina", "bauxite", "战略小金属", "稀土出口"
+]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "钢铁"
+sw_code = "801040.SI"
+etf_symbol = "515210.SH"
+index_symbol = "801040.SI"
+direct_keywords = [
+  "钢铁", "粗钢", "螺纹钢", "热卷", "铁矿石", "特钢", "普钢", "钢厂限产", "钢铁去产能",
+  "宝钢股份", "中信特钢", "华菱钢铁", "包钢股份", "南钢股份"
+]
+supply_chain_anchors = ["iron ore", "steel output", "粗钢平控", "钢材出口"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "电子"
+sw_code = "801080.SI"
+etf_symbol = "512480.SH"
+index_symbol = "801080.SI"
+direct_keywords = [
+  "半导体", "芯片", "晶圆", "光刻机", "光刻胶", "封装测试", "封测", "存储芯片", "模拟芯片",
+  "功率半导体", "碳化硅", "第三代半导体", "PCB", "覆铜板", "面板", "OLED", "消费电子",
+  "果链", "智能手机", "AI手机", "AI眼镜", "折叠屏", "TWS耳机", "传感器",
+  "中芯国际", "北方华创", "海光信息", "寒武纪", "中微公司", "韦尔股份", "兆易创新", "澜起科技",
+  "立讯精密", "工业富联", "京东方", "歌尔股份", "蓝思科技", "鹏鼎控股", "沪电股份", "胜宏科技"
 ]
 supply_chain_anchors = [
   "tsmc", "台积电", "asml", "euv", "duv", "applied materials", "lam research",
   "sk hynix", "海力士", "micron", "美光", "hbm", "dram", "nand", "wafer",
-  "semiconductor", "chip export", "出口管制", "芯片禁令", "先进制程", "国产替代"
-]
-theme_only_exclusions = []
-
-[[sectors]]
-name = "AI算力"
-etf_symbol = "515070.SH"
-index_symbol = "930713.CSI"
-direct_keywords = [
-  "算力", "光模块", "CPO", "液冷", "AI服务器", "智算中心", "数据中心",
-  "大模型", "人工智能", "铜缆高速连接", "服务器电源", "算力租赁",
-  "中际旭创", "新易盛", "天孚通信", "工业富联", "浪潮信息", "沪电股份", "胜宏科技"
-]
-supply_chain_anchors = [
+  "semiconductor", "chip export", "出口管制", "芯片禁令", "先进制程", "国产替代",
   "nvidia", "英伟达", "blackwell", "gb200", "gb300", "rubin", "h100", "h200", "b200",
-  "cuda", "nvlink", "infiniband", "800g", "1.6t", "openai", "anthropic", "deepseek",
-  "claude", "gpt-5", "gpt-4", "gemini", "ai capex", "data center capex", "hyperscaler",
-  "broadcom", "博通", "asic", "tpu"
-]
-theme_only_exclusions = []
-
-[[sectors]]
-name = "消费电子"
-etf_symbol = "159732.SZ"
-index_symbol = "931494.CSI"
-direct_keywords = [
-  "消费电子", "果链", "智能手机", "AI手机", "AI眼镜", "折叠屏", "TWS耳机",
-  "立讯精密", "歌尔股份", "蓝思科技", "鹏鼎控股", "东山精密", "传音控股", "领益智造"
-]
-supply_chain_anchors = [
-  "apple", "苹果", "iphone", "airpods", "macbook", "ipad", "vision pro",
-  "apple intelligence", "foxconn", "富士康", "huawei mate", "华为mate", "华为pura",
-  "鸿蒙", "snapdragon", "骁龙", "meta ray-ban"
+  "apple", "苹果", "iphone", "macbook", "vision pro", "foxconn", "富士康", "华为mate", "broadcom", "博通", "asic"
 ]
 theme_only_exclusions = ["apple tv+", "apple music", "apple arcade"]
 
 [[sectors]]
-name = "机器人"
-etf_symbol = "562500.SH"
-index_symbol = "H30590.CSI"
+name = "通信"
+sw_code = "801770.SI"
+etf_symbol = "515880.SH"
+index_symbol = "801770.SI"
 direct_keywords = [
-  "人形机器人", "具身智能", "工业机器人", "减速器", "谐波减速器", "行星滚柱丝杠",
-  "灵巧手", "伺服电机", "力传感器", "三花智控", "拓普集团", "绿的谐波", "鸣志电器", "汇川技术"
+  "光模块", "CPO", "光通信", "铜缆高速连接", "算力网络", "5G", "5.5G", "6G", "光纤光缆",
+  "通信设备", "运营商", "卫星通信", "电信", "IDC", "数据中心光互联",
+  "中际旭创", "新易盛", "天孚通信", "中国移动", "中国电信", "中国联通", "中兴通讯", "中天科技"
 ]
 supply_chain_anchors = [
-  "optimus", "擎天柱", "figure ai", "boston dynamics", "波士顿动力",
-  "unitree", "宇树", "humanoid robot", "embodied ai", "isaac gr00t"
+  "800g", "1.6t", "infiniband", "nvlink", "optical transceiver", "starlink", "星链", "通信基建"
 ]
 theme_only_exclusions = []
 
 [[sectors]]
-name = "新能源储能"
-etf_symbol = "516160.SH"
-index_symbol = "399808.SZ"
+name = "计算机"
+sw_code = "801750.SI"
+etf_symbol = "512720.SH"
+index_symbol = "801750.SI"
 direct_keywords = [
-  "光伏", "锂电", "锂电池", "固态电池", "储能", "风电", "碳酸锂", "多晶硅", "逆变器",
-  "宁德时代", "阳光电源", "隆基绿能", "通威股份", "亿纬锂能", "天齐锂业", "赣锋锂业"
+  "大模型", "人工智能", "AI应用", "AI Agent", "智能体", "云计算", "信创", "国产软件",
+  "操作系统", "数据库", "网络安全", "算力租赁", "智算中心", "AI服务器", "数据要素", "鸿蒙生态",
+  "金山办公", "科大讯飞", "浪潮信息", "中科曙光", "恒生电子", "用友网络", "海康威视"
+]
+supply_chain_anchors = [
+  "openai", "anthropic", "deepseek", "claude", "gpt-5", "gpt-4", "gemini",
+  "ai capex", "data center capex", "hyperscaler", "cuda", "cloud computing", "saas"
+]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "电力设备"
+sw_code = "801730.SI"
+etf_symbol = "516160.SH"
+index_symbol = "801730.SI"
+direct_keywords = [
+  "光伏", "光伏装机", "组件排产", "多晶硅", "硅料", "硅片", "逆变器", "光伏胶膜",
+  "锂电", "锂电池", "动力电池", "固态电池", "储能", "风电", "海上风电", "特高压", "电网设备", "变压器",
+  "宁德时代", "阳光电源", "隆基绿能", "通威股份", "晶科能源", "亿纬锂能", "国电南瑞", "福斯特", "特变电工"
 ]
 supply_chain_anchors = [
   "solid-state battery", "megapack", "energy storage", "solar tariff", "polysilicon",
-  "lithium carbonate", "grid storage", "特高压", "电网投资"
+  "grid storage", "电网投资", "数据中心电力", "光伏反内卷"
 ]
 theme_only_exclusions = []
 
 [[sectors]]
-name = "智能汽车"
-etf_symbol = "516110.SH"
-index_symbol = "931008.CSI"
+name = "机械设备"
+sw_code = "801890.SI"
+etf_symbol = "159886.SZ"
+index_symbol = "801890.SI"
 direct_keywords = [
-  "新能源汽车", "智能驾驶", "自动驾驶", "智驾", "激光雷达", "车路云", "线控底盘",
-  "比亚迪", "赛力斯", "长安汽车", "长城汽车", "德赛西威", "伯特利", "禾赛", "速腾聚创"
+  "人形机器人", "具身智能", "工业机器人", "减速器", "谐波减速器", "行星滚柱丝杠", "灵巧手", "伺服电机",
+  "工程机械", "挖掘机", "机床", "数控机床", "工业母机", "轨交设备", "船舶制造", "油服设备", "液冷设备",
+  "汇川技术", "三一重工", "徐工机械", "恒立液压", "中国中车", "绿的谐波", "鸣志电器", "中集集团"
+]
+supply_chain_anchors = [
+  "optimus", "擎天柱", "figure ai", "boston dynamics", "波士顿动力", "unitree", "宇树",
+  "humanoid robot", "embodied ai", "设备更新", "挖掘机销量"
+]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "汽车"
+sw_code = "801880.SI"
+etf_symbol = "516110.SH"
+index_symbol = "801880.SI"
+direct_keywords = [
+  "新能源汽车", "汽车销量", "汽车产销", "乘联会", "智能驾驶", "自动驾驶", "智驾", "激光雷达",
+  "线控底盘", "车路云", "汽车零部件", "轮胎", "重卡", "客车", "汽车以旧换新",
+  "比亚迪", "赛力斯", "长安汽车", "长城汽车", "上汽集团", "福耀玻璃", "拓普集团", "德赛西威", "赛轮轮胎"
 ]
 supply_chain_anchors = [
   "tesla fsd", "robotaxi", "waymo", "autonomous driving", "lidar", "ev sales",
-  "比亚迪销量", "小米汽车", "问界", "鸿蒙智行"
+  "比亚迪销量", "小米汽车", "问界", "鸿蒙智行", "车市"
 ]
 theme_only_exclusions = []
 
 [[sectors]]
-name = "游戏传媒"
-etf_symbol = "516010.SH"
-index_symbol = "930901.CSI"
+name = "国防军工"
+sw_code = "801740.SI"
+etf_symbol = "512660.SH"
+index_symbol = "801740.SI"
 direct_keywords = [
-  "游戏版号", "国产网络游戏", "进口网络游戏", "A股游戏", "影视票房", "春节档", "暑期档",
-  "短剧", "院线", "三七互娱", "恺英网络", "神州泰岳", "吉比特", "完美世界", "光线传媒", "万达电影"
+  "国防军工", "军工订单", "商业航天", "低空经济", "卫星互联网", "无人机", "大飞机", "航发",
+  "航空装备", "航天装备", "军船", "军工电子",
+  "中航沈飞", "航发动力", "中航光电", "中国船舶", "中国卫星", "中航西飞"
 ]
-# 仅中国版号审批或直接 A 股发行代理才算强关联；海外 3A 大作发售显式排除为 theme_only
 supply_chain_anchors = [
-  "游戏版号", "国家新闻出版署", "春节档票房", "国庆档票房", "腾讯游戏代理", "网易暴雪"
+  "星网", "千帆星座", "g60星座", "长征火箭", "商业火箭发射", "c919", "evtol", "适航证", "国防预算"
 ]
-theme_only_exclusions = [
-  "gta 6", "gta6", "gta vi", "grand theft auto", "rockstar games", "rockstar",
-  "elden ring", "playstation", "xbox", "nintendo", "steam", "ubisoft", "electronic arts",
-  "activision", "hollywood", "netflix", "disney+", "spotify"
-]
+theme_only_exclusions = []
 
 [[sectors]]
 name = "医药生物"
+sw_code = "801150.SI"
 etf_symbol = "512010.SH"
-index_symbol = "000933.SH"
+index_symbol = "801150.SI"
 direct_keywords = [
-  "创新药", "临床试验", "获批上市", "集采", "医保谈判", "CXO", "ADC药物", "GLP-1", "减肥药",
-  "恒瑞医药", "药明康德", "百济神州", "迈瑞医疗", "片仔癀", "信达生物"
+  "医药生物", "创新药", "临床试验", "获批上市", "药品集采", "医保谈判", "CXO", "ADC药物",
+  "GLP-1", "减肥药", "医疗器械", "生物制品", "中药", "疫苗", "血制品",
+  "恒瑞医药", "药明康德", "百济神州", "迈瑞医疗", "片仔癀", "信达生物", "联影医疗", "云南白药"
 ]
 supply_chain_anchors = [
   "fda approval", "fda批准", "phase 3", "三期临床", "biosecure", "生物安全法案",
@@ -129,63 +229,224 @@ supply_chain_anchors = [
 theme_only_exclusions = []
 
 [[sectors]]
-name = "军工航天"
-etf_symbol = "512660.SH"
-index_symbol = "399967.SZ"
+name = "家用电器"
+sw_code = "801110.SI"
+etf_symbol = "159996.SZ"
+index_symbol = "801110.SI"
 direct_keywords = [
-  "商业航天", "低空经济", "卫星互联网", "无人机", "大飞机", "航发", "军工订单",
-  "中航沈飞", "航发动力", "中航光电", "中国卫星", "万丰奥威", "宗申动力"
+  "家用电器", "白色家电", "空调排产", "冰箱产量", "洗衣机", "小家电", "厨电", "扫地机器人",
+  "家电以旧换新", "家电国补", "家电出口",
+  "美的集团", "海尔智家", "格力电器", "海信家电", "三花智控", "石头科技", "公牛集团"
 ]
-supply_chain_anchors = [
-  "星网", "千帆星座", "g60星座", "长征火箭", "商业火箭发射", "c919", "evtol", "适航证"
-]
+supply_chain_anchors = ["以旧换新", "国补", "家电补贴", "白电排产"]
 theme_only_exclusions = []
 
 [[sectors]]
-name = "金融券商"
+name = "食品饮料"
+sw_code = "801120.SI"
+etf_symbol = "515170.SH"
+index_symbol = "801120.SI"
+direct_keywords = [
+  "食品饮料", "白酒", "飞天茅台", "啤酒", "乳制品", "乳业", "调味品", "零食", "饮料", "预制菜",
+  "贵州茅台", "五粮液", "泸州老窖", "山西汾酒", "伊利股份", "海天味业", "农夫山泉", "青岛啤酒"
+]
+supply_chain_anchors = ["白酒批价", "茅台批价", "餐饮消费", "社零消费"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "农林牧渔"
+sw_code = "801010.SI"
+etf_symbol = "159825.SZ"
+index_symbol = "801010.SI"
+direct_keywords = [
+  "农林牧渔", "生猪", "猪价", "猪周期", "能繁母猪", "猪肉", "白羽肉鸡", "禽养殖", "饲料",
+  "种业", "转基因种子", "粮食安全", "大豆", "玉米", "渔业", "宠物食品",
+  "牧原股份", "温氏股份", "海大集团", "新希望", "大北农"
+]
+supply_chain_anchors = ["pork price", "soybean", "农业法案", "农产品关税"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "纺织服饰"
+sw_code = "801130.SI"
+etf_symbol = "159928.SZ"
+index_symbol = "801130.SI"
+direct_keywords = [
+  "纺织服饰", "纺织服装", "纺服出口", "服装出口", "棉纱", "印染", "鞋服", "户外运动服饰", "织机开工",
+  "海澜之家", "比音勒芬", "华利集团", "申洲国际", "森马服饰", "雅戈尔"
+]
+supply_chain_anchors = ["apparel exports", "textile", "棉花期货"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "轻工制造"
+sw_code = "801140.SI"
+etf_symbol = "159928.SZ"
+index_symbol = "801140.SI"
+direct_keywords = [
+  "轻工制造", "造纸", "纸浆", "瓦楞纸", "家居", "定制家居", "软体家具", "包装印刷", "塑料包装", "出口家居",
+  "太阳纸业", "欧派家居", "顾家家居", "公牛", "裕同科技", "晨光股份"
+]
+supply_chain_anchors = ["纸浆价格", "家居以旧换新", "快递包装"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "商贸零售"
+sw_code = "801200.SI"
+etf_symbol = "159928.SZ"
+index_symbol = "801200.SI"
+direct_keywords = [
+  "商贸零售", "即时零售", "跨境电商", "百货", "超市", "连锁零售", "黄金珠宝", "免税店", "小商品",
+  "小商品城", "永辉超市", "老凤祥", "王府井", "重庆百货"
+]
+supply_chain_anchors = ["社会消费品零售", "社零数据", "电商大促", "retail sales"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "社会服务"
+sw_code = "801210.SI"
+etf_symbol = "159766.SZ"
+index_symbol = "801210.SI"
+direct_keywords = [
+  "社会服务", "旅游", "文旅", "酒店", "景区", "免税", "餐饮", "职业教育", "人力资源服务", "出入境游",
+  "中国中免", "锦江酒店", "首旅酒店", "宋城演艺", "华住"
+]
+supply_chain_anchors = ["免签政策", "节假日旅游", "出游人次", "文旅消费"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "美容护理"
+sw_code = "801980.SI"
+etf_symbol = "159928.SZ"
+index_symbol = "801980.SI"
+direct_keywords = [
+  "美容护理", "化妆品", "医美", "美妆", "护肤品", "重组胶原蛋白", "玻尿酸", "个护",
+  "爱美客", "珀莱雅", "华熙生物", "贝泰妮", "巨子生物"
+]
+supply_chain_anchors = ["美妆消费", "医美监管"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "公用事业"
+sw_code = "801160.SI"
+etf_symbol = "560190.SH"
+index_symbol = "801160.SI"
+direct_keywords = [
+  "公用事业", "火电", "水电", "核电", "绿电", "发电量", "全社会用电量", "电价", "电力市场化",
+  "燃气", "城市燃气", "天然气", "LNG", "水务",
+  "长江电力", "中国核电", "中国广核", "华能国际", "国投电力", "三峡能源", "新奥股份"
+]
+supply_chain_anchors = ["electricity generation", "natural gas", "lng", "核电审批", "用电负荷"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "交通运输"
+sw_code = "801170.SI"
+etf_symbol = "516910.SH"
+index_symbol = "801170.SI"
+direct_keywords = [
+  "交通运输", "航运", "集运", "欧线集运", "VLCC", "油运", "干散货", "BDI", "港口", "航空", "民航",
+  "机场", "快递", "物流", "铁路", "高速公路",
+  "中远海控", "中远海能", "招商轮船", "顺丰控股", "京沪高铁", "中国国航", "南方航空", "上港集团"
+]
+supply_chain_anchors = ["红海航运", "集装箱运价", "freight rate", "shipping", "油运运价", "快递业务量"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "房地产"
+sw_code = "801180.SI"
+etf_symbol = "512200.SH"
+index_symbol = "801180.SI"
+direct_keywords = [
+  "房地产", "楼市", "商品房销售", "二手房", "房贷利率", "首付比例", "限购", "保交房", "土拍", "城中村改造", "收储",
+  "保利发展", "万科", "招商蛇口", "滨江集团", "新城控股"
+]
+supply_chain_anchors = ["housing sales", "mortgage rate", "地产政策", "房地产止跌回稳"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "建筑材料"
+sw_code = "801710.SI"
+etf_symbol = "159745.SZ"
+index_symbol = "801710.SI"
+direct_keywords = [
+  "建筑材料", "水泥", "熟料", "浮法玻璃", "光伏玻璃", "玻纤", "防水材料", "管材", "耐火材料",
+  "海螺水泥", "东方雨虹", "中国巨石", "北新建材", "旗滨集团", "伟星新材"
+]
+supply_chain_anchors = ["水泥涨价", "玻璃库存", "玻纤复价"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "建筑装饰"
+sw_code = "801720.SI"
+etf_symbol = "516970.SH"
+index_symbol = "801720.SI"
+direct_keywords = [
+  "建筑装饰", "基建", "基建投资", "重大工程", "央企基建", "一带一路工程", "化学工程", "钢结构", "装修装饰",
+  "中国建筑", "中国中铁", "中国铁建", "中国交建", "中国电建", "中国化学"
+]
+supply_chain_anchors = ["专项债基建", "重大项目开工", "十五五重大工程", "基建稳增长"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "环保"
+sw_code = "801970.SI"
+etf_symbol = "512580.SH"
+index_symbol = "801970.SI"
+direct_keywords = [
+  "环保", "污水处理", "固废处理", "垃圾焚烧", "环卫", "大气治理", "碳交易", "碳中和", "再生资源", "再生塑料",
+  "瀚蓝环境", "伟明环保", "联泰环保", "格林美", "高能环境"
+]
+supply_chain_anchors = ["碳市场", "绿色低碳", "环保督察", "循环经济"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "银行"
+sw_code = "801780.SI"
+etf_symbol = "512800.SH"
+index_symbol = "801780.SI"
+direct_keywords = [
+  "银行", "商业银行", "国有大行", "城商行", "农商行", "净息差", "存款利率", "不良贷款", "信贷投放", "新增人民币贷款",
+  "工商银行", "建设银行", "农业银行", "中国银行", "招商银行", "兴业银行", "宁波银行", "成都银行"
+]
+supply_chain_anchors = ["LPR下调", "降准", "社融", "金融监管总局", "银行资本补充"]
+theme_only_exclusions = []
+
+[[sectors]]
+name = "非银金融"
+sw_code = "801790.SI"
 etf_symbol = "512000.SH"
-index_symbol = "399975.SZ"
+index_symbol = "801790.SI"
 direct_keywords = [
-  "券商并购", "证券公司", "降准", "降息", "印花税", "平准基金", "互换便利", "回购增持再贷款",
-  "中信证券", "东方财富", "华泰证券", "中金公司", "国泰君安"
+  "非银金融", "券商", "证券公司", "券商并购", "保险", "寿险", "财险", "新业务价值", "多元金融", "期货公司",
+  "印花税", "平准基金", "互换便利", "回购增持再贷款", "两融余额",
+  "中信证券", "东方财富", "华泰证券", "中金公司", "国泰君安", "中国平安", "中国人寿", "中国太保"
 ]
-supply_chain_anchors = [
-  "证监会新政", "资本市场改革", "人民银行", "央行降准", "央行降息", "社融", "m1", "m2", "lpr下调", "fed rate cut", "美联储降息"
-]
+supply_chain_anchors = ["证监会新政", "资本市场改革", "港交所", "IPO审核", "险资入市"]
 theme_only_exclusions = []
 
 [[sectors]]
-name = "加密与流动性"
-# 使用 A 股纳指 ETF 作为美元风险偏好与机构加密流动性联动基准（避免杂牌山寨币噪音触发报警）
-etf_symbol = "513100.SH"
-index_symbol = "NDX.GI"
+name = "传媒"
+sw_code = "801760.SI"
+etf_symbol = "512980.SH"
+index_symbol = "801760.SI"
 direct_keywords = [
-  "比特币现货ETF", "现货比特币ETF", "以太坊现货ETF", "稳定币法案", "稳定币监管",
-  "USDT脱锚", "USDC脱锚", "战略比特币储备", "香港虚拟资产", "香港稳定币", "RWA代币化",
-  "加密资产监管", "数字资产牌照", "稳定币牌照"
+  "传媒", "游戏版号", "国产网络游戏", "进口网络游戏", "A股游戏", "影视票房", "春节档", "暑期档",
+  "短剧", "院线", "出版", "广告营销", "数字人", "IP衍生",
+  "三七互娱", "恺英网络", "神州泰岳", "吉比特", "完美世界", "光线传媒", "万达电影", "分众传媒", "昆仑万维"
 ]
-supply_chain_anchors = [
-  "bitcoin etf", "spot bitcoin etf", "ibit", "fbtc", "stablecoin bill", "stablecoin regulation",
-  "usdt depeg", "usdc depeg", "sec crypto", "crypto task force", "coinbase", "microstrategy",
-  "strategy btc", "blackrock bitcoin", "us10y", "dxy", "美债收益率", "美元指数", "比特币储备"
-]
+supply_chain_anchors = ["国家新闻出版署", "春节档票房", "国庆档票房", "腾讯游戏代理"]
 theme_only_exclusions = [
-  "meme币", "memecoin", "土狗", "空投", "airdrop", "nft", "某鲸鱼", "巨鲸地址", "链上巨鲸", "小时爆仓", "爆仓"
+  "gta 6", "gta6", "gta vi", "grand theft auto", "rockstar games", "rockstar",
+  "elden ring", "playstation", "xbox", "nintendo", "steam", "ubisoft", "electronic arts",
+  "activision", "hollywood", "netflix", "disney+", "spotify"
 ]
 
 [[sectors]]
-name = "能源化工"
-etf_symbol = "159870.SZ"
-index_symbol = "000813.CSI"
-direct_keywords = [
-  "原油", "石油", "布伦特", "WTI", "炼化", "石化", "煤化工", "煤制烯烃", "聚丙烯", "聚乙烯",
-  "塑料", "塑胶", "改性塑料", "聚碳酸酯", "环氧丙烷", "MDI", "PTA", "涤纶", "长丝", "EVA", "PVC", "ABS",
-  "中国海油", "中国石油", "中国石化", "荣盛石化", "恒力石化", "宝丰能源", "卫星化学",
-  "万华化学", "金发科技", "桐昆股份", "华鲁恒升", "东华能源", "中远海能", "福斯特"
-]
-supply_chain_anchors = [
-  "crude oil", "brent", "opec", "opec+", "eia", "hormuz", "霍尔木兹", "石脑油", "naphtha",
-  "乙烯", "丙烯", "ethylene", "propylene", "petrochemical", "refinery", "pdh", "丙烷脱氢",
-  "乙烷裂解", "vlcc", "油运", "战略石油储备", "油煤价差", "普拉司"
-]
+name = "综合"
+sw_code = "801230.SI"
+etf_symbol = "510300.SH"
+index_symbol = "801230.SI"
+direct_keywords = ["综合类上市公司", "综合控股", "产业园运营", "综合贸易"]
+supply_chain_anchors = []
 theme_only_exclusions = []

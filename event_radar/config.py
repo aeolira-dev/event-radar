@@ -150,21 +150,36 @@ class SectorDefinition:
     direct_keywords: tuple[str, ...]
     supply_chain_anchors: tuple[str, ...]
     theme_only_exclusions: tuple[str, ...]
+    sw_code: str = ""
 
 
 class SectorMap:
-    """Sector-first mapping from standardized sector tags to ETF/index symbols and keywords."""
+    """Sector-first mapping aligned to official Shenwan 2021 Level-1 (31 industries)."""
 
-    def __init__(self, sectors: list[SectorDefinition], version: str = "sector-map-v1") -> None:
+    def __init__(
+        self,
+        sectors: list[SectorDefinition],
+        version: str = "sw2021-l1-v2",
+        legacy_aliases: dict[str, list[str]] | None = None,
+        stock_to_sector: dict[str, str] | None = None,
+    ) -> None:
         self.version = version
         self.sectors = sectors
         self.by_name: dict[str, SectorDefinition] = {s.name: s for s in sectors}
         self.by_etf: dict[str, SectorDefinition] = {
             normalize_ashare_code(s.etf_symbol): s for s in sectors if s.etf_symbol
         }
+        self.legacy_aliases: dict[str, list[str]] = {
+            str(k).strip(): [str(v).strip() for v in vals if str(v).strip()]
+            for k, vals in (legacy_aliases or {}).items()
+            if str(k).strip()
+        }
+        self.stock_to_sector: dict[str, str] = dict(stock_to_sector or {})
 
     @classmethod
-    def load(cls, path: Path | None = None) -> SectorMap:
+    def load(cls, path: Path | None = None, stock_map_path: Path | None = None) -> SectorMap:
+        import json
+
         target = path or (project_root() / "rules" / "sector_etf_map.toml")
         data = load_toml(target)
         sectors: list[SectorDefinition] = []
@@ -172,6 +187,7 @@ class SectorMap:
             sectors.append(
                 SectorDefinition(
                     name=str(entry["name"]).strip(),
+                    sw_code=str(entry.get("sw_code", "")).strip().upper(),
                     etf_symbol=normalize_ashare_code(str(entry.get("etf_symbol", ""))),
                     index_symbol=str(entry.get("index_symbol", "")).strip().upper(),
                     direct_keywords=tuple(str(k).strip() for k in entry.get("direct_keywords", []) if str(k).strip()),
@@ -183,7 +199,62 @@ class SectorMap:
                     ),
                 )
             )
-        return cls(sectors=sectors, version=str(data.get("version", "sector-map-v1")))
+        legacy_raw = data.get("legacy_aliases", {})
+        legacy_aliases: dict[str, list[str]] = {}
+        if isinstance(legacy_raw, dict):
+            for k, vals in legacy_raw.items():
+                if isinstance(vals, list):
+                    legacy_aliases[str(k).strip()] = [str(v).strip() for v in vals if str(v).strip()]
+                elif isinstance(vals, str) and vals.strip():
+                    legacy_aliases[str(k).strip()] = [vals.strip()]
+
+        stock_to_sector: dict[str, str] = {}
+        smap_file = stock_map_path or (target.parent / "sw_l1_stock_map.json")
+        if smap_file.is_file():
+            try:
+                raw_map = json.loads(smap_file.read_text(encoding="utf-8"))
+                by_code = raw_map.get("by_code", raw_map) if isinstance(raw_map, dict) else {}
+                if isinstance(by_code, dict):
+                    stock_to_sector = {
+                        str(k).strip(): str(v).strip()
+                        for k, v in by_code.items()
+                        if str(k).strip() and str(v).strip()
+                    }
+            except (OSError, ValueError):
+                stock_to_sector = {}
+
+        return cls(
+            sectors=sectors,
+            version=str(data.get("version", "sw2021-l1-v2")),
+            legacy_aliases=legacy_aliases,
+            stock_to_sector=stock_to_sector,
+        )
+
+    def lookup_stock_sector(self, code: str) -> str | None:
+        """Look up official Shenwan 2021 Level-1 industry for an A-share stock code."""
+        six = bare_six_digit(code)
+        if not six or not six.isdigit():
+            return None
+        return self.stock_to_sector.get(six)
+
+    def normalize_sector_name(self, raw_name: str, text_hint: str = "") -> list[str]:
+        """Normalize a sector tag (SW L1 or legacy v1 alias) into canonical SW L1 industry names."""
+        cleaned = raw_name.strip()
+        if not cleaned:
+            return []
+        if cleaned in self.by_name or cleaned == "宏观与全市场":
+            return [cleaned]
+        candidates = self.legacy_aliases.get(cleaned)
+        if not candidates:
+            return []
+        if len(candidates) == 1:
+            return list(candidates)
+        if text_hint:
+            direct, supply, _ = self.match_text(text_hint)
+            matched = [c for c in candidates if c in direct or c in supply]
+            if matched:
+                return matched
+        return [candidates[0]]
 
     def resolve_target(self, target: str) -> tuple[str, str]:
         """Resolve a target label or stock/ETF code to (target_symbol, sector_name)."""
@@ -193,9 +264,14 @@ class SectorMap:
         if cleaned in self.by_name:
             sec = self.by_name[cleaned]
             return sec.etf_symbol, sec.name
+        if cleaned in self.legacy_aliases:
+            for cand in self.legacy_aliases[cleaned]:
+                if cand in self.by_name:
+                    sec = self.by_name[cand]
+                    return sec.etf_symbol, sec.name
         if _STOCK_CODE_RE.match(cleaned):
             norm = normalize_ashare_code(cleaned)
-            sec_name = self.by_etf[norm].name if norm in self.by_etf else ""
+            sec_name = self.lookup_stock_sector(norm) or (self.by_etf[norm].name if norm in self.by_etf else "")
             return norm, sec_name
         return "", ""
 

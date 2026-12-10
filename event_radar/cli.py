@@ -151,6 +151,18 @@ def run_collect_pipeline(
         dispatcher = NotificationDispatcher(state_store=state_store, guard=guard)
         notify_summary = dispatcher.dispatch_events(pairs, watchlist=watchlist, dry_run=dry_run)
 
+    macro_quotes_updated = 0
+    if not offline_fixture and not dry_run:
+        try:
+            from event_radar.quotes import fetch_macro_quotes, write_macro_quotes_snapshot
+
+            quotes = fetch_macro_quotes()
+            if quotes:
+                write_macro_quotes_snapshot(store=store, quotes=quotes)
+                macro_quotes_updated = len(quotes)
+        except Exception:  # noqa: BLE001
+            macro_quotes_updated = 0
+
     return {
         "captured_at": captured_at,
         "sources": diagnostics,
@@ -162,6 +174,7 @@ def run_collect_pipeline(
         "llm_enabled": extractor.llm_config.is_enabled,
         "llm_model": extractor.llm_config.model if extractor.llm_config.is_enabled else "rule-fallback-v2",
         "watchlist_configured": watchlist.is_configured,
+        "macro_quotes_updated": macro_quotes_updated,
         "notifications": notify_summary,
     }
 
@@ -333,14 +346,14 @@ def _cmd_build_views(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_build_chain(args: argparse.Namespace) -> int:
-    from event_radar.chain_graph import build_chain_panorama
+def _cmd_build_tracker(args: argparse.Namespace) -> int:
+    from event_radar.path_tracker import build_path_tracker
 
     store = JsonlArchiveStore(data_dir=Path(args.data_dir))
-    summary = build_chain_panorama(
+    summary = build_path_tracker(
         store=store,
         rules_path=Path(args.rules) if args.rules else None,
-        lookback_days=int(args.lookback_days),
+        max_days=int(args.max_days),
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
@@ -372,7 +385,9 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/l1_fallback_rules.toml",
         "rules/scoring_v1.toml",
         "rules/sentiment_v1.toml",
-        "rules/chain_crude_oil.toml",
+        "rules/macro_map.toml",
+        "rules/tracker_ai_tech.toml",
+        "rules/tracker_crude_oil.toml",
     ):
         fpath = root / rel
         if fpath.is_file():
@@ -383,6 +398,18 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
                 checks["configs"][rel] = f"invalid: {exc}"
         else:
             checks["configs"][rel] = "missing"
+
+    sw_map_path = root / "rules" / "sw_l1_stock_map.json"
+    if sw_map_path.is_file():
+        try:
+            sw_data = json.loads(sw_map_path.read_text(encoding="utf-8"))
+            checks["configs"]["rules/sw_l1_stock_map.json"] = (
+                "ok" if isinstance(sw_data.get("by_code"), dict) and len(sw_data["by_code"]) > 1000 else "invalid: empty"
+            )
+        except Exception as exc:  # noqa: BLE001
+            checks["configs"]["rules/sw_l1_stock_map.json"] = f"invalid: {exc}"
+    else:
+        checks["configs"]["rules/sw_l1_stock_map.json"] = "missing"
 
     llm_cfg = LlmConfig.from_env()
     notifier_cfg = NotifierConfig.from_env()
@@ -488,15 +515,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_views.add_argument("--max-items-per-category", type=int, default=200)
     p_views.set_defaults(func=_cmd_build_views)
 
-    # build-chain
-    p_chain = sub.add_parser(
-        "build-chain",
-        help="Generate interactive industry value-chain panorama HTML (views/chain.html & docs/chain.html).",
+    # build-tracker
+    p_tracker = sub.add_parser(
+        "build-tracker",
+        help="Generate interactive universal macro & industry node map HTML (views/tracker.html & docs/tracker.html).",
     )
-    p_chain.add_argument("--data-dir", default=default_data_dir)
-    p_chain.add_argument("--rules", default=None, help="Path to rules/chain_*.toml")
-    p_chain.add_argument("--lookback-days", type=int, default=7)
-    p_chain.set_defaults(func=_cmd_build_chain)
+    p_tracker.add_argument("--data-dir", default=default_data_dir)
+    p_tracker.add_argument("--rules", default=None, help="Optional single rules/tracker_*.toml path (default: auto-discover all)")
+    p_tracker.add_argument("--max-days", type=int, default=30, help="Max archive days to include in timeline")
+    p_tracker.set_defaults(func=_cmd_build_tracker)
 
     # mcp
     p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server.")

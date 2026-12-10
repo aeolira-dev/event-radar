@@ -70,8 +70,9 @@ class TestExtractorL1(unittest.TestCase):
         self.assertEqual(fact.event_type, "product_launch")
         self.assertEqual(fact.origin_market, "US_tech")
         self.assertEqual(fact.a_share_link_level, "core_supply_chain")
-        self.assertIn("AI算力", fact.sectors)
-        self.assertIn("AI算力", fact.linked_targets)
+        self.assertIn("电子", fact.sectors)
+        self.assertIn("通信", fact.sectors)
+        self.assertIn("电子", fact.linked_targets)
         self.assertEqual(fact.confirmation_level, "official")
         self.assertEqual(fact.fact_polarity, "positive")
         self.assertEqual(fact.impact_scope, "industry")
@@ -98,6 +99,21 @@ class TestExtractorL1(unittest.TestCase):
         self.assertTrue(risk_fact.is_unexpected)
         self.assertEqual(risk_fact.a_share_link_level, "direct_company")
         self.assertIn("600519.SH", risk_fact.linked_targets)
+        self.assertEqual(risk_fact.sectors, ["食品饮料"])
+
+        # Underwriter name in CNINFO filing MUST NOT mislabel an environmental issuer as 非银金融
+        env_ev = RawFeedItem(
+            source="cninfo:announcements",
+            url="https://www.cninfo.com.cn/new/disclosure/detail?stockCode=600323&announcementId=9",
+            title="瀚蓝环境(600323.SH)：中信证券关于公司募集资金置换的核查意见",
+            snippet="证券公司出具关于募集资金置换自筹资金的专项核查意见。",
+            lang="zh",
+        ).to_l0_event(captured_at="2026-12-09T09:05:00+08:00")
+        env_fact = self.rule_extractor.extract(
+            env_ev, metadata={"stock_code": "600323.SH", "stock_name": "瀚蓝环境"}
+        )
+        self.assertEqual(env_fact.sectors, ["环保"])
+        self.assertNotIn("非银金融", env_fact.sectors)
 
         order_ev = RawFeedItem(
             source="cninfo:announcements",
@@ -114,7 +130,7 @@ class TestExtractorL1(unittest.TestCase):
         self.assertIn("订单落地", order_fact.tags)
         self.assertIn("12.5亿元", order_fact.key_numbers)
         self.assertIn("688981.SH", order_fact.linked_targets)
-        self.assertIn("半导体", order_fact.sectors)
+        self.assertEqual(order_fact.sectors, ["电子"])
 
         # Rumor detection
         rumor_ev = RawFeedItem(
@@ -188,14 +204,14 @@ class TestExtractorL1(unittest.TestCase):
                     "is_unexpected": True,
                     "origin_market": "US_tech",
                     "fact_summary": "OpenAI 正式发布新一代推理模型，推理成本降低 40%。",
-                    "sectors": ["AI算力"],
+                    "sectors": ["计算机"],
                     "tags": ["大模型发布", "AI算力硬件"],
                     "fact_polarity": "positive",
                     "confirmation_level": "official",
                     "impact_scope": "industry",
                     "entities": ["OpenAI"],
                     "a_share_link_level": "core_supply_chain",
-                    "linked_targets": ["AI算力"],
+                    "linked_targets": ["计算机"],
                     "key_numbers": ["40%"],
                 },
                 ensure_ascii=False,
@@ -209,7 +225,7 @@ class TestExtractorL1(unittest.TestCase):
         self.assertEqual(fact_ok.model_version, "deepseek-flash")
         self.assertEqual(fact_ok.schema_version, "l1.v2")
         self.assertIn("OpenAI", fact_ok.fact_summary)
-        self.assertEqual(fact_ok.sectors, ["AI算力"])
+        self.assertEqual(fact_ok.sectors, ["计算机"])
         self.assertEqual(fact_ok.confirmation_level, "official")
 
         # If LLM tries to inject forbidden score key -> gracefully falls back to rule-fallback-v2
@@ -233,8 +249,7 @@ class TestExtractorL1(unittest.TestCase):
 
         macro_fact = self.rule_extractor.extract(macro_ev, origin_market_hint="Global_macro")
         self.assertEqual(macro_fact.confirmation_level, "official")
-        self.assertEqual(macro_fact.a_share_link_level, "core_supply_chain")
-        self.assertIn("加密与流动性", macro_fact.sectors)
+        self.assertEqual(macro_fact.sectors, [])  # Global crypto/macro stays cleanly out of A-share 31 SW L1
         self.assertIn("加密与流动性", macro_fact.tags)
 
         meme_ev = RawFeedItem(

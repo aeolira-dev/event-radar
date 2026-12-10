@@ -37,24 +37,45 @@ _EVENT_TYPE_ZH = {
 
 
 def _resolve_event_sectors(ev: L0Event, fact: L1Fact, sector_map: SectorMap) -> list[str]:
-    """Deterministically resolve sectors from frozen L1 fields (with rule fallback for legacy l1.v1)."""
+    """Deterministically resolve official SW2021 L1 sectors (with stock lookup & legacy alias compatibility)."""
+    from event_radar.sentiment import _CODE_IN_TEXT_RE
+
     sectors: list[str] = []
     seen: set[str] = set()
+    text_hint = f"{ev.title} {fact.fact_summary} {ev.snippet}"
 
     def _add(name: str) -> None:
         cleaned = name.strip()
-        if cleaned and cleaned not in seen:
+        if cleaned and cleaned != "宏观与全市场" and cleaned not in seen:
             seen.add(cleaned)
             sectors.append(cleaned)
 
-    for sec in fact.sectors:
-        _add(sec)
-    for tgt in fact.linked_targets:
-        if tgt in sector_map.by_name:
-            _add(tgt)
+    if ev.source.startswith("cninfo:") or fact.a_share_link_level == "direct_company":
+        for tgt in fact.linked_targets:
+            mapped = sector_map.lookup_stock_sector(tgt)
+            if mapped:
+                _add(mapped)
+        if not sectors:
+            for m in _CODE_IN_TEXT_RE.finditer(f"{ev.url} {ev.title}"):
+                mapped = sector_map.lookup_stock_sector(m.group(1))
+                if mapped:
+                    _add(mapped)
+                    break
+
+    if not sectors:
+        for sec in fact.sectors:
+            for norm in sector_map.normalize_sector_name(sec, text_hint=text_hint):
+                _add(norm)
+        for tgt in fact.linked_targets:
+            mapped = sector_map.lookup_stock_sector(tgt)
+            if mapped:
+                _add(mapped)
+            else:
+                for norm in sector_map.normalize_sector_name(tgt, text_hint=text_hint):
+                    _add(norm)
 
     if not sectors and fact.a_share_link_level != "theme_only":
-        direct, supply, _excluded = sector_map.match_text(f"{ev.title} {ev.snippet}")
+        direct, supply, _excluded = sector_map.match_text(text_hint)
         for sec in (*direct, *supply):
             _add(sec)
     return sectors
@@ -168,6 +189,8 @@ def build_archive_views(
         k for k in by_sector.keys() if k not in smap.by_name
     )
     sector_summary: list[tuple[str, str, int, str]] = []
+    written_sector_filenames: set[str] = set()
+    by_sector_dir = views_root / "by_sector"
     for sec_name in sector_order:
         items = by_sector.get(sec_name, [])
         if not items:
@@ -180,9 +203,22 @@ def build_archive_views(
             items=items,
             max_items=max_items_per_category,
         )
-        _write_clean_file(store, views_root / "by_sector" / f"{sec_name}.md", md)
+        fname = f"{sec_name}.md"
+        _write_clean_file(store, by_sector_dir / fname, md)
+        written_sector_filenames.add(fname)
         latest_ts = max(ev.captured_at for ev, _ in items)
         sector_summary.append((sec_name, etf_label, len(items), latest_ts[:16].replace("T", " ")))
+
+    # Remove stale derived sector views (e.g. pre-SW2021 custom sector names)
+    if by_sector_dir.exists():
+        for old_md in by_sector_dir.glob("*.md"):
+            if old_md.name not in written_sector_filenames:
+                old_md.unlink(missing_ok=True)
+
+    # Remove retired legacy chain panorama derived files if still present
+    for retired_path in (views_root / "chain.html", store.data_dir / "docs" / "chain.html"):
+        if retired_path.exists():
+            retired_path.unlink(missing_ok=True)
 
     # 4. Generate event-type views under views/by_type/<type_zh>.md
     type_summary: list[tuple[str, str, int]] = []
@@ -199,11 +235,11 @@ def build_archive_views(
         _write_clean_file(store, views_root / "by_type" / f"{et_zh}.md", md)
         type_summary.append((et_zh, et_key, len(items)))
 
-    from event_radar.chain_graph import build_chain_panorama
     from event_radar.dashboard import build_html_dashboard
+    from event_radar.path_tracker import build_path_tracker
 
     dashboard_info = build_html_dashboard(store=store, sector_map=smap)
-    chain_info = build_chain_panorama(store=store)
+    tracker_info = build_path_tracker(store=store)
 
     # 5. Generate master navigation README under views/README.md
     updated_at = now_utc8_iso()
@@ -212,12 +248,13 @@ def build_archive_views(
         "",
         f"> 更新时间: `{updated_at}` | 归档总天数: **{len(all_dates)}** | 有效事件总数: **{valid_total}**",
         "> 本目录全部由纯本地规则从不可篡改底稿 `data/l0 + data/l1` 自动派生，**0 大模型调用、随时可重生成**。",
+        "> 行业分类采用 **申万 2021 版 31 个一级行业（SW L1）** 标准，重宏观/行业催化、轻个股杂讯。",
         "> 📊 交互式分行业多空情绪面板：本地打开 [`views/dashboard.html`](dashboard.html) 或访问仓库 GitHub Pages（`docs/index.html`）。",
-        "> 🕸️ 产业链全景推演 Demo（原油 → 普拉司塑胶 → 下游制造）：本地打开 [`views/chain.html`](chain.html) 或访问 GitHub Pages（`docs/chain.html`）。",
+        "> 🧭 交互式宏观与行业节点星图（宏观全景 / 申万行业版图 / 专题链）：本地打开 [`views/tracker.html`](tracker.html) 或访问 GitHub Pages（`docs/tracker.html`）。",
         "",
-        "## 1. 按大行业分类浏览（Sector-First）",
+        "## 1. 按申万一级行业分类浏览（SW 2021 · 31 行业）",
         "",
-        "| 大行业 | 基准 ETF | 累计有效事件 | 最新捕获时间 |",
+        "| 申万一级行业 | 基准 ETF | 累计有效事件 | 最新捕获时间 |",
         "|---|---|---:|---|",
     ]
     if sector_summary:
@@ -272,5 +309,5 @@ def build_archive_views(
         "type_files": len(type_summary),
         "valid_events": valid_total,
         "dashboard": dashboard_info,
-        "chain": chain_info,
+        "tracker": tracker_info,
     }
