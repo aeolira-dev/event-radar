@@ -391,7 +391,10 @@ class TestPathTracker(unittest.TestCase):
             bundle = json.loads(m.group(1).replace("<\\/", "</"))
             self.assertEqual(bundle["schema_version"], "tracker-bundle-v3")
             self.assertEqual(bundle["default_view"], "macro_global")
-            self.assertEqual([v["id"] for v in bundle["views"][:3]], ["macro_global", "sw_industries", "crude_oil_plastics"])
+            self.assertEqual(
+                [v["id"] for v in bundle["views"][:4]],
+                ["macro_global", "sw_industries", "crude_oil_plastics", "ai_tech_chain"],
+            )
             self.assertEqual(bundle["chains"][0]["stats"]["events_count"], 5)
 
             # Standalone CLI build-tracker & doctor
@@ -462,13 +465,27 @@ class TestPathTracker(unittest.TestCase):
                 sectors=["石油石化"],
                 tags=["国际原油"],
             )
-            pairs = [p_fed, p_cn, p_oil]
+            p_ai = _mk_pair(
+                104,
+                source="flash:cls",
+                title="英伟达 Blackwell 算力芯片出货量超预期，中际旭创 1.6T 光模块订单饱满",
+                summary="英伟达 Blackwell GPU 与 1.6T 光模块需求强劲，推动全球 AI 算力资本开支扩张",
+                captured_at="2026-12-10T09:25:00+08:00",
+                event_type="industry_supply",
+                polarity="positive",
+                confirm="official",
+                unexpected=True,
+                impact_scope="industry",
+                sectors=["电子", "通信"],
+                tags=["AI算力"],
+            )
+            pairs = [p_fed, p_cn, p_oil, p_ai]
             store.append_l0([p[0] for p in pairs])
             store.append_l1([p[1] for p in pairs], {p[0].event_id: p[0].date_shard() for p in pairs})
 
             macro_ds = collect_macro_map_dataset(store=store)
             self.assertEqual(macro_ds["id"], "macro_global")
-            self.assertEqual(macro_ds["stats"]["events_count"], 3)
+            self.assertEqual(macro_ds["stats"]["events_count"], 4)
             oil_node = next(n for n in macro_ds["nodes"] if n["id"] == "crude_oil")
             self.assertIsNotNone(oil_node["live_quote"])
             self.assertEqual(oil_node["live_quote"]["price"], 73.42)
@@ -480,8 +497,30 @@ class TestPathTracker(unittest.TestCase):
             sw_ds = collect_sw_industry_dataset(store=store)
             self.assertEqual(sw_ds["id"], "sw_industries")
             self.assertTrue(sw_ds["default_hide_quiet"])
-            self.assertEqual(len(sw_ds["nodes"]), 32)  # 1 Macro Hub + 31 SW2021 L1 industries
-            self.assertGreaterEqual(sw_ds["stats"]["events_count"], 3)
+            self.assertEqual(len(sw_ds["nodes"]), 32)  # 1 Macro Hub + 31 industries
+            self.assertGreaterEqual(sw_ds["stats"]["events_count"], 4)
+            # Clean node naming: NO redundant "申万一级 · " prefix on any node
+            for n in sw_ds["nodes"]:
+                self.assertNotIn("申万一级", str(n["name"]))
+            # 1:1 Sentiment v2 sync attached to active sectors
+            elec_node = next(n for n in sw_ds["nodes"] if n["name"] == "电子")
+            self.assertIsNotNone(elec_node["sentiment_sync"])
+            self.assertGreater(elec_node["sentiment_sync"]["bull"], 0.0)
+            oil_sw = next(n for n in sw_ds["nodes"] if n["name"] == "石油石化")
+            self.assertIsNotNone(oil_sw["sentiment_sync"])
+            self.assertGreater(oil_sw["sentiment_sync"]["bear"], 0.0)
+
+            # Tech & AI Compute Chain rules & matching
+            ai_files = [p for p in discover_tracker_rule_files() if p.name == "tracker_ai_tech.toml"]
+            self.assertEqual(len(ai_files), 1)
+            ai_ds = collect_tracker_dataset(store=store, tracker_cfg=load_tracker_rules(ai_files[0]))
+            self.assertEqual(ai_ds["id"], "ai_tech_chain")
+            self.assertEqual(ai_ds["icon"], "💻")
+            self.assertEqual(len(ai_ds["nodes"]), 14)
+            self.assertEqual(ai_ds["stats"]["events_count"], 1)
+            ai_ev = ai_ds["events"][0]
+            self.assertIn("gpu_ai_chips", ai_ev["matched_nodes"])
+            self.assertIn("optical_cpo", ai_ev["matched_nodes"])
 
     def test_build_path_tracker_handles_empty_archive_gracefully(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

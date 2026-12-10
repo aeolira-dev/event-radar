@@ -1,0 +1,538 @@
+# 科技与 AI 算力产业链声明式规则配置（芯片/设备 → 互联/算力基建 → 大模型/云 → 终端/具身应用 → 合规/安全）
+# 严格遵循全市场/全球通用标准，零个人持仓硬编码，零虚构传导天数。
+
+id = "ai_tech_chain"
+icon = "💻"
+version = "tracker-v1"
+name = "科技与 AI 算力链（芯片/设备 → 算力基建 → 大模型 → 终端与具身应用）"
+short_name = "科技与 AI 链"
+commodity_group = "科技与 AI 算力"
+subtitle = "覆盖全球与国内半导体设备/晶圆、GPU/ASIC、HBM存储、光模块CPO、AIDC液冷供电、前沿/国产大模型、人形机器人、智能驾驶与出口管制全链路"
+reference_market = "全球科技与半导体供应链基准"
+default_route = "all"
+
+# ==================== 1. 五大产业阶段 ====================
+
+[[stages]]
+index = 0
+id = "silicon_fab"
+name = "01 · 芯片与晶圆设备"
+short_name = "芯片与设备"
+color = "#2563eb"
+description = "光刻机/晶圆代工、AI 算力芯片（GPU/ASIC）与 HBM 高带宽存储。"
+
+[[stages]]
+index = 1
+id = "compute_infra"
+name = "02 · 互联与算力基建"
+short_name = "算力基建"
+color = "#7c3aed"
+description = "光模块 CPO 高速互联、AI 服务器整机与 AIDC 液冷供电基建。"
+
+[[stages]]
+index = 2
+id = "models_cloud"
+name = "03 · 大模型与云底座"
+short_name = "模型与云厂"
+color = "#0891b2"
+description = "海外前沿大模型与国产大模型、云厂商算力资本开支。"
+
+[[stages]]
+index = 3
+id = "apps_embodied"
+name = "04 · 端侧与具身应用"
+short_name = "终端与具身"
+color = "#16a34a"
+description = "AI 手机/PC 端侧硬件、人形机器人与具身智能、智能驾驶与 AI 内容应用。"
+
+[[stages]]
+index = 4
+id = "policy_security"
+name = "05 · 合规与前沿安全"
+short_name = "政策与安全"
+color = "#d97706"
+description = "芯片出口管制、AI 立法监管、网络安全与量子计算。"
+
+# ==================== 2. 垂直主线预设 ====================
+
+[[routes]]
+id = "all"
+name = "科技与 AI 全链路"
+short_name = "全链路"
+desc = "展示半导体、算力基建、大模型、具身终端与政策合规全部 14 个核心节点"
+
+[[routes]]
+id = "compute"
+name = "AI 算力硬件链"
+short_name = "算力硬件"
+desc = "光刻晶圆 → GPU/ASIC + HBM → 光模块 CPO / 服务器 / AIDC 供电 → 大模型"
+
+[[routes]]
+id = "embodied"
+name = "模型 → 机器人/智驾/端侧"
+short_name = "大模型与应用"
+desc = "海外/国产大模型 → 端侧 AI 硬件、人形机器人、智能驾驶与数字人应用"
+
+[[routes]]
+id = "domestic_sec"
+name = "出口管制与自主可控"
+short_name = "出口与信创"
+desc = "AI 监管与出口管制 ↔ 光刻晶圆 / 算力芯片 / 国产云算力 / 网络安全"
+
+# ==================== 3. 运营信号规则 & 个股杂讯过滤 ====================
+
+[signal_rules]
+price_up = ["涨价", "提价", "上调价格", "涨幅", "调涨", "供不应求", "紧缺"]
+price_down = ["降价", "下调价格", "价格承压", "降幅", "打价格战"]
+price_quote = ["资本开支", "Capex", "出货量", "算力规模", "良率", "渗透率"]
+supply_tight = ["产能紧张", "排产满载", "缺货", "限产", "出口管制", "暂停新建", "算力缺口", "断供"]
+supply_loose = ["扩产", "新增产能", "流片成功", "量产交付", "开源", "成本下降"]
+margin = ["毛利率", "业绩超预期", "营收大增", "盈利改善", "资本开支上调"]
+policy_geo = ["出口管制", "实体清单", "芯片禁令", "人工智能委员会", "国家标准", "立项", "立法", "法案", "制裁"]
+risk = ["禁令", "停建", "调查", "指责", "起诉", "违规", "安全风险", "攻击", "暂停"]
+
+[company_noise]
+patterns = [
+  "委托理财", "证券投资", "董事会", "股东大会", "股东会", "监事会",
+  "关联交易", "优先购买权", "回购.*股", "变更会计师", "审计机构",
+  "募集资金", "股权激励", "员工持股", "核查意见", "问询函", "减持计划", "质押"
+]
+
+# ==================== 4. 14 个核心科技节点（显式无重叠坐标） ====================
+
+[[nodes]]
+id = "litho_foundry"
+name = "光刻机与晶圆代工"
+short_name = "晶圆与设备"
+sw_sector = "电子"
+stage = 0
+order = 0
+x = 165
+y = 165
+routes = ["all", "compute", "domestic_sec"]
+etf_symbol = "512480.SH"
+role = "半导体制造最上游瓶颈：覆盖 EUV/DUV 光刻机、晶圆代工先进制程（台积电/中芯）与国产半导体设备替代。"
+keywords = [
+  "光刻机", "晶圆", "晶圆代工", "asml", "台积电", "tsmc", "中芯国际", "北方华创",
+  "先进制程", "半导体设备", "硅片", "光刻胶", "foundry", "lithography", "wafer"
+]
+context_keywords = ["代工", "制程", "流片"]
+context_required = ["芯片", "半导体", "晶圆", "纳米", "nm", "封装"]
+exclude_keywords = ["足球", "光伏硅片"]
+
+[[nodes]]
+id = "gpu_ai_chips"
+name = "AI 算力芯片 · GPU / ASIC"
+short_name = "AI 算力芯片"
+sw_sector = "电子"
+stage = 0
+order = 1
+x = 165
+y = 340
+routes = ["all", "compute", "domestic_sec"]
+etf_symbol = "512480.SH"
+role = "全球算力定价总锚：涵盖英伟达 GPU、博通/谷歌 TPU 等定制 ASIC 及国产昇腾/寒武纪算力芯片。"
+keywords = [
+  "英伟达", "nvidia", "blackwell", "gb200", "gb300", "rubin", "h200", "h20", "b200",
+  "ai芯片", "算力芯片", "寒武纪", "昇腾", "海光信息", "博通", "broadcom", "amd",
+  "tpu", "gpu", "asic", "半导体", "semiconductor", "输华芯片"
+]
+context_keywords = ["芯片", "算力"]
+context_required = ["ai", "人工智能", "gpu", "服务器", "半导体", "英伟达", "出口", "国产", "调研", "大模型"]
+exclude_keywords = ["芯片诈骗", "宠物芯片", "薯片"]
+
+[[nodes]]
+id = "hbm_memory"
+name = "HBM 与存储芯片"
+short_name = "HBM 与存储"
+sw_sector = "电子"
+stage = 0
+order = 2
+x = 165
+y = 515
+routes = ["all", "compute"]
+etf_symbol = "512480.SH"
+role = "AI 推理与训练的核心内存瓶颈：HBM3E/HBM4 高带宽内存、DRAM/NAND 合约价周期与先进封装 CoWoS。"
+keywords = [
+  "hbm", "hbm3", "hbm4", "sk海力士", "海力士", "美光", "micron", "三星存储",
+  "存储芯片", "dram", "nand", "闪存", "内存涨价", "cowos", "先进封装", "长鑫", "兆易创新"
+]
+context_keywords = ["存储", "内存", "封装"]
+context_required = ["芯片", "半导体", "hbm", "涨价", "晶圆", "ai", "基板", "fc-bga"]
+exclude_keywords = ["云存储套餐", "手机内存清理"]
+
+[[nodes]]
+id = "optical_cpo"
+name = "光模块 CPO 与高速互联"
+short_name = "光模块 / CPO"
+sw_sector = "通信"
+stage = 1
+order = 0
+x = 455
+y = 155
+routes = ["all", "compute"]
+etf_symbol = "515880.SH"
+role = "超大规模 GPU 集群的高速通信动脉：800G/1.6T 光模块、硅光 CPO 共封装光学、高速铜缆与光芯片。"
+keywords = [
+  "光模块", "cpo", "800g", "1.6t", "中际旭创", "新易盛", "天孚通信",
+  "高速铜缆", "硅光", "光通信", "光芯片", "交换机", "optical transceiver"
+]
+context_keywords = ["光互联", "铜缆", "网卡"]
+context_required = ["算力", "ai", "数据中心", "英伟达", "集群", "通信"]
+exclude_keywords = ["光伏组件"]
+
+[[nodes]]
+id = "ai_servers"
+name = "AI 服务器与整机机柜"
+short_name = "AI 服务器"
+sw_sector = "计算机"
+stage = 1
+order = 1
+x = 455
+y = 340
+routes = ["all", "compute"]
+etf_symbol = "512720.SH"
+role = "从芯片到集群的整机集成中枢：AI 服务器 ODM/OEM、液冷机柜、高速 PCB 与跨境服务器供应链合规。"
+keywords = [
+  "ai服务器", "人工智能服务器", "计算机服务器", "工业富联", "浪潮信息", "中科曙光",
+  "超微", "supermicro", "megaspeed", "戴尔ai", "服务器机柜", "ai server", "服务器pcb"
+]
+context_keywords = ["服务器", "机柜", "整机"]
+context_required = ["ai", "算力", "芯片", "英伟达", "数据中心", "转移", "出口", "订单"]
+exclude_keywords = ["游戏服务器维护", "服务器崩溃"]
+
+[[nodes]]
+id = "aidc_power_cooling"
+name = "AIDC 算力中心与液冷供电"
+short_name = "AIDC 与液冷供电"
+sw_sector = "电力设备"
+stage = 1
+order = 2
+x = 455
+y = 525
+routes = ["all", "compute"]
+etf_symbol = "516160.SH"
+role = "算力扩张的物理硬约束：超大型 AI 数据中心建设、液冷散热系统、配套电力/核电/燃气轮机供电与审批政策。"
+keywords = [
+  "ai数据中心", "智算中心", "算力中心", "aidc", "液冷", "算力电力",
+  "数据中心建设", "数据中心供电", "data center", "ai infrastructure"
+]
+context_keywords = ["数据中心", "算力基建", "机房"]
+context_required = ["ai", "人工智能", "暂停", "新建", "电力", "散热", "液冷", "投资", "法案"]
+exclude_keywords = ["地震数据中心"]
+
+[[nodes]]
+id = "frontier_llm"
+name = "全球前沿大模型"
+short_name = "海外大模型"
+sw_sector = "计算机"
+stage = 2
+order = 0
+x = 755
+y = 215
+routes = ["all", "compute", "embodied"]
+etf_symbol = "513100.SH"
+role = "全球 AI 技术迭代与算力资本开支的源头：OpenAI、Anthropic、Google DeepMind、xAI、Meta 等模型发布与商业化。"
+keywords = [
+  "openai", "anthropic", "claude", "deepmind", "gemini", "xai", "grok",
+  "gpt-5", "gpt-4", "llama", "meta ai", "sora", "前沿大模型", "基础模型"
+]
+context_keywords = ["大模型", "模型发布", "llm", "foundation model"]
+context_required = ["openai", "google", "谷歌", "微软", "亚马逊", "meta", "anthropic", "推理", "多模态"]
+exclude_keywords = ["汽车车型", "模特", "交易时刻", "币圈", "比特币筑底", "Arthur Hayes"]
+
+[[nodes]]
+id = "cn_llm_cloud"
+name = "国产大模型与云算力"
+short_name = "国产模型与云"
+sw_sector = "计算机"
+stage = 2
+order = 1
+x = 755
+y = 465
+routes = ["all", "compute", "embodied", "domestic_sec"]
+etf_symbol = "512720.SH"
+role = "国内 AI 生态与云厂商 Capex 引擎：DeepSeek、通义、豆包、智谱、开源世界模型及国内云计算/算力租赁平台。"
+keywords = [
+  "deepseek", "通义千问", "豆包", "智谱", "kimi", "国产大模型", "开源模型",
+  "世界模型", "阿里云", "腾讯云", "华为云", "火山引擎", "云计算", "算力租赁", "人工智能"
+]
+context_keywords = ["大模型", "云厂商", "开源"]
+context_required = ["中国", "国产", "国内", "腾讯", "阿里", "字节", "华为", "百度", "模型", "智能体"]
+exclude_keywords = ["天气云"]
+
+[[nodes]]
+id = "edge_consumer_ai"
+name = "端侧硬件 · AI 手机 / PC / XR"
+short_name = "端侧 AI 硬件"
+sw_sector = "电子"
+stage = 3
+order = 0
+x = 1045
+y = 135
+routes = ["all", "embodied"]
+etf_symbol = "512480.SH"
+role = "消费电子换机周期催化：苹果/安卓 AI 手机、AI PC、智能眼镜 XR、鸿蒙生态与果链核心部件。"
+keywords = [
+  "ai手机", "aipc", "ai pc", "ai眼镜", "端侧ai", "苹果", "apple", "iphone",
+  "macbook", "鸿蒙", "折叠屏", "消费电子", "果链", "可穿戴"
+]
+context_keywords = ["手机", "终端", "pc"]
+context_required = ["ai", "苹果", "华为", "出货", "基板", "芯片", "供应链", "新品"]
+exclude_keywords = ["苹果期货", "红富士", "二手手机诈骗"]
+
+[[nodes]]
+id = "robotics_embodied"
+name = "人形机器人与具身智能"
+short_name = "人形机器人"
+sw_sector = "机械设备"
+stage = 3
+order = 1
+x = 1045
+y = 300
+routes = ["all", "embodied"]
+etf_symbol = "159886.SZ"
+role = "AI 从数字世界走向物理世界的最大增量载体：人形机器人整机、具身世界模型、灵巧手、丝杠与减速器。"
+keywords = [
+  "人形机器人", "具身智能", "物理智能体", "宇树", "optimus", "机器人",
+  "灵巧手", "行星滚柱丝杠", "谐波减速器", "大晓机器人", "humanoid robot", "embodied ai"
+]
+context_keywords = ["机器人", "机械臂"]
+context_required = ["智能", "模型", "量产", "调研", "电机", "关节", "开源", "任务"]
+exclude_keywords = ["扫地机器人投诉", "客服机器人"]
+
+[[nodes]]
+id = "auto_adas"
+name = "智能驾驶与车端 AI"
+short_name = "智能驾驶"
+sw_sector = "汽车"
+stage = 3
+order = 2
+x = 1045
+y = 460
+routes = ["all", "embodied"]
+etf_symbol = "516110.SH"
+role = "高阶端到端智驾落地与商业闭环：L3/L4 自动驾驶、Robotaxi、智能网联汽车险种与激光雷达/域控制器。"
+keywords = [
+  "智能驾驶", "自动驾驶", "高阶智驾", "智驾", "智能网联", "fsd", "robotaxi",
+  "无人驾驶", "激光雷达", "车端ai", "autonomous driving", "waymo"
+]
+context_keywords = ["智驾", "车联网", "新能源车"]
+context_required = ["智能", "试点", "保险", "芯片", "算力", "法规", "量产"]
+exclude_keywords = ["酒驾"]
+
+[[nodes]]
+id = "metaverse_ai_app"
+name = "AI 应用与数字人内容"
+short_name = "AI 应用 / 数字人"
+sw_sector = "传媒"
+stage = 3
+order = 3
+x = 1045
+y = 595
+routes = ["all", "embodied"]
+etf_symbol = "512980.SH"
+role = "软件与应用层变现主线：AI Agent 智能体、数字人国家标准、AI 视频/编程/营销与企业级 SaaS 落地。"
+keywords = [
+  "数字人", "元宇宙", "ai应用", "ai agent", "智能体", "ai视频", "ai编程",
+  "ai营销", "多模态应用", "saas", "copilot"
+]
+context_keywords = ["应用", "软件", "内容"]
+context_required = ["ai", "大模型", "数字人", "标准", "立项", "商业化"]
+exclude_keywords = ["娱乐八卦"]
+
+[[nodes]]
+id = "tech_export_policy"
+name = "AI 监管与芯片出口管制"
+short_name = "AI 监管与管制"
+sw_sector = "计算机"
+stage = 4
+order = 0
+x = 1235
+y = 230
+routes = ["all", "compute", "domestic_sec"]
+etf_symbol = "512480.SH"
+role = "全球科技估值与供应链格局的外生政策阀门：美国对华芯片管制、国会 AI 委员会、暂停数据中心法案与反垄断。"
+keywords = [
+  "出口管制", "芯片禁令", "实体清单", "输华芯片", "人工智能委员会", "ai法案",
+  "暂停新建ai数据中心", "芯片法案", "技术封锁", "反垄断调查", "export control", "chip ban"
+]
+context_keywords = ["监管", "法案", "制裁"]
+context_required = ["ai", "人工智能", "芯片", "半导体", "服务器", "科技", "数据中心"]
+exclude_keywords = ["食品安全"]
+
+[[nodes]]
+id = "cyber_quantum"
+name = "网络安全与量子计算"
+short_name = "网安与量子计算"
+sw_sector = "计算机"
+stage = 4
+order = 1
+x = 1235
+y = 450
+routes = ["all", "domestic_sec"]
+etf_symbol = "512720.SH"
+role = "关键信息基础设施安全与下一代计算范式：国家级网络安全检查、量子计算突破（抗量子加密）与信创自主可控。"
+keywords = [
+  "网络安全", "量子计算", "量子计算机", "量子芯片", "抗量子", "信创", "自主可控",
+  "关键设施", "数据安全", "cybersecurity", "quantum computer", "quantum computing"
+]
+context_keywords = ["安全", "加密", "密钥"]
+context_required = ["网络", "量子", "芯片", "基础设施", "检查", "破解", "信创"]
+exclude_keywords = ["交通安全", "食品安全", "矿山安全", "交易时刻", "Arthur Hayes", "比特币已筑底"]
+
+# ==================== 5. 客观因果传导关系（仅机制，零虚构天数） ====================
+
+[[edges]]
+source = "litho_foundry"
+target = "gpu_ai_chips"
+relation = "cost_push"
+mechanism = "先进制程产能制约"
+coupling = 0.92
+
+[[edges]]
+source = "litho_foundry"
+target = "hbm_memory"
+relation = "cost_push"
+mechanism = "先进封装与晶圆产能"
+coupling = 0.85
+
+[[edges]]
+source = "gpu_ai_chips"
+target = "ai_servers"
+relation = "cost_push"
+mechanism = "核心算力卡直供"
+coupling = 0.95
+
+[[edges]]
+source = "gpu_ai_chips"
+target = "optical_cpo"
+relation = "demand_pull"
+mechanism = "集群互联带宽拉动"
+coupling = 0.90
+
+[[edges]]
+source = "hbm_memory"
+target = "gpu_ai_chips"
+relation = "cost_push"
+mechanism = "高带宽内存配套瓶颈"
+coupling = 0.90
+
+[[edges]]
+source = "optical_cpo"
+target = "aidc_power_cooling"
+relation = "demand_pull"
+mechanism = "超大规模集群配套"
+coupling = 0.78
+
+[[edges]]
+source = "ai_servers"
+target = "aidc_power_cooling"
+relation = "demand_pull"
+mechanism = "高功率机柜散热供电"
+coupling = 0.88
+
+[[edges]]
+source = "ai_servers"
+target = "frontier_llm"
+relation = "cost_push"
+mechanism = "训练与推理算力底座"
+coupling = 0.88
+
+[[edges]]
+source = "ai_servers"
+target = "cn_llm_cloud"
+relation = "cost_push"
+mechanism = "国产云算力部署"
+coupling = 0.85
+
+[[edges]]
+source = "aidc_power_cooling"
+target = "frontier_llm"
+relation = "cost_push"
+mechanism = "机房电力与扩容约束"
+coupling = 0.82
+
+[[edges]]
+source = "aidc_power_cooling"
+target = "cn_llm_cloud"
+relation = "cost_push"
+mechanism = "智算中心资本开支"
+coupling = 0.80
+
+[[edges]]
+source = "frontier_llm"
+target = "edge_consumer_ai"
+relation = "demand_pull"
+mechanism = "端侧多模态推理落地"
+coupling = 0.82
+
+[[edges]]
+source = "frontier_llm"
+target = "robotics_embodied"
+relation = "demand_pull"
+mechanism = "具身模型能力外溢"
+coupling = 0.84
+
+[[edges]]
+source = "frontier_llm"
+target = "metaverse_ai_app"
+relation = "demand_pull"
+mechanism = "Agent 与内容应用爆发"
+coupling = 0.86
+
+[[edges]]
+source = "cn_llm_cloud"
+target = "robotics_embodied"
+relation = "demand_pull"
+mechanism = "开源世界模型赋能"
+coupling = 0.86
+
+[[edges]]
+source = "cn_llm_cloud"
+target = "auto_adas"
+relation = "demand_pull"
+mechanism = "端到端智驾算力训练"
+coupling = 0.82
+
+[[edges]]
+source = "cn_llm_cloud"
+target = "metaverse_ai_app"
+relation = "demand_pull"
+mechanism = "低成本推理生态扩散"
+coupling = 0.85
+
+[[edges]]
+source = "gpu_ai_chips"
+target = "auto_adas"
+relation = "cost_push"
+mechanism = "车规智驾芯片供给"
+coupling = 0.76
+
+[[edges]]
+source = "tech_export_policy"
+target = "litho_foundry"
+relation = "macro_link"
+mechanism = "设备管制与国产替代"
+coupling = 0.90
+
+[[edges]]
+source = "tech_export_policy"
+target = "gpu_ai_chips"
+relation = "macro_link"
+mechanism = "算力禁令与供应链重构"
+coupling = 0.94
+
+[[edges]]
+source = "tech_export_policy"
+target = "aidc_power_cooling"
+relation = "macro_link"
+mechanism = "数据中心审批与立法约束"
+coupling = 0.80
+
+[[edges]]
+source = "cyber_quantum"
+target = "cn_llm_cloud"
+relation = "macro_link"
+mechanism = "基础设施安全与信创合规"
+coupling = 0.75

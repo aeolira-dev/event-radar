@@ -42,6 +42,11 @@ from typing import Any
 from event_radar.config import SectorMap, load_toml, project_root
 from event_radar.models import L0Event, L1Fact, L2ImpulseRecord, now_utc8_iso, parse_iso_utc8
 from event_radar.quotes import load_macro_quotes_snapshot
+from event_radar.sentiment import (
+    _resolve_sentiment_sectors,
+    compute_market_sentiment,
+    load_sentiment_rules,
+)
 from event_radar.sessions import publish_lag_hours
 from event_radar.storage import JsonlArchiveStore
 
@@ -58,18 +63,7 @@ _METRIC_RE = re.compile(
 )
 
 _CONF_ORDER = {"official": 0, "media_reported": 1, "rumor_or_commentary": 2}
-_EVENT_BASE_WEIGHT: dict[str, float] = {
-    "policy_macro": 30.0,
-    "risk_negative": 32.0,
-    "industry_supply": 26.0,
-    "earnings_surprise": 24.0,
-    "major_order": 20.0,
-    "product_launch": 14.0,
-    "exec_change": 10.0,
-    "other": 9.0,
-}
-_SCOPE_MULT: dict[str, float] = {"macro": 1.40, "industry": 1.20, "company": 0.22}
-_CONF_MULT: dict[str, float] = {"official": 1.30, "media_reported": 1.00, "rumor_or_commentary": 0.55}
+_SENTIMENT_RULES_CACHE: dict[str, Any] | None = None
 _RELATION_LABEL_MAP: dict[str, str] = {
     "cost_push": "成本传导",
     "substitute_benefit": "路线替代",
@@ -92,14 +86,21 @@ _OPS_TAGS = frozenset(
     }
 )
 
-# Radial cluster placement for official SW2021 Level-1 industries around central Macro hub (680, 340)
-_SW_CLUSTER_GROUPS: list[tuple[str, list[str], float, float]] = [
-    ("能源与周期", ["石油石化", "基础化工", "煤炭", "有色金属", "钢铁", "建筑材料"], 165.0, 255.0),
-    ("科技与数字", ["电子", "计算机", "通信", "传媒"], -55.0, 20.0),
-    ("高端制造", ["电力设备", "汽车", "机械设备", "国防军工", "交通运输", "公用事业", "环保"], 28.0, 125.0),
-    ("消费与医药", ["医药生物", "家用电器", "食品饮料", "农林牧渔", "社会服务", "商贸零售", "轻工制造", "纺织服饰", "美容护理"], 130.0, 215.0),
-    ("金融与地产", ["非银金融", "银行", "房地产", "建筑装饰", "综合"], -145.0, -68.0),
+# Disjoint clockwise grouping of all 31 official SW2021 Level-1 industries around central Macro hub (680, 340)
+_SW_CLUSTER_GROUPS: list[tuple[str, list[str]]] = [
+    ("金融与地产", ["非银金融", "银行", "房地产", "建筑装饰", "综合"]),
+    ("科技与数字", ["电子", "计算机", "通信", "传媒"]),
+    ("高端制造", ["电力设备", "汽车", "机械设备", "国防军工", "交通运输", "公用事业", "环保"]),
+    ("消费与医药", ["医药生物", "家用电器", "食品饮料", "农林牧渔", "社会服务", "商贸零售", "轻工制造", "纺织服饰", "美容护理"]),
+    ("能源与周期", ["石油石化", "基础化工", "煤炭", "有色金属", "钢铁", "建筑材料"]),
 ]
+
+
+def _sentiment_rules() -> dict[str, Any]:
+    global _SENTIMENT_RULES_CACHE
+    if _SENTIMENT_RULES_CACHE is None:
+        _SENTIMENT_RULES_CACHE = load_sentiment_rules()
+    return _SENTIMENT_RULES_CACHE
 
 
 def _compile_keyword_pattern(raw_kw: str) -> re.Pattern[str] | None:
@@ -156,9 +157,8 @@ def discover_tracker_rule_files(rules_dir: Path | None = None) -> list[Path]:
     if not base.is_dir():
         return []
     files = sorted(base.glob("tracker_*.toml"))
-    crude = [p for p in files if p.name == "tracker_crude_oil.toml"]
-    others = [p for p in files if p.name != "tracker_crude_oil.toml"]
-    return crude + others
+    priority = {"tracker_crude_oil.toml": 0, "tracker_ai_tech.toml": 1}
+    return sorted(files, key=lambda p: (priority.get(p.name, 99), p.name))
 
 
 def load_tracker_rules(path: Path | None = None) -> dict[str, Any]:
@@ -284,14 +284,28 @@ def _compute_event_impact_weight(
     signal_tags: list[str] | None = None,
     source_count: int = 1,
 ) -> float:
-    """Deterministic objective event impact weight (zero subjective price scoring)."""
-    base = _EVENT_BASE_WEIGHT.get(fact.event_type, 10.0)
-    scope_m = _SCOPE_MULT.get(fact.impact_scope, 1.0)
-    conf_m = _CONF_MULT.get(fact.confirmation_level, 1.0)
-    unexp_m = 1.35 if fact.is_unexpected else 1.0
-    ops_bonus = 1.15 if signal_tags and any(t in _OPS_TAGS for t in signal_tags) else 1.0
-    corrob = min(1.25, 1.0 + 0.08 * max(0, source_count - 1))
-    return round(base * scope_m * conf_m * unexp_m * ops_bonus * corrob, 1)
+    """Deterministic objective event impact weight aligned 1:1 with `rules/sentiment_v1.toml`."""
+    rules = _sentiment_rules()
+    et_w = rules.get("event_type_strength", {})
+    conf_m_cfg = rules.get("confirmation_multiplier", {})
+    link_m_cfg = rules.get("link_level_multiplier", {})
+    scope_m_cfg = rules.get("impact_scope_multiplier", {})
+    unexp_cfg = rules.get("unexpected_multiplier", {})
+    dedup_cfg = rules.get("dedup", {})
+
+    base = float(et_w.get(fact.event_type, 10.0))
+    scope_m = float(scope_m_cfg.get(fact.impact_scope, 1.0))
+    conf_m = float(conf_m_cfg.get(fact.confirmation_level, 1.0))
+    link_m = float(link_m_cfg.get(fact.a_share_link_level, 1.0))
+    unexp_m = float(
+        unexp_cfg.get("unexpected_true", 1.35) if fact.is_unexpected else unexp_cfg.get("unexpected_false", 0.85)
+    )
+    num_bonus = float(unexp_cfg.get("has_key_numbers_bonus", 1.10)) if fact.key_numbers else 1.0
+    ops_bonus = 1.12 if signal_tags and any(t in _OPS_TAGS for t in signal_tags) else 1.0
+    corrob_step = float(dedup_cfg.get("corroboration_step", 0.08))
+    corrob_max = float(dedup_cfg.get("corroboration_max_extra", 0.24))
+    corrob = 1.0 + min(corrob_max, corrob_step * max(0, source_count - 1))
+    return round(base * scope_m * conf_m * link_m * unexp_m * num_bonus * ops_bonus * corrob, 1)
 
 
 def _session_bucket(cap_dt: datetime) -> tuple[str, str, str, str]:
@@ -684,36 +698,8 @@ def collect_macro_map_dataset(
 
 
 def _resolve_sw_sectors_for_event(ev: L0Event, fact: L1Fact, smap: SectorMap) -> list[str]:
-    text = f"{ev.title} {fact.fact_summary}"
-    found: list[str] = []
-
-    def _add(sec_name: str) -> None:
-        if sec_name and (sec_name == "宏观与全市场" or sec_name in smap.by_name) and sec_name not in found:
-            found.append(sec_name)
-
-    for t in fact.linked_targets:
-        t_clean = str(t).strip()
-        if len(t_clean) >= 6 and t_clean[:6].isdigit():
-            mapped = smap.lookup_stock_sector(t_clean[:6])
-            if mapped:
-                _add(mapped)
-    if not found:
-        for code in _CODE_IN_TEXT_RE.findall(f"{ev.url} {ev.title}"):
-            mapped = smap.lookup_stock_sector(code)
-            if mapped:
-                _add(mapped)
-
-    if not found:
-        for raw_sec in fact.sectors:
-            for norm in smap.normalize_sector_name(str(raw_sec), text_hint=text):
-                _add(norm)
-    if not found:
-        for t in fact.linked_targets:
-            for norm in smap.normalize_sector_name(str(t), text_hint=text):
-                _add(norm)
-    if fact.impact_scope == "macro":
-        _add("宏观与全市场")
-    return found
+    """Delegate directly to Sentiment v2 sector resolver so 行业版图 and 情绪看板 stay 100% synced."""
+    return _resolve_sentiment_sectors(ev, fact, smap)
 
 
 def collect_sw_industry_dataset(
@@ -722,11 +708,23 @@ def collect_sw_industry_dataset(
     max_days: int = 30,
     max_publish_lag_hours: float = 48.0,
 ) -> dict[str, Any]:
-    """Build official SW2021 Level-1 31-industry constellation around central Macro hub."""
+    """Build 31-industry constellation synced 1:1 with Sentiment v2 (`docs/index.html`)."""
     smap = sector_map or SectorMap.load()
     all_dates = sorted(store.list_dates("l0"))
 
-    # Radial coordinates around central Macro Hub (680, 340)
+    # Disjoint clockwise placement of all 31 industries across alternating outer/inner rings around (680, 340)
+    ordered_sectors: list[tuple[str, str]] = []
+    seen_secs: set[str] = set()
+    for cluster_name, sec_list in _SW_CLUSTER_GROUPS:
+        for sec_name in sec_list:
+            if sec_name in smap.by_name and sec_name not in seen_secs:
+                seen_secs.add(sec_name)
+                ordered_sectors.append((cluster_name, sec_name))
+    for sec_name in smap.by_name:
+        if sec_name not in seen_secs:
+            seen_secs.add(sec_name)
+            ordered_sectors.append(("其他行业", sec_name))
+
     nodes: list[dict[str, Any]] = [
         {
             "id": "sw_macro",
@@ -741,7 +739,8 @@ def collect_sw_industry_dataset(
             "etf_symbol": "510300.SH",
             "quote_label": "沪深300 / 全市场",
             "live_quote": None,
-            "role": "全市场宏观政策、利率汇率、地缘与流动性总枢纽，向申万 31 个一级行业辐射定价影响。",
+            "sentiment_sync": None,
+            "role": "全市场宏观政策、利率汇率、地缘与流动性总枢纽，与情绪看板同步计算并向 31 个一级行业辐射定价影响。",
             "spot_ref": "全市场宏观基准",
             "inventory_cycle": "",
             "lead_time_note": "",
@@ -749,66 +748,62 @@ def collect_sw_industry_dataset(
     ]
     edges: list[dict[str, Any]] = []
     sec_to_id: dict[str, str] = {"宏观与全市场": "sw_macro"}
+    node_by_sec: dict[str, dict[str, Any]] = {"宏观与全市场": nodes[0]}
 
-    placed: set[str] = {"宏观与全市场"}
-    idx_counter = 1
-    for cluster_name, sec_list, ang_start, ang_end in _SW_CLUSTER_GROUPS:
-        valid_secs = [s for s in sec_list if s in smap.by_name]
-        n_count = max(1, len(valid_secs))
-        for i, sec_name in enumerate(valid_secs):
-            sec_def = smap.by_name[sec_name]
-            nid = f"sw_{idx_counter:02d}"
-            idx_counter += 1
-            sec_to_id[sec_name] = nid
-            placed.add(sec_name)
-            frac = 0.5 if n_count == 1 else i / float(n_count - 1)
-            deg = ang_start + (ang_end - ang_start) * frac
-            rad = math.radians(deg)
-            ring_scale = 1.0 if (i % 2 == 0) else 0.74
-            rx = 520.0 * ring_scale
-            ry = 265.0 * ring_scale
-            x = max(110.0, min(1250.0, 680.0 + rx * math.cos(rad)))
-            y = max(86.0, min(598.0, 340.0 + ry * math.sin(rad)))
-            nodes.append(
-                {
-                    "id": nid,
-                    "name": f"申万一级 · {sec_name}",
-                    "short_name": sec_name,
-                    "tier": "sector",
-                    "cluster": cluster_name,
-                    "x": round(x, 1),
-                    "y": round(y, 1),
-                    "routes": ["all"],
-                    "sw_sector": sec_name,
-                    "etf_symbol": sec_def.etf_symbol,
-                    "quote_label": f"基准 ETF {sec_def.etf_symbol}" if sec_def.etf_symbol else "",
-                    "live_quote": None,
-                    "role": f"申万 2021 官方一级行业（代码 {sec_def.sw_code or '-'}），基准 ETF {sec_def.etf_symbol or '-'}，按重宏观/行业、轻个股杂讯规则实时聚合。",
-                    "spot_ref": f"ETF {sec_def.etf_symbol}" if sec_def.etf_symbol else sec_name,
-                    "inventory_cycle": "",
-                    "lead_time_note": "",
-                }
-            )
-            edges.append(
-                {
-                    "source": "sw_macro",
-                    "target": nid,
-                    "coupling": 0.65,
-                    "relation_label": f"{cluster_name}映射",
-                }
-            )
+    total_secs = max(1, len(ordered_sectors))
+    for idx_0, (cluster_name, sec_name) in enumerate(ordered_sectors):
+        sec_def = smap.by_name[sec_name]
+        nid = f"sw_{idx_0 + 1:02d}"
+        sec_to_id[sec_name] = nid
+        # Evenly spread across 360° starting from top-left (-115°) with alternating outer/inner rings
+        deg = -115.0 + (360.0 * idx_0 / float(total_secs))
+        rad = math.radians(deg)
+        outer = (idx_0 % 2 == 0)
+        rx = 548.0 if outer else 356.0
+        ry = 268.0 if outer else 182.0
+        x = max(108.0, min(1252.0, 680.0 + rx * math.cos(rad)))
+        y = max(86.0, min(598.0, 340.0 + ry * math.sin(rad)))
+        node_obj: dict[str, Any] = {
+            "id": nid,
+            "name": sec_name,
+            "short_name": sec_name,
+            "tier": "sector",
+            "cluster": cluster_name,
+            "x": round(x, 1),
+            "y": round(y, 1),
+            "routes": ["all"],
+            "sw_sector": sec_name,
+            "etf_symbol": sec_def.etf_symbol,
+            "quote_label": f"基准 ETF {sec_def.etf_symbol}" if sec_def.etf_symbol else "",
+            "live_quote": None,
+            "sentiment_sync": None,
+            "role": f"{cluster_name}板块 · 基准 ETF {sec_def.etf_symbol or '-'}，与情绪看板共享同一套规则（rules/sentiment_v1.toml）实时同步方向与强度。",
+            "spot_ref": f"ETF {sec_def.etf_symbol}" if sec_def.etf_symbol else sec_name,
+            "inventory_cycle": "",
+            "lead_time_note": "",
+        }
+        nodes.append(node_obj)
+        node_by_sec[sec_name] = node_obj
+        edges.append(
+            {
+                "source": "sw_macro",
+                "target": nid,
+                "coupling": 0.65,
+                "relation_label": f"{cluster_name}映射",
+            }
+        )
 
     base_schema: dict[str, Any] = {
         "id": "sw_industries",
         "kind": "industry",
         "icon": "🏭",
-        "name": "申万 2021 一级行业活跃星图",
+        "name": "全市场 31 行业情绪同步星图",
         "short_name": "行业版图",
-        "version": "sw-map-v1",
-        "subtitle": "官方申万 2021 版 31 个一级行业与全市场宏观中枢的实时影响权重分布（默认自动隐藏零催化静默行业）",
-        "reference_market": "申万 2021 一级行业（SW L1 · 31 业）",
+        "version": "sw-map-v2",
+        "subtitle": "覆盖全部 31 个一级行业与宏观中枢，方向与分值直接同步情绪看板（rules/sentiment_v1.toml · 含交易日衰减与反转覆盖，默认隐藏零催化静默行业）",
+        "reference_market": "全市场 31 行业（与情绪看板 1:1 同步）",
         "default_hide_quiet": True,
-        "routes": [{"id": "all", "name": "全部申万一级行业", "short_name": "全部", "desc": "官方申万 2021 版 31 个一级行业实时催化权重分布"}],
+        "routes": [{"id": "all", "name": "全部 31 行业", "short_name": "全部", "desc": "覆盖全部 31 个一级行业，与情绪看板 1:1 同步"}],
         "process_routes": [],
         "nodes": nodes,
         "edges": edges,
@@ -825,6 +820,7 @@ def collect_sw_industry_dataset(
                 "macro_industry_count": 0,
                 "company_routine_count": 0,
                 "dedup_merged": 0,
+                "synced_active_sectors": 0,
             },
             "daily_frames": [],
             "session_frames": [],
@@ -837,6 +833,32 @@ def collect_sw_industry_dataset(
     l1_by_id = {f.event_id: f for f in store.iter_l1(date_from=date_from, date_to=date_to)}
     macro_cfg = load_macro_map_rules()
     company_noise_patterns = _compile_company_noise_patterns(macro_cfg)
+
+    # 1:1 Sync with Sentiment v2 (rolling window on latest archive date)
+    sentiment_pairs = [(ev, l1_by_id.get(ev.event_id)) for ev in l0_list]
+    snap = compute_market_sentiment(
+        pairs=sentiment_pairs,
+        date_str=date_to,
+        window="rolling",
+        sector_map=smap,
+    )
+    synced_active = 0
+    for row in snap.sectors:
+        target_node = node_by_sec.get(row.sector)
+        if target_node is not None:
+            target_node["sentiment_sync"] = {
+                "bull": round(row.bull_score, 1),
+                "bear": round(row.bear_score, 1),
+                "net": round(row.net_score, 1),
+                "regime": row.regime,
+                "pos": row.pos_count,
+                "neg": row.neg_count,
+                "mixed": row.mixed_count,
+                "neu": row.neu_count,
+                "total": row.total_count,
+            }
+            if row.total_count > 0:
+                synced_active += 1
 
     candidates: list[dict[str, Any]] = []
     scanned = 0
@@ -899,6 +921,9 @@ def collect_sw_industry_dataset(
             "macro_industry_count": macro_cnt,
             "company_routine_count": len(deduped) - macro_cnt,
             "dedup_merged": dedup_merged,
+            "synced_active_sectors": synced_active,
+            "sentiment_market_regime": snap.market_regime,
+            "sentiment_net_total": round(snap.net_total, 1),
         },
         "daily_frames": daily_frames,
         "session_frames": session_frames,
@@ -931,10 +956,48 @@ def collect_tracker_dataset(
     all_dates = sorted(store.list_dates("l0"))
 
     chain_quote_keys = {"brent_crude": "BRENT", "thermal_coal": "COAL"}
+    default_icon = "💻" if "tech" in str(cfg.get("id", "")).lower() else "🛢️"
+
+    def _edge_label(e: dict[str, Any]) -> str:
+        mech = str(e.get("mechanism", "")).strip()
+        if mech and len(mech) <= 14:
+            return mech
+        return _RELATION_LABEL_MAP.get(str(e.get("relation", "cost_push")), "上下游传导")
+
+    def _node_schema(n: dict[str, Any]) -> dict[str, Any]:
+        obj: dict[str, Any] = {
+            "id": str(n["id"]),
+            "name": str(n["name"]),
+            "short_name": str(n.get("short_name", n["name"])),
+            "sw_sector": str(n.get("sw_sector", "")),
+            "cluster": str(n.get("sw_sector", str(cfg.get("commodity_group", "专题链")))),
+            "stage": int(n.get("stage", 0)),
+            "tier": "core" if int(n.get("stage", 0)) == 0 else "sector",
+            "order": int(n.get("order", 0)),
+            "kind": str(n.get("kind", "")),
+            "routes": list(n.get("routes", ["all"])),
+            "symbol": str(n.get("symbol", "")),
+            "etf_symbol": str(n.get("etf_symbol", "")),
+            "spot_ref": str(n.get("spot_ref", "")),
+            "quote_label": str(n.get("symbol", "")),
+            "live_quote": quotes_map.get(chain_quote_keys.get(str(n["id"]), "")),
+            "unit": str(n.get("unit", "")),
+            "pricing_power": float(n.get("pricing_power", 0.5)),
+            "lead_time_note": str(n.get("lead_time_note", "")),
+            "inventory_cycle": str(n.get("inventory_cycle", "")),
+            "role": str(n.get("role", "")),
+            "watch_points": list(n.get("watch_points", [])),
+            "regime_notes": dict(n.get("regime_notes", {})),
+        }
+        if n.get("x") is not None and n.get("y") is not None:
+            obj["x"] = float(n["x"])
+            obj["y"] = float(n["y"])
+        return obj
+
     base_schema: dict[str, Any] = {
         "id": str(cfg.get("id", "crude_oil_plastics")),
         "kind": "chain",
-        "icon": "🛢️",
+        "icon": str(cfg.get("icon", default_icon)),
         "version": str(cfg.get("version", "tracker-v1")),
         "name": str(cfg.get("name", "能源化工专题链")),
         "short_name": str(cfg.get("short_name", "能源化工链")),
@@ -964,40 +1027,14 @@ def collect_tracker_dataset(
             for r in routes_cfg
         ],
         "process_routes": process_routes_cfg,
-        "nodes": [
-            {
-                "id": str(n["id"]),
-                "name": str(n["name"]),
-                "short_name": str(n.get("short_name", n["name"])),
-                "sw_sector": str(n.get("sw_sector", "")),
-                "cluster": str(n.get("sw_sector", "能源化工")),
-                "stage": int(n.get("stage", 0)),
-                "tier": "core" if int(n.get("stage", 0)) == 0 else "sector",
-                "order": int(n.get("order", 0)),
-                "kind": str(n.get("kind", "")),
-                "routes": list(n.get("routes", ["all"])),
-                "symbol": str(n.get("symbol", "")),
-                "etf_symbol": str(n.get("etf_symbol", "")),
-                "spot_ref": str(n.get("spot_ref", "")),
-                "quote_label": str(n.get("symbol", "")),
-                "live_quote": quotes_map.get(chain_quote_keys.get(str(n["id"]), "")),
-                "unit": str(n.get("unit", "")),
-                "pricing_power": float(n.get("pricing_power", 0.5)),
-                "lead_time_note": str(n.get("lead_time_note", "")),
-                "inventory_cycle": str(n.get("inventory_cycle", "")),
-                "role": str(n.get("role", "")),
-                "watch_points": list(n.get("watch_points", [])),
-                "regime_notes": dict(n.get("regime_notes", {})),
-            }
-            for n in nodes_cfg
-        ],
+        "nodes": [_node_schema(n) for n in nodes_cfg],
         "edges": [
             {
                 "source": str(e["source"]),
                 "target": str(e["target"]),
                 "coupling": float(e.get("coupling", 0.5)),
                 "relation": str(e.get("relation", "cost_push")),
-                "relation_label": _RELATION_LABEL_MAP.get(str(e.get("relation", "cost_push")), "上下游传导"),
+                "relation_label": _edge_label(e),
                 "mechanism": str(e.get("mechanism", "")),
             }
             for e in edges_cfg
@@ -1759,7 +1796,24 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       state.view = { x: 0, y: 0, k: 1 };
     }
 
-    function summarizeNodeImpact(st) {
+    function summarizeNodeImpact(st, useSync) {
+      const ss = useSync ? st.node.sentiment_sync : null;
+      if (ss && ss.total > 0) {
+        const mag = Math.max(ss.bull + ss.bear, Math.abs(ss.net), st.rawTotal, 10);
+        const score = Math.min(99, Math.max(1, Math.round(21.5 * Math.log1p(mag / 26))));
+        const reg = ss.regime || "中性观望";
+        if (reg === "多头主线" || reg === "偏多催化") {
+          return { score, signedLabel: `+${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "bull", orb: "var(--bull)", ring: score >= 55 ? "pulse" : "soft" };
+        }
+        if (reg === "风险密集" || reg === "偏空承压") {
+          return { score, signedLabel: `-${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "bear", orb: "var(--bear)", ring: score >= 55 ? "pulse" : "soft" };
+        }
+        if (reg === "多空分歧") {
+          return { score, signedLabel: `±${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "warn", orb: "var(--warn)", ring: score >= 55 ? "pulse" : "soft" };
+        }
+        return { score, signedLabel: `${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "info", orb: "var(--orb-anchor)", ring: "none" };
+      }
+
       const rawTotal = st.rawTotal;
       if (rawTotal <= 0 || st.events.length === 0) {
         return {
@@ -1792,6 +1846,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const frames = curFrames();
       const idx = Math.max(0, Math.min(state.frameIdx, frames.length - 1));
       const frame = frames[idx] || null;
+      const isLatestCum = state.win === "all" && (frames.length === 0 || idx === frames.length - 1);
       const inRange = v.events.filter(ev => {
         if (!frame) return true;
         if (state.win === "frame") return state.gran === "session" ? ev.bucket_id === frame.id : ev.date === frame.date;
@@ -1839,10 +1894,11 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       for (const st of Object.values(byNode)) {
         st.events.sort((a, b) => (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at));
-        st.impact = summarizeNodeImpact(st);
+        const useSync = v.kind === "industry" && isLatestCum && Boolean(st.node.sentiment_sync);
+        st.impact = summarizeNodeImpact(st, useSync);
         st.priceHints.sort((a, b) => (isQuantHint(b) ? 1 : 0) - (isQuantHint(a) ? 1 : 0));
         st.priceHints = st.priceHints.slice(0, 2);
-        // Resolve honest macro price text (live quote if available > PIT news price mention > empty)
+        // Resolve honest macro price text (live quote > PIT news mention > Sentiment v2 sync > empty)
         if (st.node.live_quote && st.node.live_quote.price != null) {
           const lq = st.node.live_quote;
           const pctStr = lq.change_pct != null ? ` (${lq.change_pct >= 0 ? "+" : ""}${lq.change_pct}%)` : "";
@@ -1851,6 +1907,11 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         } else if (st.priceHints.length > 0) {
           st.priceDisplay = st.priceHints.join(" · ");
           st.priceSource = "当期新闻提及参考";
+        } else if (useSync && st.node.sentiment_sync && st.node.sentiment_sync.total > 0) {
+          const ss = st.node.sentiment_sync;
+          const netStr = `${ss.net >= 0 ? "+" : ""}${ss.net}`;
+          st.priceDisplay = `多 +${ss.bull} / 空 -${ss.bear} · 净 ${netStr}`;
+          st.priceSource = `情绪看板同步 (${ss.regime})`;
         } else {
           st.priceDisplay = "";
           st.priceSource = "";
@@ -2178,6 +2239,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       document.getElementById("insp-body").innerHTML = `
         ${st.priceDisplay ? `<div class="hc-price"><span class="muted">${esc(st.priceSource)}</span><strong class="mono" style="color:var(--accent);">${esc(st.priceDisplay)}</strong></div>` : ""}
+        ${n.sentiment_sync ? `<div style="display:flex;justify-content:flex-end;"><a class="nav-btn" href="./index.html" style="padding:4px 10px;font-size:11.5px;">📊 打开情绪看板对照完整打分 →</a></div>` : ""}
         <div style="font-size:12.5px;color:var(--text-2);line-height:1.55;">${esc(n.role)}</div>
         <div>
           <div class="insp-sec-title">上游传导来源（点击跳转节点）</div>

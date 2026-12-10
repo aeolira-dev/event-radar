@@ -386,6 +386,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/scoring_v1.toml",
         "rules/sentiment_v1.toml",
         "rules/macro_map.toml",
+        "rules/tracker_ai_tech.toml",
         "rules/tracker_crude_oil.toml",
     ):
         fpath = root / rel
