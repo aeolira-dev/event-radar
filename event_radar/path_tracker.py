@@ -49,7 +49,7 @@ from event_radar.provenance import (
     source_tier_label,
     source_tier_rank,
 )
-from event_radar.quotes import load_macro_quotes_snapshot
+from event_radar.quotes import load_macro_quotes_snapshot, resolve_etf_info
 from event_radar.sentiment import (
     _resolve_sentiment_sectors,
     compute_market_sentiment,
@@ -602,6 +602,7 @@ def collect_macro_map_dataset(
     for n in nodes_cfg:
         q_key = str(n.get("quote_key", ""))
         etf_sym = str(n.get("etf_symbol", ""))
+        etf_nm, etf_proxy = resolve_etf_info(etf_sym)
         live_q = _resolve_live_quote(quotes_map, quote_key=q_key, etf_symbol=etf_sym)
         node_obj = {
             "id": str(n["id"]),
@@ -614,6 +615,8 @@ def collect_macro_map_dataset(
             "routes": ["all"],
             "sw_sector": str(n.get("cluster", "宏观")),
             "etf_symbol": etf_sym,
+            "etf_name": etf_nm,
+            "etf_is_proxy": etf_proxy,
             "quote_label": str(n.get("quote_label", "")),
             "live_quote": live_q,
             "l0_quote_hint": "",
@@ -817,6 +820,8 @@ def collect_sw_industry_dataset(
             "routes": ["all"],
             "sw_sector": "宏观与全市场",
             "etf_symbol": "510300.SH",
+            "etf_name": "沪深300ETF",
+            "etf_is_proxy": False,
             "quote_label": "沪深300 / 全市场",
             "live_quote": _resolve_live_quote(quotes_map, quote_key="CSI300", etf_symbol="510300.SH"),
             "l0_quote_hint": "",
@@ -856,13 +861,15 @@ def collect_sw_industry_dataset(
             "routes": ["all"],
             "sw_sector": sec_name,
             "etf_symbol": sec_def.etf_symbol,
-            "quote_label": f"基准 ETF {sec_def.etf_symbol}" if sec_def.etf_symbol else "",
+            "etf_name": sec_def.etf_name,
+            "etf_is_proxy": sec_def.etf_is_proxy,
+            "quote_label": sec_def.etf_display if sec_def.etf_symbol else "",
             "live_quote": _resolve_live_quote(quotes_map, etf_symbol=sec_def.etf_symbol),
             "l0_quote_hint": "",
             "linked_chains": [],
             "sentiment_sync": None,
-            "role": f"{cluster_name}板块 · 基准 ETF {sec_def.etf_symbol or '-'}，与情绪看板共享同一套规则（rules/sentiment_v1.toml）实时同步方向与强度。",
-            "spot_ref": f"ETF {sec_def.etf_symbol}" if sec_def.etf_symbol else sec_name,
+            "role": f"{cluster_name}板块 · 对应场内 {sec_def.etf_display}，与情绪看板共享同一套规则（rules/sentiment_v1.toml）实时同步方向与强度。",
+            "spot_ref": sec_def.etf_display if sec_def.etf_symbol else sec_name,
             "inventory_cycle": "",
             "lead_time_note": "",
         }
@@ -1067,6 +1074,7 @@ def collect_tracker_dataset(
         nid = str(n["id"])
         q_key = str(n.get("quote_key", "") or chain_quote_keys.get(nid, ""))
         etf_sym = str(n.get("etf_symbol", ""))
+        etf_nm, etf_proxy = resolve_etf_info(etf_sym)
         live_q = _resolve_live_quote(quotes_map, quote_key=q_key, etf_symbol=etf_sym)
         obj: dict[str, Any] = {
             "id": nid,
@@ -1081,6 +1089,8 @@ def collect_tracker_dataset(
             "routes": list(n.get("routes", ["all"])),
             "symbol": str(n.get("symbol", "")),
             "etf_symbol": etf_sym,
+            "etf_name": etf_nm,
+            "etf_is_proxy": etf_proxy,
             "spot_ref": str(n.get("spot_ref", "")),
             "quote_label": str(n.get("symbol", "") or q_key),
             "live_quote": live_q,
@@ -2765,7 +2775,8 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const stEl = document.getElementById("insp-status");
       stEl.className = `badge ${st.impact.cls}`;
       stEl.textContent = st.impact.score > 0 ? `影响权重 ${st.impact.signedLabel} · ${st.impact.regime}` : "静默";
-      document.getElementById("insp-sub").textContent = `${n.cluster || ""}${n.etf_symbol ? ` · 参考 ETF ${n.etf_symbol}` : ""}`;
+      const etfDisp = n.etf_symbol ? `${n.etf_name ? `${n.etf_name}${n.etf_is_proxy ? "(代理)" : ""} ` : ""}${n.etf_symbol}` : "";
+      document.getElementById("insp-sub").textContent = `${n.cluster || ""}${etfDisp ? ` · 参考 ${etfDisp}` : ""}`;
 
       const linkedChains = n.linked_chains || [];
       const linkedHtml = linkedChains.length ? `

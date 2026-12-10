@@ -462,7 +462,8 @@ class TestDigestMcpAndCli(unittest.TestCase):
 
         md_table = render_sentiment_markdown_table(snap)
         self.assertLess(md_table.index("| 宏观与全市场 |"), md_table.index("| 电子 |"))
-        self.assertIn("| 电子 | `512480.SH` |", md_table)
+        self.assertIn("| 电子 | 电子ETF `159997.SZ` |", md_table)
+        self.assertIn("| 非银金融 | 证券保险ETF `512070.SH` |", md_table)
         self.assertIn("跨源合并 **1**", md_table)
 
         # Optional Pillow HD PNG card: returns valid PNG magic bytes when Pillow is installed, or None cleanly

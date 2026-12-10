@@ -244,10 +244,10 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     /* Dual Bar & Donut Chart */
     .bar-head, .bar-row {
-      display: grid; grid-template-columns: 220px 1fr 72px 88px; align-items: center; gap: 12px;
+      display: grid; grid-template-columns: 250px 1fr 72px 88px; align-items: center; gap: 12px;
     }
     @media (max-width: 620px) {
-      .bar-head, .bar-row { grid-template-columns: 106px 1fr 56px; gap: 6px; }
+      .bar-head, .bar-row { grid-template-columns: 122px 1fr 56px; gap: 6px; }
       .hide-sm { display: none !important; }
     }
     .bar-head { font-size: 12px; color: var(--muted); padding: 0 10px 8px; font-weight: 600; }
@@ -444,7 +444,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="row" style="margin-bottom:12px;">
         <div>
           <h2>📊 各行业好坏消息冷暖榜（大盘宏观置顶 · 自动淡化单家公司杂讯）</h2>
-          <div class="sub">按 31 个主要行业汇总利好与利空消息强弱，括号内附通俗说明与对应行业 ETF；点击任意行业，下方展开逐条新闻与产业链专页</div>
+          <div class="sub">采用 A 股通用申万分类（如「电力设备」主权重为电池/光伏/风电/电网，对应新能源ETF 516160.SH）；每行均标注交易所真实 ETF 简称与 6 位代码（「(代理)」表示 A 股尚无该细分单一 ETF），可直接在同花顺/券商 App 查证</div>
         </div>
         <div class="seg">
           <button id="chart-bar" type="button" onclick="setChartMode('bar')">左右对比图</button>
@@ -1008,6 +1008,12 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         const lMix = (mixPct / 100) * c;
         const lNeu = Math.max(0, c - lPos - lNeg - lMix);
 
+        const fmtEtfLabel = s => {
+          if (!s.etf_symbol || s.etf_symbol === "-") return "";
+          const nm = s.etf_name ? `${s.etf_name}${s.etf_is_proxy ? "(代理)" : ""} ` : "";
+          return `${nm}${s.etf_symbol}`;
+        };
+
         const listHtml = rowsData.map((s, idx) => {
           const isMacro = s.sector === "宏观与全市场";
           const isSel = state.selectedSector === s.sector;
@@ -1015,9 +1021,10 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
           const cls = s.net_score > 10 ? "c-bull" : (s.net_score < -10 ? "c-bear" : "c-warn");
           const pinBadge = isMacro ? `<span class="pin-tag">置顶</span>` : "";
           const hint = SECTOR_HINT[s.sector] ? `（${SECTOR_HINT[s.sector]}）` : "";
+          const etfTxt = isMacro ? "" : fmtEtfLabel(s);
           const divider = (isMacro && idx === 0 && industryRows.length) ? `<div class="macro-divider"></div>` : "";
           return `<button type="button" class="bar-row ${isMacro ? "pinned" : ""} ${isSel ? "selected" : ""}" style="grid-template-columns:1fr auto auto;" onclick="selectSector(${esc(JSON.stringify(s.sector))})">
-            <span class="sec-name">${pinBadge}${esc(s.sector)}<span class="muted" style="font-weight:500;font-size:12px;">${esc(hint)}</span> <span class="sec-etf">${esc(s.etf_symbol)}</span></span>
+            <span class="sec-name">${pinBadge}${esc(s.sector)}<span class="muted" style="font-weight:500;font-size:12px;">${esc(hint)}</span> ${etfTxt ? `<span class="sec-etf">· ${esc(etfTxt)}</span>` : ""}</span>
             <span class="badge ${regimeClass(s.net_score, s.bull_score, s.bear_score)}">${esc(s.regime)}</span>
             <span class="num ${cls}">${sign}${Math.round(s.net_score)}</span>
           </button>${divider}`;
@@ -1057,12 +1064,13 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         const sign = s.net_score > 0 ? "+" : "";
         const cls = s.net_score > 10 ? "c-bull" : (s.net_score < -10 ? "c-bear" : "c-warn");
         const pinBadge = isMacro ? `<span class="pin-tag">置顶</span>` : "";
-        const hint = SECTOR_HINT[s.sector] ? `${SECTOR_HINT[s.sector]} · ` : "";
-        const subMeta = isMacro ? `大盘宏观全览 · ${s.pos_count}好/${s.neg_count}坏` : `${esc(hint)}${esc(s.etf_symbol)} · ${s.pos_count}好/${s.neg_count}坏`;
+        const hint = SECTOR_HINT[s.sector] ? `（${SECTOR_HINT[s.sector]}）` : "";
+        const etfDisp = s.etf_name ? `${s.etf_name}${s.etf_is_proxy ? "(代理)" : ""} ${s.etf_symbol}` : s.etf_symbol;
+        const subMeta = isMacro ? `大盘宏观全览 · ${s.pos_count}好/${s.neg_count}坏` : `${esc(etfDisp)} · ${s.pos_count}好/${s.neg_count}坏`;
         const divider = (isMacro && idx === 0 && industryRows.length) ? `<div class="macro-divider"></div>` : "";
         return `<button type="button" class="bar-row ${isMacro ? "pinned" : ""} ${isSel ? "selected" : ""}" onclick="selectSector(${esc(JSON.stringify(s.sector))})">
           <div>
-            <div class="sec-name">${pinBadge}${esc(s.sector)}</div>
+            <div class="sec-name">${pinBadge}${esc(s.sector)}<span class="muted" style="font-weight:500;font-size:11.5px;">${esc(hint)}</span></div>
             <div class="sec-etf">${subMeta}</div>
           </div>
           <div class="dual-track">
@@ -1077,7 +1085,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       stage.innerHTML = `
         <div class="bar-head">
-          <span>行业（附通俗说明 / ETF）</span>
+          <span>行业（通俗说明 / 对应场内 ETF）</span>
           <div class="bar-head-mid"><span>◀ 利空 / 风险</span><span>利好 / 催化 ▶</span></div>
           <span style="text-align:right;">净分</span>
           <span class="hide-sm" style="text-align:right;">冷暖状态</span>
@@ -1137,9 +1145,10 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       } else if (state.selectedSector) {
         const targetRows = snap.sectors.filter(s => s.sector === state.selectedSector);
         const row = targetRows[0];
+        const etfInfo = row ? (row.etf_name ? `${row.etf_name}${row.etf_is_proxy ? "(代理)" : ""} ${row.etf_symbol}` : row.etf_symbol) : "";
         titleEl.textContent = `📂 ${state.selectedSector} · 事件拆解（${sortDesc} · 再次点击取消筛选）`;
         subEl.textContent = row
-          ? `多头 +${Math.round(row.bull_score)} ｜ 空头 -${Math.round(row.bear_score)} ｜ 净值 ${row.net_score >= 0 ? "+" : ""}${Math.round(row.net_score)} ｜ 基准 ${row.etf_symbol}`
+          ? `利好 +${Math.round(row.bull_score)} ｜ 利空 -${Math.round(row.bear_score)} ｜ 净分 ${row.net_score >= 0 ? "+" : ""}${Math.round(row.net_score)} ｜ 对应场内 ${etfInfo}`
           : "";
         const relChains = secChainsMap[state.selectedSector] || [];
         if (chainsBox && relChains.length) {

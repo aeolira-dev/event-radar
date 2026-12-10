@@ -151,6 +151,18 @@ class SectorDefinition:
     supply_chain_anchors: tuple[str, ...]
     theme_only_exclusions: tuple[str, ...]
     sw_code: str = ""
+    etf_name: str = ""
+    etf_is_proxy: bool = False
+
+    @property
+    def etf_display(self) -> str:
+        """Human-readable official A-share ETF name + 6-digit code matching brokerage apps (THS/Eastmoney)."""
+        if not self.etf_symbol:
+            return "-"
+        if not self.etf_name:
+            return self.etf_symbol
+        suffix = "(代理)" if self.etf_is_proxy else ""
+        return f"{self.etf_name}{suffix} {self.etf_symbol}"
 
 
 class SectorMap:
@@ -189,6 +201,8 @@ class SectorMap:
                     name=str(entry["name"]).strip(),
                     sw_code=str(entry.get("sw_code", "")).strip().upper(),
                     etf_symbol=normalize_ashare_code(str(entry.get("etf_symbol", ""))),
+                    etf_name=str(entry.get("etf_name", "")).strip(),
+                    etf_is_proxy=bool(entry.get("etf_is_proxy", False)),
                     index_symbol=str(entry.get("index_symbol", "")).strip().upper(),
                     direct_keywords=tuple(str(k).strip() for k in entry.get("direct_keywords", []) if str(k).strip()),
                     supply_chain_anchors=tuple(

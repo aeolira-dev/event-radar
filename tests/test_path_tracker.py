@@ -568,7 +568,8 @@ class TestPathTracker(unittest.TestCase):
                     "NVDA": {"key": "NVDA", "label": "NVIDIA (NVDA)", "price": 132.82, "change_pct": 2.28, "unit": "美元"},
                     "TSM": {"key": "TSM", "label": "台积电 (TSM)", "price": 341.43, "change_pct": 1.12, "unit": "美元"},
                     "XAU": {"key": "XAU", "label": "COMEX 黄金", "price": 3816.4, "change_pct": 0.38, "unit": "美元/盎司"},
-                    "ETF_512480.SH": {"key": "ETF_512480.SH", "label": "电子 ETF (512480.SH)", "price": 0.856, "change_pct": 3.51, "unit": "元"},
+                    "ETF_159997.SZ": {"key": "ETF_159997.SZ", "label": "电子ETF (159997.SZ)", "price": 1.602, "change_pct": 3.51, "unit": "元"},
+                    "ETF_512480.SH": {"key": "ETF_512480.SH", "label": "半导体ETF (512480.SH)", "price": 0.856, "change_pct": 3.51, "unit": "元"},
                 },
             )
 
@@ -670,7 +671,9 @@ class TestPathTracker(unittest.TestCase):
 
             sw_view = bundle["views"][1]
             elec_sw = next(n for n in sw_view["nodes"] if n["name"] == "电子")
-            self.assertEqual(elec_sw["live_quote"]["price"], 0.856)
+            self.assertEqual(elec_sw["etf_symbol"], "159997.SZ")
+            self.assertEqual(elec_sw["etf_name"], "电子ETF")
+            self.assertEqual(elec_sw["live_quote"]["price"], 1.602)
             self.assertTrue(any(c["id"] == "nvidia_ai_chain" for c in elec_sw["linked_chains"]))
             metal_sw = next(n for n in sw_view["nodes"] if n["name"] == "有色金属")
             self.assertIsNotNone(metal_sw["sentiment_sync"])

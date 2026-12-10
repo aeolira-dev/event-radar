@@ -60,13 +60,56 @@ class TestQuotesEngine(unittest.TestCase):
         self.assertAlmostEqual(pct or 0.0, -0.016, places=3)
 
     def test_build_etf_specs_covers_all_sw2021_etfs(self) -> None:
+        from event_radar.config import SectorMap, load_toml, project_root
+        from event_radar.quotes import resolve_etf_info
+
         specs = _build_etf_specs()
-        keys = {s[0] for s in specs}
+        spec_by_key = {s[0]: s for s in specs}
         self.assertGreaterEqual(len(specs), 25)
-        self.assertIn("ETF_512480.SH", keys)
-        self.assertIn("ETF_515880.SH", keys)
-        self.assertIn("ETF_159870.SZ", keys)
-        self.assertIn("ETF_512400.SH", keys)
+        self.assertIn("ETF_159997.SZ", spec_by_key)
+        self.assertIn("ETF_512480.SH", spec_by_key)
+        self.assertIn("ETF_515880.SH", spec_by_key)
+        self.assertIn("ETF_159870.SZ", spec_by_key)
+        self.assertIn("ETF_512400.SH", spec_by_key)
+        self.assertIn("ETF_159666.SZ", spec_by_key)
+        self.assertIn("ETF_512070.SH", spec_by_key)
+        self.assertIn("ETF_159936.SZ", spec_by_key)
+
+        # Verify real exchange names are used instead of fabricated sector+ETF labels
+        self.assertEqual(spec_by_key["ETF_159997.SZ"][1], "电子ETF (159997.SZ)")
+        self.assertEqual(spec_by_key["ETF_516160.SH"][1], "新能源ETF (516160.SH)")
+        self.assertEqual(spec_by_key["ETF_159886.SZ"][1], "机械ETF (159886.SZ)")
+        self.assertEqual(spec_by_key["ETF_159666.SZ"][1], "交通运输ETF (159666.SZ)")
+        self.assertEqual(spec_by_key["ETF_512070.SH"][1], "证券保险ETF (512070.SH)")
+        self.assertEqual(spec_by_key["ETF_512480.SH"][1], "半导体ETF (512480.SH)")
+
+        # Every single SW2021 sector in rules/sector_etf_map.toml must have valid 6-digit ETF + real etf_name
+        smap = SectorMap.load()
+        self.assertEqual(len(smap.sectors), 31)
+        for sec in smap.sectors:
+            self.assertRegex(sec.etf_symbol, r"^\d{6}\.(SH|SZ)$", f"invalid etf_symbol for {sec.name}")
+            self.assertTrue(sec.etf_name.strip(), f"missing etf_name for {sec.name}")
+            self.assertIn(f"ETF_{sec.etf_symbol}", spec_by_key)
+            self.assertIn(sec.etf_name, sec.etf_display)
+
+        # Verify proxy flag on sectors lacking dedicated single-industry ETF
+        self.assertTrue(smap.by_name["纺织服饰"].etf_is_proxy)
+        self.assertTrue(smap.by_name["轻工制造"].etf_is_proxy)
+        self.assertIn("(代理)", smap.by_name["轻工制造"].etf_display)
+        self.assertFalse(smap.by_name["电子"].etf_is_proxy)
+        self.assertEqual(smap.by_name["电子"].etf_symbol, "159997.SZ")
+
+        # Every etf_symbol across rules/macro_map.toml and rules/tracker_*.toml must resolve to a real name & quote spec
+        rules_dir = project_root() / "rules"
+        for toml_path in [rules_dir / "macro_map.toml", *sorted(rules_dir.glob("tracker_*.toml"))]:
+            cfg = load_toml(toml_path)
+            for node in cfg.get("nodes", []):
+                sym = str(node.get("etf_symbol", "")).strip().upper()
+                if not sym:
+                    continue
+                nm, _ = resolve_etf_info(sym, sector_map=smap)
+                self.assertTrue(nm, f"unresolved etf_symbol {sym} in {toml_path.name}")
+                self.assertIn(f"ETF_{sym}", spec_by_key, f"missing quote spec for {sym} in {toml_path.name}")
 
     def test_write_quotes_snapshot_merges_existing_quotes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

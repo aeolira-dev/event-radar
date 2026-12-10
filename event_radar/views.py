@@ -200,10 +200,10 @@ def build_archive_views(
         if not items:
             continue
         sec_def = smap.by_name.get(sec_name)
-        etf_label = sec_def.etf_symbol if sec_def and sec_def.etf_symbol else "-"
+        etf_label = sec_def.etf_display if sec_def and sec_def.etf_symbol else "-"
         md = _render_category_markdown(
             title=f"行业分类日报 · {sec_name}",
-            subtitle=f"基准行业 ETF: `{etf_label}`",
+            subtitle=f"对应场内 ETF: `{etf_label}`",
             items=items,
             max_items=max_items_per_category,
         )

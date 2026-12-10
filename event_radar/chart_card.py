@@ -266,7 +266,7 @@ def render_sentiment_card_png(
 
     # ---- Column Geometry ----
     col_label_x = x_left
-    track_left = x_left + 252
+    track_left = x_left + 278
     track_right = x_right - 224
     track_mid = (track_left + track_right) // 2
     half_track_w = (track_right - track_left) // 2 - 4
@@ -274,7 +274,7 @@ def render_sentiment_card_png(
     badge_right_x = x_right
 
     # Column headings
-    draw.text((col_label_x + 4, y + 6), "行业 / 基准 ETF", font=f_head, fill=_TEXT_MUTED)
+    draw.text((col_label_x + 4, y + 6), "行业 / 真实场内 ETF", font=f_head, fill=_TEXT_MUTED)
     draw.text((track_left + 4, y + 6), "← 利空风险", font=f_head, fill=_BEAR_TEXT)
     bull_h = "利多催化 →"
     draw.text(
@@ -329,7 +329,12 @@ def render_sentiment_card_png(
             meta_txt = f"全市场大盘 · {row.pos_count}多 / {row.neg_count}空"
         else:
             draw.text((lx, label_y), row.sector, font=f_sector, fill=_TEXT_MAIN)
-            meta_txt = f"{row.etf_symbol} · {row.pos_count}多 / {row.neg_count}空"
+            etf_disp = (
+                f"{row.etf_name}{'(代理)' if row.etf_is_proxy else ''} {row.etf_symbol}"
+                if row.etf_name
+                else row.etf_symbol
+            )
+            meta_txt = f"{etf_disp} · {row.pos_count}多/{row.neg_count}空"
 
         draw.text((lx, label_y + 34), meta_txt, font=f_meta, fill=_TEXT_SUB)
 

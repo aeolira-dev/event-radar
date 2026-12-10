@@ -443,26 +443,32 @@ def collect_price_wall_dataset(
             }
         )
 
-    # Optional collapsible SW2021 31-industry benchmark ETF strip on the Poster Wall
+    # Optional collapsible A-share industry ETF strip on the Poster Wall (grouped by unique real ETF)
     sw_etfs: list[dict[str, Any]] = []
     try:
         smap = sector_map or SectorMap.load()
-        seen_etf: set[str] = set()
+        etf_buckets: dict[str, dict[str, Any]] = {}
         for sec in smap.sectors:
-            if not sec.etf_symbol or sec.etf_symbol in seen_etf:
+            if not sec.etf_symbol:
                 continue
-            seen_etf.add(sec.etf_symbol)
             q = quotes_map.get(f"ETF_{sec.etf_symbol}")
-            if isinstance(q, dict) and q.get("price") is not None:
-                sw_etfs.append(
-                    {
-                        "sector": sec.name,
-                        "symbol": sec.etf_symbol,
-                        "price": q.get("price"),
-                        "change_pct": q.get("change_pct"),
-                        "as_of": str(q.get("as_of") or ""),
-                    }
-                )
+            if not (isinstance(q, dict) and q.get("price") is not None):
+                continue
+            if sec.etf_symbol not in etf_buckets:
+                etf_buckets[sec.etf_symbol] = {
+                    "etf_name": sec.etf_name or f"{sec.name}ETF",
+                    "etf_is_proxy": sec.etf_is_proxy,
+                    "sectors": [sec.name],
+                    "symbol": sec.etf_symbol,
+                    "price": q.get("price"),
+                    "change_pct": q.get("change_pct"),
+                    "as_of": str(q.get("as_of") or ""),
+                }
+            else:
+                etf_buckets[sec.etf_symbol]["sectors"].append(sec.name)
+        for item in etf_buckets.values():
+            item["sector"] = " / ".join(item["sectors"])
+            sw_etfs.append(item)
     except Exception:
         sw_etfs = []
 
@@ -690,11 +696,11 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
       padding: 15px 18px; box-shadow: var(--shadow-sm);
     }
     .etf-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 8px; margin-top: 12px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 9px; margin-top: 12px;
     }
     .etf-chip {
       background: var(--paper); border: 1px solid var(--border); border-radius: 11px;
-      padding: 8px 10px; display: flex; flex-direction: column; gap: 2px;
+      padding: 9px 11px; display: flex; flex-direction: column; gap: 3px;
       text-decoration: none; color: inherit; transition: border-color 0.13s ease;
     }
     .etf-chip:hover { border-color: var(--accent); }
@@ -753,10 +759,10 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
     <section class="section-card" id="sw-etf-section" style="display:none;">
       <div class="row">
         <div>
-          <strong style="font-size:15px;">📊 附：申万 31 一级行业基准 ETF 实时参考墙</strong>
-          <div class="muted" style="font-size:12px;">覆盖 A 股全行业场内 ETF 实时基准价格，点击跳转到情绪看板对照分行业多空催化</div>
+          <strong style="font-size:15px;">📊 附：A 股主要行业场内 ETF 实时参考墙（真实简称 + 6 位代码）</strong>
+          <div class="muted" style="font-size:12px;">已核对交易所真实简称与代码，可直接在同花顺/券商 App 查证；标注「(代理)」表示 A 股尚无该细分单一 ETF，点击可去情绪看板对照行业消息</div>
         </div>
-        <button id="etf-toggle-btn" class="nav-btn" type="button" onclick="toggleEtfStrip()">展开 31 行业 ETF ▾</button>
+        <button id="etf-toggle-btn" class="nav-btn" type="button" onclick="toggleEtfStrip()">展开行业 ETF ▾</button>
       </div>
       <div id="sw-etf-grid" class="etf-grid" style="display:none;"></div>
     </section>
@@ -953,8 +959,11 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
 
     function toggleEtfStrip() {
       state.etfOpen = !state.etfOpen;
+      const cnt = (WALL.sw_etfs || []).length;
       document.getElementById("sw-etf-grid").style.display = state.etfOpen ? "grid" : "none";
-      document.getElementById("etf-toggle-btn").textContent = state.etfOpen ? "收起 31 行业 ETF ▴" : "展开 31 行业 ETF ▾";
+      document.getElementById("etf-toggle-btn").textContent = state.etfOpen
+        ? `收起行业 ETF (${cnt} 只) ▴`
+        : `展开行业 ETF (${cnt} 只) ▾`;
     }
 
     function init() {
@@ -966,13 +975,16 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
 
       if (WALL.sw_etfs && WALL.sw_etfs.length) {
         document.getElementById("sw-etf-section").style.display = "block";
+        document.getElementById("etf-toggle-btn").textContent = `展开行业 ETF (${WALL.sw_etfs.length} 只) ▾`;
         document.getElementById("sw-etf-grid").innerHTML = WALL.sw_etfs.map(e => {
           const chg = e.change_pct;
           const cls = chg == null ? "muted" : (chg > 0 ? "c-up" : (chg < 0 ? "c-dn" : "muted"));
           const chgTxt = chg == null ? "—" : `${chg >= 0 ? "+" : ""}${chg}%`;
-          return `<a class="etf-chip" href="./dashboard.html" title="点击去情绪看板查看 ${esc(e.sector)} 多空催化">
-            <div class="row" style="gap:4px;"><strong style="font-size:12.5px;">${esc(e.sector)}</strong><span class="mono muted" style="font-size:11px;">${esc(e.symbol)}</span></div>
+          const etfTitle = `${e.etf_name || e.sector}${e.etf_is_proxy ? "(代理)" : ""}`;
+          return `<a class="etf-chip" href="./dashboard.html" title="${esc(etfTitle)} (${esc(e.symbol)}) · 对应行业：${esc(e.sector)} · 点击去情绪看板查看行业消息">
+            <div class="row" style="gap:4px;"><strong style="font-size:12.5px;">${esc(etfTitle)}</strong><span class="mono muted" style="font-size:11px;">${esc(e.symbol)}</span></div>
             <div class="row" style="gap:4px;"><span class="mono" style="font-weight:800;">${esc(fmtNum(e.price))}</span><span class="mono ${cls}" style="font-size:12px;font-weight:700;">${esc(chgTxt)}</span></div>
+            <div class="muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">行业：${esc(e.sector)}</div>
           </a>`;
         }).join("");
       }

@@ -237,8 +237,8 @@ cluster = "实体流通"
 x = 525
 y = 538
 quote_key = "SCFI"
-quote_label = "航运 / 电商物流指数"
-etf_symbol = "516910.SH"
+quote_label = "航运 / 交通运输指数"
+etf_symbol = "159666.SZ"
 role = "全球贸易与实体经济周转的血管：监测霍尔木兹/红海油运与集运运价扰动、港口吞吐量以及国内电商物流与库存周转景气。"
 keywords = [
   "油轮", "vlcc", "td3c", "集运", "运价", "波罗的海", "bdi", "scfi",

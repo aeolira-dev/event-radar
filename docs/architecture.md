@@ -161,7 +161,7 @@ flowchart LR
 
 ### 3.4 申万一级行业（SW2021 L1）优先的 L2 对齐与规则重放（`labeling.py` & `scoring.py`）
 - **外部行情读取**：原生零依赖支持 CSV 与 JSONL，检测已安装 `pyarrow` 时自动支持 Parquet；自动识别常见列名别名（`ts_code`/`symbol`/`code`，`trade_date`/`date`，`open`/`high`/`low`/`close`/`pre_close`，以及可选 `adj_open`/`adj_high`/`adj_close`）；
-- **申万一级行业（SW2021 L1）与历史只读兼容**：读取 `rules/sector_etf_map.toml`（31 个官方申万 2021 一级行业 + `宏观与全市场` + `[legacy_aliases]`）与 `rules/sw_l1_stock_map.json`（A 股全市场代码查表），在不改写历史不可变 L1 JSONL 的前提下，自动将旧版 12 行业名称（如 `能源化工`、`AI算力`、`半导体`、`金融券商`）只读归一到官方申万一级行业，并映射到基准行业 ETF（如 `电子 -> 512480.SH`、`石油石化 -> 561360.SH`、`基础化工 -> 159870.SZ`），同时直接兼容个股/ETF 代码与 `--sector` 单行业聚焦验证；
+- **申万一级行业（SW2021 L1）与历史只读兼容**：读取 `rules/sector_etf_map.toml`（31 个官方申万 2021 一级行业 + `宏观与全市场` + `[legacy_aliases]`，每项均附已核对交易所真实简称 `etf_name` 与代理标记 `etf_is_proxy`）与 `rules/sw_l1_stock_map.json`（A 股全市场代码查表），在不改写历史不可变 L1 JSONL 的前提下，自动将旧版 12 行业名称（如 `能源化工`、`AI算力`、`半导体`、`金融券商`）只读归一到官方申万一级行业，并映射到精准基准行业 ETF（如 `电子 -> 电子ETF 159997.SZ`、`电力设备 -> 新能源ETF 516160.SH`、`机械设备 -> 机械ETF 159886.SZ`、`交通运输 -> 交通运输ETF 159666.SZ`、`非银金融 -> 证券保险ETF 512070.SH`、`石油石化 -> 石油ETF 561360.SH`、`基础化工 -> 化工ETF 159870.SZ`，暂无单一行业 ETF 的细分行业显式标注 `(代理)`），同时直接兼容个股/ETF 代码与 `--sector` 单行业聚焦验证；
 - **零重算重放**：`score-replay` 读取外部 `rules/scoring_*.toml` 权重表与 `fade_gap_threshold_pct`（默认 `2.0%`），支持按 `event_type`、`sector`、`a_share_link_level`、`origin_market`、`score_bucket` 分组输出样本数、胜率、收益均值/中位数及高开见光死率。
 
 ### 3.5 薄层 STDIO MCP 服务（`mcp_server.py`）
