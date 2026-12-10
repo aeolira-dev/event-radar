@@ -597,6 +597,7 @@ def collect_macro_map_dataset(
     company_noise_patterns = _compile_company_noise_patterns(cfg)
     all_dates = sorted(store.list_dates("l0"))
 
+    zones_cfg = [z for z in cfg.get("zones", []) if isinstance(z, dict)]
     base_nodes = []
     node_by_id: dict[str, dict[str, Any]] = {}
     for n in nodes_cfg:
@@ -604,15 +605,19 @@ def collect_macro_map_dataset(
         etf_sym = str(n.get("etf_symbol", ""))
         etf_nm, etf_proxy = resolve_etf_info(etf_sym)
         live_q = _resolve_live_quote(quotes_map, quote_key=q_key, etf_symbol=etf_sym)
+        lenses = [str(x) for x in n.get("lenses", ["macro_finance"]) if str(x).strip()]
+        node_routes = list(dict.fromkeys(["all", *lenses]))
         node_obj = {
             "id": str(n["id"]),
             "name": str(n["name"]),
             "short_name": str(n.get("short_name", n["name"])),
             "tier": str(n.get("tier", "sector")),
+            "zone": str(n.get("zone", "")),
+            "lenses": lenses,
             "cluster": str(n.get("cluster", "宏观")),
             "x": float(n.get("x", 680)),
             "y": float(n.get("y", 340)),
-            "routes": ["all"],
+            "routes": node_routes,
             "sw_sector": str(n.get("cluster", "宏观")),
             "etf_symbol": etf_sym,
             "etf_name": etf_nm,
@@ -621,6 +626,7 @@ def collect_macro_map_dataset(
             "live_quote": live_q,
             "l0_quote_hint": "",
             "linked_chains": [],
+            "linked_products": [],
             "role": str(n.get("role", "")),
             "spot_ref": str(n.get("quote_label", "")),
             "inventory_cycle": "",
@@ -640,17 +646,25 @@ def collect_macro_map_dataset(
         for e in edges_cfg
     ]
 
+    macro_routes = [
+        {"id": "all", "name": "🌐 全部全景", "short_name": "全部全景", "desc": str(meta.get("description", ""))},
+        {"id": "livelihood", "name": "🛒 衣食住行与物价", "short_name": "衣食住行", "desc": "聚焦与日常吃穿住行、油价、菜篮子、手机、房贷直接相关的节点"},
+        {"id": "macro_finance", "name": "🏦 政策与金融大盘", "short_name": "政策金融", "desc": "聚焦中美欧日央行、汇率、房贷信贷与资本市场总闸"},
+        {"id": "industry_tech", "name": "🏭 科技与实体制造", "short_name": "科技制造", "desc": "聚焦 AI 芯片、互联网、新能源车、机器人装备与外贸航运"},
+    ]
+
     base_schema: dict[str, Any] = {
         "id": str(meta.get("id", "macro_global")),
         "kind": "macro",
         "icon": "🌐",
-        "name": str(meta.get("name", "全球与中国宏观全景星图")),
+        "name": str(meta.get("name", "全球与中国宏观·民生全景星图")),
         "short_name": str(meta.get("short_name", "宏观全景")),
-        "version": str(meta.get("version", "macro-map-v1")),
+        "version": str(meta.get("version", "macro-map-v2")),
         "subtitle": str(meta.get("description", "")),
-        "reference_market": str(meta.get("reference_market", "全球宏观")),
+        "reference_market": str(meta.get("reference_market", "全球宏观 · 能源粮油 · 实体制造 · 衣食住行")),
         "default_hide_quiet": False,
-        "routes": [{"id": "all", "name": "全部宏观节点", "short_name": "全部", "desc": str(meta.get("description", ""))}],
+        "zones": zones_cfg,
+        "routes": macro_routes,
         "process_routes": [],
         "nodes": base_nodes,
         "edges": base_edges,
@@ -1793,25 +1807,25 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
     <!-- Minimal Editorial Top Bar -->
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark">🧭</span>
+        <span class="brand-mark">🌐</span>
         <span>Event Radar</span>
         <span id="sync-badge" class="badge warn" style="display:none;cursor:pointer;"></span>
       </div>
       <div class="grp">
-        <span class="nav-btn primary">🧭 宏观节点星图</span>
-        <a class="nav-btn" href="./dashboard.html">📊 情绪看板</a>
-        <a class="nav-btn" href="./prices.html" title="全物品价格海报墙、参考价格区间与历史走势详情">💰 价格墙</a>
-        <a class="nav-btn" href="./chains.html">🧬 产业链专题库</a>
+        <span class="nav-btn primary">🌐 全景星图</span>
+        <a class="nav-btn" href="./prices.html" title="全物品价格海报墙、参考价格区间与生活商品供应链拆解">🏷️ 万物价格墙</a>
+        <a class="nav-btn" href="./chains.html" title="按行业大类浏览特定产业链深度介绍专页">🧬 产业链手册</a>
+        <a class="nav-btn" href="./dashboard.html" title="各行业每日好坏消息冷暖榜">🌡️ 每日冷暖榜</a>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色星图">🌓</button>
       </div>
     </header>
 
     <!-- Editorial Hero Title -->
     <section class="hero-head">
-      <h1 class="hero-title" id="hero-title">全球宏观冲击，<span class="accent">如何传导至每一环。</span></h1>
+      <h1 class="hero-title" id="hero-title">世界与生活全景星图，<span class="accent">看见每一环如何传到衣食住行。</span></h1>
       <div class="hero-sub">
         <span id="header-sub"></span>
-        <span class="hero-chip">🧭 确定性影响权重 · 严格 PIT</span>
+        <a class="nav-btn" href="./prices.html" style="padding:3px 11px;font-size:12px;">🏷️ 逛万物价格墙（AI / 手机 / 牛肉 / 汽油）→</a>
         <a id="hero-chain-cta" class="nav-btn" href="./chains.html" style="padding:3px 11px;font-size:12px;display:none;"></a>
       </div>
     </section>
@@ -1848,11 +1862,11 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
     <section class="brief-card" id="macro-briefing-bar" style="display:none;">
       <div class="row">
         <div class="grp" style="gap:7px;">
-          <strong style="font-size:13.5px;">⚡ 隔夜与今日核心宏观焦点</strong>
-          <span id="brief-sub" class="muted" style="font-size:12px;">自动置顶央行动议/重磅政策落地，点击卡片直达星图节点</span>
+          <strong style="font-size:13.5px;">⚡ 今日世界与民生焦点速览</strong>
+          <span id="brief-sub" class="muted" style="font-size:12px;">自动置顶重要政策、能源物价与科技动态，点击卡片直达星图节点</span>
         </div>
         <div class="grp" style="gap:6px;">
-          <a class="nav-btn" href="./dashboard.html" style="padding:3px 10px;font-size:11.5px;">📊 查看宏观定调 × 31行业情绪 →</a>
+          <a class="nav-btn" href="./dashboard.html" style="padding:3px 10px;font-size:11.5px;">🌡️ 看各行业每日冷暖榜 →</a>
           <button id="brief-toggle-btn" class="nav-btn" type="button" onclick="toggleBriefing()" style="padding:3px 10px;font-size:11.5px;">收起速览</button>
         </div>
       </div>
@@ -1862,17 +1876,17 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
     <!-- Universal Editorial Dot-Grid Interactive Node Map -->
     <section class="map-shell" id="map-shell">
       <div class="hud-tl">
-        <div class="hud-pill" title="影响权重(0-99)由事件级别×权威度×突发度去重加权归一，绿正/红负/琥珀分歧">
-          <span><span class="legend-dot" style="background:var(--bull);"></span> 偏多催化 (+)</span>
-          <span><span class="legend-dot" style="background:var(--bear);"></span> 风险承压 (−)</span>
-          <span><span class="legend-dot" style="background:var(--warn);"></span> 多空分歧 (±)</span>
-          <span><span class="legend-dot" style="background:var(--orb-anchor);"></span> 中性关注</span>
+        <div class="hud-pill" title="圆球内数字为当期关联新闻条数，颜色代表整体好坏消息倾向">
+          <span><span class="legend-dot" style="background:var(--bull);"></span> 偏暖/利好</span>
+          <span><span class="legend-dot" style="background:var(--bear);"></span> 承压/偏冷</span>
+          <span><span class="legend-dot" style="background:var(--warn);"></span> 分歧博弈</span>
+          <span><span class="legend-dot" style="background:var(--orb-anchor);"></span> 常规动态</span>
         </div>
-        <div class="hud-pill muted">悬停看参考价与要闻 · 拖拽节点 · 滚轮缩放</div>
+        <div id="macro-lens-bar" class="hud-pill" style="display:none;gap:4px;padding:3px 6px;"></div>
       </div>
 
       <div class="hud-tr">
-        <input id="search-box" class="map-search" type="search" placeholder="🔍 搜索宏观节点或关键词..." oninput="onSearch()" />
+        <input id="search-box" class="map-search" type="search" placeholder="🔍 搜节点 / 牛肉 / 手机 / AI..." oninput="onSearch()" />
         <div class="zoom-grp">
           <button class="zoom-btn" type="button" onclick="zoomBy(1.18)" title="放大">+</button>
           <button class="zoom-btn" type="button" onclick="zoomBy(0.85)" title="缩小">−</button>
@@ -1881,7 +1895,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
       </div>
 
-      <svg id="node-map" viewBox="0 -44 1360 806" preserveAspectRatio="xMidYMid meet">
+      <svg id="node-map" viewBox="0 -136 1372 912" preserveAspectRatio="xMidYMid meet">
         <defs>
           <pattern id="canvas-dots" width="16" height="16" patternUnits="userSpaceOnUse">
             <circle cx="2" cy="2" r="1.05" fill="var(--dot-color)" />
@@ -2104,20 +2118,22 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function summarizeNodeImpact(st, useSync) {
       const ss = useSync ? st.node.sentiment_sync : null;
+      const evCnt = (ss && ss.total > 0) ? ss.total : (st.events ? st.events.length : 0);
+      const cntTxt = evCnt > 99 ? "99+" : (evCnt > 0 ? String(evCnt) : "");
       if (ss && ss.total > 0) {
         const mag = Math.max(ss.bull + ss.bear, Math.abs(ss.net), st.rawTotal, 10);
         const score = Math.min(99, Math.max(1, Math.round(21.5 * Math.log1p(mag / 26))));
         const reg = ss.regime || "中性观望";
         if (reg === "多头主线" || reg === "偏多催化") {
-          return { score, signedLabel: `+${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "bull", orb: "var(--bull)", ring: score >= 55 ? "pulse" : "soft" };
+          return { score, signedLabel: `+${score}`, pillTag: "偏暖", orbText: cntTxt || `${score}`, regime: reg, shortTag: "利好偏多", cls: "bull", orb: "var(--bull)", ring: score >= 55 ? "pulse" : "soft" };
         }
         if (reg === "风险密集" || reg === "偏空承压") {
-          return { score, signedLabel: `-${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "bear", orb: "var(--bear)", ring: score >= 55 ? "pulse" : "soft" };
+          return { score, signedLabel: `-${score}`, pillTag: "承压", orbText: cntTxt || `${score}`, regime: reg, shortTag: "风险承压", cls: "bear", orb: "var(--bear)", ring: score >= 55 ? "pulse" : "soft" };
         }
         if (reg === "多空分歧") {
-          return { score, signedLabel: `±${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "warn", orb: "var(--warn)", ring: score >= 55 ? "pulse" : "soft" };
+          return { score, signedLabel: `±${score}`, pillTag: "分歧", orbText: cntTxt || `${score}`, regime: reg, shortTag: "分歧博弈", cls: "warn", orb: "var(--warn)", ring: score >= 55 ? "pulse" : "soft" };
         }
-        return { score, signedLabel: `${score}`, orbText: `${score}`, regime: reg, shortTag: reg, cls: "info", orb: "var(--orb-anchor)", ring: "none" };
+        return { score, signedLabel: `${score}`, pillTag: "关注", orbText: cntTxt || `${score}`, regime: reg, shortTag: "常规动态", cls: "info", orb: "var(--orb-anchor)", ring: "none" };
       }
 
       const rawTotal = st.rawTotal;
@@ -2125,6 +2141,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         return {
           score: 0,
           signedLabel: "",
+          pillTag: "",
           orbText: "",
           regime: "静默",
           shortTag: "",
@@ -2136,15 +2153,15 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const score = Math.min(99, Math.max(1, Math.round(21.5 * Math.log1p(rawTotal / 26))));
       const bull = st.bullW, bear = st.bearW;
       if (bull >= 18 && bull > bear * 1.25) {
-        return { score, signedLabel: `+${score}`, orbText: `${score}`, regime: "偏多催化", shortTag: "偏多催化", cls: "bull", orb: "var(--bull)", ring: score >= 55 ? "pulse" : "soft" };
+        return { score, signedLabel: `+${score}`, pillTag: "偏暖", orbText: cntTxt, regime: "偏多催化", shortTag: "利好偏多", cls: "bull", orb: "var(--bull)", ring: score >= 55 ? "pulse" : "soft" };
       }
       if (bear >= 18 && bear > bull * 1.25) {
-        return { score, signedLabel: `-${score}`, orbText: `${score}`, regime: "风险 / 承压", shortTag: "风险承压", cls: "bear", orb: "var(--bear)", ring: score >= 55 ? "pulse" : "soft" };
+        return { score, signedLabel: `-${score}`, pillTag: "承压", orbText: cntTxt, regime: "风险 / 承压", shortTag: "风险承压", cls: "bear", orb: "var(--bear)", ring: score >= 55 ? "pulse" : "soft" };
       }
       if (bull >= 18 && bear >= 18) {
-        return { score, signedLabel: `±${score}`, orbText: `${score}`, regime: "多空分歧", shortTag: "多空博弈", cls: "warn", orb: "var(--warn)", ring: score >= 55 ? "pulse" : "soft" };
+        return { score, signedLabel: `±${score}`, pillTag: "分歧", orbText: cntTxt, regime: "多空分歧", shortTag: "分歧博弈", cls: "warn", orb: "var(--warn)", ring: score >= 55 ? "pulse" : "soft" };
       }
-      return { score, signedLabel: `${score}`, orbText: `${score}`, regime: "中性关注", shortTag: "中性关注", cls: "info", orb: "var(--orb-anchor)", ring: score >= 55 ? "soft" : "none" };
+      return { score, signedLabel: `${score}`, pillTag: "动态", orbText: cntTxt, regime: "中性关注", shortTag: "常规动态", cls: "info", orb: "var(--orb-anchor)", ring: score >= 55 ? "soft" : "none" };
     }
 
     function computeState() {
@@ -2395,12 +2412,40 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     }
 
+    function renderMacroLensBar() {
+      const view = curView();
+      const lensBar = document.getElementById("macro-lens-bar");
+      if (!lensBar) return;
+      if (view.kind === "macro" && (view.routes || []).length > 1) {
+        lensBar.style.display = "inline-flex";
+        lensBar.innerHTML = view.routes.map(r => {
+          const act = state.routeId === r.id;
+          return `<button type="button" onclick="setRoute('${esc(r.id)}')" style="border:0;border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:700;cursor:pointer;background:${act ? "var(--text)" : "transparent"};color:${act ? "var(--bg)" : "var(--text-2)"};">${esc(r.name)}</button>`;
+        }).join("");
+      } else {
+        lensBar.style.display = "none";
+        lensBar.innerHTML = "";
+      }
+    }
+
     function renderGraph() {
       const { view, byNode } = state.comp;
 
-      // Subtle universal concentric field rings (zero hardcoded industry/plastic text!)
+      renderMacroLensBar();
+
+      // Render 4 soft editorial zone frames for Macro Panorama, or concentric field rings for 31-industry view
       const orbits = document.getElementById("orbits-layer");
-      if (view.kind === "macro" || view.kind === "industry") {
+      if (view.kind === "macro" && view.zones && view.zones.length) {
+        orbits.innerHTML = view.zones.map((z, idx) => `
+          <g class="zone-frame">
+            <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="20"
+              fill="${esc(z.tint || "rgba(28,25,20,0.03)")}" stroke="var(--orbit-stroke)" stroke-width="1.2" stroke-dasharray="5 5" />
+            <text x="${z.x + 14}" y="${z.y - 25}" font-size="13" font-weight="800" fill="var(--text-2)">${esc(z.title)}</text>
+            <text x="${z.x + 14}" y="${z.y - 9}" font-size="10.5" fill="var(--muted)">${esc(z.subtitle || "")}</text>
+            ${idx < view.zones.length - 1 ? `<text x="${z.x + z.w + 9}" y="${z.y + z.h / 2}" text-anchor="middle" font-size="15" font-weight="800" fill="var(--orbit-stroke)">›</text>` : ""}
+          </g>
+        `).join("");
+      } else if (view.kind === "macro" || view.kind === "industry") {
         orbits.innerHTML = `
           <ellipse cx="680" cy="340" rx="285" ry="155" fill="none" stroke="var(--orbit-stroke)" stroke-width="1.2" stroke-dasharray="4 6" />
           <ellipse cx="680" cy="340" rx="560" ry="285" fill="none" stroke="var(--orbit-stroke)" stroke-width="1.1" stroke-dasharray="3 7" opacity="0.72" />
@@ -2427,39 +2472,40 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.getElementById("edges-layer").innerHTML = eHtml;
       document.getElementById("rels-layer").innerHTML = rHtml;
 
-      // Circular Orbs + Floating Elevated White Pill Labels (Impact Weight)
+      // Circular Orbs (showing intuitive event count) + Elevated Pill Labels (plain-language status)
       document.getElementById("nodes-layer").innerHTML = view.nodes.map(n => {
         const p = state.pos[n.id] || { x: 680, y: 340 };
         const st = byNode[n.id];
         const sc = st.impact.score;
-        const orbR = sc >= 70 ? 15.5 : (sc >= 35 ? 13 : (sc > 0 ? 10.5 : 7.5));
-        const rightStr = st.impact.signedLabel;
+        const orbR = sc >= 70 ? 14.5 : (sc >= 35 ? 12.5 : (sc > 0 ? 10 : 7));
+        const rightStr = st.impact.pillTag || "";
         const nameW = visualWidth(n.short_name);
-        const rightW = rightStr ? visualWidth(rightStr) + 10 : 0;
+        const rightW = rightStr ? visualWidth(rightStr) + 8 : 0;
         const pillW = Math.max(76, 22 + nameW + rightW + 10);
-        const pillY = -(orbR + 36);
+        const pillY = -(orbR + 34);
         const rightColor = st.impact.cls === "bear" ? "var(--bear)" : (st.impact.cls === "bull" ? "var(--bull)" : (st.impact.cls === "warn" ? "var(--warn)" : "var(--accent)"));
+        const hasProduct = (n.linked_products || []).length > 0;
 
         return `<g class="node-g" data-nid="${esc(n.id)}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})"
           onmouseenter="onNodeHover('${esc(n.id)}', event)" onmousemove="moveHoverCard(event)" onmouseleave="onNodeLeave()">
           ${st.impact.ring === "pulse" || st.isHot ? `
-            <circle class="pulse-ring" cx="0" cy="0" r="${orbR + 10}" fill="${st.impact.orb}" />
-            <circle cx="0" cy="0" r="${orbR + 5.5}" fill="${st.impact.orb}" opacity="0.16" />
-          ` : (sc > 0 ? `<circle cx="0" cy="0" r="${orbR + 4.5}" fill="${st.impact.orb}" opacity="0.13" />` : "")}
-          ${st.isHot ? `<circle cx="0" cy="0" r="${orbR + 8.5}" fill="none" stroke="${st.impact.orb}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.65" />` : ""}
-          <circle class="orb-rim" cx="0" cy="0" r="${orbR + 3.5}" fill="var(--orb-ring)" filter="url(#pill-shadow)" />
+            <circle class="pulse-ring" cx="0" cy="0" r="${orbR + 9}" fill="${st.impact.orb}" />
+            <circle cx="0" cy="0" r="${orbR + 5}" fill="${st.impact.orb}" opacity="0.16" />
+          ` : (sc > 0 ? `<circle cx="0" cy="0" r="${orbR + 4}" fill="${st.impact.orb}" opacity="0.13" />` : "")}
+          ${st.isHot ? `<circle cx="0" cy="0" r="${orbR + 8}" fill="none" stroke="${st.impact.orb}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.65" />` : ""}
+          <circle class="orb-rim" cx="0" cy="0" r="${orbR + 3}" fill="var(--orb-ring)" filter="url(#pill-shadow)" />
           <circle cx="0" cy="0" r="${orbR}" fill="${st.impact.orb}" />
           ${sc > 0 ? `<text x="0" y="3.5" text-anchor="middle" font-size="9.5" font-weight="800" font-family="var(--mono)" fill="#ffffff" pointer-events="none">${esc(st.impact.orbText)}</text>` : ""}
 
           <g transform="translate(0, ${pillY})">
-            <rect class="pill-rect" x="${(-pillW / 2).toFixed(1)}" y="0" width="${pillW.toFixed(1)}" height="26" rx="13"
-              fill="var(--pill-bg)" stroke="var(--pill-border)" stroke-width="1" filter="url(#pill-shadow)" />
-            <circle cx="${(-pillW / 2 + 11).toFixed(1)}" cy="13" r="3.6" fill="${st.impact.orb}" />
-            <text x="${(-pillW / 2 + 20).toFixed(1)}" y="17" font-size="12" font-weight="700" fill="var(--text)">${esc(n.short_name)}</text>
-            ${rightStr ? `<text x="${(pillW / 2 - 9).toFixed(1)}" y="17" text-anchor="end" font-size="11.5" font-weight="800" font-family="var(--mono)" fill="${rightColor}">${esc(rightStr)}</text>` : ""}
+            <rect class="pill-rect" x="${(-pillW / 2).toFixed(1)}" y="0" width="${pillW.toFixed(1)}" height="25" rx="12.5"
+              fill="var(--pill-bg)" stroke="${hasProduct ? "var(--accent)" : "var(--pill-border)"}" stroke-width="${hasProduct ? "1.2" : "1"}" filter="url(#pill-shadow)" />
+            <circle cx="${(-pillW / 2 + 11).toFixed(1)}" cy="12.5" r="3.5" fill="${st.impact.orb}" />
+            <text x="${(-pillW / 2 + 20).toFixed(1)}" y="16.5" font-size="11.5" font-weight="700" fill="var(--text)">${esc(n.short_name)}</text>
+            ${rightStr ? `<text x="${(pillW / 2 - 8).toFixed(1)}" y="16.5" text-anchor="end" font-size="10.5" font-weight="800" fill="${rightColor}">${esc(rightStr)}</text>` : ""}
           </g>
 
-          ${st.isHot && st.impact.shortTag ? `<text x="0" y="${orbR + 17}" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="0.03em" fill="${st.impact.orb}">${esc(st.impact.shortTag)}</text>` : ""}
+          ${st.isHot && st.impact.shortTag ? `<text x="0" y="${orbR + 15}" text-anchor="middle" font-size="10" font-weight="700" letter-spacing="0.03em" fill="${st.impact.orb}">${esc(st.impact.shortTag)}</text>` : ""}
         </g>`;
       }).join("");
 
@@ -2468,7 +2514,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       renderViewDock();
     }
 
-    // ---- Rich Floating Hover Preview Card (Macro Price + Top Key News!) ----
+    // ---- Rich Floating Hover Preview Card (Macro Price + Top Key News + Linked Life Products!) ----
     function positionHoverCard(clientX, clientY) {
       const card = document.getElementById("hover-card");
       const shell = document.getElementById("map-shell");
@@ -2497,21 +2543,26 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const topEvs = st.events.slice(0, 3);
       const evHtml = topEvs.length
         ? topEvs.map(e => `<div class="hc-ev"><span class="mono muted" style="font-size:11px;margin-right:5px;">${esc(e.captured_at.slice(5, 16).replace("T"," "))}</span>${esc(e.summary)}</div>`).join("")
-        : `<div class="muted" style="font-size:12px;">当前时间窗暂无直接宏观催化。</div>`;
+        : `<div class="muted" style="font-size:12px;">当前时间窗暂无直接动态。</div>`;
+      const linkedProds = st.node.linked_products || [];
+      const prodHint = linkedProds.length
+        ? `<div style="font-size:11.5px;color:var(--accent);font-weight:700;padding-top:4px;border-top:1px dashed var(--border);">🏷️ 直连生活商品价格拆解：${linkedProds.map(p => esc(p.icon + " " + p.short_name)).join(" · ")}（点击进入）</div>`
+        : "";
       const linked = st.node.linked_chains || [];
       const chainHint = linked.length
-        ? `<div style="font-size:11.5px;color:var(--accent);font-weight:700;padding-top:4px;border-top:1px dashed var(--border);">🧬 含专属产业链子页：${linked.map(c => esc(c.short_name)).join(" · ")}（点击进入）</div>`
+        ? `<div style="font-size:11.5px;color:var(--accent-2);font-weight:700;padding-top:3px;">🧬 含产业链百科：${linked.map(c => esc(c.short_name)).join(" · ")}</div>`
         : "";
       const relHintWord = state.comp.view.kind === "chain" ? "上下游与制约跳转" : "驱动与传导机制跳转";
       card.innerHTML = `
         <div class="row" style="gap:6px;">
           <strong style="font-size:14px;">${esc(st.node.name)}</strong>
-          <span class="badge ${st.impact.cls}">${st.impact.score > 0 ? `影响权重 ${esc(st.impact.signedLabel)}` : "静默"}</span>
+          <span class="badge ${st.impact.cls}">${st.impact.score > 0 ? `${esc(st.impact.pillTag || "动态")} · ${st.events.length}条` : "静默"}</span>
         </div>
         ${priceHtml}
         <div style="display:flex;flex-direction:column;gap:6px;">${evHtml}</div>
+        ${prodHint}
         ${chainHint}
-        <div class="muted" style="font-size:11px;border-top:1px solid var(--border);padding-top:6px;">点击节点锁定完整明细、产业链专页与${relHintWord} · 按住可拖拽</div>
+        <div class="muted" style="font-size:11px;border-top:1px solid var(--border);padding-top:6px;">点击节点查看白话拆解、生活商品链接与${relHintWord} · 按住可拖拽</div>
       `;
       card.classList.add("show");
       card.setAttribute("aria-hidden", "false");
@@ -2778,19 +2829,29 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const etfDisp = n.etf_symbol ? `${n.etf_name ? `${n.etf_name}${n.etf_is_proxy ? "(代理)" : ""} ` : ""}${n.etf_symbol}` : "";
       document.getElementById("insp-sub").textContent = `${n.cluster || ""}${etfDisp ? ` · 参考 ${etfDisp}` : ""}`;
 
-      const linkedChains = n.linked_chains || [];
-      const linkedHtml = linkedChains.length ? `
+      const linkedProds = n.linked_products || [];
+      const linkedProdHtml = linkedProds.length ? `
         <div style="padding:10px 12px;border-radius:12px;background:var(--accent-soft);border:1px solid var(--border-strong);display:flex;flex-direction:column;gap:7px;">
-          <div style="font-size:12px;font-weight:800;color:var(--accent);">🧬 深入特定产业链专页（深度拆解与百科）</div>
+          <div style="font-size:12px;font-weight:800;color:var(--accent);">🏷️ 看看对应的生活商品价格拆解（可一路往回找）</div>
           <div class="jump-chips">
-            ${linkedChains.map(c => `<a class="nav-btn primary" href="${esc(c.page_href)}" style="padding:5px 11px;font-size:12px;">${esc(c.icon)} ${esc(c.short_name)}专页 →</a>`).join("")}
+            ${linkedProds.map(p => `<a class="nav-btn primary" href="${esc(p.page_href)}" style="padding:5px 11px;font-size:12px;">${esc(p.icon)} ${esc(p.short_name)} (${esc(p.price_range_label)}) →</a>`).join("")}
+          </div>
+        </div>
+      ` : "";
+
+      const linkedChains = n.linked_chains || [];
+      const linkedHtml = linkedProdHtml + (linkedChains.length ? `
+        <div style="padding:10px 12px;border-radius:12px;background:var(--blue-soft);border:1px solid var(--border);display:flex;flex-direction:column;gap:7px;">
+          <div style="font-size:12px;font-weight:800;color:var(--accent-2);">🧬 深入特定产业链百科手册</div>
+          <div class="jump-chips">
+            ${linkedChains.map(c => `<a class="nav-btn" href="${esc(c.page_href)}" style="padding:5px 11px;font-size:12px;">${esc(c.icon)} ${esc(c.short_name)}专页 →</a>`).join("")}
           </div>
         </div>
       ` : (view.kind === "chain" ? `
         <div style="display:flex;justify-content:flex-end;">
           <a class="nav-btn primary" href="./chains/${esc(view.id)}.html" style="padding:5px 11px;font-size:12px;">📖 打开「${esc(view.short_name)}」完整百科专页 →</a>
         </div>
-      ` : "");
+      ` : ""));
 
       const encyHtml = (n.bottleneck || (n.global_players && n.global_players.length) || (n.cn_players && n.cn_players.length)) ? `
         <div style="padding:9px 11px;border-radius:11px;background:var(--paper);border:1px solid var(--border);display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-2);">
@@ -3049,14 +3110,15 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const { view, frames, idx, frame, events, routineHidden, ranked } = state.comp;
       document.getElementById("header-sub").textContent = `${view.name} · 活跃节点 ${ranked.length}/${view.nodes.length} · 更新于 ${BUNDLE.generated_at.slice(0, 16).replace("T"," ")}`;
       const cta = document.getElementById("hero-chain-cta");
+      const chainViewCount = (BUNDLE.views || []).filter(v => v.kind === "chain").length;
       if (cta) {
         if (view.kind === "chain") {
           cta.href = `./chains/${encodeURIComponent(view.id)}.html`;
           cta.textContent = `📖 打开「${view.short_name || view.name}」深度介绍与百科专页 →`;
           cta.style.display = "inline-flex";
-        } else if ((BUNDLE.chains || []).length > 0) {
+        } else if (chainViewCount > 0) {
           cta.href = "./chains.html";
-          cta.textContent = `🧬 浏览 ${BUNDLE.chains.length} 大特定产业链专页 →`;
+          cta.textContent = `🧬 浏览 ${chainViewCount} 大产业链手册 →`;
           cta.style.display = "inline-flex";
         } else {
           cta.style.display = "none";
@@ -3222,7 +3284,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         state.frameIdx += 1; renderAll();
       }, 1150);
     }
-    function setRoute(rid) { state.routeId = rid; applyGraphHighlight(); renderTable(); renderBottom(); }
+    function setRoute(rid) { state.routeId = rid; renderMacroLensBar(); applyGraphHighlight(); renderTable(); renderBottom(); }
     function onSearch() { state.search = document.getElementById("search-box").value; applyGraphHighlight(); renderTable(); renderBottom(); }
     function toggleOnlyActive() { state.onlyActive = !state.onlyActive; renderTable(); }
     function toggleQuiet() { state.hideQuiet = !state.hideQuiet; applyGraphHighlight(); renderTable(); }
@@ -3367,14 +3429,107 @@ def build_path_tracker(
     for node in sw_ds.get("nodes", []):
         node["linked_chains"] = by_sw_sector.get(str(node.get("sw_sector", "")), [])
 
-    views_payload = [macro_ds, sw_ds, *chains_payload]
+    # Wire contextual everyday product links onto Macro Hub nodes
+    try:
+        from event_radar.product_pages import discover_product_rule_files, load_product_rules
+
+        by_macro_prod: dict[str, list[dict[str, str]]] = defaultdict(list)
+        for pfile in discover_product_rule_files():
+            pcfg = load_product_rules(pfile)
+            pid = str(pcfg.get("id") or pfile.stem)
+            pref = {
+                "id": pid,
+                "icon": str(pcfg.get("icon", "🏷️")),
+                "short_name": str(pcfg.get("short_name", pcfg.get("name", pid))),
+                "price_range_label": str(pcfg.get("price_range_label", "")),
+                "page_href": f"./prices/{pid}.html",
+            }
+            for mn in pcfg.get("linked_macro_nodes", []):
+                by_macro_prod[str(mn)].append(pref)
+        for node in macro_ds.get("nodes", []):
+            node["linked_products"] = by_macro_prod.get(str(node["id"]), [])
+    except Exception:
+        pass
+
+    def _slim_view_for_bundle(
+        view_ds: dict[str, Any],
+        *,
+        max_non_routine: int,
+        max_routine: int,
+    ) -> dict[str, Any]:
+        """Keep bundle HTML fast (<1MB) across months of archive while keeping every active node's top events."""
+        raw_evs = list(view_ds.get("events", []))
+        if len(raw_evs) <= max_non_routine + max_routine:
+            kept_evs = raw_evs
+        else:
+            non_routine = [e for e in raw_evs if not e.get("is_company_routine")]
+            routine = [e for e in raw_evs if e.get("is_company_routine")]
+
+            # Guarantee top 5 events per node are preserved first, then fill newest/highest-impact up to cap
+            by_rank = sorted(
+                non_routine,
+                key=lambda e: (float(e.get("impact_weight", 0.0)), str(e.get("captured_at", ""))),
+                reverse=True,
+            )
+            picked_ids: set[str] = set()
+            picked: list[dict[str, Any]] = []
+            node_quota: dict[str, int] = defaultdict(int)
+            for ev in by_rank:
+                eid = str(ev.get("event_id", ""))
+                if eid in picked_ids:
+                    continue
+                m_nodes = ev.get("matched_nodes") or []
+                if any(node_quota[nid] < 6 for nid in m_nodes):
+                    picked.append(ev)
+                    picked_ids.add(eid)
+                    for nid in m_nodes:
+                        node_quota[nid] += 1
+                    if len(picked) >= max_non_routine:
+                        break
+            if len(picked) < max_non_routine:
+                by_time = sorted(non_routine, key=lambda e: str(e.get("captured_at", "")), reverse=True)
+                for ev in by_time:
+                    eid = str(ev.get("event_id", ""))
+                    if eid in picked_ids:
+                        continue
+                    picked.append(ev)
+                    picked_ids.add(eid)
+                    if len(picked) >= max_non_routine:
+                        break
+            routine_kept = sorted(
+                routine,
+                key=lambda e: (float(e.get("impact_weight", 0.0)), str(e.get("captured_at", ""))),
+                reverse=True,
+            )[:max_routine]
+            kept_evs = sorted(
+                [*picked, *routine_kept],
+                key=lambda e: str(e.get("captured_at", "")),
+                reverse=True,
+            )
+
+        slim_evs: list[dict[str, Any]] = []
+        for ev in kept_evs:
+            se = dict(ev)
+            # Drop redundant long raw title when summary already conveys it
+            if se.get("title") and se.get("summary") and se["title"] == se["summary"]:
+                se.pop("title", None)
+            slim_evs.append(se)
+
+        slim_ds = dict(view_ds)
+        slim_ds["events"] = slim_evs
+        return slim_ds
+
+    slim_views_payload = [
+        _slim_view_for_bundle(macro_ds, max_non_routine=280, max_routine=0),
+        _slim_view_for_bundle(sw_ds, max_non_routine=320, max_routine=30),
+        *[_slim_view_for_bundle(c, max_non_routine=100, max_routine=15) for c in chains_payload],
+    ]
     generated_at = now_utc8_iso()
     bundle = {
-        "schema_version": "tracker-bundle-v3",
+        "schema_version": "tracker-bundle-v4",
         "generated_at": generated_at,
         "default_view": "macro_global",
-        "views": views_payload,
-        "chains": chains_payload,
+        "views": slim_views_payload,
     }
 
     json_blob = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
@@ -3401,7 +3556,7 @@ def build_path_tracker(
 
     primary = chains_payload[0]
     return {
-        "views_count": len(views_payload),
+        "views_count": len(slim_views_payload),
         "default_view": "macro_global",
         "macro_nodes": len(macro_ds["nodes"]),
         "macro_events_count": macro_ds["stats"]["events_count"],

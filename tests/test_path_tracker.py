@@ -80,17 +80,31 @@ class TestPathTracker(unittest.TestCase):
         self.assertEqual(cfg["meta"]["id"], "macro_global")
         nodes = cfg["nodes"]
         edges = cfg["edges"]
-        self.assertEqual(len(nodes), 16)
+        zones = cfg.get("zones", [])
+        self.assertEqual(len(zones), 4)
+        self.assertEqual(len(nodes), 26)
         node_ids = {str(n["id"]) for n in nodes}
-        self.assertEqual(len(node_ids), 16)
-        for required in ("fed_rates", "cn_macro_policy", "geopolitics_trade", "crude_oil", "gold_precious"):
+        self.assertEqual(len(node_ids), 26)
+        for required in (
+            "fed_rates",
+            "cn_macro_policy",
+            "geopolitics_trade",
+            "crude_oil",
+            "gold_precious",
+            "agri_food_supply",
+            "consumer_electronics",
+            "household_cpi_jobs",
+            "banking_credit",
+            "export_mfg",
+        ):
             self.assertIn(required, node_ids)
         for n in nodes:
             self.assertGreater(float(n["x"]), 0)
             self.assertGreater(float(n["y"]), 0)
+            self.assertTrue(str(n.get("zone", "")).strip())
             self.assertNotIn("东莞", str(n["name"]))
             self.assertNotIn("普拉司", str(n["name"]))
-        self.assertGreaterEqual(len(edges), 20)
+        self.assertGreaterEqual(len(edges), 35)
         for e in edges:
             self.assertIn(e["source"], node_ids)
             self.assertIn(e["target"], node_ids)
@@ -399,13 +413,18 @@ class TestPathTracker(unittest.TestCase):
             m = re.search(r"const BUNDLE = (\{.*?\});\n", html, re.S)
             self.assertIsNotNone(m)
             bundle = json.loads(m.group(1).replace("<\\/", "</"))
-            self.assertEqual(bundle["schema_version"], "tracker-bundle-v3")
+            self.assertEqual(bundle["schema_version"], "tracker-bundle-v4")
             self.assertEqual(bundle["default_view"], "macro_global")
+            self.assertNotIn("chains", bundle)
             self.assertEqual(
                 [v["id"] for v in bundle["views"][:4]],
                 ["macro_global", "sw_industries", "crude_oil_plastics", "ai_tech_chain"],
             )
-            self.assertEqual(bundle["chains"][0]["stats"]["events_count"], 5)
+            self.assertEqual(bundle["views"][2]["stats"]["events_count"], 5)
+            macro_nodes_map = {n["id"]: n for n in bundle["views"][0]["nodes"]}
+            self.assertTrue(any(p["id"] == "beef" for p in macro_nodes_map["agri_food_supply"]["linked_products"]))
+            self.assertTrue(any(p["id"] == "smartphone" for p in macro_nodes_map["consumer_electronics"]["linked_products"]))
+            self.assertTrue(any(p["id"] == "ai_pricing" for p in macro_nodes_map["ai_tech_semi"]["linked_products"]))
 
             # Standalone CLI build-tracker & doctor
             self.assertEqual(cli_main(["build-tracker", "--data-dir", str(data_dir)]), 0)
@@ -701,7 +720,7 @@ class TestPathTracker(unittest.TestCase):
             store = JsonlArchiveStore(data_dir=Path(tmp) / "empty_data")
             info = build_path_tracker(store=store)
             self.assertEqual(info["default_view"], "macro_global")
-            self.assertEqual(info["macro_nodes"], 16)
+            self.assertEqual(info["macro_nodes"], 26)
             self.assertEqual(info["events_count"], 0)
             self.assertEqual(info["daily_frames"], 0)
             self.assertTrue((store.data_dir / "docs" / "index.html").is_file())

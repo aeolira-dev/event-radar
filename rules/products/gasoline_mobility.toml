@@ -1,0 +1,425 @@
+# 日常消费单品解剖：出行油价与新能源车充电成本
+# 声明式配置，零大模型调用、零主观预测；税率与定价机制基于公开国内成品油调价规则与原油实时行情。
+
+id = "gasoline_mobility"
+name = "汽油与出行能源"
+short_name = "汽油与充电出行"
+icon = "⛽"
+category_id = "mobility_home"
+category = "出行能源与穿戴"
+order = 4
+accent = "#c95628"
+price_range_label = "¥7.0 ~ ¥8.6 / 升"
+sub_price_note = "92号/95号汽油 · 附纯电车每百公里充电账单对照"
+unit_label = "元 / 升 (加油站参考)"
+variant_dimension = "按能源与标号"
+tagline = "国际油价明明跌了，为什么加油站 92 号油还要七八块？一升油里税和原料各占多少？"
+overview_summary = "每次开车进加油站，老百姓最纳闷两件事：① **为什么国际原油换算过来一升原料才 3 块多，加油站却卖 7~8 块？** 拆开一看，中国成品油实行「价内税」——每升汽油里直接包含了 **1.52 元消费税**、13% 增值税以及城建教育附加，合起来税费就占了加油站标价的 40% 上下（这也是为什么国际油价大跌时，终端油价跌幅看着总比原油小！）；② **改开新能源车充电到底省了什么钱？** 背后是「原油进口+高税」切换成了「国产煤电/风光绿电 + 锂电池折旧」。点下方不同档位逐层往回拆！"
+honesty_note = "说明：国内成品油每 10 个工作日随国际一揽子原油（布伦特等）调价，各省因运费略有差异；以下汽油参考带为常见含税零售区间，上游实时挂钩国际布伦特原油 (BRENT) 与上海 SC 原油。"
+search_keywords = ["汽油", "92号汽油", "95号汽油", "油价", "加油站", "成品油调价", "原油", "布伦特", "充电桩", "电费", "新能源车", "中石油", "中石化"]
+linked_macro_nodes = ["crude_oil", "new_energy_ev", "coal_power", "geopolitics_trade"]
+upstream_quote_keys = ["BRENT", "SC_CRUDE", "LC_FUT", "COAL"]
+linked_chains = ["crude_oil_plastics", "new_energy_ev_chain"]
+
+[[variants]]
+id = "gas_92"
+name = "92 号汽油"
+short_name = "92 号汽油"
+badge = "家用燃油车主力 · 10工作日调价"
+icon = "⛽"
+accent = "#c95628"
+price_range = "¥7.0 ~ ¥8.4 / 升"
+price_min = 7.0
+price_max = 8.4
+typical_price = 7.6
+unit = "元/升 (参考)"
+tagline = "加一箱 50 升 92 号油花 ¥380，到底有多少给了产油国、多少给了炼油厂、多少是税？"
+summary = "按国际布伦特原油 75~85 美元/桶、汇率 7.1 粗算：1 桶原油 = 159 升，每升原油原料成本约 ¥3.3~3.8；经过海运、炼化催化裂化、加油站批零运营，再加上**每升固定 ¥1.52 成品油消费税**及 13% 增值税/附加税（合占约 38%~45%），最终形成加油站标牌价。"
+why_this_price = "由于每升 ¥1.52 的消费税是「按升固定收」的（不随油价跌而减少），且发改委设有「地板价 40 美元/桶、天花板 130 美元/桶」机制，因此国际油价暴跌时加油站不会腰斩，暴涨时也会受到保护。"
+upstream_quote_key = "BRENT"
+upstream_quote_note = "国内成品油调价公式核心挂钩布伦特 (BRENT) 等国际原油 10 个工作日均价"
+keywords = ["成品油", "油价", "汽油", "布伦特", "原油", "调价", "中石油", "中石化", "炼厂"]
+exclude_keywords = ["食用油", "大豆油"]
+
+[[variants.tiers]]
+label = "国营主营油站挂牌价（中石油/中石化）"
+price = "¥7.2 ~ ¥8.2 / 升"
+spec = "执行发改委各省最高零售限价，品质与网点最稳"
+note = "按 7.6 元/升、百公里油耗 7.5L 算，每公里油费约 ¥0.57"
+
+[[variants.tiers]]
+label = "民营/合资加油站优惠价"
+price = "¥6.4 ~ ¥7.6 / 升"
+spec = "让利压缩零售端毛利（批零价差），常比挂牌便宜 ¥0.4~1.0/升"
+note = "压缩的是加油站末端零售利润，上游原油与税费无法绕过"
+
+[[variants.cost_parts]]
+label = "原油原料采购（含国际海运与汇率）"
+pct_label = "约 42%~48%"
+pct_num = 45
+color = "#c95628"
+note = "按油价 75~85 美元/桶估算，1 桶=159 升，原油本身不到零售价一半"
+
+[[variants.cost_parts]]
+label = "成品油消费税 (¥1.52/升) + 增值税与附加税"
+pct_label = "约 38%~44%"
+pct_num = 41
+color = "#2563eb"
+note = "国内实行价内税（养路费已并入消费税），属于修路与国家财政重要来源"
+
+[[variants.cost_parts]]
+label = "炼油加工、成品油管网物流与加油站运营"
+pct_label = "约 11%~17%"
+pct_num = 14
+color = "#d97706"
+note = "炼化厂加工费、油罐车/管道输送、加油站黄金地段租金与人工"
+
+[[variants.price_history]]
+date = "2020-04"
+label = "地板价保护期"
+price_val = 5.45
+price_display = "约 ¥5.45 / 升"
+note = "国际油价暴跌破 40 美元/桶，触发国内地板价机制不再下调"
+
+[[variants.price_history]]
+date = "2022-06"
+label = "俄乌冲突冲破 9 元"
+price_val = 9.3
+price_display = "约 ¥9.30 / 升"
+note = "布伦特原油突破 120 美元/桶，92 号汽油迈入罕见的「9 元时代」"
+
+[[variants.price_history]]
+date = "2024"
+label = "回归 7~8 元震荡带"
+price_val = 7.8
+price_display = "约 ¥7.4~8.2 / 升"
+note = "国际油价在 70~90 美元区间反复震荡"
+
+[[variants.price_history]]
+date = "2025+"
+label = "新能源替代压制需求"
+price_val = 7.5
+price_display = "¥7.0~8.2 / 升"
+note = "国内电车渗透率过半，汽油表观消费进入达峰平台期"
+
+[[variants.supply_chain]]
+id = "g92_station"
+stage = 0
+stage_label = "① 加油站挂牌价"
+name = "92 号含税零售价（批零环节）"
+short_name = "加油站 ¥7~8.4/升"
+icon = "⛽"
+cost_share = "末端运营+批零差 ~8%~10%"
+role = "你扫码付款看到的标价，已把税费全部内含；民营站打折就是在让渡这部分批零差。"
+key_players = ["中石化/中石油加油站", "壳牌/BP/民营油站"]
+upstream_ids = ["g92_tax", "g92_refine"]
+keywords = ["加油站", "成品油", "汽油", "油价"]
+
+[[variants.supply_chain]]
+id = "g92_tax"
+stage = 1
+stage_label = "② 刚性价内税"
+name = "¥1.52/升消费税 + 13% 增值税"
+short_name = "税费 (约占 40%)"
+icon = "🏛️"
+cost_share = "约占标价 38%~44%"
+role = "每升固定 ¥1.52 消费税替代了早年的养路费，叠加增值税与城建附加，构成油价刚性底座。"
+key_players = ["财税体系（公路养护与公共财政）"]
+upstream_ids = []
+keywords = ["成品油调价", "发改委", "消费税"]
+
+[[variants.supply_chain]]
+id = "g92_refine"
+stage = 1
+stage_label = "② 炼油与油库管道"
+name = "原油常减压炼化 & 成品油调和"
+short_name = "大炼化厂 & 管网"
+icon = "🏭"
+cost_share = "加工+物流约 6%~8%"
+role = "原油不能直接加进油箱，需要大型炼厂分馏出汽油、柴油、航煤，顺带副产化工塑料原料。"
+key_players = ["中国石化", "中国石油", "荣盛/恒力/东方盛虹", "山东地炼"]
+upstream_ids = ["g92_ship", "g92_crude"]
+link_chain_id = "crude_oil_plastics"
+keywords = ["炼厂", "大炼化", "中国石化", "中国石油"]
+
+[[variants.supply_chain]]
+id = "g92_ship"
+stage = 2
+stage_label = "③ 跨洋能源运输"
+name = "中东/俄远东 VLCC 超级油轮"
+short_name = "油轮航运 & 汇率"
+icon = "🚢"
+cost_share = "地缘冲突时运费飙升"
+role = "中国超过七成原油靠进口，霍尔木兹海峡或红海一旦起火，油轮保费和运价立刻跳涨。"
+key_players = ["中远海能", "招商轮船", "国际油运船东"]
+upstream_ids = ["g92_crude"]
+link_price_id = "scfi"
+keywords = ["油轮", "霍尔木兹", "红海", "中远海能", "运费"]
+
+[[variants.supply_chain]]
+id = "g92_crude"
+stage = 3
+stage_label = "④ 最上游：国际原油"
+name = "布伦特 / 上海 SC 原油基准"
+short_name = "布伦特原油 (BRENT)"
+icon = "🛢️"
+cost_share = "占零售价 ~42%~48%"
+role = "全球油价的总源头：受 OPEC+ 减产增产、中东地缘局势、美国页岩油与全球经济景气共同定价。"
+key_players = ["OPEC+（沙特/俄罗斯）", "美国页岩油", "中国海油"]
+upstream_ids = []
+link_price_id = "brent"
+link_chain_id = "crude_oil_plastics"
+keywords = ["布伦特", "brent", "wti", "opec", "原油", "eia"]
+
+[[variants]]
+id = "gas_95"
+name = "95 号汽油"
+short_name = "95 号汽油"
+badge = "更高抗爆辛烷值 · 贵约 ¥0.45~0.55/升"
+icon = "🔥"
+accent = "#b45309"
+price_range = "¥7.5 ~ ¥9.0 / 升"
+price_min = 7.5
+price_max = 9.0
+typical_price = 8.1
+unit = "元/升 (参考)"
+tagline = "95 号比 92 号每升贵 5 毛，是真的更耐烧、更干净，还是只是抗爆性不同？"
+summary = "92 和 95 号的唯一核心区别是「异辛烷比例（抗爆指数）」，而不是清洁度！压缩比高的涡轮增压发动机需要加 95 号防止爆震；为了把辛烷值从 92 提到 95，炼厂需要增加重整、烷基化装置或加入更高成本的高辛烷值调和组分（如 MTBE/芳烃），这部分额外加工和组分成本就是那 5 毛钱差价的由来。"
+why_this_price = "在 92 号的原油+税费底座之上，叠加了炼厂二次深加工提高辛烷值的工艺成本和更高的零售定位。"
+upstream_quote_key = "SC_CRUDE"
+upstream_quote_note = "人民币计价的上海 SC 原油同时综合了国际油价、汇率和远东运费"
+keywords = ["95号汽油", "成品油", "原油", "油价", "炼化"]
+exclude_keywords = ["食用油"]
+
+[[variants.tiers]]
+label = "95 号国营挂牌参考"
+price = "¥7.6 ~ ¥8.8 / 升"
+spec = "通常较同站 92 号贵约 ¥0.45~0.55 / 升"
+note = "油箱盖写 92 及以上的车盲加 95 并不会省油，反而白花冤枉钱"
+
+[[variants.cost_parts]]
+label = "原油原料与炼化提辛烷值工艺"
+pct_label = "约 46%~52%"
+pct_num = 49
+color = "#b45309"
+note = "比 92 号多出催化重整/烷基化提辛烷值成本"
+
+[[variants.cost_parts]]
+label = "固定消费税 + 增值税与附加"
+pct_label = "约 36%~41%"
+pct_num = 38
+color = "#2563eb"
+note = "同样内含 ¥1.52/升消费税及按价征收的增值税"
+
+[[variants.cost_parts]]
+label = "管网储运与加油站运营"
+pct_label = "约 11%~15%"
+pct_num = 13
+color = "#d97706"
+note = "站内独立储罐与分销零售成本"
+
+[[variants.price_history]]
+date = "2020-04"
+label = "地板价低点"
+price_val = 5.8
+price_display = "约 ¥5.80 / 升"
+note = "与 92 号同步触及保护底"
+
+[[variants.price_history]]
+date = "2022-06"
+label = "俄乌冲击高点"
+price_val = 9.9
+price_display = "逼近 ¥10 / 升"
+note = "部分省市 95 号汽油距离 10 元仅一步之遥"
+
+[[variants.price_history]]
+date = "2025+"
+label = "常态区间"
+price_val = 8.1
+price_display = "¥7.5~8.8 / 升"
+note = "与 92 号维持约 0.5 元/升稳定价差"
+
+[[variants.supply_chain]]
+id = "g95_station"
+stage = 0
+stage_label = "① 加油站零售"
+name = "95 号含税零售价"
+short_name = "95号 ¥7.5~9.0/升"
+icon = "🔥"
+cost_share = "比 92 号贵 ~¥0.5/升"
+role = "适配高压缩比发动机，并非更清洁。"
+key_players = ["主营/合资/民营加油站"]
+upstream_ids = ["g95_refine"]
+keywords = ["95号汽油", "油价"]
+
+[[variants.supply_chain]]
+id = "g95_refine"
+stage = 1
+stage_label = "② 炼厂二次深加工"
+name = "重整/烷基化提辛烷值 + 价内税"
+short_name = "高辛烷值炼化 + 税"
+icon = "🏭"
+cost_share = "差价核心来源"
+role = "炼厂提高异辛烷组分比例需额外耗能和调和原料，叠加同等价内税。"
+key_players = ["大型炼化一体化基地"]
+upstream_ids = ["g95_crude"]
+link_chain_id = "crude_oil_plastics"
+keywords = ["炼厂", "石化", "成品油"]
+
+[[variants.supply_chain]]
+id = "g95_crude"
+stage = 2
+stage_label = "③ 最上游：原油与汇率"
+name = "上海 SC 原油 / 布伦特"
+short_name = "SC 原油 & 布伦特"
+icon = "🛢️"
+cost_share = "占标价 ~45%"
+role = "归根结底锚定国际原油与美元/人民币汇率。"
+key_players = ["全球产油国", "国内油气央企"]
+upstream_ids = []
+link_price_id = "sc_crude"
+keywords = ["原油", "sc原油", "布伦特"]
+
+[[variants]]
+id = "ev_charging"
+name = "新能源车充电（对照油费）"
+short_name = "电车充电对照"
+badge = "每公里 ¥0.06~0.25 · 摆脱油税"
+icon = "⚡"
+accent = "#15803d"
+price_range = "家充 ¥0.3~0.6/度 · 快充 ¥0.8~1.8/度"
+price_min = 0.8
+price_max = 2.6
+typical_price = 1.6
+unit = "元/百公里折算等值油价参考"
+tagline = "为什么开电车每公里只要一毛钱，而快充桩有时比谷电贵出四五倍？"
+summary = "把纯电车百公里 15 度电的账拆开看：装家用桩用夜间谷电（¥0.3~0.35/度），百公里只花 **¥5**（不到油车 1/10！）；但在高速服务区或商圈白天高峰用第三方快充，电费加「服务费」经常到 **¥1.5~1.8/度**，百公里花 ¥25。之所以电车日常便宜这么多，一方面是发电用电靠国内煤炭+水风光绿电（摆脱了进口原油），另一方面目前电费里还没有类似汽油的 ¥1.52/升养路消费税——但要注意，前期买车里那块大电池的折旧和更高车险，也是隐形出行成本。"
+why_this_price = "家充几乎只付基础居民电价；公共快充贵在商业工商业峰段电价 + 高压配电增容投资 + 充电桩场地租金与运营商服务费。"
+upstream_quote_key = "LC_FUT"
+upstream_quote_note = "新能源车核心硬件成本看碳酸锂 (LC_FUT) 与动力电池价格，运行电费则看国内煤电与绿电上网电价"
+keywords = ["充电桩", "电价", "新能源车", "碳酸锂", "动力电池", "发电量", "峰谷电价"]
+exclude_keywords = []
+
+[[variants.tiers]]
+label = "家用慢充桩（夜间谷电）"
+price = "¥0.30 ~ ¥0.55 / 度（每公里约 ¥0.05~0.08）"
+spec = "百公里电耗按 15 度算，只花 ¥5~8"
+note = "全网最省钱出行方式，几乎就是纯基础电网居民电价"
+
+[[variants.tiers]]
+label = "公共快充桩（峰段/高速）"
+price = "¥0.90 ~ ¥1.90 / 度（每公里约 ¥0.14~0.28）"
+spec = "基础工商业电费 + ¥0.4~0.8/度充电服务费"
+note = "服务费覆盖快充设备折旧、变压器增容与停车场场地分成"
+
+[[variants.cost_parts]]
+label = "发电与电网输配基础电费"
+pct_label = "约 45%~60%"
+pct_num = 52
+color = "#15803d"
+note = "火电煤炭、水电核电、风光新能源发电 + 电网输配过网费"
+
+[[variants.cost_parts]]
+label = "公共桩服务费、场地分成与设备折旧"
+pct_label = "约 35%~48%"
+pct_num = 40
+color = "#2563eb"
+note = "家用桩几乎免掉这一块，所以公共快充比家充贵 3~5 倍"
+
+[[variants.cost_parts]]
+label = "运维与合理税费"
+pct_label = "约 5%~10%"
+pct_num = 8
+color = "#d97706"
+note = "不含成品油消费税，但未来车险与电池衰减属于车主隐形成本"
+
+[[variants.price_history]]
+date = "2021"
+label = "电池碳酸锂暴涨期"
+price_val = 2.0
+price_display = "电车购车成本高 · 公共桩 ¥1.2~1.6/度"
+note = "碳酸锂冲向 50 万/吨，新能源车普遍较贵"
+
+[[variants.price_history]]
+date = "2024"
+label = "锂价回落电比油低"
+price_val = 1.5
+price_display = "家充 ¥0.35/度 · 快充 ¥0.9~1.6/度"
+note = "碳酸锂跌破 10 万/吨，电车购车价与油车拉平，使用成本优势放大"
+
+[[variants.price_history]]
+date = "2025+"
+label = "峰谷价差拉大"
+price_val = 1.4
+price_display = "午间光伏低谷/夜间谷电更划算"
+note = "多地推出午间低谷电价，错峰充电进一步省钱"
+
+[[variants.supply_chain]]
+id = "ev_plug"
+stage = 0
+stage_label = "① 车主付的电费"
+name = "家充谷电 vs 公共快充服务费"
+short_name = "¥0.3~1.8 / 度"
+icon = "🔌"
+cost_share = "家充极省 · 快充含服务费"
+role = "同一度电，在家半夜充 3 毛，白天在高速服务区充 1 块 8，差价全在峰谷电价和场站服务费。"
+key_players = ["国家电网 e充电", "特来电 / 星星充电", "车企自建超充"]
+upstream_ids = ["ev_grid", "ev_bat"]
+keywords = ["充电桩", "峰谷电价", "新能源车"]
+
+[[variants.supply_chain]]
+id = "ev_grid"
+stage = 1
+stage_label = "② 电力生产与输配"
+name = "电网输配 ◀ 煤电 / 水电 / 风光"
+short_name = "煤电与绿电底座"
+icon = "⚡"
+cost_share = "电费核心底座"
+role = "中国以煤电保底、风光水核发力，让电车能源彻底摆脱对进口原油的单一依赖。"
+key_players = ["国家电网 / 南方电网", "长江电力 / 三峡能源 / 华能"]
+upstream_ids = ["ev_coal"]
+link_price_id = "coal"
+keywords = ["发电量", "全社会用电量", "电价", "电网", "煤炭"]
+
+[[variants.supply_chain]]
+id = "ev_bat"
+stage = 1
+stage_label = "② 隐形成本：车载电池"
+name = "动力电池（占整车成本 30%~40%）"
+short_name = "锂电池折旧"
+icon = "🔋"
+cost_share = "买车时提前付的能源载具"
+role = "电车省下来的油钱，部分要在购车电池成本、换胎（橡胶）和车险里算总账。"
+key_players = ["宁德时代", "比亚迪弗迪电池", "亿纬锂能"]
+upstream_ids = ["ev_li"]
+link_chain_id = "new_energy_ev_chain"
+keywords = ["动力电池", "宁德时代", "比亚迪", "固态电池"]
+
+[[variants.supply_chain]]
+id = "ev_coal"
+stage = 2
+stage_label = "③ 最上游：煤电能源"
+name = "煤炭与工业硅（光伏发电）"
+short_name = "焦煤/动力煤 & 工业硅"
+icon = "⛏️"
+cost_share = "决定全社会用电底价"
+role = "煤价与光伏装机成本决定了未来十年的电价中枢。"
+key_players = ["煤炭央企", "光伏组件厂"]
+upstream_ids = []
+link_price_id = "si_fut"
+keywords = ["煤炭", "光伏", "工业硅"]
+
+[[variants.supply_chain]]
+id = "ev_li"
+stage = 2
+stage_label = "③ 最上游：碳酸锂"
+name = "碳酸锂（电池正极核心）"
+short_name = "碳酸锂 (LC0)"
+icon = "🧪"
+cost_share = "一辆 60 度电池约用 ~40kg 碳酸锂"
+role = "按 7.5 万元/吨算，一辆电车大电池里的纯碳酸锂原料成本其实只要 ~¥3,000，明白这一点就能看懂电车降价底气。"
+key_players = ["天齐锂业", "赣锋锂业", "盐湖股份"]
+upstream_ids = []
+link_price_id = "lc_fut"
+link_chain_id = "new_energy_ev_chain"
+keywords = ["碳酸锂", "锂矿", "锂电"]

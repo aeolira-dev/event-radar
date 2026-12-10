@@ -323,16 +323,16 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     <!-- Unified Editorial Top Navigation -->
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark">📊</span>
+        <span class="brand-mark">🌡️</span>
         <span>Event Radar</span>
         <span id="regime-badge" class="badge">加载中</span>
         <span id="market-phase-badge" class="badge info">时间同步中</span>
       </div>
       <div class="grp">
-        <a class="nav-btn" href="./index.html" title="首页：全球宏观、申万31行业与分类产业链交互式星图">🧭 宏观节点星图</a>
-        <span class="nav-btn primary">📊 情绪看板</span>
-        <a class="nav-btn" href="./prices.html" title="全物品价格海报墙、参考价格区间与历史走势详情">💰 价格墙</a>
-        <a class="nav-btn" href="./chains.html" title="按行业大类浏览特定产业链深度介绍专页">🧬 产业链专题库</a>
+        <a class="nav-btn" href="./index.html" title="首页：26节点全球宏观、民生与行业全景星图">🌐 全景星图</a>
+        <a class="nav-btn" href="./prices.html" title="全物品价格海报墙、参考价格区间与生活商品供应链拆解">🏷️ 万物价格墙</a>
+        <a class="nav-btn" href="./chains.html" title="按行业大类浏览特定产业链深度介绍专页">🧬 产业链手册</a>
+        <span class="nav-btn primary">🌡️ 每日冷暖榜</span>
         <button id="theme-btn" class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色炭黑">🌓</button>
       </div>
     </header>
@@ -1307,8 +1307,8 @@ def build_html_dashboard(
     store: JsonlArchiveStore,
     sector_map: SectorMap | None = None,
     rules_path: Path | None = None,
-    max_days: int = 30,
-    max_events_per_sector: int = 40,
+    max_days: int = 10,
+    max_events_per_sector: int = 18,
 ) -> dict[str, Any]:
     """Generate standalone zero-CDN macro-first sentiment dashboard (`views/dashboard.html` & `docs/dashboard.html`)."""
     smap = sector_map or SectorMap.load()
@@ -1329,8 +1329,9 @@ def build_html_dashboard(
     snapshots_by_date: dict[str, dict[str, Any]] = {}
     rules_version = str(rules.get("version", "sentiment-v2"))
 
-    for date_str in all_dates:
+    for date_idx, date_str in enumerate(all_dates):
         win_map: dict[str, Any] = {}
+        ev_cap = max_events_per_sector if date_idx == 0 else min(10, max_events_per_sector)
         for win in ("rolling", "pre_open", "session_day", "post_close"):
             spec = build_session_window_spec(
                 date_str=date_str,
@@ -1349,7 +1350,7 @@ def build_html_dashboard(
                 target_session_label=spec.target_session_label,
             )
             rules_version = snap.rules_version
-            win_map[win] = snap.to_dict(max_events_per_sector=max_events_per_sector)
+            win_map[win] = snap.to_dict(max_events_per_sector=ev_cap)
         snapshots_by_date[date_str] = win_map
 
     # Embed live global macro benchmark quotes so the macro weather panel pairs news with live pricing

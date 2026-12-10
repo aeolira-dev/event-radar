@@ -38,6 +38,70 @@ _ASCII_SHORT_RE = re.compile(r"^[a-z0-9_+.-]{1,5}$")
 _SHINGLE_CLEAN_RE = re.compile(r"[^\w\u4e00-\u9fff]+", re.UNICODE)
 _CONF_ORDER = {"official": 0, "media_reported": 1, "rumor_or_commentary": 2}
 
+# Plain-language household translation for upstream industrial/financial benchmarks
+_DEFAULT_LIFE_LINKS: dict[str, str] = {
+    "brent": "加油站 92/95 号汽油与塑料快递袋的全球源头油价",
+    "wti": "北美汽油与全球化工原料的风向标",
+    "sc_crude": "人民币计价原油基准，直接影响国内成品油调价与运费",
+    "us_ng": "冬季取暖燃气、化肥成本与 AI 机房发电燃料参考",
+    "coal": "国内火电电费底价与钢铁/煤化工原料底座",
+    "scfi": "跨境网购、进口牛肉与日用消费品海运集装箱运费",
+    "pp_fut": "外卖餐盒、矿泉水瓶盖、无纺布与编织袋的直接塑料原料",
+    "pe_fut": "快递包装袋、保鲜膜、超市塑料袋与农膜的直接原料",
+    "pvc_fut": "家里装修的下水管、电线套管与门窗型材原料",
+    "pta_fut": "速干衣、羽绒服面料、运动服与矿泉水瓶（涤纶/PET）的原料",
+    "eb_fut": "快递泡沫箱、家电外壳（冰箱/洗衣机内胆）的塑胶原料",
+    "lpg_fut": "家用瓶装液化气与化工轻烃裂解原料",
+    "glass_fut": "家里门窗玻璃、汽车挡风玻璃与建筑幕墙原片",
+    "soda_fut": "制造门窗玻璃、光伏玻璃与日常洗涤剂的核心化工原料",
+    "xau": "全球金价总锚，直接决定国内金店首饰与银行金条大方向",
+    "sh_au": "商场金店手镯/项链的纯金原料底价，对比挂牌价一眼看清工费溢价",
+    "xag": "银饰、光伏电池导电浆料与电子焊料原料",
+    "lme_cu": "家里电线、空调铜管与 AI 机房供电铜缆的全球铜价风向标",
+    "sh_cu": "空调铜管、家装电线与充电桩线束的国内原料价",
+    "sh_al": "断桥铝门窗、手机金属中框、易拉罐与新能源车车身材料",
+    "lc_fut": "一辆纯电车 60 度大电池里的核心锂盐成本，直接左右电车价格",
+    "si_fut": "屋顶光伏板与有机硅密封胶/洗护原料的底层材料",
+    "tsla": "全球电动车与智能驾驶定价风向标",
+    "us10y": "全球无风险利率总锚，牵动黄金、汇率与海外科技定价",
+    "cn10y_etf": "国内无风险利率晴雨表，间接折射存款与房贷利率趋势",
+    "dxy": "美元强弱温度计，美元走强通常会压低大宗商品与非美货币",
+    "usdcnh": "出国旅游、海淘数码与进口牛肉/大豆/芯片的人民币换算汇率",
+    "vix": "海外金融市场恐慌温度计，数值越高代表市场波动越剧烈",
+    "nvda": "ChatGPT / DeepSeek 等 AI 算力机房里最贵核心芯片的定价源头",
+    "tsm": "苹果 iPhone、高通骁龙与 AI 芯片最上游的先进晶圆代工霸主",
+    "asml": "造出手机 3nm 芯片与 AI 算力芯片必须依赖的光刻机源头",
+    "avgo": "Google 自研 TPU 芯片与数据中心高速交换芯片的核心定制商",
+    "mu": "智能手机 16G+512G 内存闪存涨价与 AI 高速显存 HBM 的核心原厂",
+    "vrt": "AI 算力机房液冷散热与高功率供电设备核心代表",
+    "sox": "全球芯片与消费电子上游景气度风向标",
+    "ndx": "全球科技与消费互联网巨头整体景气度标尺",
+    "spx": "美国 500 家核心企业大盘标尺",
+    "csi300": "国内核心大盘企业整体表现标尺",
+}
+
+_DEFAULT_LINKED_PRODUCTS: dict[str, list[str]] = {
+    "brent": ["gasoline_mobility"],
+    "wti": ["gasoline_mobility"],
+    "sc_crude": ["gasoline_mobility"],
+    "coal": ["gasoline_mobility", "ai_pricing"],
+    "scfi": ["beef", "gasoline_mobility"],
+    "xau": ["gold_jewelry"],
+    "sh_au": ["gold_jewelry"],
+    "sh_cu": ["smartphone", "ai_pricing"],
+    "sh_al": ["smartphone"],
+    "lc_fut": ["gasoline_mobility", "smartphone"],
+    "si_fut": ["gasoline_mobility"],
+    "usdcnh": ["beef", "gold_jewelry", "smartphone"],
+    "us10y": ["gold_jewelry"],
+    "nvda": ["ai_pricing"],
+    "tsm": ["smartphone", "ai_pricing"],
+    "asml": ["smartphone", "ai_pricing"],
+    "avgo": ["ai_pricing"],
+    "mu": ["smartphone", "ai_pricing"],
+    "vrt": ["ai_pricing"],
+}
+
 
 def load_price_wall_rules(path: Path | None = None) -> dict[str, Any]:
     target = path or (project_root() / "rules" / "price_wall.toml")
@@ -319,6 +383,7 @@ def collect_price_wall_dataset(
         for it in raw_items
     ]
     raw_events_by_item: dict[str, list[dict[str, Any]]] = {str(it["id"]): [] for it in raw_items}
+    matched_pairs: list[tuple[L0Event, L1Fact]] = []
 
     if selected_dates:
         d_from, d_to = selected_dates[0], selected_dates[-1]
@@ -330,6 +395,7 @@ def collect_price_wall_dataset(
             fact = l1_by_id.get(ev.event_id)
             if fact is None or fact.is_noise:
                 continue
+            matched_pairs.append((ev, fact))
             if max_publish_lag_hours > 0 and publish_lag_hours(ev) > max_publish_lag_hours:
                 continue
             summary = (fact.fact_summary or ev.title).strip()
@@ -365,6 +431,21 @@ def collect_price_wall_dataset(
                     continue
                 if inc_pats and any(p.search(blob) for p in inc_pats):
                     raw_events_by_item[iid].append(dict(base_ev))
+
+    # Build everyday consumer products dataset (AI pricing / Smartphone / Beef / Pork / Gasoline / Gold Jewelry)
+    from event_radar.product_pages import build_product_catalog_meta, collect_products_dataset
+
+    raw_items_by_qkey: dict[str, dict[str, Any]] = {
+        str(it.get("quote_key") or ""): it for it in raw_items if it.get("quote_key")
+    }
+    products_full = collect_products_dataset(
+        pairs=matched_pairs,
+        quotes_map=quotes_map,
+        history_map=history_map,
+        raw_items_by_qkey=raw_items_by_qkey,
+    )
+    products_meta = build_product_catalog_meta(products_full)
+    product_meta_by_id = {p["id"]: p for p in products_meta}
 
     items_full: list[dict[str, Any]] = []
     for it in raw_items:
@@ -403,6 +484,18 @@ def collect_price_wall_dataset(
             for cid in it.get("linked_chains", [])
             if str(cid) in chain_meta_by_id
         ]
+        raw_lp_ids = [str(x) for x in it.get("linked_products", [])] or _DEFAULT_LINKED_PRODUCTS.get(iid, [])
+        linked_products = [
+            {
+                "id": product_meta_by_id[pid]["id"],
+                "icon": product_meta_by_id[pid]["icon"],
+                "short_name": product_meta_by_id[pid]["short_name"],
+                "price_range_label": product_meta_by_id[pid]["price_range_label"],
+            }
+            for pid in dict.fromkeys(raw_lp_ids)
+            if pid in product_meta_by_id
+        ]
+        life_link = str(it.get("life_link") or _DEFAULT_LIFE_LINKS.get(iid, "")).strip()
 
         items_full.append(
             {
@@ -418,10 +511,12 @@ def collect_price_wall_dataset(
                 "unit": str(it.get("unit", "")),
                 "exchange": str(it.get("exchange", "")),
                 "accent": str(it.get("accent", "#c95628")),
+                "life_link": life_link,
                 "intro": str(it.get("intro", "")),
                 "pricing_drivers": [str(x) for x in it.get("pricing_drivers", [])],
                 "watch_guide": str(it.get("watch_guide", "")),
                 "linked_chains": linked_chains,
+                "linked_products": linked_products,
                 "related_ids": [str(x) for x in it.get("related_items", [])],
                 "sw_sectors": [str(x) for x in it.get("sw_sectors", [])],
                 "analytics": analytics,
@@ -474,9 +569,11 @@ def collect_price_wall_dataset(
 
     return {
         "generated_at": now_utc8_iso(),
-        "version": str(meta.get("version", "price-wall-v1")),
+        "version": str(meta.get("version", "price-wall-v2")),
         "title": str(meta.get("title", "全物品价格墙")),
         "subtitle": str(meta.get("subtitle", "")),
+        "products": products_full,
+        "products_meta": products_meta,
         "categories": categories,
         "items": items_full,
         "sw_etfs": sw_etfs,
@@ -711,6 +808,40 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
       font-size: 11.5px; font-weight: 600; background: var(--paper); color: var(--text-2);
     }
     .badge.warm { background: var(--accent-soft); color: var(--accent); }
+    .life-tag {
+      font-size: 11.5px; color: var(--text-2); background: var(--paper);
+      border-left: 3px solid var(--card-accent, var(--accent));
+      border-radius: 7px; padding: 5px 8px; line-height: 1.4;
+    }
+
+    /* Everyday Consumer Products Top Showcase */
+    .prod-section { display: flex; flex-direction: column; gap: 12px; }
+    .prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+    .prod-card {
+      position: relative; overflow: hidden;
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 16px 18px 15px; box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; gap: 10px;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .prod-card::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+      background: var(--card-accent, var(--accent));
+    }
+    .prod-card:hover { transform: translateY(-3px); border-color: var(--card-accent, var(--accent)); box-shadow: var(--shadow-md); }
+    .prod-main-link { text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 9px; }
+    .prod-range {
+      font-size: 20px; font-weight: 800; color: var(--card-accent, var(--accent));
+      letter-spacing: -0.01em; line-height: 1.25;
+    }
+    .variant-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .vchip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px;
+      background: var(--paper); border: 1px solid var(--border); color: var(--text-2);
+      font-size: 12px; font-weight: 600; text-decoration: none; transition: all 0.13s ease;
+    }
+    .vchip:hover { border-color: var(--accent); color: var(--accent); background: var(--card); }
+
     .empty { padding: 36px 14px; text-align: center; color: var(--muted); }
     .footer { text-align: center; font-size: 12px; color: var(--muted); padding-top: 4px; }
   </style>
@@ -719,21 +850,21 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
   <div class="page">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark">💰</span>
+        <span class="brand-mark">🏷️</span>
         <span>Event Radar</span>
         <span id="wall-count-badge" class="badge warm">加载中</span>
       </div>
       <div class="grp">
-        <a class="nav-btn" href="./index.html" title="首页：全球宏观、申万31行业与分类产业链交互式星图">🧭 宏观节点星图</a>
-        <a class="nav-btn" href="./dashboard.html" title="宏观环境定调与申万31行业多空催化看板">📊 情绪看板</a>
-        <span class="nav-btn primary">💰 价格墙</span>
-        <a class="nav-btn" href="./chains.html" title="按行业大类浏览特定产业链深度介绍专页">🧬 产业链专题库</a>
+        <a class="nav-btn" href="./index.html" title="首页：26节点全球宏观、民生与行业全景星图">🌐 全景星图</a>
+        <span class="nav-btn primary">🏷️ 万物价格墙</span>
+        <a class="nav-btn" href="./chains.html" title="按行业大类浏览特定产业链深度介绍专页">🧬 产业链手册</a>
+        <a class="nav-btn" href="./dashboard.html" title="各行业每日好坏消息冷暖榜">🌡️ 每日冷暖榜</a>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色炭黑">🌓</button>
       </div>
     </header>
 
     <section class="hero">
-      <h1>全物品价格墙，<span class="accent">一眼看清参考区间与历史位置。</span></h1>
+      <h1>全物品价格墙，<span class="accent">看懂东西为什么这么贵、谁在背后制造。</span></h1>
       <div class="hero-sub">
         <span id="hero-desc"></span>
         <span id="hero-updated" class="badge">更新中</span>
@@ -741,26 +872,37 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
     </section>
 
     <section class="filter-bar">
-      <div class="cat-pills" id="cat-pills"></div>
       <div class="row">
-        <div class="seg" title="切换海报墙排序方式">
-          <button id="psort-category" type="button" onclick="setSort('category')">📂 大类分组</button>
-          <button id="psort-change" type="button" onclick="setSort('change')">📈 涨跌幅</button>
-          <button id="psort-pct_desc" type="button" onclick="setSort('pct_desc')">🔺 90日分位高→低</button>
-          <button id="psort-pct_asc" type="button" onclick="setSort('pct_asc')">🔻 90日分位低→高</button>
-          <button id="psort-news" type="button" onclick="setSort('news')">🔥 资讯热度</button>
+        <div class="seg" title="切换浏览层次">
+          <button id="scope-all" type="button" onclick="setScope('all')">✨ 全部展示</button>
+          <button id="scope-products" type="button" onclick="setScope('products')">🛒 只看生活商品</button>
+          <button id="scope-raw" type="button" onclick="setScope('raw')">⛏️ 只看上游原料与锚点</button>
         </div>
-        <input id="wall-search" class="search-box" type="search" placeholder="🔍 搜索物品 / 代码 / 行业（如 原油 / 黄金 / PP / 碳酸锂 / 英伟达）..." oninput="renderWall()" />
+        <input id="wall-search" class="search-box" style="min-width:290px;flex:1;max-width:440px;" type="search" placeholder="🔍 搜商品或原料（DeepSeek / 手机 / 牛腩 / 汽油 / 鸡蛋）" oninput="renderWall()" />
+      </div>
+      <div id="raw-controls" style="display:flex;flex-direction:column;gap:9px;">
+        <div class="cat-pills" id="cat-pills"></div>
+        <div class="row">
+          <div class="seg" title="切换上游原料排序方式">
+            <button id="psort-category" type="button" onclick="setSort('category')">📂 大类分组</button>
+            <button id="psort-change" type="button" onclick="setSort('change')">📈 涨跌幅</button>
+            <button id="psort-pct_desc" type="button" onclick="setSort('pct_desc')">🔺 90日分位高→低</button>
+            <button id="psort-pct_asc" type="button" onclick="setSort('pct_asc')">🔻 90日分位低→高</button>
+            <button id="psort-news" type="button" onclick="setSort('news')">🔥 资讯热度</button>
+          </div>
+          <span class="muted" style="font-size:12px;">💡 提示：生活商品卡片只放总参考区间，点进去按品牌/部位拆解独立供应链</span>
+        </div>
       </div>
     </section>
 
+    <div id="products-root" class="prod-section"></div>
     <div id="wall-root" style="display:flex;flex-direction:column;gap:22px;"></div>
 
     <section class="section-card" id="sw-etf-section" style="display:none;">
       <div class="row">
         <div>
           <strong style="font-size:15px;">📊 附：A 股主要行业场内 ETF 实时参考墙（真实简称 + 6 位代码）</strong>
-          <div class="muted" style="font-size:12px;">已核对交易所真实简称与代码，可直接在同花顺/券商 App 查证；标注「(代理)」表示 A 股尚无该细分单一 ETF，点击可去情绪看板对照行业消息</div>
+          <div class="muted" style="font-size:12px;">供有进一步查询需求的朋友参考；已核对交易所真实简称与代码，标注「(代理)」表示尚无该细分单一 ETF</div>
         </div>
         <button id="etf-toggle-btn" class="nav-btn" type="button" onclick="toggleEtfStrip()">展开行业 ETF ▾</button>
       </div>
@@ -772,7 +914,7 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
 
   <script>
     const WALL = __PRICE_WALL_DATA__;
-    const state = { cat: "all", sort: "category", etfOpen: false };
+    const state = { scope: "all", cat: "all", sort: "category", etfOpen: false };
 
     try {
       const saved = localStorage.getItem("er_tracker_theme");
@@ -818,6 +960,44 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
         <polyline points="${poly}" fill="none" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         <circle cx="${last[0]}" cy="${last[1]}" r="2.7" fill="${stroke}" />
       </svg>`;
+    }
+
+    function renderProductCard(p) {
+      const chips = (p.variants_preview || []).map(v =>
+        `<a class="vchip" href="./prices/${encodeURIComponent(p.id)}.html?item=${encodeURIComponent(v.id)}" title="直达 ${esc(v.short_name)} 价格与供应链拆解">${esc(v.icon)} ${esc(v.short_name)}</a>`
+      ).join("");
+      const latest = p.latest_event;
+      const newsLine = latest
+        ? `<div class="pc-news">${latest.polarity === "positive" ? "🟢 " : (latest.polarity === "negative" ? "🔴 " : "⚪ ")}${esc(latest.summary)}</div>`
+        : `<div class="pc-news muted">${esc(p.sub_price_note || "")}</div>`;
+
+      return `<div class="prod-card" style="--card-accent:${esc(p.accent)};">
+        <a class="prod-main-link" href="./prices/${encodeURIComponent(p.id)}.html">
+          <div class="pc-top">
+            <div class="pc-title-grp">
+              <span class="pc-icon">${esc(p.icon)}</span>
+              <div style="min-width:0;">
+                <div class="pc-name">${esc(p.name)}</div>
+                <div class="pc-code">${esc(p.category)} · ${esc(p.variant_dimension)}</div>
+              </div>
+            </div>
+            <span class="badge warm">${(p.variants_preview || []).length} 个分类</span>
+          </div>
+          <div>
+            <div class="muted" style="font-size:11.5px;">大致公开参考区间（点进看细分品牌/部位）</div>
+            <div class="prod-range">${esc(p.price_range_label)}</div>
+          </div>
+          <div style="font-size:12.5px;color:var(--text-2);line-height:1.5;">${esc(p.tagline)}</div>
+        </a>
+        <div class="variant-chips">${chips}</div>
+        <div class="pc-foot">
+          ${newsLine}
+          <a href="./prices/${encodeURIComponent(p.id)}.html" style="text-decoration:none;" class="pc-foot-meta">
+            <span>🧭 含独立微观供应链 · 📰 ${p.events_count || 0} 条动态</span>
+            <span class="pc-cta">点进拆解与往回找 →</span>
+          </a>
+        </div>
+      </div>`;
     }
 
     function renderCard(it) {
@@ -871,6 +1051,7 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
           </div>
           <div class="spark-wrap">${renderSparklineSvg(a.sparkline, it.accent, chg)}</div>
         </div>
+        ${it.life_link ? `<div class="life-tag">💡 ${esc(it.life_link)}</div>` : ""}
         ${rangeHtml}
         <div class="pc-foot">
           ${newsLine}
@@ -882,13 +1063,14 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
       </a>`;
     }
 
+    function setScope(sc) { state.scope = sc; renderWall(); }
     function setCat(c) { state.cat = c; renderPills(); renderWall(); }
     function setSort(s) { state.sort = s; renderWall(); }
 
     function renderPills() {
       const counts = { all: WALL.items.length };
       for (const it of WALL.items) counts[it.category_id] = (counts[it.category_id] || 0) + 1;
-      const pills = [`<button type="button" class="cat-pill ${state.cat === "all" ? "active" : ""}" onclick="setCat('all')">全部物品 (${counts.all})</button>`];
+      const pills = [`<button type="button" class="cat-pill ${state.cat === "all" ? "active" : ""}" onclick="setCat('all')">全部上游原料 (${counts.all})</button>`];
       for (const c of WALL.categories) {
         const cnt = counts[c.id] || 0;
         if (!cnt) continue;
@@ -898,23 +1080,66 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function renderWall() {
+      ["all", "products", "raw"].forEach(k => {
+        const el = document.getElementById("scope-" + k);
+        if (el) el.classList.toggle("active", state.scope === k);
+      });
       ["category", "change", "pct_desc", "pct_asc", "news"].forEach(k => {
         const el = document.getElementById("psort-" + k);
         if (el) el.classList.toggle("active", state.sort === k);
       });
+      document.getElementById("raw-controls").style.display = state.scope === "products" ? "none" : "flex";
+
       const q = (document.getElementById("wall-search").value || "").trim().toLowerCase();
+
+      // 1. Everyday consumer products section
+      const prodRoot = document.getElementById("products-root");
+      const allProds = WALL.products || [];
+      if (state.scope === "raw" || !allProds.length) {
+        prodRoot.innerHTML = "";
+      } else {
+        const filteredProds = allProds.filter(p => {
+          if (!q) return true;
+          const vNames = (p.variants_preview || []).map(v => `${v.short_name} ${v.price_range}`).join(" ");
+          const hay = `${p.name} ${p.short_name} ${p.category} ${p.tagline} ${p.price_range_label} ${(p.search_keywords || []).join(" ")} ${vNames}`.toLowerCase();
+          return hay.includes(q);
+        });
+        if (filteredProds.length) {
+          prodRoot.innerHTML = `
+            <div class="cat-head">
+              <h2><span>🛒</span><span>生活日常与常见商品</span><span class="badge warm">${filteredProds.length} 大类 · 点进拆品牌/部位</span></h2>
+              <span class="muted" style="font-size:12.5px;">总览只看参考区间，点击进入分类导航与专属「一路往回找」供应链图</span>
+            </div>
+            <div class="prod-grid">${filteredProds.map(renderProductCard).join("")}</div>
+          `;
+        } else if (state.scope === "products") {
+          prodRoot.innerHTML = `<div class="empty">没有匹配的生活商品，试试搜索「DeepSeek」「手机」「牛肉」「汽油」「黄金」。</div>`;
+        } else {
+          prodRoot.innerHTML = "";
+        }
+      }
+
+      // 2. Upstream raw materials & agricultural/macro benchmarks
+      const root = document.getElementById("wall-root");
+      if (state.scope === "products") {
+        root.innerHTML = "";
+        return;
+      }
       const filtered = WALL.items.filter(it => {
         if (state.cat !== "all" && it.category_id !== state.cat) return false;
         if (q) {
-          const hay = `${it.name} ${it.short_name} ${it.symbol_code} ${it.category} ${it.exchange} ${(it.sw_sectors || []).join(" ")} ${it.intro}`.toLowerCase();
+          const hay = `${it.name} ${it.short_name} ${it.symbol_code} ${it.category} ${it.exchange} ${(it.sw_sectors || []).join(" ")} ${it.life_link || ""} ${it.intro}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
 
-      const root = document.getElementById("wall-root");
       if (!filtered.length) {
-        root.innerHTML = `<div class="empty">没有匹配的物品，请尝试更换搜索关键词或切换到「全部物品」。</div>`;
+        if (!prodRoot.innerHTML) {
+          root.innerHTML = `<div class="empty">没有匹配的物品，请尝试更换搜索关键词或切换到「全部展示」。</div>`;
+        } else {
+          root.innerHTML = "";
+        }
         return;
       }
 
@@ -968,8 +1193,8 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
 
     function init() {
       const liveCnt = WALL.items.filter(i => i.analytics && i.analytics.price != null).length;
-      const histCnt = WALL.items.filter(i => i.analytics && i.analytics.bars_count > 10).length;
-      document.getElementById("wall-count-badge").textContent = `${liveCnt}/${WALL.items.length} 实时基准 · ${histCnt} 项含历史K线`;
+      const prodCnt = (WALL.products || []).length;
+      document.getElementById("wall-count-badge").textContent = `${prodCnt} 类生活商品 · ${liveCnt}/${WALL.items.length} 项上游实时原料`;
       document.getElementById("hero-desc").textContent = WALL.subtitle || "";
       document.getElementById("hero-updated").textContent = `更新于 ${String(WALL.generated_at || "").slice(0, 16).replace("T", " ")} (UTC+8)`;
 
@@ -1228,15 +1453,15 @@ _PRICE_DETAIL_TEMPLATE = r"""<!DOCTYPE html>
   <div class="page">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark">💰</span>
+        <span class="brand-mark">🏷️</span>
         <span>Event Radar</span>
         <span id="crumb-cat" class="badge">价格详情</span>
       </div>
       <div class="grp">
-        <a class="nav-btn" href="../index.html">🧭 宏观节点星图</a>
-        <a class="nav-btn" href="../dashboard.html">📊 情绪看板</a>
-        <a class="nav-btn primary" href="../prices.html">💰 价格墙</a>
-        <a class="nav-btn" href="../chains.html">🧬 产业链专题库</a>
+        <a class="nav-btn" href="../index.html">🌐 全景星图</a>
+        <a class="nav-btn primary" href="../prices.html">🏷️ 万物价格墙</a>
+        <a class="nav-btn" href="../chains.html">🧬 产业链手册</a>
+        <a class="nav-btn" href="../dashboard.html">🌡️ 每日冷暖榜</a>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色炭黑">🌓</button>
       </div>
     </header>
@@ -1253,6 +1478,7 @@ _PRICE_DETAIL_TEMPLATE = r"""<!DOCTYPE html>
             <span id="h-zone" class="badge"></span>
           </div>
           <div id="h-meta" class="muted mono" style="font-size:12px;"></div>
+          <div id="h-life" class="guide-box" style="display:none;margin:2px 0;"></div>
           <div id="h-intro" style="font-size:13.5px;color:var(--text-2);line-height:1.6;"></div>
         </div>
         <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
@@ -1676,6 +1902,11 @@ _PRICE_DETAIL_TEMPLATE = r"""<!DOCTYPE html>
       zEl.textContent = a.range_90d ? `90日 ${a.zone_label} (${a.range_90d.percentile}%)` : a.zone_label;
       zEl.className = `badge ${a.zone_cls || ""}`;
       document.getElementById("h-meta").textContent = `${ITEM.symbol_code} · ${ITEM.exchange} · 数据更新 ${a.as_of ? String(a.as_of).slice(0, 16).replace("T", " ") : "-"} (UTC+8)`;
+      const lifeEl = document.getElementById("h-life");
+      if (ITEM.life_link && lifeEl) {
+        lifeEl.style.display = "block";
+        lifeEl.innerHTML = `<strong>💡 跟普通人生活的关系：</strong>${esc(ITEM.life_link)}`;
+      }
       document.getElementById("h-intro").textContent = ITEM.intro || "";
       document.getElementById("h-price").textContent = `${fmtNum(a.price)}${ITEM.unit === "%" ? "%" : ""}`;
       const chgEl = document.getElementById("h-chg");
@@ -1715,11 +1946,14 @@ _PRICE_DETAIL_TEMPLATE = r"""<!DOCTYPE html>
         ? `<strong>🧭 客观观察框架：</strong>${esc(ITEM.watch_guide)}` : "";
       document.getElementById("driver-list").innerHTML = (ITEM.pricing_drivers || []).map(d => `<li>${esc(d)}</li>`).join("");
 
+      const prodBtns = (ITEM.linked_products || []).map(p =>
+        `<a class="nav-btn primary" href="./${encodeURIComponent(p.id)}.html">${esc(p.icon)} 下游生活商品：${esc(p.short_name)} →</a>`
+      );
       const chainBtns = (ITEM.linked_chains || []).map(c =>
         `<a class="nav-btn on" href="../chains/${encodeURIComponent(c.id)}.html">${esc(c.icon)} ${esc(c.short_name)}专页 →</a>`
       );
-      chainBtns.push(`<a class="nav-btn" href="../dashboard.html">📊 情绪看板</a>`);
-      document.getElementById("linked-chains-box").innerHTML = chainBtns.join("");
+      chainBtns.push(`<a class="nav-btn" href="../dashboard.html">🌡️ 每日冷暖榜</a>`);
+      document.getElementById("linked-chains-box").innerHTML = [...prodBtns, ...chainBtns].join("");
 
       const rels = DETAIL.related || [];
       document.getElementById("related-items-box").innerHTML = rels.length ? rels.map(r => {
@@ -1752,7 +1986,9 @@ def build_price_wall(
     sector_map: SectorMap | None = None,
     max_days: int = 30,
 ) -> dict[str, Any]:
-    """Generate standalone Poster Wall (`prices.html`) and per-item Detail Sub-Pages (`prices/<id>.html`)."""
+    """Generate standalone Poster Wall (`prices.html`), Everyday Product pages, and Raw Item Detail pages."""
+    from event_radar.product_pages import write_product_detail_pages
+
     dataset = collect_price_wall_dataset(
         store=store,
         rules_path=rules_path,
@@ -1761,6 +1997,8 @@ def build_price_wall(
     )
     items = dataset["items"]
     items_by_id = {it["id"]: it for it in items}
+    products = dataset.get("products", [])
+    products_meta = dataset.get("products_meta", [])
 
     # 1. Build lightweight Poster Wall payload (omit full 180D OHLC bars & full event lists to keep prices.html snappy)
     wall_items = []
@@ -1779,6 +2017,7 @@ def build_price_wall(
                 "unit": it["unit"],
                 "exchange": it["exchange"],
                 "accent": it["accent"],
+                "life_link": it.get("life_link", ""),
                 "intro": it["intro"],
                 "sw_sectors": it["sw_sectors"],
                 "analytics": it["analytics"],
@@ -1794,6 +2033,7 @@ def build_price_wall(
         "version": dataset["version"],
         "title": dataset["title"],
         "subtitle": dataset["subtitle"],
+        "products": products_meta,
         "categories": dataset["categories"],
         "items": wall_items,
         "sw_etfs": dataset["sw_etfs"],
@@ -1809,14 +2049,22 @@ def build_price_wall(
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(wall_html, encoding="utf-8")
 
-    # 2. Build dedicated Price Detail Sub-Page for every catalog item
+    # 2. Build dedicated Everyday Product three-layer breakdown pages (prices/<product_id>.html)
+    product_ids = write_product_detail_pages(
+        store=store,
+        products=products,
+        products_meta=products_meta,
+        generated_at=dataset["generated_at"],
+    )
+    written_names: set[str] = {f"{pid}.html" for pid in product_ids}
+
+    # 3. Build dedicated Price Detail Sub-Page for every upstream raw-material catalog item
     siblings_by_cat: dict[str, list[dict[str, str]]] = {}
     for it in items:
         siblings_by_cat.setdefault(it["category_id"], []).append(
             {"id": it["id"], "icon": it["icon"], "short_name": it["short_name"]}
         )
 
-    written_names: set[str] = set()
     for it in items:
         related_cards = []
         for rid in it.get("related_ids", []):
@@ -1870,6 +2118,7 @@ def build_price_wall(
 
     return {
         "items_count": len(items),
+        "products_count": len(products),
         "live_quotes_count": sum(1 for i in items if i["analytics"]["price"] is not None),
         "history_series_count": sum(1 for i in items if i["analytics"]["bars_count"] >= 2),
         "views_prices": str(store.data_dir / "views" / "prices.html"),

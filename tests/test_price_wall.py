@@ -419,6 +419,7 @@ class HistoricalOhlcAndPriceWallTests(unittest.TestCase):
             self.assertIn("OPEC+ 延长自愿减产协议", brent_html)
             self.assertIn("历史价格走势与事件催化叠加图", brent_html)
             self.assertIn("tier1_official", brent_html)
+            self.assertIn("加油站", brent_html)
             # Ensure JSON payload inside detail page parses cleanly
             marker = "const DETAIL = "
             start = brent_html.index(marker) + len(marker)
@@ -427,6 +428,83 @@ class HistoricalOhlcAndPriceWallTests(unittest.TestCase):
             self.assertEqual(parsed["item"]["id"], "brent")
             self.assertEqual(parsed["item"]["analytics"]["price"], 75.5)
             self.assertEqual(parsed["item"]["events_count"], 1)
+
+            # Verify Everyday Products three-layer pages are built & survive stale pruning
+            self.assertGreaterEqual(info["products_count"], 6)
+            for pid in ("ai_pricing", "smartphone", "beef", "pork", "gasoline_mobility", "gold_jewelry"):
+                p_html_path = Path(tmp) / "docs" / "prices" / f"{pid}.html"
+                self.assertTrue(p_html_path.is_file(), f"Missing everyday product page {pid}.html")
+                p_html = p_html_path.read_text(encoding="utf-8")
+                self.assertIn("一路往回找", p_html)
+                self.assertNotIn("https://cdn.", p_html)
+
+            ai_html = (Path(tmp) / "docs" / "prices" / "ai_pricing.html").read_text(encoding="utf-8")
+            self.assertIn("DeepSeek", ai_html)
+            self.assertIn("OpenAI", ai_html)
+            self.assertIn("Google Gemini", ai_html)
+            phone_html = (Path(tmp) / "docs" / "prices" / "smartphone.html").read_text(encoding="utf-8")
+            self.assertIn("Apple iPhone", phone_html)
+            self.assertIn("华为", phone_html)
+            self.assertIn("小米", phone_html)
+            beef_html = (Path(tmp) / "docs" / "prices" / "beef.html").read_text(encoding="utf-8")
+            self.assertIn("牛腩", beef_html)
+            self.assertIn("牛腱子", beef_html)
+            self.assertIn("眼肉/西冷牛排", beef_html)
+            self.assertIn("肥牛卷", beef_html)
+
+    def test_everyday_products_catalog_cross_reference_integrity(self) -> None:
+        from event_radar.path_tracker import (
+            discover_tracker_rule_files,
+            load_macro_map_rules,
+            load_tracker_rules,
+        )
+        from event_radar.product_pages import discover_product_rule_files, load_product_rules
+
+        pw_cfg = load_price_wall_rules()
+        raw_item_ids = {str(it["id"]) for it in pw_cfg.get("items", [])}
+        # Confirm 11 domestic livelihood futures are present
+        for liv_id in ("lh_fut", "jd_fut", "c_fut", "m_fut", "y_fut", "p_fut", "sr_fut", "cf_fut", "ap_fut", "ru_fut", "rb_fut"):
+            self.assertIn(liv_id, raw_item_ids)
+
+        macro_ids = {str(n["id"]) for n in load_macro_map_rules().get("nodes", [])}
+        chain_ids = {str(load_tracker_rules(p)["id"]) for p in discover_tracker_rule_files()}
+        known_quote_keys = {spec[0] for spec in _SINA_CORE_SPECS} | set(_YAHOO_HISTORY_SPECS.keys())
+
+        product_files = discover_product_rule_files()
+        self.assertGreaterEqual(len(product_files), 6)
+        seen_pids: set[str] = set()
+        for pf in product_files:
+            cfg = load_product_rules(pf)
+            pid = str(cfg["id"])
+            self.assertNotIn(pid, seen_pids)
+            self.assertNotIn(pid, raw_item_ids, f"Product id {pid} collides with raw price_wall item")
+            seen_pids.add(pid)
+            self.assertTrue(str(cfg.get("price_range_label", "")).strip())
+            self.assertTrue(str(cfg.get("honesty_note", "")).strip())
+            for mn in cfg.get("linked_macro_nodes", []):
+                self.assertIn(str(mn), macro_ids, f"Broken linked_macro_nodes {mn} in {pid}")
+            variants = cfg.get("variants", [])
+            self.assertGreaterEqual(len(variants), 3, f"Expected >=3 variants in {pid}")
+            seen_vids: set[str] = set()
+            for v in variants:
+                vid = str(v["id"])
+                self.assertNotIn(vid, seen_vids)
+                seen_vids.add(vid)
+                uqk = str(v.get("upstream_quote_key") or "")
+                if uqk:
+                    self.assertIn(uqk, known_quote_keys, f"Unknown upstream_quote_key {uqk} in {pid}/{vid}")
+                sc_nodes = v.get("supply_chain", [])
+                self.assertGreaterEqual(len(sc_nodes), 3, f"Expected >=3 supply_chain nodes in {pid}/{vid}")
+                sc_ids = {str(n["id"]) for n in sc_nodes}
+                for n in sc_nodes:
+                    for uid in n.get("upstream_ids", []):
+                        self.assertIn(str(uid), sc_ids, f"Broken upstream_id {uid} in {pid}/{vid}")
+                    lpid = str(n.get("link_price_id") or "")
+                    if lpid:
+                        self.assertIn(lpid, raw_item_ids, f"Broken link_price_id {lpid} in {pid}/{vid}")
+                    lcid = str(n.get("link_chain_id") or "")
+                    if lcid:
+                        self.assertIn(lcid, chain_ids, f"Broken link_chain_id {lcid} in {pid}/{vid}")
 
 
 if __name__ == "__main__":
