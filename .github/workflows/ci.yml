@@ -24,10 +24,11 @@ jobs:
       - name: Lint with ruff
         run: ruff check event_radar tests
 
-      - name: Run offline test suite (pytest + stdlib unittest)
+      - name: Run offline test suite (pytest + stdlib unittest + CF Worker node:test)
         run: |
           pytest -v
           python3 -m unittest discover -s tests -v
+          node --test tests/test_cf_worker_cron.mjs
 
       - name: Run offline CLI doctor & smoke test
         run: |

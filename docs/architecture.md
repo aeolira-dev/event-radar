@@ -193,3 +193,9 @@ flowchart LR
   - 全部节点、上下游耦合权重、敏感度参数、行为规则外置于 `rules/chain_crude_oil.toml`（首条验证主线：**原油 → 采掘/油头炼化/煤制烯烃 CTO/乙烷裂解/PDH → 普拉司东莞塑胶现货报价层 PP/PE/ABS/PC/EVA/PTA → 改性/化纤/胶膜龙头 → 终端家电/汽车/光伏/包装**）；
   - 在 `build-views` 或 `build-chain` 阶段自动挂载近 7 日 Event Radar 实时有效新闻，按「基础链权重 + 实时新闻热度 + 传导冲击能量」动态缩放节点半径，按「耦合密度 × 传导流量」动态缩放连线粗细，并同步推演每个节点的 **「能否做（能力值）」×「愿不愿意做（意愿值）」四象限行动建议**；
   - 生成零 CDN 单文件交互式 HTML5 Canvas 全景面板 `views/chain.html` 与 GitHub Pages 入口 `docs/chain.html`，支持拖拽缩放、悬停高亮上下游因果链、一键情景切换与连续滑块实时推演，且无需修改代码即可克隆 TOML 扩展至半导体、新能源锂电、AI 算力等任意行业。
+
+### 3.8 零成本 Cloudflare Workers 精准定时调度器（`scripts/cf_worker_cron.js` & `workers/cron-dispatcher/wrangler.toml`）
+- **职责定位**：为规避 GitHub Actions 免费仓库原生 `schedule:` 延迟/丢包，提供零第三方依赖的 Cloudflare Workers 定时调度器，以 `*/15 * * * *` Cron Trigger 精准调用代码仓 `POST /repos/{owner}/{repo}/dispatches`（`repository_dispatch`）。
+- **智能时段节拍（`CADENCE_MODE = "smart"`，默认）**：在 Worker 内部按 `UTC+08:00` 判定：每日 `08:25–08:35` 与 `20:25–20:35` 固定触发 `both`（`morning`/`evening` 简报）；工作日 A 股盘中与晚间/美股半价时段每 15 分钟触发 `collect`；工作日 `16:00–17:59` 错峰每小时 1 次；周末每 30 分钟 1 次；可随时通过变量 `CADENCE_MODE = "every15m"` 切换为全天 15 分钟。
+- **零密钥泄漏与安全联调**：`wrangler.toml` 严禁硬编码个人仓库或密钥；Worker 暴露只读 `GET /health`（仅返回布尔配置状态与当前时段判定，绝不回显 `GITHUB_REPO`/`GITHUB_PAT`）及可选鉴权 `POST /trigger`（需设置 `TRIGGER_SECRET` 并使用常量时间比对，支持传 `dry_run: true` 联动 `collect.yml` 的 `client_payload.dry_run` 做静默端到端验证）。
+
