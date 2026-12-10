@@ -731,7 +731,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     .tl-bars {
       display: flex; align-items: flex-end; gap: 6px;
-      height: 76px; overflow-x: auto; padding-bottom: 4px;
+      min-height: 94px; overflow-x: auto; padding: 6px 2px 4px;
     }
     .tl-col {
       flex: 1 0 38px; max-width: 96px; min-width: 34px;
@@ -1033,7 +1033,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
           </div>
           <div class="ctrl-row">
             <span id="table-count-pill" class="pill mono"></span>
-            <button id="collapse-all-btn" class="btn sm" type="button" onclick="toggleCollapseAll()">↕ 折叠/展开阶段</button>
+            <button id="collapse-all-btn" class="btn sm" type="button" onclick="toggleCollapseAll()">📂 折叠/展开阶段</button>
             <button id="density-btn" class="btn sm" type="button" onclick="toggleDensity()">📐 紧凑模式</button>
             <button class="btn sm" type="button" onclick="exportCsv()" title="导出当前时间点筛选后的统计总表为 CSV">⬇ 导出 CSV</button>
           </div>
