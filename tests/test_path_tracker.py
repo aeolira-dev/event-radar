@@ -334,8 +334,10 @@ class TestPathTracker(unittest.TestCase):
             self.assertNotIn("__TRACKER_BUNDLE_DATA__", html)
             self.assertNotIn("https://cdn.", html)
             self.assertNotIn("./chain.html", html)
-            self.assertNotIn("node-drawer", html)  # Zero cramped sidebar!
-            self.assertIn("pipeline-grid", html)
+            self.assertNotIn("node-drawer", html)
+            self.assertIn("node-map", html)
+            self.assertIn("route-dock", html)
+            self.assertIn("inspector-panel", html)
             self.assertIn("master-tbody", html)
             self.assertIn("tl-slider", html)
             self.assertIn("普拉司", html)

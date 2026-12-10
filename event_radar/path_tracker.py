@@ -610,324 +610,420 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Event Radar · 物品生产路径时间线大表</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>📋</text></svg>" />
+  <title>Event Radar · 生产路径节点地图与时间线大表</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>🧭</text></svg>" />
   <style>
     :root {
-      --bg: #f8fafc;
+      --bg: #faf8f3;
+      --paper: #f3efe6;
       --card: #ffffff;
-      --soft: #f1f5f9;
-      --soft-2: #e2e8f0;
-      --border: #e2e8f0;
-      --border-strong: #cbd5e1;
-      --text: #0f172a;
-      --text-2: #334155;
-      --muted: #64748b;
-      --accent: #2563eb;
-      --accent-soft: rgba(37, 99, 235, 0.10);
-      --bull: #15803d;
-      --bull-soft: rgba(22, 163, 74, 0.12);
-      --bear: #b91c1c;
-      --bear-soft: rgba(220, 38, 38, 0.11);
-      --warn: #b45309;
-      --warn-soft: rgba(217, 119, 6, 0.13);
+      --card-glass: rgba(255, 255, 255, 0.94);
+      --border: #e6dfd3;
+      --border-strong: #d4cab9;
+      --text: #1a1d21;
+      --text-2: #474d56;
+      --muted: #7c7a74;
+      --accent: #b85d3b;
+      --accent-2: #2563eb;
+      --accent-soft: rgba(184, 93, 59, 0.11);
+      --blue-soft: rgba(37, 99, 235, 0.10);
+      --bull: #2a9d56;
+      --bull-soft: rgba(42, 157, 86, 0.13);
+      --bear: #d6453d;
+      --bear-soft: rgba(214, 69, 61, 0.13);
+      --warn: #c98a1c;
+      --warn-soft: rgba(201, 138, 28, 0.14);
+      --orb-anchor: #1f2937;
+      --orb-quiet: #b5afa4;
+      --orb-ring: #ffffff;
+      --dot-color: rgba(168, 154, 134, 0.34);
+      --island-stroke: rgba(168, 154, 134, 0.28);
+      --edge-idle: rgba(140, 131, 118, 0.17);
+      --edge-active: rgba(42, 157, 86, 0.52);
+      --edge-up: #d97706;
+      --edge-down: #2a9d56;
+      --pill-bg: #ffffff;
+      --pill-border: rgba(26, 29, 33, 0.08);
+      --shadow-sm: 0 2px 8px rgba(32, 26, 18, 0.05);
+      --shadow-md: 0 10px 30px rgba(32, 26, 18, 0.09);
+      --serif: "Songti SC", "Noto Serif SC", Georgia, "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
     }
     :root[data-theme="dark"] {
-      --bg: #0b1120;
-      --card: #111827;
-      --soft: #1a2438;
-      --soft-2: #24334d;
-      --border: #24324a;
-      --border-strong: #364a6c;
-      --text: #f1f5f9;
-      --text-2: #cbd5e1;
-      --muted: #94a3b8;
-      --accent: #3b82f6;
-      --accent-soft: rgba(59, 130, 246, 0.16);
+      --bg: #0e1218;
+      --paper: #141a23;
+      --card: #18202c;
+      --card-glass: rgba(24, 32, 44, 0.94);
+      --border: #263143;
+      --border-strong: #374761;
+      --text: #f3f5f8;
+      --text-2: #c5cedb;
+      --muted: #8b96a8;
+      --accent: #e07a52;
+      --accent-2: #60a5fa;
+      --accent-soft: rgba(224, 122, 82, 0.16);
+      --blue-soft: rgba(96, 165, 250, 0.16);
       --bull: #4ade80;
-      --bull-soft: rgba(34, 197, 94, 0.15);
+      --bull-soft: rgba(74, 222, 128, 0.15);
       --bear: #f87171;
       --bear-soft: rgba(248, 113, 113, 0.15);
       --warn: #fbbf24;
       --warn-soft: rgba(251, 191, 36, 0.16);
-      --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: #0b1120;
-        --card: #111827;
-        --soft: #1a2438;
-        --soft-2: #24334d;
-        --border: #24324a;
-        --border-strong: #364a6c;
-        --text: #f1f5f9;
-        --text-2: #cbd5e1;
-        --muted: #94a3b8;
-        --accent: #3b82f6;
-        --accent-soft: rgba(59, 130, 246, 0.16);
-        --bull: #4ade80;
-        --bull-soft: rgba(34, 197, 94, 0.15);
-        --bear: #f87171;
-        --bear-soft: rgba(248, 113, 113, 0.15);
-        --warn: #fbbf24;
-        --warn-soft: rgba(251, 191, 36, 0.16);
-        --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
-      }
+      --orb-anchor: #3b82f6;
+      --orb-quiet: #4e5d73;
+      --orb-ring: #18202c;
+      --dot-color: rgba(148, 163, 184, 0.17);
+      --island-stroke: rgba(148, 163, 184, 0.18);
+      --edge-idle: rgba(148, 163, 184, 0.16);
+      --edge-active: rgba(74, 222, 128, 0.48);
+      --edge-up: #fbbf24;
+      --edge-down: #4ade80;
+      --pill-bg: #1c2533;
+      --pill-border: rgba(148, 163, 184, 0.18);
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+      --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.45);
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 16px 16px 56px;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-family: var(--sans);
       font-size: 14px;
       line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px 18px;
-      box-shadow: var(--shadow);
-    }
+    .page { max-width: 1400px; margin: 0 auto; padding: 14px 18px 64px; display: flex; flex-direction: column; gap: 18px; }
     .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
     .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .muted { color: var(--muted); }
 
-    h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
-    h2 { margin: 0; font-size: 15.5px; font-weight: 700; }
-    .sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
-
-    /* Controls */
-    .btn, a.btn, select.sel {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 6px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
-      border: 1px solid var(--border); background: var(--soft); color: var(--text);
-      text-decoration: none; cursor: pointer; transition: border-color 0.14s, background 0.14s;
+    /* Minimal Editorial Top Nav */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 4px 2px;
     }
-    .btn:hover, a.btn:hover { border-color: var(--accent); }
-    .btn.primary, span.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; letter-spacing: -0.01em; }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+      background: var(--text); color: var(--bg); font-size: 14px;
+    }
+    .nav-btn, a.nav-btn, select.sel {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
+      text-decoration: none; cursor: pointer; transition: all 0.14s ease; box-shadow: var(--shadow-sm);
+    }
+    .nav-btn:hover, a.nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.primary, span.nav-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .nav-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+    /* Editorial Hero Title */
+    .hero-head {
+      text-align: center; padding: 2px 10px 0; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .hero-title {
+      margin: 0; font-family: var(--serif); font-size: clamp(22px, 3vw, 34px); font-weight: 800;
+      letter-spacing: -0.02em; line-height: 1.22;
+    }
+    .hero-title .accent { color: var(--accent); }
+    .hero-sub {
+      font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: center; gap: 8px; max-width: 960px;
+    }
+    .hero-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--accent-2); color: #fff;
+    }
+
+    /* Compact Timeline Bar */
+    .tl-bar {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 11px 16px; box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; gap: 9px;
+    }
     .seg {
-      display: inline-flex; padding: 3px; border-radius: 9px;
-      background: var(--soft); border: 1px solid var(--border); gap: 2px;
+      display: inline-flex; padding: 3px; border-radius: 999px;
+      background: var(--paper); border: 1px solid var(--border); gap: 2px;
     }
     .seg button {
       border: 0; background: transparent; color: var(--muted);
-      padding: 4px 11px; border-radius: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+      padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
-    .seg button.active { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .seg button.active { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .tl-dots { display: flex; align-items: center; gap: 6px; overflow-x: auto; flex: 1 1 320px; }
+    .tl-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--paper); color: var(--text-2); font-size: 12px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: all 0.14s;
+    }
+    .tl-pill:hover { border-color: var(--accent); }
+    .tl-pill.in-win { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+    .tl-pill.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .tl-pill .cnt { font-family: var(--mono); font-weight: 800; opacity: 0.9; }
+    .tl-slider-wrap { display: flex; align-items: center; gap: 10px; }
+    .tl-slider-wrap input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; height: 4px; }
 
-    /* Badges - intentionally calm & minimal */
+    /* Centerpiece Interactive Node Map (OpenTheRank x Obsidian Graph++) */
+    .map-shell {
+      position: relative;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+      height: clamp(500px, 68vh, 670px);
+      user-select: none;
+      touch-action: none;
+    }
+    #node-map { width: 100%; height: 100%; display: block; cursor: grab; }
+    #node-map.panning { cursor: grabbing; }
+
+    /* Floating Map HUD */
+    .hud-tl {
+      position: absolute; top: 14px; left: 16px; z-index: 5;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      pointer-events: none;
+    }
+    .hud-pill {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 999px;
+      background: var(--card-glass); border: 1px solid var(--border);
+      backdrop-filter: blur(8px); box-shadow: var(--shadow-sm);
+      font-size: 12px; color: var(--text-2);
+    }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .hud-tr {
+      position: absolute; top: 14px; right: 16px; z-index: 6;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .map-search {
+      width: 210px; padding: 7px 13px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card-glass);
+      backdrop-filter: blur(8px); color: var(--text); font-size: 12.5px;
+      outline: none; box-shadow: var(--shadow-sm); transition: width 0.18s, border-color 0.15s;
+    }
+    .map-search:focus { width: 255px; border-color: var(--accent); }
+    .zoom-grp {
+      display: inline-flex; align-items: center; padding: 3px; border-radius: 999px;
+      background: var(--card-glass); border: 1px solid var(--border);
+      backdrop-filter: blur(8px); box-shadow: var(--shadow-sm); gap: 2px;
+    }
+    .zoom-btn {
+      width: 28px; height: 28px; border-radius: 50%; border: 0; background: transparent;
+      color: var(--text-2); font-size: 14px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .zoom-btn:hover { background: var(--paper); color: var(--text); }
+
+    /* Signature Floating Bottom Route Dock */
+    .route-dock-wrap {
+      position: absolute; bottom: 16px; left: 16px; right: 16px; z-index: 5;
+      display: flex; justify-content: center; pointer-events: none;
+    }
+    .route-dock {
+      pointer-events: auto;
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 8px; border-radius: 999px;
+      background: var(--card-glass); border: 1px solid var(--border);
+      backdrop-filter: blur(10px); box-shadow: var(--shadow-md);
+      overflow-x: auto; max-width: 100%;
+    }
+    .dock-item {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 13px; border-radius: 999px; border: 1px solid transparent;
+      background: transparent; color: var(--text-2); font-size: 12.5px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s ease;
+    }
+    .dock-item:hover { background: var(--paper); color: var(--text); }
+    .dock-item.active {
+      background: var(--card); color: var(--text); border-color: var(--border-strong);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    .dock-delta {
+      font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--accent);
+      padding-left: 5px; border-left: 1px solid var(--border);
+    }
+
+    /* SVG Graph Animations & States */
+    @keyframes dashflow { to { stroke-dashoffset: -28; } }
+    @keyframes orbPulse {
+      0%, 100% { transform: scale(1); opacity: 0.28; }
+      50% { transform: scale(1.42); opacity: 0.07; }
+    }
+    .edge-path {
+      fill: none; stroke-linecap: round;
+      transition: opacity 0.2s ease, stroke-width 0.2s ease, stroke 0.2s ease;
+    }
+    .edge-path.animated { animation: dashflow 1.8s linear infinite; }
+    .edge-path.dimmed { opacity: 0.05 !important; }
+    .edge-lag-g { pointer-events: none; transition: opacity 0.18s ease; }
+    .node-g { cursor: pointer; transition: opacity 0.2s ease; }
+    .node-g.dragging { cursor: grabbing; }
+    .node-g.dimmed { opacity: 0.18; }
+    .node-g.ghost { opacity: 0.16; }
+    .node-g.search-hit .pill-rect { stroke: var(--accent); stroke-width: 2; }
+    .node-g .pulse-ring { transform-box: fill-box; transform-origin: center; animation: orbPulse 2.8s ease-in-out infinite; }
+    .node-g:hover .orb-rim { stroke: var(--accent); stroke-width: 2; }
+    .node-g.selected .orb-rim { stroke: var(--text); stroke-width: 2.2; }
+    .stage-caption {
+      font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em;
+      fill: var(--muted); opacity: 0.82; pointer-events: none;
+    }
+
+    /* Floating Editorial Inspector Overlay */
+    .inspector {
+      position: absolute; top: 58px; right: 16px; bottom: 72px; width: 390px; max-width: calc(100% - 32px);
+      z-index: 12;
+      background: var(--card-glass); border: 1px solid var(--border-strong);
+      border-radius: 18px; backdrop-filter: blur(12px); box-shadow: var(--shadow-md);
+      display: flex; flex-direction: column; overflow: hidden;
+      transform: translateX(430px); opacity: 0; pointer-events: none;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+    }
+    .inspector.open { transform: translateX(0); opacity: 1; pointer-events: auto; }
+    .insp-head {
+      padding: 14px 16px 12px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    }
+    .insp-body {
+      flex: 1; overflow-y: auto; padding: 14px 16px 18px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .insp-close {
+      width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border);
+      background: var(--paper); color: var(--text-2); cursor: pointer; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
+    }
+    .insp-close:hover { border-color: var(--accent); color: var(--text); }
+    .insp-sec-title {
+      font-size: 11.5px; font-weight: 700; color: var(--muted);
+      letter-spacing: 0.04em; margin-bottom: 6px;
+    }
+    .jump-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .jump-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--paper); color: var(--text); font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all 0.14s;
+    }
+    .jump-chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .ev-timeline { display: flex; flex-direction: column; gap: 9px; }
+    .ev-card {
+      padding: 10px 12px; border-radius: 12px; background: var(--paper);
+      border: 1px solid var(--border); display: flex; flex-direction: column; gap: 5px;
+    }
+    .ev-card a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 13px; line-height: 1.45; }
+    .ev-card a:hover { color: var(--accent); text-decoration: underline; }
+    .ev-meta { font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+
+    /* Badges */
     .badge {
       display: inline-flex; align-items: center; gap: 4px;
       padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      background: var(--soft); color: var(--text-2); white-space: nowrap;
+      background: var(--paper); color: var(--text-2); white-space: nowrap;
     }
     .badge.bull { background: var(--bull-soft); color: var(--bull); }
     .badge.bear { background: var(--bear-soft); color: var(--bear); }
     .badge.warn { background: var(--warn-soft); color: var(--warn); }
-    .badge.info { background: var(--accent-soft); color: var(--accent); }
+    .badge.info { background: var(--blue-soft); color: var(--accent-2); }
+    .badge.warm { background: var(--accent-soft); color: var(--accent); }
 
-    /* Zone 1: Clean Top Timeline */
-    .tl-strip {
-      display: flex; align-items: stretch; gap: 8px; overflow-x: auto;
-      margin-top: 12px; padding-bottom: 4px;
+    /* Calm Editorial Cards Below Map */
+    .section-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 18px 20px; box-shadow: var(--shadow-sm);
     }
-    .tl-node {
-      flex: 1 0 92px; max-width: 170px;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-      padding: 10px 10px; border-radius: 10px;
-      border: 1.5px solid var(--border); background: var(--soft); color: var(--text);
-      cursor: pointer; transition: all 0.14s ease;
-    }
-    .tl-node:hover { border-color: var(--accent); }
-    .tl-node.in-win { background: var(--accent-soft); border-color: transparent; }
-    .tl-node.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .tl-num { font-size: 18px; font-weight: 800; line-height: 1.1; font-family: var(--mono); }
-    .tl-lbl { font-size: 12px; opacity: 0.88; white-space: nowrap; }
-    .tl-slider-row {
-      display: flex; align-items: center; gap: 12px; margin-top: 10px;
-    }
-    .tl-slider-row input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
-    .summary-bar {
-      margin-top: 10px; padding: 9px 12px; border-radius: 10px;
-      background: var(--soft); font-size: 13px; color: var(--text-2);
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-    }
-
-    /* Zone 2: Horizontal 5-Stage Visual Production Pipeline */
-    .pipeline-grid {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(195px, 1fr));
-      gap: 12px;
-      overflow-x: auto;
-      padding-bottom: 4px;
-      margin-top: 12px;
-    }
-    .stage-col {
-      background: var(--soft);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      min-width: 0;
-    }
-    .stage-col-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding-bottom: 6px; border-bottom: 1px solid var(--border);
-      font-size: 12.5px; font-weight: 700;
-    }
-    .stage-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-    .p-card {
-      width: 100%; text-align: left;
-      padding: 9px 10px; border-radius: 9px;
-      border: 1.5px solid var(--border); background: var(--card); color: var(--text);
-      cursor: pointer; transition: all 0.14s ease;
-      display: flex; flex-direction: column; gap: 4px;
-    }
-    .p-card:hover { border-color: var(--accent); transform: translateY(-1px); }
-    .p-card.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
-    .p-card.rel-up { border-color: var(--warn); background: var(--warn-soft); }
-    .p-card.rel-down { border-color: var(--bull); background: var(--bull-soft); }
-    .p-card.dimmed { opacity: 0.36; }
-    .p-card.quiet:not(.selected):not(.rel-up):not(.rel-down) { opacity: 0.68; }
-    .p-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .p-name { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .p-stat { font-size: 11.5px; font-family: var(--mono); font-weight: 700; white-space: nowrap; }
-    .p-gist { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-    /* Zone 3: Calm 5-Column Inline-Expandable Master Table */
-    .route-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
-    .r-pill {
-      padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
-      border: 1px solid var(--border); background: var(--soft); color: var(--text-2);
-      cursor: pointer; transition: all 0.14s;
-    }
-    .r-pill:hover { border-color: var(--accent); }
-    .r-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .search-box {
-      padding: 6px 11px; border-radius: 9px; border: 1px solid var(--border);
-      background: var(--soft); color: var(--text); font-size: 13px;
-      width: 215px; max-width: 100%; outline: none;
-    }
-    .search-box:focus { border-color: var(--accent); }
-
-    .tbl-wrap {
-      margin-top: 12px; overflow-x: auto;
-      border: 1px solid var(--border); border-radius: 12px;
-    }
-    table.tbl { width: 100%; border-collapse: collapse; min-width: 820px; }
+    h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .tbl-wrap { margin-top: 12px; overflow-x: auto; border: 1px solid var(--border); border-radius: 13px; }
+    table.tbl { width: 100%; border-collapse: collapse; min-width: 780px; }
     table.tbl th {
-      background: var(--soft); color: var(--muted); font-size: 12px; font-weight: 700;
-      text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border);
-      white-space: nowrap;
+      background: var(--paper); color: var(--muted); font-size: 12px; font-weight: 700;
+      text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border); white-space: nowrap;
     }
     table.tbl tr.n-row { cursor: pointer; transition: background 0.1s; }
-    table.tbl tr.n-row td {
-      padding: 13px 14px; border-bottom: 1px solid var(--border); vertical-align: middle;
-    }
-    table.tbl tr.n-row:hover td { background: var(--soft); }
-    table.tbl tr.n-row.open td { background: var(--accent-soft); border-bottom-color: transparent; }
+    table.tbl tr.n-row td { padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    table.tbl tr.n-row:hover td { background: var(--paper); }
+    table.tbl tr.n-row.open td { background: var(--accent-soft); }
     table.tbl tr.n-row.quiet td { opacity: 0.65; }
     table.tbl tr.n-row.quiet:hover td { opacity: 1; }
-    .n-title { font-weight: 700; font-size: 14px; }
+    .n-title { font-weight: 700; font-size: 13.5px; }
     .n-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .big-num { font-family: var(--mono); font-weight: 800; font-size: 14px; color: var(--warn); }
+    .big-num { font-family: var(--mono); font-weight: 800; font-size: 13.5px; color: var(--accent); }
     .fact-line {
       font-size: 13px; color: var(--text-2);
       display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
     }
-
-    /* Full-Width Inline Detail Expansion Row (NO Sidebar!) */
-    table.tbl tr.exp-row td {
-      padding: 0 14px 16px;
-      background: var(--soft);
-      border-bottom: 1.5px solid var(--accent);
-    }
-    .exp-grid {
-      display: grid; grid-template-columns: 340px 1fr; gap: 16px;
-      padding-top: 12px;
-    }
+    table.tbl tr.exp-row td { padding: 12px 14px 16px; background: var(--paper); border-bottom: 1.5px solid var(--accent); }
+    .exp-grid { display: grid; grid-template-columns: 320px 1fr; gap: 14px; }
     @media (max-width: 900px) { .exp-grid { grid-template-columns: 1fr; } }
-    .exp-box {
-      background: var(--card); border: 1px solid var(--border); border-radius: 11px;
-      padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
-    }
-    .exp-title { font-size: 12px; font-weight: 700; color: var(--muted); }
-    .link-btn {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      width: 100%; text-align: left; padding: 7px 10px; border-radius: 8px;
-      border: 1px solid var(--border); background: var(--soft); color: var(--text);
-      font-size: 12.5px; cursor: pointer;
-    }
-    .link-btn:hover { border-color: var(--accent); }
-    .ev-row {
-      padding: 10px 12px; border-radius: 9px; background: var(--soft); border: 1px solid var(--border);
-      display: flex; flex-direction: column; gap: 4px;
-    }
-    .ev-row a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 13.5px; }
-    .ev-row a:hover { color: var(--accent); text-decoration: underline; }
-    .ev-sub { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .exp-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
 
     /* Bottom Stream & Route Compare */
     .stream-item {
-      padding: 12px 14px; border-radius: 10px; background: var(--soft); border: 1px solid var(--border);
+      padding: 12px 14px; border-radius: 12px; background: var(--paper); border: 1px solid var(--border);
       display: flex; flex-direction: column; gap: 5px;
     }
-    .stream-item a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 14px; }
+    .stream-item a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 13.5px; }
     .stream-item a:hover { color: var(--accent); text-decoration: underline; }
     .node-chip {
-      border: 0; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      border: 0; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
       background: var(--accent-soft); color: var(--accent); cursor: pointer;
     }
     .rc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     @media (max-width: 1024px) { .rc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 600px) { .rc-grid { grid-template-columns: 1fr; } }
     .rc-card {
-      background: var(--soft); border: 1px solid var(--border); border-radius: 11px;
-      padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px;
+      background: var(--paper); border: 1px solid var(--border); border-radius: 13px;
+      padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px;
     }
-    .empty { padding: 28px 16px; text-align: center; color: var(--muted); font-size: 13.5px; }
+    .empty { padding: 26px 14px; text-align: center; color: var(--muted); font-size: 13px; }
     .footer { text-align: center; font-size: 12px; color: var(--muted); }
+
+    @media (max-width: 760px) {
+      .hud-tl { display: none; }
+      .map-search { width: 155px; }
+      .map-search:focus { width: 185px; }
+      .inspector { top: auto; left: 10px; right: 10px; bottom: 68px; width: auto; max-width: none; height: 55%; transform: translateY(110%); }
+      .inspector.open { transform: translateY(0); }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <!-- Clean 1-row Top Bar -->
-    <div class="card">
-      <div class="row">
-        <div>
-          <div class="grp">
-            <h1>📋 生产路径时间线大表 · <span id="chain-name"></span></h1>
-            <span id="sync-badge" class="badge warn" style="display:none;cursor:pointer;"></span>
-          </div>
-          <div class="sub" id="header-sub"></div>
-        </div>
-        <div class="grp">
-          <select id="chain-select" class="sel" style="display:none;" onchange="onChainChange()"></select>
-          <a class="btn" href="./index.html">📊 情绪看板</a>
-          <span class="btn primary">📋 生产路径大表</span>
-          <button class="btn" type="button" onclick="toggleTheme()">🌓</button>
-        </div>
+  <div class="page">
+    <!-- Minimal Editorial Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">🧭</span>
+        <span>Event Radar</span>
+        <span id="sync-badge" class="badge warn" style="display:none;cursor:pointer;"></span>
       </div>
-    </div>
+      <div class="grp">
+        <select id="chain-select" class="sel" style="display:none;" onchange="onChainChange()"></select>
+        <a class="nav-btn" href="./index.html">📊 情绪看板</a>
+        <span class="nav-btn primary">🧭 生产路径节点图</span>
+        <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色星图">🌓</button>
+      </div>
+    </header>
 
-    <!-- Zone 1: Minimal Clean Top Timeline -->
-    <div class="card">
+    <!-- Editorial Hero Headline -->
+    <section class="hero-head">
+      <h1 class="hero-title">同一源头，不同工艺。<span class="accent">价格与冲击从未同步。</span></h1>
+      <div class="hero-sub">
+        <span id="header-sub"></span>
+        <span class="hero-chip">🧭 申万2021一级行业 · 严格 PIT</span>
+      </div>
+    </section>
+
+    <!-- Compact Integrated Timeline Scrubber -->
+    <section class="tl-bar">
       <div class="row">
-        <div class="grp">
-          <h2>🕒 时间轴回放（UTC+8）</h2>
-          <span id="pit-label" class="badge info mono"></span>
-        </div>
         <div class="grp">
           <div class="seg">
             <button id="gran-daily" type="button" onclick="setGran('daily')">按日</button>
@@ -937,68 +1033,120 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button id="win-frame" type="button" onclick="setWin('frame')">仅看当期</button>
             <button id="win-all" type="button" onclick="setWin('all')">累计至当期</button>
           </div>
-          <button id="play-btn" class="btn" type="button" onclick="togglePlay()">▶ 回放</button>
+          <button id="play-btn" class="nav-btn" type="button" onclick="togglePlay()">▶ 回放</button>
+        </div>
+        <div id="tl-dots" class="tl-dots"></div>
+        <div class="grp">
+          <span id="pit-summary" class="badge warm"></span>
+          <button id="company-btn" class="nav-btn" type="button" onclick="toggleCompanyNoise()">含个股公告</button>
         </div>
       </div>
-      <div id="tl-strip" class="tl-strip"></div>
-      <div class="tl-slider-row">
-        <span id="tl-start" class="mono muted" style="font-size:12px;"></span>
+      <div class="tl-slider-wrap">
+        <span id="tl-start" class="mono muted" style="font-size:11.5px;"></span>
         <input id="tl-slider" type="range" min="0" max="0" value="0" oninput="onSlider()" />
-        <span id="tl-end" class="mono muted" style="font-size:12px;"></span>
+        <span id="tl-end" class="mono muted" style="font-size:11.5px;"></span>
       </div>
-      <div id="summary-bar" class="summary-bar"></div>
-    </div>
+    </section>
 
-    <!-- Zone 2: Horizontal 5-Stage Visual Production Path Flow -->
-    <div class="card">
-      <div class="row">
-        <div>
-          <h2>🧭 全链一眼总览（从左到右：源头 → 工艺路线 → 塑胶现货 → 加工 → 终端）</h2>
-          <div class="sub">悬停或点击任意环节，立即高亮它的上游来源（橙色）与下游去向（绿色），并在下方大表直接展开细则</div>
+    <!-- Centerpiece Interactive Node Map -->
+    <section class="map-shell" id="map-shell">
+      <div class="hud-tl">
+        <div class="hud-pill">
+          <span><span class="legend-dot" style="background:var(--bear);"></span> 供给冲击/风险</span>
+          <span><span class="legend-dot" style="background:var(--bull);"></span> 走强/政策利好</span>
+          <span><span class="legend-dot" style="background:var(--warn);"></span> 累库/分歧</span>
+          <span><span class="legend-dot" style="background:var(--orb-anchor);"></span> 宏观锚</span>
         </div>
-        <div class="grp" style="font-size:12px;color:var(--muted);">
-          <span class="badge warn">橙框 = 上游来源</span>
-          <span class="badge bull">绿框 = 下游传导</span>
-          <button id="clear-sel-btn" class="btn" style="display:none;" type="button" onclick="selectNode(null)">清除选中</button>
+        <div class="hud-pill muted">可拖拽任意节点 · 滚轮缩放 · 点击节点看明细</div>
+      </div>
+
+      <div class="hud-tr">
+        <input id="search-box" class="map-search" type="search" placeholder="🔍 搜索节点、树脂或新闻..." oninput="onSearch()" />
+        <div class="zoom-grp">
+          <button class="zoom-btn" type="button" onclick="zoomBy(1.18)" title="放大">+</button>
+          <button class="zoom-btn" type="button" onclick="zoomBy(0.85)" title="缩小">−</button>
+          <button class="zoom-btn" type="button" onclick="resetView()" title="视野复位">⌖</button>
+          <button class="zoom-btn" type="button" onclick="resetPositions()" title="重置拖拽排版">↺</button>
         </div>
       </div>
-      <div id="pipeline-grid" class="pipeline-grid" onmouseleave="setHover(null)"></div>
-    </div>
 
-    <!-- Zone 3: Calm 5-Column Master Summary Table (Inline Accordion Expansion, NO Sidebar!) -->
-    <div class="card" id="master-card">
+      <svg id="node-map" viewBox="0 -48 1360 778" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <pattern id="topo-dots" width="8" height="8" patternUnits="userSpaceOnUse">
+            <circle cx="3" cy="3" r="1.2" fill="var(--dot-color)" />
+          </pattern>
+          <filter id="pill-shadow" x="-18%" y="-25%" width="136%" height="165%">
+            <feDropShadow dx="0" dy="2.5" stdDeviation="3.5" flood-color="#1a1814" flood-opacity="0.10" />
+          </filter>
+          <marker id="arr-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--edge-up)" />
+          </marker>
+          <marker id="arr-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--edge-down)" />
+          </marker>
+          <marker id="arr-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+            <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--edge-active)" />
+          </marker>
+        </defs>
+        <g id="viewport">
+          <g id="islands-layer"></g>
+          <g id="edges-layer"></g>
+          <g id="lags-layer"></g>
+          <g id="nodes-layer"></g>
+        </g>
+      </svg>
+
+      <!-- Floating Editorial Inspector Panel -->
+      <aside id="inspector-panel" class="inspector" aria-label="节点细则">
+        <div class="insp-head">
+          <div>
+            <div class="grp" style="gap:6px;">
+              <h2 id="insp-title" style="font-size:16px;"></h2>
+              <span id="insp-status" class="badge"></span>
+            </div>
+            <div id="insp-sub" class="sub"></div>
+          </div>
+          <button class="insp-close" type="button" onclick="selectNode(null)" title="关闭 (Esc)">✕</button>
+        </div>
+        <div id="insp-body" class="insp-body"></div>
+      </aside>
+
+      <!-- Floating Bottom Route Switcher Dock -->
+      <div class="route-dock-wrap">
+        <div id="route-dock" class="route-dock"></div>
+      </div>
+    </section>
+
+    <!-- Synchronized Editorial Master Table -->
+    <section class="section-card" id="master-card">
       <div class="row">
         <div>
           <h2>📊 生产路径统计总表</h2>
           <div id="route-desc" class="sub"></div>
         </div>
         <div class="grp">
-          <input id="search-box" class="search-box" type="search" placeholder="🔍 搜索环节、树脂或关键词..." oninput="onSearch()" />
-          <button id="only-active-btn" class="btn" type="button" onclick="toggleOnlyActive()">仅看有动态</button>
-          <button id="company-btn" class="btn" type="button" onclick="toggleCompanyNoise()">含个股公告</button>
-          <button class="btn" type="button" onclick="exportCsv()">⬇ 导出 CSV</button>
+          <button id="only-active-btn" class="nav-btn" type="button" onclick="toggleOnlyActive()">仅看有动态</button>
+          <button class="nav-btn" type="button" onclick="exportCsv()">⬇ 导出 CSV</button>
         </div>
       </div>
-      <div id="route-tabs" class="route-tabs"></div>
-
       <div class="tbl-wrap">
         <table class="tbl">
           <thead>
             <tr>
-              <th style="width:210px;">生产环节 / 申万行业</th>
-              <th style="width:140px;">当前信号</th>
-              <th style="width:130px;">关键数字</th>
+              <th style="width:205px;">生产环节 / 申万行业</th>
+              <th style="width:138px;">当前信号</th>
+              <th style="width:135px;">关键数字</th>
               <th style="width:155px;">行业动态 / 上游传导</th>
-              <th>最新宏观与行业一句话（点击行展开细则）</th>
+              <th>最新宏观与行业一句话（点击行联动节点图）</th>
             </tr>
           </thead>
           <tbody id="master-tbody"></tbody>
         </table>
       </div>
-    </div>
+    </section>
 
-    <!-- Zone 4: Bottom Clean Stream & 4-Route Comparison -->
-    <div class="card">
+    <!-- Bottom Stream & 4-Route Comparison -->
+    <section class="section-card">
       <div class="row" style="margin-bottom:12px;">
         <div class="seg">
           <button id="tab-stream" type="button" onclick="setTab('stream')">🌊 宏观与行业时间流水</button>
@@ -1007,27 +1155,38 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div id="bottom-meta" class="muted" style="font-size:12.5px;"></div>
       </div>
       <div id="bottom-body"></div>
-    </div>
+    </section>
 
-    <div class="footer" id="footer-meta"></div>
+    <div class="footer">Event Radar · 零外部 CDN · 严格 PIT 不可变 JSONL 派生 · 重宏观与申万一级行业</div>
   </div>
 
   <script>
     const BUNDLE = __TRACKER_BUNDLE_DATA__;
-    const REL_ZH = {
-      cost_push: "成本推动", substitute_benefit: "路线替代",
-      profit_lift: "盈利直连", demand_pull: "需求拉动", logistics: "航运物流"
-    };
-    const CONF_ZH = { official: "官宣", media_reported: "媒体", rumor_or_commentary: "传闻" };
     const SCOPE_ZH = { macro: "宏观", industry: "行业", company: "个股" };
+    const CONF_ZH = { official: "官宣", media_reported: "媒体", rumor_or_commentary: "传闻" };
+    const ROUTE_ICONS = { all: "🌐", pp: "🧪", pe: "🛍️", abs_pc: "🧊", pvc: "🏗️", eva_pta: "☀️", routes_compare: "⚔️" };
+
+    const PRESET_POS = {
+      brent_crude: [145, 162], vlcc_shipping: [210, 295], us_ngl_ethane: [140, 428], thermal_coal: [200, 550],
+      cnooc: [392, 108], oil_refining: [452, 210], pdh_propane: [368, 308], ethane_cracker: [456, 405], cto_coal_chem: [374, 502], shenhua: [446, 588],
+      spot_pta: [678, 112], spot_abs: [766, 188], spot_pp: [646, 276], spot_pe: [762, 362], spot_eva: [648, 452], spot_pc_mdi: [768, 530], spot_pvc: [656, 596],
+      tongkun: [974, 148], kingfa: [946, 286], dongguan_molding: [1018, 414], first_eva: [956, 548],
+      packaging_textile: [1208, 155], appliances: [1242, 294], auto_ev: [1192, 428], solar_install: [1234, 556]
+    };
+
+    const STAGE_ISLANDS = [
+      { stage: 0, x: 165, y: 66, d: "M 55 112 C 62 72, 175 68, 244 102 C 282 128, 284 265, 272 385 C 266 495, 270 595, 198 614 C 115 628, 52 575, 48 475 C 44 360, 46 215, 55 112 Z" },
+      { stage: 1, x: 410, y: 54, d: "M 308 88 C 335 52, 475 55, 514 96 C 538 145, 532 295, 524 445 C 520 555, 502 628, 412 630 C 330 632, 298 565, 298 460 C 296 320, 290 150, 308 88 Z" },
+      { stage: 2, x: 705, y: 48, d: "M 575 74 C 618 46, 792 48, 836 92 C 862 155, 858 310, 846 472 C 838 585, 804 642, 696 644 C 602 646, 566 588, 566 476 C 566 320, 554 132, 575 74 Z" },
+      { stage: 3, x: 978, y: 74, d: "M 885 118 C 912 76, 1044 78, 1078 122 C 1102 182, 1098 335, 1084 475 C 1076 565, 1046 616, 972 614 C 902 612, 872 548, 874 442 C 876 312, 868 176, 885 118 Z" },
+      { stage: 4, x: 1218, y: 80, d: "M 1130 122 C 1162 82, 1286 86, 1316 135 C 1336 205, 1330 365, 1318 492 C 1310 578, 1278 622, 1208 618 C 1142 614, 1114 552, 1118 446 C 1122 315, 1112 185, 1130 122 Z" }
+    ];
 
     const state = {
       chainIdx: 0,
       gran: "session",
       win: "all",
       frameIdx: 0,
-      playing: false,
-      timer: null,
       routeId: "all",
       search: "",
       onlyActive: false,
@@ -1035,172 +1194,181 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       selectedId: null,
       hoverId: null,
       tab: "stream",
-      comp: null
+      playing: false,
+      timer: null,
+      comp: null,
+      pos: {},
+      view: { x: 0, y: 0, k: 1 },
+      drag: null,
     };
 
-    const esc = s => String(s == null ? "" : s)
-      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
-    const safeUrl = u => /^https?:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "#";
+    const esc = s => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    const safeUrl = u => { const s = String(u || "").trim(); return (s.startsWith("http://") || s.startsWith("https://")) ? s : "#"; };
     const curChain = () => BUNDLE.chains[state.chainIdx] || BUNDLE.chains[0];
     const curFrames = () => {
       const c = curChain();
       return (state.gran === "session" && c.session_frames && c.session_frames.length) ? c.session_frames : (c.daily_frames || []);
     };
 
+    function visualWidth(str) {
+      let w = 0;
+      for (const ch of String(str || "")) w += /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(ch) ? 12.2 : 7.0;
+      return w;
+    }
+
+    function pickCleanPillMetric(metrics) {
+      for (const raw of (metrics || [])) {
+        const m = String(raw || "").trim();
+        if (!m || m.length > 9) continue;
+        if (/(死亡|受伤|袭击|类|日|艘|条|省|处)/.test(m)) continue;
+        if (/[%桶吨亿万元套\d\.]/.test(m)) return m;
+      }
+      return "";
+    }
+
+    function computeDefaultPositions(chain) {
+      const pos = {};
+      const byStage = {};
+      for (const n of chain.nodes) {
+        if (PRESET_POS[n.id]) {
+          pos[n.id] = { x: PRESET_POS[n.id][0], y: PRESET_POS[n.id][1] };
+        } else {
+          (byStage[n.stage] = byStage[n.stage] || []).push(n);
+        }
+      }
+      const stageXs = [165, 412, 706, 976, 1218];
+      for (const [sIdx, list] of Object.entries(byStage)) {
+        const bx = stageXs[Number(sIdx)] || (160 + Number(sIdx) * 260);
+        const step = Math.max(82, Math.min(130, 500 / Math.max(1, list.length)));
+        const startY = 340 - ((list.length - 1) * step) / 2;
+        list.forEach((n, i) => {
+          pos[n.id] = { x: bx + (i % 2 === 0 ? -36 : 36), y: startY + i * step };
+        });
+      }
+      return pos;
+    }
+
     function initChain() {
       const c = curChain();
+      const sel = document.getElementById("chain-select");
+      if (BUNDLE.chains.length > 1) {
+        sel.style.display = "inline-flex";
+        sel.innerHTML = BUNDLE.chains.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join("");
+        sel.value = String(state.chainIdx);
+      } else {
+        sel.style.display = "none";
+      }
       const dLen = (c.daily_frames || []).length;
       const sLen = (c.session_frames || []).length;
       state.gran = (dLen <= 3 && sLen >= 2) ? "session" : "daily";
-      state.win = "all";
       state.frameIdx = Math.max(0, curFrames().length - 1);
-      state.routeId = c.default_route || "all";
+      state.routeId = "all";
       state.selectedId = null;
+      state.hoverId = null;
+      state.pos = computeDefaultPositions(c);
+      state.view = { x: 0, y: 0, k: 1 };
     }
 
-    function pickMainStatus(st) {
-      const sc = st.sigs;
-      if (st.events.length === 0) {
-        if (st.upFlows.length > 0) return { label: "⏳ 上游传导中", cls: "warn", short: "待传导" };
-        return { label: "平稳", cls: "", short: "平稳" };
+    function pickStatus(evs, upFlows) {
+      if (!evs.length) {
+        if (upFlows.length) {
+          return { label: `待传导 · ${upFlows[0].edge.lag_days || "滞后"}`, shortTag: `待传导 ${upFlows[0].edge.lag_days || ""}`, cls: "info", orb: "var(--orb-quiet)", ring: "wait" };
+        }
+        return { label: "平稳无异动", shortTag: "", cls: "", orb: "var(--orb-quiet)", ring: "none" };
       }
-      if (sc.supply_tight && sc.risk) return { label: "⚠️ 供给冲击", cls: "bear", short: "供给冲击" };
-      if (sc.price_up && !sc.price_down) return { label: "📈 价格走强", cls: "bull", short: "价格走强" };
-      if (sc.price_up && sc.price_down) return { label: "📊 现货波动", cls: "warn", short: "现货波动" };
-      if (sc.price_down) return { label: "📉 价格承压", cls: "bear", short: "价格承压" };
-      if (sc.supply_tight) return { label: "🏭 供给收紧", cls: "warn", short: "供给收紧" };
-      if (sc.inventory_draw) return { label: "📦 库存去化", cls: "bull", short: "库存去化" };
-      if (sc.inventory_build) return { label: "📦 库存累增", cls: "bear", short: "库存累增" };
-      if (sc.supply_loose) return { label: "🏭 供应宽松", cls: "info", short: "供应宽松" };
-      if (sc.policy_geo) return { label: "🏛️ 政策/地缘", cls: "info", short: "政策地缘" };
-      if (sc.price_quote) return { label: "🏷️ 报价更新", cls: "info", short: "报价更新" };
-      if (sc.risk) return { label: "⚠️ 风险提示", cls: "bear", short: "风险提示" };
-      return { label: "● 行业跟踪", cls: "info", short: "有动态" };
+      const c = {};
+      for (const e of evs) for (const t of e.signal_tags) c[t] = (c[t] || 0) + 1;
+      if (c.risk) return { label: "风险 / 中断", shortTag: "风险冲击", cls: "bear", orb: "var(--bear)", ring: "pulse" };
+      if (c.price_up && c.price_down) return { label: "现货博弈波动", shortTag: "现货波动", cls: "warn", orb: "var(--warn)", ring: "pulse" };
+      if ((c.price_up || 0) > (c.price_down || 0)) return { label: "价格走强", shortTag: "走强", cls: "bull", orb: "var(--bull)", ring: "pulse" };
+      if ((c.price_down || 0) > (c.price_up || 0)) return { label: "价格承压", shortTag: "承压", cls: "bear", orb: "var(--bear)", ring: "pulse" };
+      if (c.supply_tight) return { label: "供给冲击", shortTag: "供给收紧", cls: "bear", orb: "var(--bear)", ring: "pulse" };
+      if (c.supply_loose) return { label: "供给宽松", shortTag: "宽松", cls: "bull", orb: "var(--bull)", ring: "soft" };
+      if (c.inventory_draw) return { label: "持续去库", shortTag: "去库", cls: "bull", orb: "var(--bull)", ring: "soft" };
+      if (c.inventory_build) return { label: "库存累积", shortTag: "累库", cls: "warn", orb: "var(--warn)", ring: "soft" };
+      if (c.policy_geo) return { label: "政策 / 地缘", shortTag: "政策催化", cls: "bull", orb: "var(--bull)", ring: "soft" };
+      return { label: `行业动态 (${evs.length})`, shortTag: "行业动态", cls: "info", orb: "var(--orb-anchor)", ring: "soft" };
     }
 
-    function compute() {
-      const c = curChain();
+    function computeState() {
+      const chain = curChain();
       const frames = curFrames();
-      const idx = Math.max(0, Math.min(state.frameIdx, Math.max(0, frames.length - 1)));
+      const idx = Math.max(0, Math.min(state.frameIdx, frames.length - 1));
       const frame = frames[idx] || null;
-      const stageMap = Object.fromEntries(c.stages.map(s => [s.index, s]));
-      const nodeMap = Object.fromEntries(c.nodes.map(n => [n.id, n]));
+      const inRange = chain.events.filter(ev => {
+        if (!frame) return true;
+        if (state.win === "frame") return state.gran === "session" ? ev.bucket_id === frame.id : ev.date === frame.date;
+        return ev.captured_at <= frame.end_at;
+      });
+      const routineHidden = inRange.filter(ev => ev.is_company_routine && !state.includeCompany).length;
+      const events = inRange.filter(ev => state.includeCompany || !ev.is_company_routine).sort((a, b) => b.captured_at.localeCompare(a.captured_at));
 
-      const allWinEvents = [];
-      let routineHidden = 0;
-      for (const ev of c.events) {
-        if (frame && ev.captured_at > frame.end_at) continue;
-        if (frame && state.win === "frame") {
-          const matchFrame = state.gran === "session" ? ev.bucket_id === frame.id : ev.date === frame.id;
-          if (!matchFrame) continue;
-        }
-        if (!state.includeCompany && ev.is_company_routine) {
-          routineHidden += 1;
-          continue;
-        }
-        allWinEvents.push(ev);
-      }
-      allWinEvents.sort((a, b) => b.captured_at.localeCompare(a.captured_at));
-
+      const stageMap = Object.fromEntries(chain.stages.map(s => [s.index, s]));
+      const nodeMap = Object.fromEntries(chain.nodes.map(n => [n.id, n]));
       const byNode = {};
-      for (const n of c.nodes) {
-        byNode[n.id] = {
-          node: n, stage: stageMap[n.stage] || { name: "", short_name: "", color: "#64748b" },
-          events: [], sigs: {}, metrics: [], heat: 0, upFlows: [], downFlows: []
-        };
-      }
-      for (const ev of allWinEvents) {
+      for (const n of chain.nodes) byNode[n.id] = { node: n, stage: stageMap[n.stage], events: [], metrics: [], heat: 0, upFlows: [] };
+
+      for (const ev of events) {
+        const w = ev.impact_scope === "macro" ? 1.4 : (ev.impact_scope === "industry" ? 1.25 : 0.25);
         for (const nid of ev.matched_nodes) {
-          const st = byNode[nid];
-          if (!st) continue;
-          st.events.push(ev);
-          st.heat += ev.importance || 10;
-          for (const t of ev.signal_tags) st.sigs[t] = (st.sigs[t] || 0) + 1;
+          if (!byNode[nid]) continue;
+          byNode[nid].events.push(ev);
+          byNode[nid].heat += w;
           for (const m of ev.metrics) {
-            if (st.metrics.length < 2 && !st.metrics.includes(m)) st.metrics.push(m);
+            if (!byNode[nid].metrics.includes(m) && byNode[nid].metrics.length < 2) byNode[nid].metrics.push(m);
           }
         }
       }
-
-      for (const e of c.edges) {
-        const s = byNode[e.source], t = byNode[e.target];
-        if (!s || !t) continue;
-        if (s.events.length > 0) {
-          t.upFlows.push({ edge: e, src: s, tgt: t });
-          s.downFlows.push({ edge: e, src: s, tgt: t });
-        }
+      for (const edge of chain.edges) {
+        const src = byNode[edge.source], dst = byNode[edge.target];
+        if (src && dst && src.events.length > 0) dst.upFlows.push({ edge, src });
       }
+      const sortedHeat = Object.values(byNode).filter(x => x.events.length > 0).sort((a, b) => b.heat - a.heat);
+      const topHeatIds = new Set(sortedHeat.slice(0, 3).map(x => x.node.id));
       for (const st of Object.values(byNode)) {
-        st.upFlows.sort((a, b) => (b.src.heat * b.edge.coupling) - (a.src.heat * a.edge.coupling));
-        st.status = pickMainStatus(st);
+        st.upFlows.sort((a, b) => b.src.heat - a.src.heat);
+        st.status = pickStatus(st.events, st.upFlows);
+        st.isHot = topHeatIds.has(st.node.id);
       }
-
-      state.comp = { chain: c, frames, frame, idx, stageMap, nodeMap, events: allWinEvents, routineHidden, byNode };
+      return { chain, frames, idx, frame, events, routineHidden, nodeMap, byNode, topNode: sortedHeat[0] || null };
     }
 
-    function renderAll() {
-      compute();
-      const { chain, frames, frame, idx, events, routineHidden, byNode } = state.comp;
-
-      // Header
-      document.getElementById("chain-name").textContent = chain.short_name || chain.name;
-      document.getElementById("header-sub").textContent =
-        `聚焦宏观与全行业供需/价格/库存传导（单只个股日常杂讯默认降权折叠）｜ 参考：${chain.reference_market}`;
-      const cSel = document.getElementById("chain-select");
-      if (BUNDLE.chains.length > 1) {
-        cSel.style.display = "inline-flex";
-        cSel.innerHTML = BUNDLE.chains.map((ch, i) => `<option value="${i}" ${i===state.chainIdx?"selected":""}>${esc(ch.short_name || ch.name)}</option>`).join("");
-      }
-      document.getElementById("footer-meta").textContent =
-        `Event Radar · 申万一级行业口径（SW 2021）· 零大模型纯规则派生 · 生成于 ${BUNDLE.generated_at}`;
-
-      // Timeline
-      document.getElementById("gran-daily").classList.toggle("active", state.gran === "daily");
-      document.getElementById("gran-session").classList.toggle("active", state.gran === "session");
-      document.getElementById("win-frame").classList.toggle("active", state.win === "frame");
-      document.getElementById("win-all").classList.toggle("active", state.win === "all");
-      document.getElementById("play-btn").textContent = state.playing ? "⏸ 暂停" : "▶ 回放";
-
-      const tlStrip = document.getElementById("tl-strip");
-      if (!frames.length) {
-        document.getElementById("pit-label").textContent = "暂无归档";
-        tlStrip.innerHTML = `<div class="empty">暂无归档数据</div>`;
-        document.getElementById("summary-bar").innerHTML = "";
-      } else {
-        document.getElementById("pit-label").textContent = `截至 ${frame.label}`;
-        tlStrip.innerHTML = frames.map((f, i) => {
-          const cnt = state.includeCompany ? f.count : f.core_count;
-          const isAct = i === idx;
-          const inWin = state.win === "all" ? i <= idx : i === idx;
-          return `<button type="button" class="tl-node ${isAct ? "active" : (inWin ? "in-win" : "")}" onclick="jumpFrame(${i})">
-            <span class="tl-num">${cnt}</span>
-            <span class="tl-lbl">${esc(f.short_label)}</span>
-          </button>`;
-        }).join("");
-        const sl = document.getElementById("tl-slider");
-        sl.max = String(Math.max(0, frames.length - 1));
-        sl.value = String(idx);
-        document.getElementById("tl-start").textContent = frames[0].short_label;
-        document.getElementById("tl-end").textContent = frames[frames.length - 1].short_label;
-
-        const allN = Object.values(byNode);
-        const activeN = allN.filter(x => x.events.length > 0).length;
-        const waitN = allN.filter(x => x.events.length === 0 && x.upFlows.length > 0).length;
-        const topN = [...allN].filter(x => x.events.length > 0).sort((a, b) => b.heat - a.heat)[0];
-        document.getElementById("summary-bar").innerHTML = `
-          <span>当前窗口：<b>${events.length} 条</b>宏观/行业动态 · 活跃环节 <b>${activeN}/${allN.length}</b> · 上游待传导 <b>${waitN}</b> 环节${topN ? ` · 最热：<b>${esc(topN.node.short_name)}</b>` : ""}</span>
-          ${routineHidden > 0 ? `<span class="muted">已静默折叠 <b>${routineHidden}</b> 条个股日常公告（如理财/董事会）</span>` : ""}
-        `;
-      }
-
-      renderPipeline();
-      renderTable();
-      renderBottom();
+    function applyViewportTransform() {
+      const vp = document.getElementById("viewport");
+      vp.setAttribute("transform", `translate(${state.view.x.toFixed(1)}, ${state.view.y.toFixed(1)}) scale(${state.view.k.toFixed(3)})`);
     }
 
-    function applyPipelineHighlight() {
+    function edgeCurve(p1, p2) {
+      const dx = p2.x - p1.x, dy = p2.y - p1.y;
+      const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+      const dist = Math.hypot(dx, dy) || 1;
+      const arch = Math.min(54, dist * 0.14) * (dy >= 0 ? -1 : 1);
+      const cx = mx - (dy / dist) * arch * 0.32;
+      const cy = my + (dx / dist) * arch * 0.45 - Math.min(26, dist * 0.06);
+      const lx = 0.25 * p1.x + 0.5 * cx + 0.25 * p2.x;
+      const ly = 0.25 * p1.y + 0.5 * cy + 0.25 * p2.y;
+      return { d: `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`, lx, ly };
+    }
+
+    function updateEdgeGeometry() {
       const { chain } = state.comp;
+      for (let i = 0; i < chain.edges.length; i++) {
+        const e = chain.edges[i];
+        const p1 = state.pos[e.source], p2 = state.pos[e.target];
+        if (!p1 || !p2) continue;
+        const c = edgeCurve(p1, p2);
+        const pel = document.getElementById("edge-" + i);
+        if (pel) pel.setAttribute("d", c.d);
+        const lel = document.getElementById("lag-" + i);
+        if (lel) lel.setAttribute("transform", `translate(${c.lx.toFixed(1)}, ${c.ly.toFixed(1)})`);
+      }
+    }
+
+    function applyGraphHighlight() {
+      const { chain, byNode } = state.comp;
       const focusId = state.hoverId || state.selectedId;
+      const q = state.search.trim().toLowerCase();
+      const inRoute = new Set(chain.nodes.filter(n => state.routeId === "all" || n.routes.includes(state.routeId)).map(n => n.id));
       const upSet = new Set(), downSet = new Set();
       if (focusId) {
         for (const e of chain.edges) {
@@ -1208,69 +1376,255 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (e.source === focusId) downSet.add(e.target);
         }
       }
-      document.getElementById("clear-sel-btn").style.display = state.selectedId ? "inline-flex" : "none";
-      const cards = document.querySelectorAll("#pipeline-grid .p-card[data-nid]");
-      for (const el of cards) {
+      const searchHits = new Set();
+      if (q) {
+        for (const n of chain.nodes) {
+          const st = byNode[n.id];
+          const hay = `${n.name} ${n.short_name} ${n.sw_sector} ${n.symbol} ${st.events.slice(0,5).map(e=>e.summary+" "+e.metrics.join(" ")).join(" ")}`.toLowerCase();
+          if (hay.includes(q)) searchHits.add(n.id);
+        }
+      }
+
+      for (const el of document.querySelectorAll("#nodes-layer .node-g")) {
         const id = el.getAttribute("data-nid");
+        const onRoute = inRoute.has(id);
         const isSel = state.selectedId === id;
-        const isUp = upSet.has(id);
-        const isDown = downSet.has(id);
-        const isDim = Boolean(focusId && focusId !== id && !isUp && !isDown);
+        const isFocus = focusId === id;
+        const isRel = upSet.has(id) || downSet.has(id);
+        const isSearchHit = searchHits.has(id);
+        const isGhost = !onRoute && !isFocus && !isRel;
+        let isDim = false;
+        if (focusId) isDim = !isFocus && !isRel;
+        else if (q) isDim = !isSearchHit;
         el.classList.toggle("selected", isSel);
-        el.classList.toggle("rel-up", isUp);
-        el.classList.toggle("rel-down", isDown);
-        el.classList.toggle("dimmed", isDim);
+        el.classList.toggle("ghost", isGhost);
+        el.classList.toggle("dimmed", !isGhost && isDim);
+        el.classList.toggle("search-hit", isSearchHit);
+      }
+
+      for (let i = 0; i < chain.edges.length; i++) {
+        const e = chain.edges[i];
+        const pel = document.getElementById("edge-" + i);
+        const lel = document.getElementById("lag-" + i);
+        if (!pel) continue;
+        const bothOnRoute = inRoute.has(e.source) && inRoute.has(e.target);
+        const srcActive = (byNode[e.source] && byNode[e.source].events.length > 0);
+        const isUp = focusId && e.target === focusId;
+        const isDown = focusId && e.source === focusId;
+
+        pel.classList.remove("animated", "dimmed");
+        if (isUp) {
+          pel.setAttribute("stroke", "var(--edge-up)");
+          pel.setAttribute("stroke-width", "2.6");
+          pel.setAttribute("stroke-dasharray", "6 5");
+          pel.setAttribute("opacity", "0.95");
+          pel.setAttribute("marker-end", "url(#arr-up)");
+          pel.classList.add("animated");
+          if (lel) lel.setAttribute("opacity", "1");
+        } else if (isDown) {
+          pel.setAttribute("stroke", "var(--edge-down)");
+          pel.setAttribute("stroke-width", "2.6");
+          pel.setAttribute("stroke-dasharray", "6 5");
+          pel.setAttribute("opacity", "0.95");
+          pel.setAttribute("marker-end", "url(#arr-down)");
+          pel.classList.add("animated");
+          if (lel) lel.setAttribute("opacity", "1");
+        } else if (focusId) {
+          pel.setAttribute("stroke", "var(--edge-idle)");
+          pel.setAttribute("stroke-width", "1");
+          pel.setAttribute("stroke-dasharray", "3 5");
+          pel.removeAttribute("marker-end");
+          pel.classList.add("dimmed");
+          if (lel) lel.setAttribute("opacity", "0");
+        } else if (state.routeId !== "all" && bothOnRoute) {
+          pel.setAttribute("stroke", srcActive ? "var(--edge-down)" : "var(--edge-active)");
+          pel.setAttribute("stroke-width", srcActive ? "2.3" : "1.7");
+          pel.setAttribute("stroke-dasharray", "6 5");
+          pel.setAttribute("opacity", srcActive ? "0.88" : "0.52");
+          pel.setAttribute("marker-end", srcActive ? "url(#arr-down)" : "url(#arr-active)");
+          if (srcActive) pel.classList.add("animated");
+          if (lel) lel.setAttribute("opacity", srcActive ? "0.92" : "0");
+        } else if (state.routeId === "all" && srcActive) {
+          pel.setAttribute("stroke", "var(--edge-active)");
+          pel.setAttribute("stroke-width", "1.8");
+          pel.setAttribute("stroke-dasharray", "5 5");
+          pel.setAttribute("opacity", "0.46");
+          pel.setAttribute("marker-end", "url(#arr-active)");
+          pel.classList.add("animated");
+          if (lel) lel.setAttribute("opacity", "0");
+        } else {
+          pel.setAttribute("stroke", "var(--edge-idle)");
+          pel.setAttribute("stroke-width", "1.1");
+          pel.setAttribute("stroke-dasharray", "3 5");
+          pel.setAttribute("opacity", state.routeId !== "all" ? "0.06" : "0.24");
+          pel.removeAttribute("marker-end");
+          if (lel) lel.setAttribute("opacity", "0");
+        }
       }
     }
 
-    function renderPipeline() {
+    function renderGraph() {
       const { chain, byNode } = state.comp;
-      const grid = document.getElementById("pipeline-grid");
-      grid.innerHTML = chain.stages.map(s => {
-        const nodes = chain.nodes.filter(n => n.stage === s.index && (state.routeId === "all" || n.routes.includes(state.routeId)));
-        const cardsHtml = nodes.length ? nodes.map(n => {
-          const st = byNode[n.id];
-          const isQuiet = st.events.length === 0 && st.upFlows.length === 0;
-          const statRight = st.metrics[0]
-            ? `<span class="p-stat" style="color:var(--warn);">${esc(st.metrics[0])}</span>`
-            : (st.events.length > 0
-              ? `<span class="p-stat" style="color:var(--accent);">${st.events.length}条</span>`
-              : `<span class="p-stat muted">${st.upFlows.length ? "⏳" : "·"}</span>`);
-          const gist = st.events[0]
-            ? st.events[0].summary
-            : (st.upFlows[0] ? `← ${st.upFlows[0].src.node.short_name} · ${st.upFlows[0].edge.lag_days}` : st.node.spot_ref);
-          return `<button type="button" data-nid="${esc(n.id)}"
-            class="p-card ${isQuiet ? "quiet" : ""}"
-            onmouseenter="setHover('${esc(n.id)}')" onmouseleave="setHover(null)"
-            onclick="selectNode('${esc(n.id)}', true)">
-            <div class="p-card-top">
-              <span class="p-name">${esc(n.short_name)}</span>
-              ${statRight}
-            </div>
-            <div class="p-gist">${esc(gist)}</div>
-          </button>`;
-        }).join("") : `<div class="muted" style="font-size:12px;padding:6px;">当前路线无此阶段环节</div>`;
 
-        return `<div class="stage-col">
-          <div class="stage-col-head">
-            <span class="grp" style="gap:6px;"><span class="stage-dot" style="background:${esc(s.color)};"></span>${esc(s.short_name || s.name)}</span>
-            <span class="muted mono" style="font-size:11px;">${nodes.length}</span>
-          </div>
-          ${cardsHtml}
-        </div>`;
+      const isl = document.getElementById("islands-layer");
+      isl.innerHTML = chain.stages.map((s, idx) => {
+        const geo = STAGE_ISLANDS[idx] || STAGE_ISLANDS[STAGE_ISLANDS.length - 1];
+        return `<g>
+          <path d="${geo.d}" fill="url(#topo-dots)" stroke="var(--island-stroke)" stroke-width="1" />
+          <text x="${geo.x}" y="${geo.y}" text-anchor="middle" class="stage-caption">0${idx + 1} · ${esc(s.short_name || s.name)}</text>
+        </g>`;
       }).join("");
-      applyPipelineHighlight();
+
+      const edgesEl = document.getElementById("edges-layer");
+      const lagsEl = document.getElementById("lags-layer");
+      let eHtml = "", lHtml = "";
+      for (let i = 0; i < chain.edges.length; i++) {
+        const e = chain.edges[i];
+        const p1 = state.pos[e.source], p2 = state.pos[e.target];
+        if (!p1 || !p2) continue;
+        const c = edgeCurve(p1, p2);
+        eHtml += `<path id="edge-${i}" class="edge-path" d="${c.d}" />`;
+        const lagText = e.lag_days || "";
+        const lw = Math.max(46, visualWidth(lagText) + 14);
+        lHtml += `<g id="lag-${i}" class="edge-lag-g" opacity="0" transform="translate(${c.lx.toFixed(1)}, ${c.ly.toFixed(1)})">
+          <rect x="${(-lw / 2).toFixed(1)}" y="-10" width="${lw.toFixed(1)}" height="20" rx="10" fill="var(--pill-bg)" stroke="var(--border-strong)" stroke-width="1" />
+          <text x="0" y="3.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-2)">${esc(lagText)}</text>
+        </g>`;
+      }
+      edgesEl.innerHTML = eHtml;
+      lagsEl.innerHTML = lHtml;
+
+      const nodesEl = document.getElementById("nodes-layer");
+      nodesEl.innerHTML = chain.nodes.map(n => {
+        const p = state.pos[n.id] || { x: 680, y: 340 };
+        const st = byNode[n.id];
+        const orbR = st.isHot ? 14 : (st.events.length > 0 ? 11.5 : 8.5);
+        const metricStr = pickCleanPillMetric(st.metrics) || (st.events.length > 0 ? `${st.events.length}条` : "");
+        const nameW = visualWidth(n.short_name);
+        const metW = metricStr ? visualWidth(metricStr) + 10 : 0;
+        const pillW = Math.max(76, 22 + nameW + metW + 10);
+        const pillY = -(orbR + 36);
+        const metColor = st.status.cls === "bear" ? "var(--bear)" : (st.status.cls === "bull" ? "var(--bull)" : "var(--accent)");
+        const showMicro = st.isHot || st.events.length >= 2 || (st.events.length === 0 && st.upFlows.length > 0 && st.node.stage === 3);
+        const microTxt = st.isHot
+          ? `${st.status.shortTag || "热点"} · ${st.events.length}条`
+          : (st.events.length >= 2 ? `${st.status.shortTag || "动态"} · ${st.events.length}条` : (st.status.shortTag || ""));
+
+        return `<g class="node-g" data-nid="${esc(n.id)}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})"
+          onmouseenter="setHover('${esc(n.id)}')" onmouseleave="setHover(null)">
+          ${st.status.ring === "pulse" || st.isHot ? `
+            <circle class="pulse-ring" cx="0" cy="0" r="${orbR + 10}" fill="${st.status.orb}" />
+            <circle cx="0" cy="0" r="${orbR + 6}" fill="${st.status.orb}" opacity="0.16" />
+          ` : (st.events.length > 0 ? `<circle cx="0" cy="0" r="${orbR + 5}" fill="${st.status.orb}" opacity="0.13" />` : "")}
+          ${st.isHot ? `<circle cx="0" cy="0" r="${orbR + 8.5}" fill="none" stroke="${st.status.orb}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.65" />` : ""}
+          <circle class="orb-rim" cx="0" cy="0" r="${orbR + 3.5}" fill="var(--orb-ring)" filter="url(#pill-shadow)" />
+          <circle cx="0" cy="0" r="${orbR}" fill="${st.status.orb}" />
+          ${st.events.length > 0 ? `<text x="0" y="3.5" text-anchor="middle" font-size="9.5" font-weight="800" font-family="var(--mono)" fill="#ffffff" pointer-events="none">${st.events.length}</text>` : ""}
+
+          <g transform="translate(0, ${pillY})">
+            <rect class="pill-rect" x="${(-pillW / 2).toFixed(1)}" y="0" width="${pillW.toFixed(1)}" height="26" rx="13"
+              fill="var(--pill-bg)" stroke="var(--pill-border)" stroke-width="1" filter="url(#pill-shadow)" />
+            <circle cx="${(-pillW / 2 + 11).toFixed(1)}" cy="13" r="3.6" fill="${st.status.orb}" />
+            <text x="${(-pillW / 2 + 20).toFixed(1)}" y="17" font-size="12" font-weight="700" fill="var(--text)">${esc(n.short_name)}</text>
+            ${metricStr ? `<text x="${(pillW / 2 - 9).toFixed(1)}" y="17" text-anchor="end" font-size="11.5" font-weight="800" font-family="var(--mono)" fill="${metColor}">${esc(metricStr)}</text>` : ""}
+          </g>
+
+          ${showMicro && microTxt ? `<text x="0" y="${orbR + 17}" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="0.03em" fill="${st.status.orb === "var(--orb-quiet)" ? "var(--muted)" : st.status.orb}">${esc(microTxt)}</text>` : ""}
+        </g>`;
+      }).join("");
+
+      applyViewportTransform();
+      applyGraphHighlight();
+      renderRouteDock();
+    }
+
+    function renderRouteDock() {
+      const { chain, byNode } = state.comp;
+      document.getElementById("route-dock").innerHTML = chain.routes.map(r => {
+        const nodes = chain.nodes.filter(n => r.id === "all" || n.routes.includes(r.id));
+        const seenEv = new Set();
+        for (const n of nodes) {
+          for (const ev of (byNode[n.id] ? byNode[n.id].events : [])) seenEv.add(ev.event_id);
+        }
+        const activeEvents = seenEv.size;
+        const topMetric = r.id === "pp" && byNode.spot_pp ? pickCleanPillMetric(byNode.spot_pp.metrics) : (activeEvents > 0 ? `${activeEvents}条` : "");
+        const isAct = r.id === state.routeId;
+        return `<button type="button" class="dock-item ${isAct ? "active" : ""}" onclick="setRoute('${esc(r.id)}')">
+          <span>${ROUTE_ICONS[r.id] || "•"}</span>
+          <span>${esc(r.short_name || r.name)}</span>
+          ${topMetric ? `<span class="dock-delta">${esc(topMetric)}</span>` : ""}
+        </button>`;
+      }).join("");
+    }
+
+    function renderInspector() {
+      const panel = document.getElementById("inspector-panel");
+      if (!state.selectedId || !state.comp.byNode[state.selectedId]) {
+        panel.classList.remove("open");
+        return;
+      }
+      const { chain, byNode } = state.comp;
+      const st = byNode[state.selectedId];
+      const n = st.node;
+      const ups = chain.edges.filter(e => e.target === n.id);
+      const downs = chain.edges.filter(e => e.source === n.id);
+
+      document.getElementById("insp-title").textContent = n.name;
+      const stEl = document.getElementById("insp-status");
+      stEl.className = `badge ${st.status.cls}`;
+      stEl.textContent = st.status.label;
+      document.getElementById("insp-sub").textContent = `${st.stage.short_name} · 申万${n.sw_sector || "行业"} · ${n.spot_ref} · ETF ${n.etf_symbol || "-"}`;
+
+      document.getElementById("insp-body").innerHTML = `
+        <div style="font-size:12.5px;color:var(--text-2);line-height:1.55;">${esc(n.role)}</div>
+        ${st.metrics.length ? `<div class="grp"><span class="muted" style="font-size:12px;">关键数字：</span>${st.metrics.map(m => `<span class="badge warm mono">${esc(m)}</span>`).join("")}</div>` : ""}
+        <div>
+          <div class="insp-sec-title">上游输入来源（点击跳转节点）</div>
+          <div class="jump-chips">
+            ${ups.length ? ups.map(e => {
+              const sSt = byNode[e.source];
+              return sSt ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.source)}')">← ${esc(sSt.node.short_name)} <span class="muted">${esc(e.lag_days)}</span></button>` : "";
+            }).join("") : `<span class="muted" style="font-size:12px;">本环节为全链起点锚</span>`}
+          </div>
+        </div>
+        <div>
+          <div class="insp-sec-title">下游传导去向（点击跳转节点）</div>
+          <div class="jump-chips">
+            ${downs.length ? downs.map(e => {
+              const tSt = byNode[e.target];
+              return tSt ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.target)}')">→ ${esc(tSt.node.short_name)} <span class="muted">${esc(e.lag_days)}</span></button>` : "";
+            }).join("") : `<span class="muted" style="font-size:12px;">本环节为终端需求出口</span>`}
+          </div>
+        </div>
+        <div>
+          <div class="row" style="margin-bottom:6px;">
+            <div class="insp-sec-title" style="margin:0;">本环节当期宏观与行业明细（${st.events.length} 条 · 严格 PIT）</div>
+            <span class="muted" style="font-size:11.5px;">${esc(n.inventory_cycle)}</span>
+          </div>
+          <div class="ev-timeline">
+            ${st.events.length ? st.events.slice(0, 20).map(ev => `
+              <div class="ev-card">
+                <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
+                <div class="ev-meta">
+                  <span class="mono">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span>
+                  <span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span>
+                  <span>${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span>
+                  ${ev.source_count > 1 ? `<span style="color:var(--accent-2);font-weight:700;">跨源×${ev.source_count}</span>` : ""}
+                  ${ev.metrics.length ? `<span class="mono" style="color:var(--accent);font-weight:700;">${esc(ev.metrics.join(" / "))}</span>` : ""}
+                  <span>${esc(ev.source)}</span>
+                </div>
+              </div>
+            `).join("") : `<div class="empty" style="padding:16px 8px;">当前时间窗暂无直接命中事件；可点击上方「上游输入」查看即将传导的源头催化。</div>`}
+          </div>
+        </div>
+      `;
+      panel.classList.add("open");
     }
 
     function renderTable() {
       const { chain, byNode } = state.comp;
       const rObj = chain.routes.find(r => r.id === state.routeId) || chain.routes[0];
       document.getElementById("route-desc").textContent = rObj ? rObj.desc : "";
-      document.getElementById("route-tabs").innerHTML = chain.routes.map(r => {
-        const cnt = chain.nodes.filter(n => r.id === "all" || n.routes.includes(r.id)).length;
-        return `<button type="button" class="r-pill ${r.id === state.routeId ? "active" : ""}" onclick="setRoute('${esc(r.id)}')">${esc(r.short_name || r.name)} (${cnt})</button>`;
-      }).join("");
-
       document.getElementById("only-active-btn").classList.toggle("on", state.onlyActive);
       document.getElementById("company-btn").classList.toggle("on", state.includeCompany);
       document.getElementById("company-btn").textContent = state.includeCompany ? "已含个股公告 ✓" : "含个股公告";
@@ -1289,7 +1643,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const tbody = document.getElementById("master-tbody");
       if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="5"><div class="empty">当前筛选条件下暂无环节，试试清空搜索或关闭「仅看有动态」。</div></td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5"><div class="empty">当前筛选条件下暂无环节。</div></td></tr>`;
         return;
       }
 
@@ -1327,61 +1681,24 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         </tr>`;
 
         if (isOpen) {
-          const ups = chain.edges.filter(e => e.target === n.id);
-          const downs = chain.edges.filter(e => e.source === n.id);
           html += `<tr class="exp-row"><td colspan="5">
             <div class="exp-grid">
               <div class="exp-box">
-                <div>
-                  <div class="exp-title">环节画像与成本/报价锚</div>
-                  <div style="font-weight:700;margin-top:4px;">${esc(n.name)}</div>
-                  <div class="sub">${esc(n.spot_ref)} · ${esc(n.symbol)}${n.etf_symbol ? ` · ETF ${esc(n.etf_symbol)}` : ""}</div>
-                  <div style="font-size:12.5px;color:var(--text-2);margin-top:6px;">${esc(n.role)}</div>
-                </div>
-                <div>
-                  <div class="exp-title" style="margin-bottom:5px;">上游输入（点击直达）</div>
-                  <div style="display:flex;flex-direction:column;gap:5px;">
-                    ${ups.length ? ups.map(e => {
-                      const sSt = byNode[e.source];
-                      return sSt ? `<button type="button" class="link-btn" onclick="event.stopPropagation();selectNode('${esc(e.source)}', true)">
-                        <span><b>← ${esc(sSt.node.short_name)}</b> <span class="muted">(${esc(e.lag_days)})</span></span>
-                        <span class="badge ${sSt.status.cls}">${sSt.events.length}条</span>
-                      </button>` : "";
-                    }).join("") : `<span class="muted" style="font-size:12px;">源头起点环节</span>`}
-                  </div>
-                </div>
-                <div>
-                  <div class="exp-title" style="margin-bottom:5px;">下游传导（点击直达）</div>
-                  <div style="display:flex;flex-direction:column;gap:5px;">
-                    ${downs.length ? downs.map(e => {
-                      const tSt = byNode[e.target];
-                      return tSt ? `<button type="button" class="link-btn" onclick="event.stopPropagation();selectNode('${esc(e.target)}', true)">
-                        <span><b>→ ${esc(tSt.node.short_name)}</b> <span class="muted">(${esc(e.lag_days)})</span></span>
-                        <span class="badge ${tSt.status.cls}">${tSt.events.length}条</span>
-                      </button>` : "";
-                    }).join("") : `<span class="muted" style="font-size:12px;">终端消费环节</span>`}
-                  </div>
-                </div>
-              </div>
-
-              <div class="exp-box">
                 <div class="row">
-                  <div class="exp-title">本环节当期宏观与行业明细（共 ${st.events.length} 条 · 严格 PIT）</div>
-                  <span class="muted" style="font-size:12px;">库存节奏：${esc(n.inventory_cycle)}</span>
+                  <strong style="font-size:13.5px;">${esc(n.name)}</strong>
+                  <button type="button" class="nav-btn" style="padding:4px 10px;font-size:11.5px;" onclick="event.stopPropagation();focusOnMap('${esc(n.id)}')">🧭 在节点图定位</button>
                 </div>
-                ${st.events.length ? st.events.slice(0, 20).map(ev => `
-                  <div class="ev-row">
+                <div class="sub">${esc(n.spot_ref)} · ${esc(n.symbol)} · ETF ${esc(n.etf_symbol || "-")}</div>
+                <div style="font-size:12.5px;color:var(--text-2);">${esc(n.role)}</div>
+              </div>
+              <div class="exp-box">
+                <div class="muted" style="font-size:12px;font-weight:700;">当期宏观与行业明细（${st.events.length} 条）</div>
+                ${st.events.length ? st.events.slice(0, 8).map(ev => `
+                  <div class="ev-card">
                     <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
-                    <div class="ev-sub">
-                      <span class="mono">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span>
-                      <span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span>
-                      <span>${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span>
-                      ${ev.source_count > 1 ? `<span>跨源×${ev.source_count}</span>` : ""}
-                      ${ev.metrics.length ? `<span class="big-num" style="font-size:12px;">${esc(ev.metrics.join(" / "))}</span>` : ""}
-                      <span>${esc(ev.source)}</span>
-                    </div>
+                    <div class="ev-meta"><span class="mono">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span><span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span><span>${esc(ev.source)}</span></div>
                   </div>
-                `).join("") : `<div class="empty" style="padding:18px 8px;">当前时间窗口暂无直接命中新闻；可关注左侧「上游输入」与滞后期。</div>`}
+                `).join("") : `<div class="muted" style="font-size:12.5px;">当前窗口暂无直接命中动态。</div>`}
               </div>
             </div>
           </td></tr>`;
@@ -1403,18 +1720,16 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
           const f = byNode[pr.feedstock_node], p = byNode[pr.process_node];
           const outs = (pr.output_nodes || []).map(id => byNode[id]).filter(Boolean);
           return `<div class="rc-card">
-            <div class="row"><strong>${esc(pr.name)}</strong><span class="badge info">${esc(pr.badge)}</span></div>
-            <div class="muted" style="font-size:12px;">${esc(pr.cost_formula_note)}</div>
-            <div style="font-size:12.5px;"><b>盈亏节点：</b>${esc(pr.breakeven_note)}</div>
-            <div style="display:flex;flex-direction:column;gap:5px;padding:8px;border-radius:8px;background:var(--card);border:1px solid var(--border);">
-              ${f ? `<button type="button" class="link-btn" onclick="selectNode('${esc(f.node.id)}', true)"><span>原料：${esc(f.node.short_name)}</span><span class="badge ${f.status.cls}">${f.events.length}条</span></button>` : ""}
-              ${p ? `<button type="button" class="link-btn" onclick="selectNode('${esc(p.node.id)}', true)"><span>工艺：${esc(p.node.short_name)}</span><span class="badge ${p.status.cls}">${p.events.length}条</span></button>` : ""}
-              <div class="grp" style="gap:4px;margin-top:2px;">
-                ${outs.map(o => `<button type="button" class="node-chip" onclick="selectNode('${esc(o.node.id)}', true)">${esc(o.node.short_name)}(${o.events.length})</button>`).join("")}
-              </div>
+            <div class="row"><strong>${esc(pr.name)}</strong><span class="badge warm">${esc(pr.badge)}</span></div>
+            <div class="muted">${esc(pr.cost_formula_note)}</div>
+            <div><b>盈亏节点：</b>${esc(pr.breakeven_note)}</div>
+            <div class="jump-chips" style="padding-top:2px;">
+              ${f ? `<button type="button" class="jump-chip" onclick="focusOnMap('${esc(f.node.id)}')">原料：${esc(f.node.short_name)} (${f.events.length})</button>` : ""}
+              ${p ? `<button type="button" class="jump-chip" onclick="focusOnMap('${esc(p.node.id)}')">工艺：${esc(p.node.short_name)} (${p.events.length})</button>` : ""}
+              ${outs.map(o => `<button type="button" class="node-chip" onclick="focusOnMap('${esc(o.node.id)}')">${esc(o.node.short_name)}(${o.events.length})</button>`).join("")}
             </div>
-            <div style="font-size:12px;color:var(--bull);"><b>优势：</b>${esc(pr.strength)}</div>
-            <div style="font-size:12px;color:var(--bear);"><b>风险：</b>${esc(pr.vulnerability)}</div>
+            <div style="color:var(--bull);"><b>优势：</b>${esc(pr.strength)}</div>
+            <div style="color:var(--bear);"><b>风险：</b>${esc(pr.vulnerability)}</div>
           </div>`;
         }).join("")}</div>`;
         return;
@@ -1426,7 +1741,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (q && !`${ev.summary} ${ev.source} ${ev.metrics.join(" ")}`.toLowerCase().includes(q)) return false;
         return true;
       });
-      metaEl.textContent = `共 ${filtered.length} 条（按捕获时间倒序，点击蓝色环节标签可在总表展开）`;
+      metaEl.textContent = `共 ${filtered.length} 条（点击橙色节点标签立即在地图定位）`;
       if (!filtered.length) {
         body.innerHTML = `<div class="empty">当前窗口暂无宏观/行业流水记录。</div>`;
         return;
@@ -1439,10 +1754,10 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
               <span class="badge">${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span>
               <span class="badge">${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span>
               ${ev.source_count > 1 ? `<span class="badge info">跨源×${ev.source_count}</span>` : ""}
-              ${ev.metrics.map(m => `<span class="big-num" style="font-size:12.5px;">${esc(m)}</span>`).join("")}
+              ${ev.metrics.map(m => `<span class="big-num" style="font-size:12px;">${esc(m)}</span>`).join("")}
             </div>
             <div class="grp" style="gap:5px;">
-              ${ev.matched_nodes.map(id => nodeMap[id] ? `<button type="button" class="node-chip" onclick="selectNode('${esc(id)}', true)">${esc(nodeMap[id].short_name)}</button>` : "").join("")}
+              ${ev.matched_nodes.map(id => nodeMap[id] ? `<button type="button" class="node-chip" onclick="focusOnMap('${esc(id)}')">${esc(nodeMap[id].short_name)}</button>` : "").join("")}
             </div>
           </div>
           <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
@@ -1451,7 +1766,129 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       `).join("")}</div>`;
     }
 
-    // ---- Handlers ----
+    function renderAll() {
+      state.comp = computeState();
+      const { chain, frames, idx, frame, events, routineHidden, byNode } = state.comp;
+      document.getElementById("header-sub").textContent = `${chain.name} · ${chain.nodes.length} 个生产环节 · ${chain.edges.length} 条含滞后期传导边 · 生成于 ${BUNDLE.generated_at.slice(0, 16).replace("T"," ")}`;
+      document.getElementById("gran-daily").classList.toggle("active", state.gran === "daily");
+      document.getElementById("gran-session").classList.toggle("active", state.gran === "session");
+      document.getElementById("win-frame").classList.toggle("active", state.win === "frame");
+      document.getElementById("win-all").classList.toggle("active", state.win === "all");
+      document.getElementById("play-btn").textContent = state.playing ? "⏸ 暂停" : "▶ 回放";
+
+      if (frame) {
+        const activeN = Object.values(byNode).filter(x => x.events.length > 0).length;
+        document.getElementById("pit-summary").textContent = `${events.length} 条动态 · 活跃 ${activeN}/${chain.nodes.length}${routineHidden > 0 ? ` · 已折叠 ${routineHidden} 条个股公告` : ""}`;
+        document.getElementById("tl-dots").innerHTML = frames.map((f, i) => {
+          const isCur = i === idx, inWin = state.win === "all" && i < idx;
+          const cnt = state.includeCompany ? f.count : f.core_count;
+          return `<button type="button" class="tl-pill ${isCur ? "active" : (inWin ? "in-win" : "")}" onclick="jumpFrame(${i})">
+            <span>${esc(f.short_label)}</span><span class="cnt">${cnt}</span>
+          </button>`;
+        }).join("");
+        const sl = document.getElementById("tl-slider");
+        sl.max = String(Math.max(0, frames.length - 1));
+        sl.value = String(idx);
+        document.getElementById("tl-start").textContent = frames[0].short_label;
+        document.getElementById("tl-end").textContent = frames[frames.length - 1].short_label;
+      } else {
+        document.getElementById("pit-summary").textContent = "暂无归档时间切片";
+        document.getElementById("tl-dots").innerHTML = "";
+      }
+
+      renderGraph();
+      renderInspector();
+      renderTable();
+      renderBottom();
+    }
+
+    function clientToSvg(clientX, clientY) {
+      const svg = document.getElementById("node-map");
+      let sx = 0, sy = 0;
+      const ctm = svg.getScreenCTM();
+      if (ctm && typeof DOMPoint !== "undefined") {
+        const pt = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
+        sx = pt.x; sy = pt.y;
+      } else {
+        const rect = svg.getBoundingClientRect();
+        sx = ((clientX - rect.left) / Math.max(1, rect.width)) * 1360;
+        sy = -48 + ((clientY - rect.top) / Math.max(1, rect.height)) * 778;
+      }
+      return { sx, sy, wx: (sx - state.view.x) / state.view.k, wy: (sy - state.view.y) / state.view.k };
+    }
+
+    function bindMapInteractions() {
+      const svg = document.getElementById("node-map");
+      svg.addEventListener("pointerdown", e => {
+        if (e.button !== 0) return;
+        const nodeG = e.target.closest(".node-g");
+        const pt = clientToSvg(e.clientX, e.clientY);
+        if (nodeG) {
+          const nid = nodeG.getAttribute("data-nid");
+          const p = state.pos[nid];
+          state.drag = { type: "node", nid, nodeG, startClientX: e.clientX, startClientY: e.clientY, offX: p.x - pt.wx, offY: p.y - pt.wy, moved: false };
+          nodeG.classList.add("dragging");
+          svg.setPointerCapture(e.pointerId);
+        } else {
+          state.drag = { type: "pan", startClientX: e.clientX, startClientY: e.clientY, startVx: state.view.x, startVy: state.view.y, startSx: pt.sx, startSy: pt.sy, moved: false };
+          svg.classList.add("panning");
+          svg.setPointerCapture(e.pointerId);
+        }
+      });
+
+      svg.addEventListener("pointermove", e => {
+        if (!state.drag) return;
+        const dist = Math.hypot(e.clientX - state.drag.startClientX, e.clientY - state.drag.startClientY);
+        if (dist > 5) state.drag.moved = true;
+        const pt = clientToSvg(e.clientX, e.clientY);
+        if (state.drag.type === "node" && state.drag.moved) {
+          const nx = Math.max(40, Math.min(1320, pt.wx + state.drag.offX));
+          const ny = Math.max(52, Math.min(648, pt.wy + state.drag.offY));
+          state.pos[state.drag.nid] = { x: nx, y: ny };
+          state.drag.nodeG.setAttribute("transform", `translate(${nx.toFixed(1)}, ${ny.toFixed(1)})`);
+          updateEdgeGeometry();
+        } else if (state.drag.type === "pan" && state.drag.moved) {
+          state.view.x = state.drag.startVx + (pt.sx - state.drag.startSx);
+          state.view.y = state.drag.startVy + (pt.sy - state.drag.startSy);
+          applyViewportTransform();
+        }
+      });
+
+      const finishDrag = e => {
+        if (!state.drag) return;
+        const d = state.drag;
+        state.drag = null;
+        svg.classList.remove("panning");
+        if (d.nodeG) d.nodeG.classList.remove("dragging");
+        try { svg.releasePointerCapture(e.pointerId); } catch (_) {}
+        if (!d.moved) {
+          if (d.type === "node") selectNode(state.selectedId === d.nid ? null : d.nid);
+          else if (d.type === "pan" && state.selectedId) selectNode(null);
+        }
+      };
+      svg.addEventListener("pointerup", finishDrag);
+      svg.addEventListener("pointercancel", finishDrag);
+
+      svg.addEventListener("wheel", e => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.91;
+        const pt = clientToSvg(e.clientX, e.clientY);
+        const nk = Math.max(0.55, Math.min(2.4, state.view.k * factor));
+        state.view.x = pt.sx - pt.wx * nk;
+        state.view.y = pt.sy - pt.wy * nk;
+        state.view.k = nk;
+        applyViewportTransform();
+      }, { passive: false });
+
+      svg.addEventListener("dblclick", e => {
+        if (!e.target.closest(".node-g")) resetView();
+      });
+
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape" && state.selectedId) selectNode(null);
+      });
+    }
+
     function stopPlay() { state.playing = false; if (state.timer) { clearInterval(state.timer); state.timer = null; } }
     function onChainChange() { stopPlay(); state.chainIdx = Number(document.getElementById("chain-select").value) || 0; initChain(); renderAll(); }
     function setGran(g) { stopPlay(); state.gran = g; state.frameIdx = Math.max(0, curFrames().length - 1); renderAll(); }
@@ -1468,26 +1905,36 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       state.timer = setInterval(() => {
         if (state.frameIdx >= curFrames().length - 1) { stopPlay(); renderAll(); return; }
         state.frameIdx += 1; renderAll();
-      }, 1100);
+      }, 1150);
     }
-    function setRoute(rid) { state.routeId = rid; renderAll(); }
-    function onSearch() { state.search = document.getElementById("search-box").value; renderTable(); renderBottom(); }
+    function setRoute(rid) { state.routeId = rid; renderRouteDock(); applyGraphHighlight(); renderTable(); renderBottom(); }
+    function onSearch() { state.search = document.getElementById("search-box").value; applyGraphHighlight(); renderTable(); renderBottom(); }
     function toggleOnlyActive() { state.onlyActive = !state.onlyActive; renderTable(); }
     function toggleCompanyNoise() { state.includeCompany = !state.includeCompany; renderAll(); }
-    function setHover(nid) { state.hoverId = nid; applyPipelineHighlight(); }
-    function toggleRow(nid) { state.selectedId = (state.selectedId === nid ? null : nid); applyPipelineHighlight(); renderTable(); }
-    function selectNode(nid, scrollToRow) {
+    function setHover(nid) { if (state.drag) return; state.hoverId = nid; applyGraphHighlight(); }
+    function selectNode(nid) {
       state.selectedId = nid;
-      if (nid && state.onlyActive && state.comp.byNode[nid] && state.comp.byNode[nid].events.length === 0) {
-        state.onlyActive = false;
-      }
-      applyPipelineHighlight();
+      if (nid && state.onlyActive && state.comp.byNode[nid] && state.comp.byNode[nid].events.length === 0) state.onlyActive = false;
+      applyGraphHighlight();
+      renderInspector();
       renderTable();
-      if (nid && scrollToRow) {
-        const el = document.getElementById("row-" + nid);
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
     }
+    function toggleRow(nid) { selectNode(state.selectedId === nid ? null : nid); }
+    function focusOnMap(nid) {
+      selectNode(nid);
+      document.getElementById("map-shell").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function zoomBy(factor) {
+      const cx = 680, cy = 340;
+      const wx = (cx - state.view.x) / state.view.k, wy = (cy - state.view.y) / state.view.k;
+      const nk = Math.max(0.55, Math.min(2.4, state.view.k * factor));
+      state.view.x = cx - wx * nk;
+      state.view.y = cy - wy * nk;
+      state.view.k = nk;
+      applyViewportTransform();
+    }
+    function resetView() { state.view = { x: 0, y: 0, k: 1 }; applyViewportTransform(); }
+    function resetPositions() { state.pos = computeDefaultPositions(curChain()); resetView(); renderGraph(); }
     function setTab(t) { state.tab = t; renderBottom(); }
     function toggleTheme() {
       const cur = document.documentElement.getAttribute("data-theme");
@@ -1529,6 +1976,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
     } catch (_) {}
 
     initChain();
+    bindMapInteractions();
     renderAll();
     setInterval(pollMeta, 180000);
   </script>
