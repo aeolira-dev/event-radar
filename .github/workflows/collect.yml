@@ -144,7 +144,7 @@ jobs:
         if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'collect' || steps.mode.outputs.run_mode == 'both')
         run: |
           DRY_FLAG=""
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
+          if [ "${{ inputs.dry_run }}" = "true" ] || [ "${{ github.event.client_payload.dry_run }}" = "true" ]; then
             DRY_FLAG="--dry-run"
           fi
           python3 -m event_radar collect \
@@ -185,7 +185,7 @@ jobs:
         if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
         run: |
           DRY_FLAG=""
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
+          if [ "${{ inputs.dry_run }}" = "true" ] || [ "${{ github.event.client_payload.dry_run }}" = "true" ]; then
             DRY_FLAG="--dry-run"
           fi
           python3 -m event_radar digest \

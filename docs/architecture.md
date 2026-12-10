@@ -190,7 +190,7 @@ flowchart LR
 
 ### 3.7 官方政策与大宗商品数据源扩展（`sources/gov_cn.py`）
 - **中外权威政策与能化源扩展**：纯标准库 `GovCnPolicyAdapter`（直连中国政府网官方 `ZUIXINZHENGCE.json` 与经济要闻 JSON），并覆盖欧洲央行（ECB）、日本央行（BOJ）、美国能源信息署（EIA）、东方财富全球宏观/商品专线、华尔街见闻大宗商品专线及中文政策/能化定向聚合，直接服务申万 `石油石化`、`基础化工`、`煤炭` 及 `宏观与全市场` 研究。
-- （注：早期试验性静态 Canvas 全景页面已正式下线移除，产业链追踪能力统一升级并收敛至下方 `3.8` 节的时间线 + 生产路径大表引擎。）
+- （注：早期试验性静态 Canvas 全景页面已正式下线移除，产业链追踪能力统一升级并收敛至下方 `3.8` 节的时间线 + 节点星图引擎。）
 
 ### 3.8 宏观全景与行业专题节点星图引擎（`path_tracker.py`、`quotes.py`、`rules/macro_map.toml`、`rules/tracker_*.toml`）
 - **默认纯宏观、底部通用分类切换架构（`tracker-bundle-v3`）**：
@@ -207,5 +207,10 @@ flowchart LR
   1. 顶部时间轴回放条（按日 / 按 A 股交易时段切片、仅看当期 / 累计至当期、一键回放、`含个股公告` 开关）；
   2. 全宽交互式 SVG 节点星图（通用点阵底图、影响权重发光圆点与白底胶囊、鼠标悬停即时弹出宏观参考价 + 高权重要闻浮卡 `#hover-card`、节点自由拖拽实时拉动贝塞尔弧线、滚轮缩放/平移、底部通用大类切换栏 `#view-dock`、`隐藏静默节点` 开关、点击节点右侧滑出详细传导与溯源抽屉 `#inspector-panel`）；
   3. 同步联动的影响权重统计总表（支持搜索、展开细则、一键回图定位、CSV 导出）与底部高权重要闻流 / 工艺路线对比区。
+
+### 3.9 零成本 Cloudflare Workers 精准定时调度器（`scripts/cf_worker_cron.js` & `workers/cron-dispatcher/wrangler.toml`）
+- **职责定位**：为规避 GitHub Actions 免费仓库原生 `schedule:` 延迟/丢包，提供零第三方依赖的 Cloudflare Workers 定时调度器，以 `*/15 * * * *` Cron Trigger 精准调用代码仓 `POST /repos/{owner}/{repo}/dispatches`（`repository_dispatch`）。
+- **智能时段节拍（`CADENCE_MODE = "smart"`，默认）**：在 Worker 内部按 `UTC+08:00` 判定：每日 `08:25–08:35` 与 `20:25–20:35` 固定触发 `both`（`morning`/`evening` 简报）；工作日 A 股盘中与晚间/美股半价时段每 15 分钟触发 `collect`；工作日 `16:00–17:59` 错峰每小时 1 次；周末每 30 分钟 1 次；可随时通过变量 `CADENCE_MODE = "every15m"` 切换为全天 15 分钟。
+- **零密钥泄漏与安全联调**：`wrangler.toml` 严禁硬编码个人仓库或密钥；Worker 暴露只读 `GET /health`（仅返回布尔配置状态与当前时段判定，绝不回显 `GITHUB_REPO`/`GITHUB_PAT`）及可选鉴权 `POST /trigger`（需设置 `TRIGGER_SECRET` 并使用常量时间比对，支持传 `dry_run: true` 联动 `collect.yml` 的 `client_payload.dry_run` 做静默端到端验证）。
 
 

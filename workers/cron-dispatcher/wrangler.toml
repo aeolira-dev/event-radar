@@ -1,0 +1,26 @@
+# Zero-cost Cloudflare Workers Cron dispatcher for Event Radar.
+#
+# Zero personal info or secrets are stored here. Inject runtime vars/secrets on deploy:
+#   1. Deploy Worker and bind your code repo:
+#        npx wrangler deploy --config workers/cron-dispatcher/wrangler.toml \
+#          --var GITHUB_REPO:<your-github-owner>/event-radar
+#   2. Upload encrypted Fine-grained GitHub PAT (`Contents: Read and write` on that code repo):
+#        npx wrangler secret put GITHUB_PAT --config workers/cron-dispatcher/wrangler.toml
+#   3. (Optional) Enable authenticated POST /trigger smoke test endpoint:
+#        npx wrangler secret put TRIGGER_SECRET --config workers/cron-dispatcher/wrangler.toml
+
+name = "event-radar-cron"
+main = "../../scripts/cf_worker_cron.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+# "smart" aligns with A-share trading sessions & DeepSeek off-peak hours;
+# switch to "every15m" for flat 15-minute runs 24/7.
+CADENCE_MODE = "smart"
+
+[observability]
+enabled = true
