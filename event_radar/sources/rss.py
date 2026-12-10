@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 from event_radar.models import (
+    UTC_PLUS_8,
     RawFeedItem,
     clean_text,
     normalize_timestamp_iso,
@@ -35,20 +36,25 @@ _DECISION_PRIORITY_KWS = (
     "decided to",
     "key ecb interest rate",
     "policy interest rate",
-    "monetary policy",
+)
+_ARTICLE_CONTAINER_RE = re.compile(
+    r'(?:<div[^>]+id=["\']article["\'][^>]*>|<article[^>]*>|<main[^>]*>)(.*)',
+    re.S | re.I,
 )
 
 
 def _extract_official_stub_excerpt(html_text: str) -> str:
     """Extract a concise (<=240 char) decision excerpt from an official central bank HTML release in memory."""
-    cleaned = _COMMENT_RE.sub(" ", _SCRIPT_STYLE_RE.sub(" ", html_text or ""))
+    raw = _COMMENT_RE.sub(" ", _SCRIPT_STYLE_RE.sub(" ", html_text or ""))
+    m = _ARTICLE_CONTAINER_RE.search(raw)
+    scoped = m.group(1) if m else raw
     candidates: list[str] = []
-    for raw_p in _P_TAG_RE.findall(cleaned):
+    for raw_p in _P_TAG_RE.findall(scoped):
         text = clean_text(html_lib.unescape(_HTML_TAG_RE.sub(" ", raw_p)))
         if len(text) < 45:
             continue
         low = text.lower()
-        if low.startswith(("for media inquiries", "for release at", "last update:")):
+        if low.startswith(("for media inquiries", "for release at", "last update:", "review of monetary policy")):
             continue
         if "share" in low[:20] and "federal open market committee" not in low:
             continue
@@ -193,7 +199,11 @@ class RssSourceAdapter(BaseSourceAdapter):
             if item.published_at:
                 try:
                     pub_dt = parse_iso_utc8(
-                        normalize_timestamp_iso(item.published_at, now_iso, lang=item.lang)
+                        normalize_timestamp_iso(
+                            item.published_at,
+                            now_iso,
+                            default_tz=UTC if item.lang == "en" else UTC_PLUS_8,
+                        )
                     )
                     if (now_utc - pub_dt.astimezone(UTC)).total_seconds() > 72 * 3600:
                         continue
@@ -216,6 +226,38 @@ class RssSourceAdapter(BaseSourceAdapter):
             except Exception:
                 continue
 
+    def _filter_max_age_hours(self, items: list[RawFeedItem]) -> list[RawFeedItem]:
+        max_age = self.config.extra.get("max_age_hours")
+        if not max_age:
+            return items
+        try:
+            limit_sec = float(max_age) * 3600.0
+        except (TypeError, ValueError):
+            return items
+        if limit_sec <= 0:
+            return items
+        now_utc = datetime.now(UTC)
+        now_iso = now_utc.isoformat()
+        kept: list[RawFeedItem] = []
+        for item in items:
+            if not item.published_at:
+                kept.append(item)
+                continue
+            try:
+                pub_dt = parse_iso_utc8(
+                    normalize_timestamp_iso(
+                        item.published_at,
+                        now_iso,
+                        default_tz=UTC if item.lang == "en" else UTC_PLUS_8,
+                    )
+                )
+                age_sec = (now_utc - pub_dt.astimezone(UTC)).total_seconds()
+                if age_sec <= limit_sec:
+                    kept.append(item)
+            except Exception:
+                kept.append(item)
+        return kept
+
     def fetch(self) -> list[RawFeedItem]:
         extra_headers: dict[str, str] = {
             "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"
@@ -237,5 +279,6 @@ class RssSourceAdapter(BaseSourceAdapter):
             origin_market=self.config.origin_market,
             lang=self.config.lang,
         )
+        items = self._filter_max_age_hours(items)
         self._maybe_enrich_official_stubs(items)
         return items

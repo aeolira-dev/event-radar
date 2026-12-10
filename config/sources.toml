@@ -206,6 +206,50 @@ lang = "en"
 timeout_sec = 12
 max_items = 12
 
+# 英国央行（BoE）官方新闻稿 RSS（一手央行源）
+[[sources]]
+id = "rss:boe_news"
+type = "rss"
+enabled = true
+url = "https://www.bankofengland.co.uk/rss/news"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 10
+
+# 国际清算银行（BIS）全球央行行长演讲 RSS（一手央行源）
+[[sources]]
+id = "rss:bis_speeches"
+type = "rss"
+enabled = true
+url = "https://www.bis.org/doclist/cbspeeches.rss"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 10
+
+# 华尔街日报 Markets 官方一手 RSS（财经专线源）
+[[sources]]
+id = "rss:wsj_markets"
+type = "rss"
+enabled = true
+url = "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 15
+
+# 英国金融时报（FT）Markets 官方一手 RSS（财经专线源）
+[[sources]]
+id = "rss:ft_markets"
+type = "rss"
+enabled = true
+url = "https://www.ft.com/markets?format=rss"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 12
+
 # 美国能源信息署（EIA）官方原油/库存/炼化快报 RSS
 [[sources]]
 id = "rss:eia_press"
@@ -483,6 +527,7 @@ origin_market = "US_tech"
 lang = "zh"
 timeout_sec = 12
 max_items = 18
+max_age_hours = 24
 
 # Google News 中文黄金与有色金属资源定向聚合（黄金/白银/铜价/电解铝/碳酸锂/稀土）
 [[sources]]
@@ -494,6 +539,7 @@ origin_market = "Global_macro"
 lang = "zh"
 timeout_sec = 12
 max_items = 15
+max_age_hours = 24
 
 # Google News 中文新能源、储能、智能驾驶与人形机器人定向聚合
 [[sources]]
@@ -505,6 +551,7 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 15
+max_age_hours = 24
 
 # Google News 中文合成树脂与化工中游定向聚合（聚乙烯PE/PVC/ABS/EVA/涤纶长丝/改性塑料）
 [[sources]]
@@ -516,6 +563,7 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
+max_age_hours = 36
 
 # Google News 中文消费家电医药地产与基建定向聚合（补全其余申万一级行业催化）
 [[sources]]
@@ -527,6 +575,7 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 15
+max_age_hours = 24
 
 # ==================== 7. DeepSeek 官方 Search API（低频定时门控 · 约 $0.4/月）====================
 # 复用 LLM_API_KEY（或 DEEPSEEK_SEARCH_API_KEY），仅在每日 5 个关键北京时间整点窗内触发，

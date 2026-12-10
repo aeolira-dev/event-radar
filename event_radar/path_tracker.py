@@ -41,6 +41,14 @@ from typing import Any
 
 from event_radar.config import SectorMap, load_toml, project_root
 from event_radar.models import L0Event, L1Fact, L2ImpulseRecord, now_utc8_iso, parse_iso_utc8
+from event_radar.provenance import (
+    classify_source_tier,
+    compute_publish_lag_minutes,
+    extract_origin_publisher,
+    is_non_financial_local_incident,
+    source_tier_label,
+    source_tier_rank,
+)
 from event_radar.quotes import load_macro_quotes_snapshot
 from event_radar.sentiment import (
     _resolve_sentiment_sectors,
@@ -285,10 +293,20 @@ def _extract_signal_tags(
     return tags
 
 
+def _provenance_fields(ev: L0Event) -> dict[str, Any]:
+    return {
+        "source_tier": classify_source_tier(ev.source),
+        "source_tier_label": source_tier_label(ev.source),
+        "origin_publisher": extract_origin_publisher(ev.source, ev.title),
+        "publish_lag_min": compute_publish_lag_minutes(ev.published_at, ev.captured_at),
+    }
+
+
 def _compute_event_impact_weight(
     fact: L1Fact,
     signal_tags: list[str] | None = None,
     source_count: int = 1,
+    text_hint: str = "",
 ) -> float:
     """Deterministic objective event impact weight aligned 1:1 with `rules/sentiment_v1.toml`."""
     rules = _sentiment_rules()
@@ -316,7 +334,8 @@ def _compute_event_impact_weight(
     corrob_step = float(dedup_cfg.get("corroboration_step", 0.08))
     corrob_max = float(dedup_cfg.get("corroboration_max_extra", 0.24))
     corrob = 1.0 + min(corrob_max, corrob_step * max(0, source_count - 1))
-    return round(base * scope_m * conf_m * link_m * unexp_m * num_bonus * ops_bonus * corrob, 1)
+    local_mul = 0.28 if text_hint and is_non_financial_local_incident(text_hint) else 1.0
+    return round(base * scope_m * conf_m * link_m * unexp_m * num_bonus * ops_bonus * corrob * local_mul, 1)
 
 
 def _session_bucket(cap_dt: datetime) -> tuple[str, str, str, str]:
@@ -357,10 +376,11 @@ def _dedup_matched_events(
     jaccard_threshold: float = 0.42,
     window_hours: float = 36.0,
 ) -> tuple[list[dict[str, Any]], int]:
-    """Cross-source deduplication preserving earliest PIT `captured_at` & highest confirmation."""
+    """Cross-source deduplication preferring tier1/tier2 sources and preserving earliest published_at & captured_at."""
     ordered = sorted(
         candidates,
         key=lambda c: (
+            source_tier_rank(str(c.get("source", ""))),
             _CONF_ORDER.get(c["confirmation_level"], 9),
             -float(c.get("impact_weight", 0.0)),
             0 if c["metrics"] else 1,
@@ -375,6 +395,7 @@ def _dedup_matched_events(
     for item in ordered:
         shingles = _text_shingles(item["summary"])
         item_dt = parse_iso_utc8(item["captured_at"])
+        item_pub_dt = parse_iso_utc8(item.get("published_at") or item["captured_at"])
         item_nodes = set(item["matched_nodes"])
         item_nums = {m.lower() for m in item["metrics"]}
 
@@ -414,6 +435,9 @@ def _dedup_matched_events(
                 for ph in ph_list:
                     if ph not in dst and len(dst) < 2:
                         dst.append(ph)
+            if item_pub_dt < matched["_pub_dt"]:
+                matched["_pub_dt"] = item_pub_dt
+                matched["published_at"] = item.get("published_at") or item["captured_at"]
             if item_dt < matched["_cap_dt"]:
                 matched["_cap_dt"] = item_dt
                 matched["captured_at"] = item["captured_at"]
@@ -431,6 +455,7 @@ def _dedup_matched_events(
             }
             cl["_shingles"] = shingles
             cl["_cap_dt"] = item_dt
+            cl["_pub_dt"] = item_pub_dt
             cl["_node_set"] = set(item_nodes)
             cl["_num_set"] = set(item_nums)
             cl["_sources"] = {item["source"]}
@@ -441,9 +466,13 @@ def _dedup_matched_events(
         cl["matched_nodes"] = sorted(cl["_node_set"])
         cl["source_count"] = len(cl["_sources"])
         cl["sources"] = sorted(cl["_sources"])
+        cl["publish_lag_min"] = compute_publish_lag_minutes(
+            str(cl.get("published_at") or cl["captured_at"]),
+            str(cl["captured_at"]),
+        )
         corrob = min(1.25, 1.0 + 0.08 * max(0, cl["source_count"] - 1))
         cl["impact_weight"] = round(float(cl["impact_weight"]) * corrob, 1)
-        for k in ("_shingles", "_cap_dt", "_node_set", "_num_set", "_sources"):
+        for k in ("_shingles", "_cap_dt", "_pub_dt", "_node_set", "_num_set", "_sources"):
             cl.pop(k, None)
         result.append(cl)
 
@@ -701,6 +730,7 @@ def collect_macro_map_dataset(
                 "captured_at": ev.captured_at,
                 "published_at": ev.published_at,
                 "source": ev.source,
+                **_provenance_fields(ev),
                 "url": ev.url,
                 "title": ev.title,
                 "summary": summary,
@@ -715,7 +745,7 @@ def collect_macro_map_dataset(
                 "metrics": metrics,
                 "price_hints": hints,
                 "price_hints_by_node": hints_by_node,
-                "impact_weight": _compute_event_impact_weight(fact),
+                "impact_weight": _compute_event_impact_weight(fact, text_hint=f"{ev.title} {summary}"),
                 "l2": [],
             }
         )
@@ -944,6 +974,7 @@ def collect_sw_industry_dataset(
                 "captured_at": ev.captured_at,
                 "published_at": ev.published_at,
                 "source": ev.source,
+                **_provenance_fields(ev),
                 "url": ev.url,
                 "title": ev.title,
                 "summary": summary,
@@ -957,7 +988,7 @@ def collect_sw_industry_dataset(
                 "signal_tags": [],
                 "metrics": _extract_metrics(f"{summary} {ev.title}", fact),
                 "price_hints": [],
-                "impact_weight": _compute_event_impact_weight(fact),
+                "impact_weight": _compute_event_impact_weight(fact, text_hint=f"{ev.title} {summary}"),
                 "l2": [],
             }
         )
@@ -1226,6 +1257,7 @@ def collect_tracker_dataset(
                 "captured_at": ev.captured_at,
                 "published_at": ev.published_at,
                 "source": ev.source,
+                **_provenance_fields(ev),
                 "url": ev.url,
                 "title": ev.title,
                 "summary": summary,
@@ -1239,7 +1271,7 @@ def collect_tracker_dataset(
                 "signal_tags": signal_tags,
                 "metrics": metrics,
                 "price_hints": price_hints,
-                "impact_weight": _compute_event_impact_weight(fact, signal_tags),
+                "impact_weight": _compute_event_impact_weight(fact, signal_tags, text_hint=f"{ev.title} {summary}"),
                 "l2": l2_by_id.get(ev.event_id, []),
             }
         )
@@ -1730,6 +1762,10 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       background: var(--accent-soft); color: var(--accent); cursor: pointer;
     }
     .empty { padding: 26px 14px; text-align: center; color: var(--muted); font-size: 13px; }
+    .badge.t1 { background: var(--blue-soft); color: var(--accent-2); }
+    .badge.t2 { background: var(--bull-soft); color: var(--bull); }
+    .badge.t3 { background: transparent; color: var(--muted); border: 1px dashed var(--border-strong); }
+    .badge.lag { background: var(--warn-soft); color: var(--warn); }
     .footer { text-align: center; font-size: 12px; color: var(--muted); }
 
     @media (max-width: 760px) {
@@ -1754,6 +1790,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div class="grp">
         <span class="nav-btn primary">🧭 宏观节点星图</span>
         <a class="nav-btn" href="./dashboard.html">📊 情绪看板</a>
+        <a class="nav-btn" href="./prices.html" title="全物品价格海报墙、参考价格区间与历史走势详情">💰 价格墙</a>
         <a class="nav-btn" href="./chains.html">🧬 产业链专题库</a>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色星图">🌓</button>
       </div>
@@ -1919,8 +1956,21 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
     <!-- Bottom Macro & Industry Stream -->
     <section class="section-card">
       <div class="row" style="margin-bottom:12px;">
-        <h2>🌊 当期高权重动态流水</h2>
-        <div id="bottom-meta" class="muted" style="font-size:12.5px;"></div>
+        <div>
+          <h2 id="bottom-title">🌊 当期动态流水</h2>
+          <div id="bottom-meta" class="muted" style="font-size:12.5px;"></div>
+        </div>
+        <div class="grp">
+          <div class="seg" title="切换动态流水排序方式">
+            <button id="bsort-published" type="button" onclick="setStreamSort('published')">🕒 按发布时间</button>
+            <button id="bsort-captured" type="button" onclick="setStreamSort('captured')">📥 按捕获时间</button>
+            <button id="bsort-weight" type="button" onclick="setStreamSort('weight')">⚖️ 按影响权重</button>
+          </div>
+          <div class="seg" title="按信源层级过滤">
+            <button id="btier-all" type="button" onclick="setStreamTier('all')">全部信源</button>
+            <button id="btier-direct" type="button" onclick="setStreamTier('direct')">🏛️ 一手+专线</button>
+          </div>
+        </div>
       </div>
       <div id="bottom-body"></div>
     </section>
@@ -1932,6 +1982,11 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
     const BUNDLE = __TRACKER_BUNDLE_DATA__;
     const SCOPE_ZH = { macro: "宏观", industry: "行业", company: "个股" };
     const CONF_ZH = { official: "官宣", media_reported: "媒体", rumor_or_commentary: "传闻" };
+    const TIER_META = {
+      tier1_official: { icon: "🏛️", label: "一手官方", cls: "t1" },
+      tier2_wire: { icon: "📡", label: "财经专线", cls: "t2" },
+      tier3_aggregator: { icon: "🔗", label: "第三方聚合", cls: "t3" }
+    };
     const CATEGORY_ORDER = { tech_ai: 0, energy_materials: 1, new_energy_mfg: 2 };
     const PREVIEW_DEMOTE_RE = /静待|前瞻|关注点|即将|今夜|今晚|能否|会否|ahead of|awaits|expected to|poised to|looms|what to expect|名家点金|早报：|早餐/i;
     const DECISION_BOOST_RE = /12-0|点阵图|宣布加息|宣布降息|如期加息|如期降息|加息25|降息25|维持利率|政策利率升至|政策利率降至|新闻发布会要点|国常会|政治局|正式批复|印发通知|一揽子政策|raises interest rates|cuts interest rates|fomc statement|target range/i;
@@ -1955,6 +2010,8 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       onlyActive: false,
       hideQuiet: false,
       includeCompany: false,
+      streamSort: "published",
+      sourceTier: "all",
       selectedId: null,
       hoverId: null,
       playing: false,
@@ -2783,7 +2840,9 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
               <div class="ev-card">
                 <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
                 <div class="ev-meta">
-                  <span class="mono">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span>
+                  ${fmtTierBadge(ev)}
+                  ${fmtLagBadge(ev)}
+                  <span class="mono">🕒 ${esc((ev.published_at || ev.captured_at).slice(5, 16).replace("T"," "))}</span>
                   <span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span>
                   <span>${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span>
                   ${ev.source_count > 1 ? `<span style="color:var(--accent-2);font-weight:700;">跨源×${ev.source_count}</span>` : ""}
@@ -2795,6 +2854,32 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
       `;
       panel.classList.add("open");
+    }
+
+    function fmtTierBadge(ev) {
+      const info = TIER_META[ev.source_tier] || TIER_META.tier2_wire;
+      const txt = (ev.source_tier === "tier3_aggregator" && ev.origin_publisher)
+        ? `${info.icon} ${info.label}·${ev.origin_publisher}`
+        : `${info.icon} ${info.label}`;
+      return `<span class="badge ${info.cls}" title="信源分级：一手官方 > 财经专线 > 第三方聚合">${esc(txt)}</span>`;
+    }
+
+    function fmtLagBadge(ev) {
+      const m = Number(ev.publish_lag_min || 0);
+      if (m < 30) return "";
+      const h = Math.floor(m / 60), r = m % 60;
+      const lbl = h > 0 ? (r > 0 ? `延迟 ${h}h${r}m` : `延迟 ${h}h`) : `延迟 ${m}m`;
+      return `<span class="badge lag" title="捕获时间晚于源头发布时间 ${m} 分钟">⏱ ${esc(lbl)}</span>`;
+    }
+
+    function setStreamSort(mode) {
+      state.streamSort = mode;
+      renderBottom();
+    }
+
+    function setStreamTier(tier) {
+      state.sourceTier = tier === "direct" ? "direct" : "all";
+      renderBottom();
     }
 
     function renderTable() {
@@ -2839,7 +2924,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         const isOpen = state.selectedId === n.id;
         const wColor = st.impact.cls === "bear" ? "var(--bear)" : (st.impact.cls === "bull" ? "var(--bull)" : (st.impact.cls === "warn" ? "var(--warn)" : "var(--text)"));
         const factText = st.events[0]
-          ? `<div class="fact-line"><span class="mono muted" style="margin-right:6px;font-size:12px;">${esc(st.events[0].captured_at.slice(5, 16).replace("T"," "))}</span>${esc(st.events[0].summary)}</div>`
+          ? `<div class="fact-line"><span class="mono muted" style="margin-right:6px;font-size:12px;">${esc((st.events[0].published_at || st.events[0].captured_at).slice(5, 16).replace("T"," "))}</span>${esc(st.events[0].summary)}</div>`
           : `<div class="fact-line muted">${esc(n.role)}</div>`;
 
         html += `<tr id="row-${esc(n.id)}" class="n-row ${isOpen ? "open" : ""} ${st.impact.score === 0 ? "quiet" : ""}" onclick="toggleRow('${esc(n.id)}')">
@@ -2874,7 +2959,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
                 ${st.events.length ? st.events.slice(0, 6).map(ev => `
                   <div class="ev-card">
                     <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
-                    <div class="ev-meta"><span class="mono">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span><span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span><span>${esc(ev.source)}</span></div>
+                    <div class="ev-meta">${fmtTierBadge(ev)}${fmtLagBadge(ev)}<span class="mono">🕒 ${esc((ev.published_at || ev.captured_at).slice(5, 16).replace("T"," "))}</span><span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span><span>${esc(ev.source)}</span></div>
                   </div>
                 `).join("") : `<div class="muted" style="font-size:12.5px;">当前窗口暂无直接动态。</div>`}
               </div>
@@ -2887,23 +2972,53 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function renderBottom() {
       const { events, nodeMap } = state.comp;
+      ["published", "captured", "weight"].forEach(m => {
+        const el = document.getElementById("bsort-" + m);
+        if (el) el.classList.toggle("active", state.streamSort === m);
+      });
+      ["all", "direct"].forEach(t => {
+        const el = document.getElementById("btier-" + t);
+        if (el) el.classList.toggle("active", state.sourceTier === t);
+      });
       const q = state.search.trim().toLowerCase();
       const filtered = events.filter(ev => {
+        if (state.sourceTier === "direct" && ev.source_tier === "tier3_aggregator") return false;
         if (state.routeId !== "all" && !ev.matched_nodes.some(id => ((nodeMap[id] || {}).routes || ["all"]).includes(state.routeId))) return false;
-        if (q && !`${ev.summary} ${ev.source}`.toLowerCase().includes(q)) return false;
+        if (q && !`${ev.summary} ${ev.source} ${ev.origin_publisher || ""}`.toLowerCase().includes(q)) return false;
         return true;
+      }).slice();
+      filtered.sort((a, b) => {
+        if (state.streamSort === "published") {
+          return (b.published_at || b.captured_at).localeCompare(a.published_at || a.captured_at) ||
+            b.captured_at.localeCompare(a.captured_at);
+        }
+        if (state.streamSort === "captured") {
+          return b.captured_at.localeCompare(a.captured_at) ||
+            (b.published_at || "").localeCompare(a.published_at || "");
+        }
+        return (b.impact_weight - a.impact_weight) ||
+          (b.published_at || b.captured_at).localeCompare(a.published_at || a.captured_at);
       });
-      document.getElementById("bottom-meta").textContent = `按影响权重排序 · 共 ${filtered.length} 条（点击橙色节点标签在星图定位）`;
+      const sortLbl = state.streamSort === "published" ? "按源头发布时间倒序" : (state.streamSort === "captured" ? "按捕获时间倒序" : "按影响权重排序");
+      document.getElementById("bottom-meta").textContent = `${sortLbl} · 共 ${filtered.length} 条（点击橙色节点标签在星图定位）`;
       const body = document.getElementById("bottom-body");
       if (!filtered.length) {
-        body.innerHTML = `<div class="empty">当前窗口暂无宏观/行业动态。</div>`;
+        body.innerHTML = `<div class="empty">当前筛选条件下暂无宏观/行业动态（可切换「全部信源」）。</div>`;
         return;
       }
-      body.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;">${filtered.slice(0, 50).map(ev => `
+      body.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;">${filtered.slice(0, 50).map(ev => {
+        const pubDisp = (ev.published_at || ev.captured_at).slice(5, 16).replace("T", " ");
+        const capDisp = ev.captured_at.slice(5, 16).replace("T", " ");
+        const timeLead = state.streamSort === "captured"
+          ? `📥 ${capDisp} 捕获`
+          : `🕒 ${pubDisp} 发布`;
+        return `
         <div class="stream-item">
           <div class="row">
             <div class="grp" style="gap:6px;">
-              <span class="mono" style="font-size:12px;font-weight:700;color:var(--accent);">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span>
+              <span class="mono" style="font-size:12px;font-weight:700;color:var(--accent);">${esc(timeLead)}</span>
+              ${fmtTierBadge(ev)}
+              ${fmtLagBadge(ev)}
               <span class="badge">${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span>
               <span class="badge">${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span>
               ${ev.source_count > 1 ? `<span class="badge info">跨源×${ev.source_count}</span>` : ""}
@@ -2913,9 +3028,9 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
           </div>
           <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
-          <div class="muted" style="font-size:12px;">来源：${esc(ev.source)}</div>
-        </div>
-      `).join("")}</div>`;
+          <div class="muted" style="font-size:12px;">🕒 源头发布 ${esc(pubDisp)} · 📥 程序捕获 ${esc(capDisp)} (UTC+8) · 来源：${esc(ev.source)}</div>
+        </div>`;
+      }).join("")}</div>`;
     }
 
     function renderAll() {

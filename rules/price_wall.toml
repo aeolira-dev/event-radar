@@ -1,0 +1,1030 @@
+# Event Radar — Standalone Full-Item Price Wall Catalog (`rules/price_wall.toml`)
+# Declarative, zero-LLM catalog defining every benchmark commodity, chemical resin,
+# metal, new-energy material, macro rate/FX anchor, AI compute benchmark, and equity index
+# displayed on `docs/prices.html` (Poster Wall) & `docs/prices/<id>.html` (Detail Page).
+#
+# Strict intellectual-honesty principles:
+# - ZERO subjective target prices, ZERO LLM price predictions, ZERO stock recommendations.
+# - Reference ranges & percentile meters are computed deterministically from real historical
+#   daily OHLC data (`views/price_history.json`) combined with live quotes (`views/quotes.json`).
+
+[meta]
+version = "price-wall-v1"
+title = "全物品价格墙"
+subtitle = "按大类平铺全球大宗商品、国内能化塑胶、贵金属有色、新能源材料、宏观利率汇率与 AI 算力核心锚点的实时参考价、90日历史价格区间分位与关联资讯"
+
+[[categories]]
+id = "energy_oil"
+name = "能源与油气航运"
+icon = "🛢️"
+order = 0
+desc = "原油、天然气、焦煤与集运欧线——全球通胀与工业成本的总源头"
+
+[[categories]]
+id = "chem_plastics"
+name = "化工塑胶与建材"
+icon = "🧪"
+order = 1
+desc = "PP/PE/PVC/PTA/苯乙烯/LPG 与玻璃纯碱——连接上游油气与中下游制造的价差枢纽"
+
+[[categories]]
+id = "metals_precious"
+name = "贵金属与有色金属"
+icon = "🥇"
+order = 2
+desc = "黄金、白银、伦铜/沪铜与沪铝——兼具避险货币属性与全球工业/算力电气化需求"
+
+[[categories]]
+id = "new_energy_mat"
+name = "新能源核心材料"
+icon = "🔋"
+order = 3
+desc = "碳酸锂、工业硅与电动车终端锚点——储能、光伏与动力电池周期的晴雨表"
+
+[[categories]]
+id = "macro_rates_fx"
+name = "宏观利率与汇率"
+icon = "🏦"
+order = 4
+desc = "中美十年国债、美元指数、离岸人民币与恐慌指数 VIX——全球风险资产估值总锚"
+
+[[categories]]
+id = "ai_tech_indices"
+name = "AI 算力锚点与全球指数"
+icon = "🤖"
+order = 5
+desc = "英伟达、台积电、ASML、博通、美光、维谛与半导体/核心股指——全球科技景气与风险偏好标尺"
+
+# ============================================================================
+# 1. 能源与油气航运 (energy_oil)
+# ============================================================================
+
+[[items]]
+id = "brent"
+quote_key = "BRENT"
+name = "布伦特原油"
+short_name = "布伦特原油"
+symbol_code = "ICE Brent"
+category_id = "energy_oil"
+icon = "🛢️"
+unit = "美元/桶"
+exchange = "ICE 洲际交易所"
+accent = "#c95628"
+intro = "全球超过三分之二国际现货原油贸易的定价基准，直接锚定中国炼化进口成本、全球通胀预期与化工产业链上游成本。"
+pricing_drivers = [
+  "OPEC+ 减产/增产决议与沙特官方售价 (OSP)",
+  "霍尔木兹海峡、红海航道与产油国地缘局势",
+  "EIA/API 美国商业原油库存及全球炼厂开工率",
+  "美元指数强弱与欧美/中国成品油季节性消费"
+]
+watch_guide = "观察 90 日区间分位与布伦特-WTI 价差；当油价处于 90 日高位区且伴随地缘供给冲击时，上游开采受益而中游炼化/航空承压。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["wti", "sc_crude", "lpg_fut", "pp_fut", "pta_fut", "scfi"]
+sw_sectors = ["石油石化", "基础化工"]
+keywords = ["布伦特", "brent", "国际油价", "原油", "opec", "欧佩克", "霍尔木兹", "油价", "原油期货", "crude oil", "oil prices"]
+exclude_keywords = ["大豆油", "菜籽油", "棕榈油", "食用油", "橄榄油", "地沟油"]
+
+[[items]]
+id = "wti"
+quote_key = "WTI"
+name = "WTI 原油"
+short_name = "WTI 原油"
+symbol_code = "NYMEX WTI"
+category_id = "energy_oil"
+icon = "⛽"
+unit = "美元/桶"
+exchange = "NYMEX 纽约商业交易所"
+accent = "#b85d3b"
+intro = "北美轻质低硫原油定价基准，对美国页岩油资本开支、库欣地区库存与美国战略石油储备 (SPR) 收放最为敏感。"
+pricing_drivers = [
+  "美国页岩油活跃钻机数 (Baker Hughes) 与单井产量",
+  "EIA 库欣库存周度变化与美湾原油出口量",
+  "美国战略石油储备 (SPR) 补库或抛储节奏",
+  "美国汽油/馏分油裂解价差与驾驶季需求"
+]
+watch_guide = "对比布伦特与 WTI 价差可判断美国本土过剩或外运瓶颈；持续低分位会抑制页岩油钻探并逐步构筑中期成本底。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["brent", "sc_crude", "us_ng", "lpg_fut"]
+sw_sectors = ["石油石化"]
+keywords = ["wti", "美油", "纽约原油", "页岩油", "eia原油", "库欣", "原油库存", "west texas"]
+exclude_keywords = ["大豆油", "食用油"]
+
+[[items]]
+id = "sc_crude"
+quote_key = "SC_CRUDE"
+name = "上海 SC 原油"
+short_name = "SC 原油"
+symbol_code = "INE SC0"
+category_id = "energy_oil"
+icon = "🇨🇳"
+unit = "元/桶"
+exchange = "上海国际能源交易中心"
+accent = "#a34625"
+intro = "以人民币计价的中国中质含硫原油期货主力连续合约，综合反映国际油价、人民币汇率及中东至远东 VLCC 油轮运费。"
+pricing_drivers = [
+  "布伦特/阿曼基准油价变动",
+  "离岸人民币 USD/CNH 汇率波动",
+  "中东至中国 VLCC 超大型油轮运价 (BDTI TD3C)",
+  "国内主营炼厂与山东地炼原油进口配额及开工率"
+]
+watch_guide = "SC 原油相对布伦特出现升水扩大时，往往反映国内补库需求旺盛或远东油轮运价飙升。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["brent", "wti", "usdcnh", "scfi", "pp_fut"]
+sw_sectors = ["石油石化"]
+keywords = ["sc原油", "上海原油", "上期原油", "国内油价", "成品油调价", "炼厂", "中海油", "中石油", "中石化"]
+exclude_keywords = ["食用油"]
+
+[[items]]
+id = "us_ng"
+quote_key = "US_NG"
+name = "NYMEX 天然气"
+short_name = "美国天然气"
+symbol_code = "NYMEX NG"
+category_id = "energy_oil"
+icon = "🔥"
+unit = "美元/百万英热"
+exchange = "NYMEX 纽约商业交易所"
+accent = "#d97706"
+intro = "北美亨利港 (Henry Hub) 天然气期货基准，直接关联欧美冬季取暖、夏季发电高峰、美国 LNG 出口与 AI 数据中心燃气轮机电力成本。"
+pricing_drivers = [
+  "北美与欧洲极端寒潮/高温天气预报与取暖/制冷度日",
+  "EIA 美国天然气周度注气/抽气库存变化",
+  "美国 LNG 液化终端检修与对欧亚出口能力",
+  "AI 数据中心新增燃气发电需求预期"
+]
+watch_guide = "天然气具有极强季节性与高波动特征，90 日区间分位常伴随天气突变剧烈切换，宜结合 EIA 库存偏离 5 年均值观察。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["brent", "wti", "coal", "lpg_fut"]
+sw_sectors = ["石油石化", "公用事业"]
+keywords = ["天然气", "lng", "液化天然气", "气价", "ttf", "henry hub", "natural gas", "燃气发电"]
+exclude_keywords = []
+
+[[items]]
+id = "coal"
+quote_key = "COAL"
+name = "焦煤期货连续"
+short_name = "焦煤期货"
+symbol_code = "DCE JM0"
+category_id = "energy_oil"
+icon = "🪨"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#475569"
+intro = "国内炼焦煤主力连续合约，既是钢铁高炉冶炼的关键原料，也与国内煤炭整体供给安全安监节奏及煤化工成本高度联动。"
+pricing_drivers = [
+  "山西/内蒙古主产区煤矿安监检查与原煤产量",
+  "蒙煤通关车数与澳洲/俄罗斯炼焦煤进口量",
+  "国内钢厂高炉铁水日均产量与补库/去库周期",
+  "地产基建稳增长政策及煤电/煤化工协同情绪"
+]
+watch_guide = "当原油处于高分位而煤炭处于中低分位时，煤化工路线 (CTO) 相对油头路线具备显著成本替代优势。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["brent", "pvc_fut", "glass_fut", "soda_fut"]
+sw_sectors = ["煤炭", "钢铁"]
+keywords = ["焦煤", "动力煤", "煤炭", "煤价", "焦炭", "煤化工", "秦皇岛", "神华", "coal"]
+exclude_keywords = []
+
+[[items]]
+id = "scfi"
+quote_key = "SCFI"
+name = "集运欧线期货"
+short_name = "集运欧线"
+symbol_code = "INE EC0"
+category_id = "energy_oil"
+icon = "🚢"
+unit = "点"
+exchange = "上海国际能源交易中心"
+accent = "#1d5b96"
+intro = "上海出口集装箱结算运价指数（欧洲航线）期货连续合约，对红海/苏伊士运河绕行、船公司提价 (GRI) 及中欧外贸出口景气极为敏感。"
+pricing_drivers = [
+  "红海与曼德海峡航运安全、绕行好望角运力消耗",
+  "马士基/达飞/中远海控等头部船司宣涨与停航控舱",
+  "欧美圣诞/返校季补库及关税前置抢运节奏",
+  "全球集装箱新船下水交付带来的中长期运力供给"
+]
+watch_guide = "集运指数弹性极大，需紧密结合停火预期与船司现货报价兑现率判断高位持续性。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["brent", "sc_crude", "usdcnh"]
+sw_sectors = ["交通运输"]
+keywords = ["集运", "欧线", "航运", "红海", "苏伊士", "运价", "油轮", "vlcc", "scfi", "bdi", "中远海控", "马士基", "shipping"]
+exclude_keywords = []
+
+# ============================================================================
+# 2. 化工塑胶与建材 (chem_plastics)
+# ============================================================================
+
+[[items]]
+id = "pp_fut"
+quote_key = "PP_FUT"
+name = "聚丙烯 PP"
+short_name = "聚丙烯 PP"
+symbol_code = "DCE PP0"
+category_id = "chem_plastics"
+icon = "🧴"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#c95628"
+intro = "国内用途最广的通用热塑性树脂之一，覆盖日用注塑、食品包装膜、汽车改性塑料与家电外壳，同时受油制、PDH 丙烷脱氢和煤制三条路线定价。"
+pricing_drivers = [
+  "上游原油、丙烷 (LPG) 与煤炭三条原料路线成本",
+  "国内 PP 新增产能投放节奏与存量装置春/秋检修",
+  "两油聚烯烃库存水平与下游塑编/注塑/BOPP 开工率",
+  "汽车、家电以旧换新与快递包装消费需求"
+]
+watch_guide = "观察 PP 自身价格分位及 PP-原油、PP-丙烷价差；原料大涨而 PP 滞涨时，PDH 与炼化环节利润承压明显。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["brent", "pe_fut", "lpg_fut", "pvc_fut", "eb_fut"]
+sw_sectors = ["基础化工", "石油石化"]
+keywords = ["聚丙烯", "pp期货", "聚烯烃", "塑胶", "塑料原料", "改性塑料", "金发科技", "丙烷脱氢", "pdh", "polypropylene"]
+exclude_keywords = []
+
+[[items]]
+id = "pe_fut"
+quote_key = "PE_FUT"
+name = "塑料 LLDPE/PE"
+short_name = "塑料 PE"
+symbol_code = "DCE L0"
+category_id = "chem_plastics"
+icon = "📦"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#d97706"
+intro = "线性低密度聚乙烯主力连续合约，广泛应用于农膜、快递/食品包装膜与管材，与原油石脑油及北美乙烷裂解进口成本深度绑定。"
+pricing_drivers = [
+  "原油-石脑油裂解及美国乙烷出口/关税政策",
+  "中东与北美聚乙烯低成本进口货源冲击",
+  "春耕地膜/秋棚膜季节性备货与包装膜订单",
+  "国内大炼化与煤化工 PE 装置检修及排产比例"
+]
+watch_guide = "LLDPE 常与 PP 同步波动，但进口依存度高于 PP，对中东地缘及中美乙烷贸易变化更敏感。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["brent", "pp_fut", "pvc_fut", "eb_fut"]
+sw_sectors = ["基础化工", "石油石化"]
+keywords = ["聚乙烯", "lldpe", "塑料期货", "pe期货", "聚烯烃", "乙烷裂解", "农膜", "包装膜", "polyethylene"]
+exclude_keywords = []
+
+[[items]]
+id = "pvc_fut"
+quote_key = "PVC_FUT"
+name = "PVC 聚氯乙烯"
+short_name = "PVC 连续"
+symbol_code = "DCE V0"
+category_id = "chem_plastics"
+icon = "🏗️"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#64748b"
+intro = "中国以电石煤化工路线为主导的通用树脂，约 60% 用于地产管材、型材与地板，同时承担出口印度及东南亚的重要产能调节角色。"
+pricing_drivers = [
+  "国内房地产竣工/基建管材需求与地产稳增长政策",
+  "西北电石/兰炭与烧碱联产利润结构",
+  "印度/东南亚反倾销政策及中国 PVC 出口签单",
+  "氯碱行业社会库存去化与高耗能环保限产"
+]
+watch_guide = "PVC 长期在低分位区磨底时，往往依赖“烧碱盈利补贴 PVC 亏损”或出口放量驱动阶段性反弹。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["coal", "pp_fut", "pe_fut", "glass_fut", "soda_fut"]
+sw_sectors = ["基础化工", "建筑材料"]
+keywords = ["pvc", "聚氯乙烯", "氯碱", "电石", "烧碱", "管材", "型材"]
+exclude_keywords = []
+
+[[items]]
+id = "pta_fut"
+quote_key = "PTA_FUT"
+name = "PTA 精对苯二甲酸"
+short_name = "PTA 连续"
+symbol_code = "CZCE TA0"
+category_id = "chem_plastics"
+icon = "🧵"
+unit = "元/吨"
+exchange = "郑州商品交易所"
+accent = "#db2777"
+intro = "连接石油芳烃 (PX) 与下游聚酯涤纶长丝、瓶片的核心大宗化工品，高度反映国际原油成本传导与国内纺织服装出口景气。"
+pricing_drivers = [
+  "上游原油 → 石脑油 → PX (对二甲苯) 价格及调油需求",
+  "国内 PTA 龙头装置加工费水平与计划外停车检修",
+  "下游聚酯工厂负荷、涤纶长丝库存与织机开工率",
+  "欧美服装补库周期及纺织外贸关税预期"
+]
+watch_guide = "PX-石脑油价差与 PTA 加工费是判断化纤民营大炼化盈利弹性的关键标尺。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["brent", "sc_crude", "pp_fut", "eb_fut"]
+sw_sectors = ["石油石化", "基础化工", "纺织服饰"]
+keywords = ["pta", "px", "对二甲苯", "涤纶", "聚酯", "长丝", "桐昆", "荣盛", "恒力", "化纤"]
+exclude_keywords = []
+
+[[items]]
+id = "eb_fut"
+quote_key = "EB_FUT"
+name = "苯乙烯 EB"
+short_name = "苯乙烯"
+symbol_code = "DCE EB0"
+category_id = "chem_plastics"
+icon = "⚗️"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#7c3aed"
+intro = "上游源自纯苯与乙烯、下游直连 EPS/PS/ABS 三大硬质塑料（广泛用于白电外壳、汽车内饰与建筑保温），是国内高弹性的化工风向标。"
+pricing_drivers = [
+  "纯苯（原油芳烃系）港口库存与美亚纯苯套利窗口",
+  "华东苯乙烯港口显性库存绝对低位与挤仓风险",
+  "下游白电 (空调/冰箱) 排产及 ABS/PS 利润变化",
+  "国内苯乙烯非一体化装置亏损减产节奏"
+]
+watch_guide = "苯乙烯因纯苯原料强绑定且港口库存体量小，价格弹性常高于 PP/PE，适合观察纯苯强势向家电塑胶的成本传导。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["brent", "pp_fut", "pe_fut", "pta_fut"]
+sw_sectors = ["基础化工", "家用电器"]
+keywords = ["苯乙烯", "纯苯", "abs树脂", "eps", "化工", "芳烃"]
+exclude_keywords = []
+
+[[items]]
+id = "lpg_fut"
+quote_key = "LPG_FUT"
+name = "LPG 液化石油气"
+short_name = "LPG 丙烷"
+symbol_code = "DCE PG0"
+category_id = "chem_plastics"
+icon = "🧯"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#ea580c"
+intro = "由丙烷和丁烷组成，既是重要民用/工业燃料，更是中国沿海 PDH（丙烷脱氢制丙烯/PP）装置的核心进口原料。"
+pricing_drivers = [
+  "沙特阿美月度 CP 官价与北美丙烷出口价 (FEI)",
+  "VLGC 液化气船运价与巴拿马运河通行状况",
+  "国内沿海 PDH 装置开工率与深加工利润",
+  "冬季燃烧取暖需求与仓单集中注销规则"
+]
+watch_guide = "PDH 工艺高度依赖进口丙烷；当 LPG 飙升而 PP 滞涨时，沿海丙烷脱氢企业将面临严峻亏损与降负。"
+linked_chains = ["crude_oil_plastics"]
+related_items = ["brent", "us_ng", "pp_fut"]
+sw_sectors = ["石油石化", "基础化工"]
+keywords = ["lpg", "液化石油气", "丙烷", "pdh", "沙特cp", "丙烷脱氢"]
+exclude_keywords = []
+
+[[items]]
+id = "glass_fut"
+quote_key = "GLASS_FUT"
+name = "浮法玻璃 FG"
+short_name = "玻璃期货"
+symbol_code = "CZCE FG0"
+category_id = "chem_plastics"
+icon = "🪟"
+unit = "元/吨"
+exchange = "郑州商品交易所"
+accent = "#0284c7"
+intro = "平板浮法玻璃期货连续合约，超过 70% 用于房地产竣工端门窗幕墙，具有窑炉连续生产、冷修成本高、产能调节滞后的强周期属性。"
+pricing_drivers = [
+  "国内房地产竣工面积、保交楼推进与家装需求",
+  "全国浮法玻璃在产日熔量与老旧窑炉冷修放水进度",
+  "沙河/湖北主产区产销率与中下游贸易商补库情绪",
+  "上游重质纯碱与天然气/石油焦燃料成本变化"
+]
+watch_guide = "玻璃行业一旦跌破多数燃料路线现金成本，将倒逼高龄窑炉集中冷修，形成供给侧出清拐点。"
+linked_chains = []
+related_items = ["soda_fut", "pvc_fut", "coal", "us_ng"]
+sw_sectors = ["建筑材料", "房地产"]
+keywords = ["浮法玻璃", "玻璃期货", "日熔量", "窑炉冷修", "竣工", "建材"]
+exclude_keywords = ["光伏玻璃", "手机玻璃"]
+
+[[items]]
+id = "soda_fut"
+quote_key = "SODA_FUT"
+name = "纯碱 SA"
+short_name = "纯碱期货"
+symbol_code = "CZCE SA0"
+category_id = "chem_plastics"
+icon = "🧂"
+unit = "元/吨"
+exchange = "郑州商品交易所"
+accent = "#0891b2"
+intro = "无机化工核心基础原料（碳酸钠），重质纯碱主要供给浮法玻璃与光伏玻璃，轻质纯碱服务日用玻璃、碳酸锂提纯与洗涤化工。"
+pricing_drivers = [
+  "浮法玻璃与光伏玻璃合计日熔量变化（占重碱消费 80%+）",
+  "天然碱法低成本新产能投放与氨碱/联碱法开工率",
+  "纯碱厂家周度库存及夏季高温季节性集中检修",
+  "碳酸锂与无机盐对轻碱的增量拉动"
+]
+watch_guide = "天然碱大装置投产重塑了行业成本曲线；观察纯碱库存趋势与氨碱法现金流亏损区间可评估底部支撑。"
+linked_chains = []
+related_items = ["glass_fut", "lc_fut", "coal", "pvc_fut"]
+sw_sectors = ["基础化工", "建筑材料"]
+keywords = ["纯碱", "碳酸钠", "天然碱", "重碱", "轻碱", "远兴"]
+exclude_keywords = []
+
+# ============================================================================
+# 3. 贵金属与有色金属 (metals_precious)
+# ============================================================================
+
+[[items]]
+id = "xau"
+quote_key = "XAU"
+name = "COMEX 黄金"
+short_name = "国际黄金"
+symbol_code = "COMEX GC"
+category_id = "metals_precious"
+icon = "🥇"
+unit = "美元/盎司"
+exchange = "COMEX 纽约商品交易所"
+accent = "#ca8a04"
+intro = "全球最核心的无主权信用避险与抗通胀资产，由美国实际利率预期、各国央行购金趋势与地缘/财政信用风险共同定价。"
+pricing_drivers = [
+  "美联储降息/加息路径与 10Y 美债实际收益率 (TIPS)",
+  "全球央行（中国/波兰/印度等）官方黄金储备增持节奏",
+  "美国财政赤字扩张、美元信用与地缘政治避险需求",
+  "黄金 ETF (SPDR GLD) 资金申赎与亚洲实物金消费"
+]
+watch_guide = "黄金常与 10Y 美债收益率与美元指数呈中长期负相关，但在主权信用担忧与央行购金浪潮下可出现“与美债同涨”的范式切换。"
+linked_chains = ["metals_gold_chain"]
+related_items = ["sh_au", "xag", "us10y", "dxy", "lme_cu"]
+sw_sectors = ["有色金属"]
+keywords = ["黄金", "金价", "comex黄金", "现货黄金", "央行购金", "避险", "gold", "bullion", "xau"]
+exclude_keywords = ["黄金周", "黄金时段", "黄金时代", "黄金期"]
+
+[[items]]
+id = "sh_au"
+quote_key = "SH_AU"
+name = "上海沪金 AU"
+short_name = "沪金连续"
+symbol_code = "SHFE AU0"
+category_id = "metals_precious"
+icon = "🪙"
+unit = "元/克"
+exchange = "上海期货交易所"
+accent = "#b45309"
+intro = "以人民币计价的中国黄金期货主力连续合约，直接决定国内金饰零售成本与 A 股黄金矿企盈利弹性，兼具国际金价与人民币汇率双重属性。"
+pricing_drivers = [
+  "COMEX / 伦敦现货黄金美元价格",
+  "离岸人民币 USD/CNH 汇率变动",
+  "上海黄金交易所 (SGE) 现货境内外溢价与进口配额",
+  "国内春节/节庆金饰消费与黄金积存金/ETF 配置需求"
+]
+watch_guide = "当离岸人民币贬值叠加国际金价上行时，沪金人民币计价涨幅往往显著跑赢美元金价。"
+linked_chains = ["metals_gold_chain"]
+related_items = ["xau", "usdcnh", "xag"]
+sw_sectors = ["有色金属"]
+keywords = ["沪金", "金饰", "足金", "黄金etf", "山东黄金", "中金黄金", "紫金矿业", "赤峰黄金", "国内金价"]
+exclude_keywords = ["黄金周", "黄金时段"]
+
+[[items]]
+id = "xag"
+quote_key = "XAG"
+name = "COMEX 白银"
+short_name = "国际白银"
+symbol_code = "COMEX SI"
+category_id = "metals_precious"
+icon = "🥈"
+unit = "美元/盎司"
+exchange = "COMEX 纽约商品交易所"
+accent = "#64748b"
+intro = "兼具贵金属金融属性与光伏银浆/电子焊料工业属性的高弹性金属，历史上在黄金趋势确立后往往表现出更高的波动倍率。"
+pricing_drivers = [
+  "黄金价格趋势与金银比 (Gold/Silver Ratio) 均值回归",
+  "全球光伏 N 型电池 (TOPCon/HJT) 装机量与单瓦耗银量",
+  "COMEX 与 LBMA 现货白银注册仓单及结构性缺口",
+  "AI 服务器、新能源汽车电子触点工业需求"
+]
+watch_guide = "金银比处于历史高位区时，白银在贵金属顺风与工业补库共振下往往具备更强补涨弹性，但回撤同样剧烈。"
+linked_chains = ["metals_gold_chain"]
+related_items = ["xau", "sh_au", "lme_cu", "si_fut"]
+sw_sectors = ["有色金属", "电力设备"]
+keywords = ["白银", "银价", "comex白银", "金银比", "银浆", "silver", "xag"]
+exclude_keywords = ["银行", "银保监", "银河"]
+
+[[items]]
+id = "lme_cu"
+quote_key = "LME_CU"
+name = "LME 伦铜"
+short_name = "LME 伦铜"
+symbol_code = "LME Copper"
+category_id = "metals_precious"
+icon = "🥉"
+unit = "美元/吨"
+exchange = "LME 伦敦金属交易所"
+accent = "#b85d3b"
+intro = "被称为“铜博士”的全球工业周期与能源转型总温度计，横跨电网特高压、新能源车、光伏风电以及 AI 数据中心配电母线与液冷散热。"
+pricing_drivers = [
+  "智利、秘鲁、刚果(金) 大型铜矿品位下降、罢工或扰动",
+  "全球铜精矿加工费 (TC/RC) 走势与冶炼厂联合减产",
+  "中国电网投资、家电排产及海外 AI 算力电力基建需求",
+  "LME/COMEX/SHFE 三地显性库存与美联储宏观流动性"
+]
+watch_guide = "当铜精矿加工费 TC 跌至历史低位且三地库存去化时，表明上游矿端紧缺正在向冶炼和精炼铜定价传导。"
+linked_chains = ["metals_gold_chain", "nvidia_ai_chain", "new_energy_ev_chain"]
+related_items = ["sh_cu", "sh_al", "xau", "vrt", "dxy"]
+sw_sectors = ["有色金属", "电力设备"]
+keywords = ["伦铜", "lme铜", "铜价", "铜矿", "精炼铜", "铜博士", "铜精矿", "copper", "紫金矿业", "洛阳钼业"]
+exclude_keywords = []
+
+[[items]]
+id = "sh_cu"
+quote_key = "SH_CU"
+name = "上海沪铜 CU"
+short_name = "沪铜连续"
+symbol_code = "SHFE CU0"
+category_id = "metals_precious"
+icon = "🔌"
+unit = "元/吨"
+exchange = "上海期货交易所"
+accent = "#c2410c"
+intro = "国内精炼铜期货主力连续合约，直接反映中国电网工程、新能源车线束、空调铜管及国内铜冶炼企业的实时现货基准。"
+pricing_drivers = [
+  "LME 伦铜国际基准价与沪伦比值",
+  "国内冶炼厂铜精矿 TC 亏损与检修减产预期",
+  "洋山铜溢价与保税区/上期所社库季节性累库/去库",
+  "国家电网特高压投资、白色家电与新能源车终端排产"
+]
+watch_guide = "观察沪铜高分位时下游铜杆企业的订单负反馈与精废铜价差变化，可检验高铜价的实体承接力。"
+linked_chains = ["metals_gold_chain"]
+related_items = ["lme_cu", "sh_al", "usdcnh"]
+sw_sectors = ["有色金属"]
+keywords = ["沪铜", "电解铜", "铜杆", "洋山铜", "江西铜业", "铜陵有色", "云南铜业", "电线电缆"]
+exclude_keywords = []
+
+[[items]]
+id = "sh_al"
+quote_key = "SH_AL"
+name = "上海沪铝 AL"
+short_name = "沪铝连续"
+symbol_code = "SHFE AL0"
+category_id = "metals_precious"
+icon = "✈️"
+unit = "元/吨"
+exchange = "上海期货交易所"
+accent = "#0369a1"
+intro = "中国受 4500 万吨产能天花板刚性约束的核心轻金属，同时兼具水电/绿电能源属性与新能源汽车轻量化、光伏边框及电网特高压刚需。"
+pricing_drivers = [
+  "国内 4500 万吨电解铝产能红线与云南丰枯水期电力扰动",
+  "上游铝土矿（几内亚）与氧化铝现货价格及单吨利润",
+  "新能源汽车一体化压铸、光伏组件边框及特高压导线需求",
+  "铝锭社会库存水位与再生铝替代节奏"
+]
+watch_guide = "由于国内电解铝产能接近天花板，氧化铝价格回落或水电复产偏慢时，电解铝单吨盈利弹性显著放大。"
+linked_chains = ["metals_gold_chain", "new_energy_ev_chain"]
+related_items = ["sh_cu", "lme_cu", "si_fut", "coal"]
+sw_sectors = ["有色金属"]
+keywords = ["沪铝", "电解铝", "氧化铝", "铝土矿", "铝价", "中国铝业", "云铝", "天山铝业", "神火", "aluminum"]
+exclude_keywords = []
+
+# ============================================================================
+# 4. 新能源核心材料 (new_energy_mat)
+# ============================================================================
+
+[[items]]
+id = "lc_fut"
+quote_key = "LC_FUT"
+name = "碳酸锂 LC"
+short_name = "碳酸锂"
+symbol_code = "GFEX LC0"
+category_id = "new_energy_mat"
+icon = "🔋"
+unit = "元/吨"
+exchange = "广州期货交易所"
+accent = "#15803d"
+intro = "动力电池与储能电芯核心正极上游原料（电池级碳酸锂）期货连续合约，是全球锂电产业链出清、补库与盈利分配的核心定价锚。"
+pricing_drivers = [
+  "澳洲锂辉石矿山减停产、南美盐湖放量与江西云母矿现金成本",
+  "国内与海外新能源车月度销量、储能电芯招标及排产增速",
+  "下游磷酸铁锂/三元正极材料厂周度补库与广期所仓单变化",
+  "固态电池与大储长时储能新技术带来的长期耗锂预期"
+]
+watch_guide = "碳酸锂具有典型矿业强周期特征；跌入高成本锂云母与外采矿成本线下方时，需重点跟踪澳矿停产公告与下游排产环比改善。"
+linked_chains = ["new_energy_ev_chain"]
+related_items = ["si_fut", "tsla", "sh_al", "soda_fut"]
+sw_sectors = ["有色金属", "电力设备"]
+keywords = ["碳酸锂", "锂矿", "锂价", "锂辉石", "盐湖提锂", "磷酸铁锂", "宁德时代", "赣锋锂业", "天齐锂业", "固态电池", "lithium"]
+exclude_keywords = []
+
+[[items]]
+id = "si_fut"
+quote_key = "SI_FUT"
+name = "工业硅 SI"
+short_name = "工业硅"
+symbol_code = "GFEX SI0"
+category_id = "new_energy_mat"
+icon = "☀️"
+unit = "元/吨"
+exchange = "广州期货交易所"
+accent = "#0d9488"
+intro = "多晶硅（光伏）、有机硅（化工建材）与铝合金三大领域的共同上游原材料，与新疆/西南火电水电成本及光伏反内卷限产高度相关。"
+pricing_drivers = [
+  "光伏多晶硅环节自律限产、去库存与组件排产复苏",
+  "云南/四川丰枯水期电价波动及新疆大厂开工率",
+  "有机硅单体厂开工负荷与地产汽车消费回暖",
+  "广期所工业硅仓单注册量与行业现金成本支撑"
+]
+watch_guide = "工业硅价格长期贴近主产区电力现金成本线运行时，丰枯水期切换与光伏行业供给侧自律政策是核心催化。"
+linked_chains = ["new_energy_ev_chain"]
+related_items = ["lc_fut", "sh_al", "xag", "glass_fut"]
+sw_sectors = ["有色金属", "电力设备", "基础化工"]
+keywords = ["工业硅", "多晶硅", "有机硅", "光伏", "硅料", "合盛硅业", "通威", "polysilicon"]
+exclude_keywords = []
+
+[[items]]
+id = "tsla"
+quote_key = "TSLA"
+name = "特斯拉 Tesla"
+short_name = "特斯拉 TSLA"
+symbol_code = "NASDAQ: TSLA"
+category_id = "new_energy_mat"
+icon = "⚡"
+unit = "美元"
+exchange = "NASDAQ 纳斯达克"
+accent = "#c2392d"
+intro = "全球智能电动车、Megapack 大型储能、FSD 端到端智驾与人形机器人 Optimus 的核心风向标，直接映射 A 股汽零、锂电储能与机器人供应链。"
+pricing_drivers = [
+  "季度全球交付量、汽车毛利率及平价新车型量产节奏",
+  "FSD 无监督自动驾驶、Robotaxi 商业化与监管审批进展",
+  "Megapack 储能装机增速（受益于 AI 数据中心配储）",
+  "Optimus 人形机器人量产指引与北美关税/补贴政策"
+]
+watch_guide = "特斯拉估值已横跨电动车、储能与物理 AI 机器人三重叙事，财报毛利率与 FSD/Optimus 里程碑常引发 A 股映射链共振。"
+linked_chains = ["new_energy_ev_chain", "ai_tech_chain"]
+related_items = ["lc_fut", "nvda", "ndx", "spx"]
+sw_sectors = ["汽车", "电力设备", "机械设备"]
+keywords = ["特斯拉", "tesla", "tsla", "马斯克", "fsd", "robotaxi", "optimus", "人形机器人", "megapack", "电动车"]
+exclude_keywords = []
+
+# ============================================================================
+# 5. 宏观利率与汇率 (macro_rates_fx)
+# ============================================================================
+
+[[items]]
+id = "us10y"
+quote_key = "US10Y"
+name = "10Y 美债收益率"
+short_name = "10Y 美债"
+symbol_code = "US10Y (^TNX)"
+category_id = "macro_rates_fx"
+icon = "🏛️"
+unit = "%"
+exchange = "美国国债市场"
+accent = "#1d5b96"
+intro = "全球无风险利率总锚（Global Risk-Free Rate Anchor），直接决定美股科技成长股 DCF 折现率、新兴市场资金流向与黄金持有机会成本。"
+pricing_drivers = [
+  "美联储 FOMC 利率决议、点阵图与主席新闻发布会表态",
+  "美国 CPI / 核心 PCE 通胀、非农就业 (NFP) 与失业率数据",
+  "美国财政部季度发债规模、财政赤字与期限溢价变化",
+  "避险买盘与全球主要央行外汇储备配置调整"
+]
+watch_guide = "10Y 美债收益率快速冲向 90 日高位区时，往往压制高估值 AI/成长股与黄金估值；温和回落则通常利好权益与贵金属风险偏好。"
+linked_chains = ["metals_gold_chain", "ai_tech_chain"]
+related_items = ["dxy", "vix", "xau", "usdcnh", "cn10y_etf", "ndx"]
+sw_sectors = ["非银金融", "银行"]
+keywords = ["美债", "十年期美债", "10年期美债", "美联储", "fomc", "降息", "加息", "点阵图", "美债收益率", "cpi", "pce", "非农", "treasury", "federal reserve", "fed"]
+exclude_keywords = []
+
+[[items]]
+id = "cn10y_etf"
+quote_key = "CN10Y_ETF"
+name = "十年国债 ETF"
+short_name = "十年国债 ETF"
+symbol_code = "511260.SH"
+category_id = "macro_rates_fx"
+icon = "🇨🇳"
+unit = "元"
+exchange = "上海证券交易所"
+accent = "#1e40af"
+intro = "跟踪上证 10 年期国债指数的场内核心债券 ETF，价格上涨对应中国无风险利率下行（宽货币/避险），下跌对应宽信用/经济复苏预期升温。"
+pricing_drivers = [
+  "中国人民银行降准、降息、MLF/逆回购与国债买卖操作",
+  "中国社融、M1/M2 增速、PMI 与通胀 (CPI/PPI) 数据",
+  "超长期特别国债与地方专项债发行供给节奏",
+  "A 股风险偏好切换引发的“股债跷跷板”资金再平衡"
+]
+watch_guide = "注意债券价格与到期收益率反向运行；十年国债 ETF 位于 90 日高位通常意味国内利率处于低位宽松环境，利好红利高股息资产。"
+linked_chains = []
+related_items = ["us10y", "usdcnh", "csi300"]
+sw_sectors = ["银行", "非银金融"]
+keywords = ["国债", "十年期国债", "10年期国债", "降准", "降息", "lpr", "央行", "人民银行", "mlf", "社融", "特别国债", "债市", "债牛"]
+exclude_keywords = ["美债"]
+
+[[items]]
+id = "dxy"
+quote_key = "DXY"
+name = "美元指数 DXY"
+short_name = "美元指数"
+symbol_code = "ICE DXY"
+category_id = "macro_rates_fx"
+icon = "💵"
+unit = "点"
+exchange = "ICE 洲际交易所"
+accent = "#0f766e"
+intro = "衡量美元兑欧元、日元、英镑等一篮子六大主要货币强弱的综合指数，是全球以美元计价的大宗商品、黄金与新兴市场流动性的核心阀门。"
+pricing_drivers = [
+  "美欧、美日货币政策周期差与利差变动",
+  "美国经济增长相对欧洲/日本的韧性对比",
+  "美国贸易关税政策与全球避险资金回流美元",
+  "欧洲央行 (ECB) 与日本央行 (BOJ) 利率决议"
+]
+watch_guide = "强美元往往对伦铜、布伦特、黄金及港股/新兴市场构成估值与计价压制；美元从高位回落通常释放全球风险资产流动性。"
+linked_chains = ["metals_gold_chain"]
+related_items = ["us10y", "usdcnh", "xau", "lme_cu", "brent"]
+sw_sectors = ["有色金属", "非银金融"]
+keywords = ["美元指数", "美元走强", "美元走弱", "美元汇率", "dxy", "欧央行", "日央行", "日元", "dollar index", "u.s. dollar"]
+exclude_keywords = []
+
+[[items]]
+id = "usdcnh"
+quote_key = "USDCNH"
+name = "离岸人民币"
+short_name = "离岸人民币"
+symbol_code = "USD/CNH"
+category_id = "macro_rates_fx"
+icon = "💱"
+unit = "元/美元"
+exchange = "离岸外汇市场"
+accent = "#b91c1c"
+intro = "美元兑离岸人民币即期汇率（数值上升代表人民币贬值、数值下降代表人民币升值），直接影响北向/外资对 A 股港股配置意愿与出口链汇兑损益。"
+pricing_drivers = [
+  "美元指数走势与中美十年期国债利差",
+  "央行每日人民币中间价定价与逆周期因子信号",
+  "中国贸易顺差结汇节奏与外贸关税政策预期",
+  "港股/A 股跨境资金净流入与国内宏观政策预期"
+]
+watch_guide = "汇率走强（数值下行）通常伴随外资回流中国核心资产，同时缓和国内进口原油/芯片成本；汇率走弱（数值上行）利好出口占比高的制造与纺织链。"
+linked_chains = []
+related_items = ["dxy", "us10y", "cn10y_etf", "csi300", "sh_au"]
+sw_sectors = ["非银金融", "交通运输", "纺织服饰"]
+keywords = ["人民币", "离岸人民币", "在岸人民币", "汇率", "中间价", "usdcnh", "cnh", "外资", "北向", "yuan", "renminbi"]
+exclude_keywords = []
+
+[[items]]
+id = "vix"
+quote_key = "VIX"
+name = "恐慌指数 VIX"
+short_name = "恐慌 VIX"
+symbol_code = "CBOE VIX"
+category_id = "macro_rates_fx"
+icon = "⚡"
+unit = "点"
+exchange = "CBOE 芝加哥期权交易所"
+accent = "#dc2626"
+intro = "基于标普 500 指数未来 30 天隐含波动率编制的全球市场情绪“温度计”，数值飙升代表机构恐慌性对冲与流动性去杠杆。"
+pricing_drivers = [
+  "地缘冲突升级、关税黑天鹅或系统性信用风险",
+  "美联储超预期鹰派表态引发的股债双杀",
+  "美股科技龙头财报暴雷或量化波动率目标基金减仓",
+  "期权做市商 Gamma 敞口引发的日内波动放大"
+]
+watch_guide = "经验上 VIX < 15 处于低波顺风区，15–22 为常规震荡区，> 25 意味着市场进入高波动避险状态，极值飙升后常伴随情绪出清与反抽。"
+linked_chains = []
+related_items = ["spx", "ndx", "us10y", "xau"]
+sw_sectors = ["非银金融"]
+keywords = ["vix", "恐慌指数", "波动率", "暴跌", "熔断", "黑天鹅", "避险情绪", "risk-off", "volatility"]
+exclude_keywords = []
+
+# ============================================================================
+# 6. AI 算力锚点与全球指数 (ai_tech_indices)
+# ============================================================================
+
+[[items]]
+id = "nvda"
+quote_key = "NVDA"
+name = "英伟达 NVIDIA"
+short_name = "英伟达 NVDA"
+symbol_code = "NASDAQ: NVDA"
+category_id = "ai_tech_indices"
+icon = "🟩"
+unit = "美元"
+exchange = "NASDAQ 纳斯达克"
+accent = "#15803d"
+intro = "全球 AI 算力芯片与 CUDA/NVLink 生态绝对霸主，其 Blackwell/Rubin 架构量产进度与毛利率指引直接牵动全球半导体、光模块、液冷及服务器供应链。"
+pricing_drivers = [
+  "北美四大云厂 (MSFT/META/GOOGL/AMZN) AI 资本开支 (CapEx) 指引",
+  "Blackwell / Rubin 新一代 GPU 出货爬坡、机柜良率与毛利率",
+  "台积电 CoWoS 先进封装与 SK海力士/美光 HBM 产能瓶颈",
+  "美国对华 AI 芯片出口管制政策与自研 ASIC (TPU/Trainium) 竞争"
+]
+watch_guide = "作为全球 AI 产业链核心定价锚，观察 NVDA 价格位置与云厂 CapEx/CoWoS 催化是否共振，可辅助交叉验证 A 股光模块、PCB 与液冷映射景气度。"
+linked_chains = ["nvidia_ai_chain", "ai_tech_chain"]
+related_items = ["tsm", "asml", "avgo", "mu", "vrt", "sox", "ndx"]
+sw_sectors = ["电子", "通信", "计算机"]
+keywords = ["英伟达", "nvidia", "nvda", "黄仁勋", "blackwell", "rubin", "gb200", "gb300", "cuda", "nvlink", "h20", "算力芯片", "ai芯片"]
+exclude_keywords = []
+
+[[items]]
+id = "tsm"
+quote_key = "TSM"
+name = "台积电 TSMC"
+short_name = "台积电 TSM"
+symbol_code = "NYSE: TSM"
+category_id = "ai_tech_indices"
+icon = "🏭"
+unit = "美元"
+exchange = "NYSE 纽约证券交易所"
+accent = "#2563eb"
+intro = "全球 3nm/2nm 先进逻辑制程与 CoWoS 先进封装近乎垄断的晶圆代工霸主，几乎承接英伟达、苹果、AMD、博通全部最顶尖 AI 与手机芯片制造。"
+pricing_drivers = [
+  "月度营收同比增速与季度法说会毛利率、资本开支 (CapEx) 上修",
+  "CoWoS 先进封装产能翻倍节奏与 2nm 良率客户导入",
+  "先进制程晶圆代工涨价落地幅度",
+  "美国/日本海外建厂成本及地缘政治风险溢价"
+]
+watch_guide = "台积电每月 10 日公布的月度营收是全球半导体行业最高频的硬核景气验证数据。"
+linked_chains = ["nvidia_ai_chain", "ai_tech_chain"]
+related_items = ["nvda", "asml", "avgo", "mu", "sox"]
+sw_sectors = ["电子"]
+keywords = ["台积电", "tsmc", "tsm", "cowos", "晶圆代工", "2nm", "3nm", "先进封装", "先进制程"]
+exclude_keywords = []
+
+[[items]]
+id = "asml"
+quote_key = "ASML"
+name = "阿斯麦 ASML"
+short_name = "ASML"
+symbol_code = "NASDAQ: ASML"
+category_id = "ai_tech_indices"
+icon = "🔬"
+unit = "美元"
+exchange = "NASDAQ / Euronext"
+accent = "#1d4ed8"
+intro = "全球唯一能够量产 EUV / High-NA EUV 极紫外光刻机的半导体设备寡头，是全球晶圆厂资本开支周期与半导体出口管制博弈的最上游阀门。"
+pricing_drivers = [
+  "季度新增订单金额 (Net Bookings) 与 High-NA EUV 交付进展",
+  "台积电、三星、英特尔及存储大厂的年度设备 CapEx 预算",
+  "荷兰/美国对华 DUV 光刻机与售后维护出口管制政策",
+  "成熟制程设备需求周期与国产半导体设备替代节奏"
+]
+watch_guide = "ASML 季度订单波动领先晶圆产能释放约 4–6 个季度，是观察全球半导体设备景气拐点的先行指标。"
+linked_chains = ["nvidia_ai_chain", "ai_tech_chain"]
+related_items = ["tsm", "nvda", "mu", "sox"]
+sw_sectors = ["电子", "机械设备"]
+keywords = ["asml", "阿斯麦", "光刻机", "euv", "duv", "半导体设备", "晶圆厂资本开支"]
+exclude_keywords = []
+
+[[items]]
+id = "avgo"
+quote_key = "AVGO"
+name = "博通 Broadcom"
+short_name = "博通 AVGO"
+symbol_code = "NASDAQ: AVGO"
+category_id = "ai_tech_indices"
+icon = "🌐"
+unit = "美元"
+exchange = "NASDAQ 纳斯达克"
+accent = "#be123c"
+intro = "全球 AI 定制芯片 (ASIC，服务 Google TPU/Meta/字节等) 与数据中心高速以太网交换芯片/光互联 SerDes 龙头，是“GPU 之外第二条 AI 算力主线”的代表。"
+pricing_drivers = [
+  "北美超大规模云厂自研 AI ASIC (XPU) 订单翻倍预期",
+  "800G / 1.6T 以太网交换机芯片 (Tomahawk) 与 CPO 共封装光学升级",
+  "VMware 整合后的高毛利软件现金流贡献",
+  "AI 集群规模扩大对高速铜缆与光互联的拉动"
+]
+watch_guide = "当市场担忧英伟达独家定价权或关注云厂降本路线时，博通走势往往直接映射定制 ASIC 与高速以太网交换/光模块景气。"
+linked_chains = ["nvidia_ai_chain", "ai_tech_chain"]
+related_items = ["nvda", "tsm", "vrt", "sox"]
+sw_sectors = ["通信", "电子"]
+keywords = ["博通", "broadcom", "avgo", "asic", "tpu", "交换机芯片", "光模块", "cpo", "800g", "1.6t"]
+exclude_keywords = []
+
+[[items]]
+id = "mu"
+quote_key = "MU"
+name = "美光科技 Micron"
+short_name = "美光 MU"
+symbol_code = "NASDAQ: MU"
+category_id = "ai_tech_indices"
+icon = "💾"
+unit = "美元"
+exchange = "NASDAQ 纳斯达克"
+accent = "#4f46e5"
+intro = "全球三大存储原厂之一（与三星、SK 海力士并列），是美股最纯粹的 HBM3E/HBM4 高带宽内存与 DRAM/NAND 存储涨价周期标的。"
+pricing_drivers = [
+  "HBM3E / HBM4 通过英伟达等大客户验证与产能售罄率",
+  "DRAM / NAND 合约价与现货价季度涨幅及原厂减产/扩产纪律",
+  "AI 服务器单机内存容量翻倍与企业级 SSD 需求",
+  "PC 与智能手机传统消费电子换机周期"
+]
+watch_guide = "存储芯片具备极强周期弹性，HBM 挤占传统 DRAM 晶圆产能常引发全品类存储价格共振上行。"
+linked_chains = ["nvidia_ai_chain", "ai_tech_chain"]
+related_items = ["nvda", "tsm", "asml", "sox"]
+sw_sectors = ["电子"]
+keywords = ["美光", "micron", "hbm", "存储芯片", "dram", "nand", "闪存", "内存涨价", "海力士", "存储原厂"]
+exclude_keywords = []
+
+[[items]]
+id = "vrt"
+quote_key = "VRT"
+name = "维谛技术 Vertiv"
+short_name = "维谛 VRT"
+symbol_code = "NYSE: VRT"
+category_id = "ai_tech_indices"
+icon = "❄️"
+unit = "美元"
+exchange = "NYSE 纽约证券交易所"
+accent = "#0284c7"
+intro = "全球 AI 数据中心液冷热管理 (CDU) 与高密度供配电 (UPS/HVDC) 核心龙头，英伟达官方液冷合作伙伴，直击“AI 尽头是电力与散热”核心瓶颈。"
+pricing_drivers = [
+  "英伟达 GB200/GB300 等高功耗液冷机柜交付量与渗透率",
+  "数据中心电源/温控在手订单 (Backlog) 与订单出货比 (Book-to-Bill)",
+  "北美电网变压器短缺与 HVDC 800V 高压直流电源升级",
+  "全球 AI 智算中心土建与机电配套 CapEx 落地"
+]
+watch_guide = "维谛订单与估值变化是 A 股液冷温控、服务器电源与柴油发电机/变压器出海链最直接的海外映射标尺。"
+linked_chains = ["nvidia_ai_chain", "ai_tech_chain"]
+related_items = ["nvda", "avgo", "lme_cu", "us_ng"]
+sw_sectors = ["机械设备", "电力设备", "通信"]
+keywords = ["维谛", "vertiv", "液冷", "散热", "数据中心电源", "服务器电源", "ups", "hvdc", "柴发", "电力瓶颈", "智算中心"]
+exclude_keywords = []
+
+[[items]]
+id = "sox"
+quote_key = "SOX"
+name = "费城半导体 SOX"
+short_name = "费城半导体"
+symbol_code = "PHLX SOX"
+category_id = "ai_tech_indices"
+icon = "💻"
+unit = "点"
+exchange = "NASDAQ 纳斯达克"
+accent = "#6d28d9"
+intro = "涵盖全球 30 家最大半导体设计、制造、设备与封测龙头的行业旗舰指数，是全球芯片景气周期与 A 股电子/半导体板块情绪的总锚。"
+pricing_drivers = [
+  "英伟达、台积电、博通、ASML、AMD、美光等权重股财报",
+  "WSTS 全球半导体月度销售额增速与库存周期",
+  "美国 10Y 国债收益率对长久期科技估值的压制或释放",
+  "中美科技贸易管制与芯片关税政策动向"
+]
+watch_guide = "SOX 相比纳指具备更高贝塔，常领先全球工业周期与电子板块景气切换。"
+linked_chains = ["ai_tech_chain", "nvidia_ai_chain"]
+related_items = ["nvda", "tsm", "asml", "avgo", "mu", "ndx"]
+sw_sectors = ["电子"]
+keywords = ["费城半导体", "半导体指数", "芯片股", "半导体板块", "sox", "semiconductor", "晶圆", "半导体"]
+exclude_keywords = []
+
+[[items]]
+id = "ndx"
+quote_key = "NDX"
+name = "纳斯达克综合指数"
+short_name = "纳斯达克"
+symbol_code = "NASDAQ Composite"
+category_id = "ai_tech_indices"
+icon = "📈"
+unit = "点"
+exchange = "NASDAQ 纳斯达克"
+accent = "#2563eb"
+intro = "全球科技股与成长风格的核心晴雨表，汇聚北美 AI 算力、云计算、消费电子与软件巨头，深刻影响全球风险资产估值中枢。"
+pricing_drivers = [
+  "美国科技七巨头 (Mag 7) 盈利增速与 AI 商业化变现",
+  "美联储利率政策预期与 10Y 美债收益率走势",
+  "美国经济软着陆/衰退数据与企业回购规模",
+  "市场风险偏好与 VIX 波动率水平"
+]
+watch_guide = "结合 10Y 美债与 VIX 观察纳指 90 日分位：当利率上行且纳指高位滞涨时，科技成长风格往往面临估值消化压力。"
+linked_chains = ["ai_tech_chain"]
+related_items = ["spx", "sox", "nvda", "us10y", "vix"]
+sw_sectors = ["电子", "计算机", "通信", "传媒"]
+keywords = ["纳斯达克", "纳指", "美股科技", "科技股", "nasdaq", "mag 7", "大型科技股"]
+exclude_keywords = []
+
+[[items]]
+id = "spx"
+quote_key = "SPX"
+name = "标普 500 指数"
+short_name = "标普 500"
+symbol_code = "S&P 500"
+category_id = "ai_tech_indices"
+icon = "🇺🇸"
+unit = "点"
+exchange = "NYSE / NASDAQ"
+accent = "#1d4ed8"
+intro = "覆盖美国 500 家核心上市公司的全球最具代表性大盘宽基指数，衡量全球最大资本市场的综合盈利基本面与宏观风险偏好。"
+pricing_drivers = [
+  "标普 500 成分股季度 EPS 盈利预期修正与利润率",
+  "美联储货币政策、通胀路径与美国消费/就业韧性",
+  "美股企业股票回购与全球养老金/被动 ETF 资金流",
+  "美国财政减税/关税立法与地缘事件冲击"
+]
+watch_guide = "标普 500 的 20 日均线偏离度与 VIX 水平结合，可快速识别全球权益处于顺风趋势还是回调震荡期。"
+linked_chains = []
+related_items = ["ndx", "vix", "us10y", "dxy", "csi300"]
+sw_sectors = ["非银金融"]
+keywords = ["标普500", "标普", "美股大盘", "美股", "华尔街", "s&p 500", "s&p500", "wall street"]
+exclude_keywords = []
+
+[[items]]
+id = "csi300"
+quote_key = "CSI300"
+name = "沪深 300 指数"
+short_name = "沪深 300"
+symbol_code = "000300.SH"
+category_id = "ai_tech_indices"
+icon = "🏛️"
+unit = "点"
+exchange = "上交所 / 深交所"
+accent = "#c95628"
+intro = "中国 A 股最具代表性的核心蓝筹宽基指数，囊括沪深两市规模最大、流动性最好的 300 家龙头企业，是国内机构配置与外资衡量中国资产的核心基准。"
+pricing_drivers = [
+  "中国政治局会议、国常会、央行与财政部稳增长政策力度",
+  "国内社融信贷、PMI、工业企业利润与地产销售高频数据",
+  "宽基 ETF 申赎资金流、险资入市及离岸人民币汇率",
+  "中美贸易摩擦与海外资金风险偏好切换"
+]
+watch_guide = "对照情绪看板的「宏观环境定调」与沪深 300 的 90 日区间分位，可客观检视政策催化与盘面定价是否已出现共振或背离。"
+linked_chains = []
+related_items = ["cn10y_etf", "usdcnh", "spx", "ndx"]
+sw_sectors = ["非银金融", "银行", "食品饮料"]
+keywords = ["沪深300", "a股", "上证指数", "大盘", "政治局会议", "国常会", "稳增长", "证监会", "平准", "宽基etf", "csi 300"]
+exclude_keywords = []

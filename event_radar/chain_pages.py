@@ -271,6 +271,7 @@ _CHAINS_INDEX_TEMPLATE = r"""<!DOCTYPE html>
       <div class="grp">
         <a class="nav-btn" href="./index.html">🧭 宏观节点星图</a>
         <a class="nav-btn" href="./dashboard.html">📊 情绪看板</a>
+        <a class="nav-btn" href="./prices.html">💰 价格墙</a>
         <span class="nav-btn primary">🧬 产业链专题库</span>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
       </div>
@@ -732,6 +733,7 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
       <div class="grp">
         <a class="nav-btn" href="../index.html">🧭 宏观节点星图</a>
         <a class="nav-btn" href="../dashboard.html">📊 情绪看板</a>
+        <a class="nav-btn" href="../prices.html">💰 价格墙</a>
         <a class="nav-btn primary" href="../chains.html">🧬 产业链专题库</a>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
       </div>

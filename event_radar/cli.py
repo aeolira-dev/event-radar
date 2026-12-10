@@ -152,14 +152,29 @@ def run_collect_pipeline(
         notify_summary = dispatcher.dispatch_events(pairs, watchlist=watchlist, dry_run=dry_run)
 
     macro_quotes_updated = 0
+    price_history_updated = 0
     if not offline_fixture:
         try:
-            from event_radar.quotes import fetch_macro_quotes, write_macro_quotes_snapshot
+            from event_radar.quotes import (
+                fetch_macro_quotes,
+                fetch_price_history,
+                write_macro_quotes_snapshot,
+                write_price_history_snapshot,
+            )
 
             quotes = fetch_macro_quotes()
             if quotes:
                 write_macro_quotes_snapshot(store=store, quotes=quotes, merge_existing=True)
                 macro_quotes_updated = len(quotes)
+            hist = fetch_price_history()
+            if hist or quotes:
+                write_price_history_snapshot(
+                    store=store,
+                    history_map=hist,
+                    live_quotes=quotes,
+                    merge_existing=True,
+                )
+                price_history_updated = len(hist)
         except Exception:  # noqa: BLE001
             macro_quotes_updated = 0
 
@@ -175,6 +190,7 @@ def run_collect_pipeline(
         "llm_model": extractor.llm_config.model if extractor.llm_config.is_enabled else "rule-fallback-v2",
         "watchlist_configured": watchlist.is_configured,
         "macro_quotes_updated": macro_quotes_updated,
+        "price_history_updated": price_history_updated,
         "notifications": notify_summary,
     }
 
@@ -334,15 +350,27 @@ def _cmd_score_replay(args: argparse.Namespace) -> int:
 
 def _maybe_refresh_quotes(store: JsonlArchiveStore, sector_map: SectorMap | None = None) -> int:
     try:
-        from event_radar.quotes import fetch_macro_quotes, write_macro_quotes_snapshot
+        from event_radar.quotes import (
+            fetch_macro_quotes,
+            fetch_price_history,
+            write_macro_quotes_snapshot,
+            write_price_history_snapshot,
+        )
 
         quotes = fetch_macro_quotes(sector_map=sector_map)
         if quotes:
             write_macro_quotes_snapshot(store=store, quotes=quotes, merge_existing=True)
-            return len(quotes)
+        hist = fetch_price_history()
+        if hist or quotes:
+            write_price_history_snapshot(
+                store=store,
+                history_map=hist,
+                live_quotes=quotes,
+                merge_existing=True,
+            )
+        return len(quotes)
     except Exception:  # noqa: BLE001
         return 0
-    return 0
 
 
 def _cmd_build_views(args: argparse.Namespace) -> int:
@@ -409,6 +437,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/scoring_v1.toml",
         "rules/sentiment_v1.toml",
         "rules/macro_map.toml",
+        "rules/price_wall.toml",
         "rules/tracker_ai_tech.toml",
         "rules/tracker_nvidia_ai.toml",
         "rules/tracker_crude_oil.toml",
