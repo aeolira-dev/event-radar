@@ -250,6 +250,7 @@ def build_archive_views(
     # 5. Generate master navigation README under views/README.md
     from event_radar.chain_pages import _CATEGORY_ORDER, _CHAIN_DISPLAY_ORDER
     from event_radar.path_tracker import discover_tracker_rule_files, load_tracker_rules
+    from event_radar.product_pages import discover_product_rule_files, load_product_rules
 
     chain_cfgs = [load_tracker_rules(p) for p in discover_tracker_rule_files()]
     chain_cfgs.sort(
@@ -259,6 +260,7 @@ def build_archive_views(
             str(c.get("id", "")),
         )
     )
+    prod_cfgs = [load_product_rules(p) for p in discover_product_rule_files()]
 
     updated_at = now_utc8_iso()
     nav_lines = [
@@ -266,17 +268,36 @@ def build_archive_views(
         "",
         f"> 更新时间: `{updated_at}` | 归档总天数: **{len(all_dates)}** | 有效事件总数: **{valid_total}**",
         "> 本目录全部由纯本地规则从不可篡改底稿 `data/l0 + data/l1` 自动派生，**0 大模型调用、随时可重生成**。",
-        "> 行业分类采用 **申万 2021 版 31 个一级行业（SW L1）** 标准，重宏观/行业催化、轻个股杂讯。",
-        "> 🧭 交互式宏观与行业节点星图（GitHub Pages 首页 `docs/index.html` / 兼容 `docs/tracker.html`）：本地打开 [`views/tracker.html`](tracker.html)。",
-        "> 📊 交互式宏观风向与各行业好坏消息冷暖榜（`docs/dashboard.html`）：本地打开 [`views/dashboard.html`](dashboard.html)。",
-        "> 💰 全物品价格海报墙与历史走势/参考区间详情页（`docs/prices.html` & `docs/prices/<id>.html`）：本地打开 [`views/prices.html`](prices.html)。",
-        "> 🧬 特定行业产业链深度介绍专题库（如英伟达 AI 算力链、原油化工链、有色黄金链、新能源智驾链）：本地打开 [`views/chains.html`](chains.html) 或访问 `docs/chains.html`。",
+        "> 🌐 26 节点宏观·民生全景星图（GitHub Pages 首页 `docs/index.html` / 兼容 `docs/tracker.html`）：本地打开 [`views/tracker.html`](tracker.html)。",
+        "> 🏷️ 万物价格墙 & 生活单品「一路往回找」供应链拆解页（`docs/prices.html` & `docs/prices/<id>.html`）：本地打开 [`views/prices.html`](prices.html)。",
+        "> 🧬 特定行业产业链深度介绍手册（`docs/chains.html` & `docs/chains/<id>.html`）：本地打开 [`views/chains.html`](chains.html)。",
+        "> 🌡️ 宏观风向与各行业每日冷暖榜（`docs/dashboard.html`）：本地打开 [`views/dashboard.html`](dashboard.html)。",
         "",
-        "## 1. 按特定行业产业链专题浏览（独立深度介绍专页）",
+        "## 0. 生活日常商品价格拆解与微观供应链（总览区间 → 品牌/部位 → 往回找上游）",
         "",
-        "| 所属大类 | 产业链专页 | 关联申万行业 | 核心简介 |",
+        "| 分类 | 生活单品拆解页 | 公开参考区间 | 已拆解细项（品牌/部位） |",
         "|---|---|---|---|",
     ]
+    for pcfg in prod_cfgs:
+        pid = str(pcfg.get("id", ""))
+        if not pid:
+            continue
+        pcat = str(pcfg.get("category", "生活日常"))
+        picon = str(pcfg.get("icon", "🏷️"))
+        pname = str(pcfg.get("name", pid))
+        prange = str(pcfg.get("price_range_label", ""))
+        vnames = " · ".join(str(v.get("short_name", v.get("id", ""))) for v in pcfg.get("variants", []))
+        nav_lines.append(f"| {pcat} | [{picon} {pname}](prices/{pid}.html) | `{prange}` | {vnames} |")
+
+    nav_lines.extend(
+        [
+            "",
+            "## 1. 按特定行业产业链专题浏览（独立深度介绍专页）",
+            "",
+            "| 所属大类 | 产业链专页 | 关联申万行业 | 核心简介 |",
+            "|---|---|---|---|",
+        ]
+    )
     for cfg in chain_cfgs:
         cid = str(cfg.get("id", ""))
         if not cid:

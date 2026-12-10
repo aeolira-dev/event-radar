@@ -454,6 +454,16 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         else:
             checks["configs"][rel] = "missing"
 
+    products_dir = root / "rules" / "products"
+    if products_dir.is_dir():
+        for pfile in sorted(products_dir.glob("*.toml")):
+            rel_p = f"rules/products/{pfile.name}"
+            try:
+                load_toml(pfile)
+                checks["configs"][rel_p] = "ok"
+            except Exception as exc:  # noqa: BLE001
+                checks["configs"][rel_p] = f"invalid: {exc}"
+
     sw_map_path = root / "rules" / "sw_l1_stock_map.json"
     if sw_map_path.is_file():
         try:

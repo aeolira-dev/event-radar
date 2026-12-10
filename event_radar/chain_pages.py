@@ -266,13 +266,13 @@ _CHAINS_INDEX_TEMPLATE = r"""<!DOCTYPE html>
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark">🧬</span>
-        <span>Event Radar · 产业链专题库</span>
+        <span>Event Radar · 产业链手册</span>
       </div>
       <div class="grp">
-        <a class="nav-btn" href="./index.html">🧭 宏观节点星图</a>
-        <a class="nav-btn" href="./dashboard.html">📊 情绪看板</a>
-        <a class="nav-btn" href="./prices.html">💰 价格墙</a>
-        <span class="nav-btn primary">🧬 产业链专题库</span>
+        <a class="nav-btn" href="./index.html">🌐 全景星图</a>
+        <a class="nav-btn" href="./prices.html">🏷️ 万物价格墙</a>
+        <span class="nav-btn primary">🧬 产业链手册</span>
+        <a class="nav-btn" href="./dashboard.html">🌡️ 每日冷暖榜</a>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
       </div>
     </header>
@@ -731,10 +731,10 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
         <span>Event Radar</span>
       </div>
       <div class="grp">
-        <a class="nav-btn" href="../index.html">🧭 宏观节点星图</a>
-        <a class="nav-btn" href="../dashboard.html">📊 情绪看板</a>
-        <a class="nav-btn" href="../prices.html">💰 价格墙</a>
-        <a class="nav-btn primary" href="../chains.html">🧬 产业链专题库</a>
+        <a class="nav-btn" href="../index.html">🌐 全景星图</a>
+        <a class="nav-btn" href="../prices.html">🏷️ 万物价格墙</a>
+        <a class="nav-btn primary" href="../chains.html">🧬 产业链手册</a>
+        <a class="nav-btn" href="../dashboard.html">🌡️ 每日冷暖榜</a>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
       </div>
     </header>

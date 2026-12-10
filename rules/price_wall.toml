@@ -9,51 +9,58 @@
 #   daily OHLC data (`views/price_history.json`) combined with live quotes (`views/quotes.json`).
 
 [meta]
-version = "price-wall-v1"
+version = "price-wall-v2"
 title = "全物品价格墙"
-subtitle = "按大类平铺全球大宗商品、国内能化塑胶、贵金属有色、新能源材料、宏观利率汇率与 AI 算力核心锚点的实时参考价、90日历史价格区间分位与关联资讯"
+subtitle = "上半区看老百姓日常消费品（AI订阅/手机/牛肉/猪肉/汽油/金饰）的参考价格带与「一路往回找」专属供应链；下半区看吃穿住行源头农副、能源化工、金属与科技锚点的公开实时参考价"
+
+[[categories]]
+id = "agri_livelihood"
+name = "吃穿住行农副源头"
+icon = "🌾"
+order = 0
+desc = "生猪、鸡蛋、玉米、豆粕、豆油、白糖、棉花、苹果、橡胶与螺纹钢——菜篮子、衣服、轮胎和盖房最直接的源头批发/期货价"
 
 [[categories]]
 id = "energy_oil"
 name = "能源与油气航运"
 icon = "🛢️"
-order = 0
-desc = "原油、天然气、焦煤与集运欧线——全球通胀与工业成本的总源头"
+order = 1
+desc = "原油、天然气、焦煤与集运欧线——汽油、电费与全球海运运费的总源头"
 
 [[categories]]
 id = "chem_plastics"
 name = "化工塑胶与建材"
 icon = "🧪"
-order = 1
-desc = "PP/PE/PVC/PTA/苯乙烯/LPG 与玻璃纯碱——连接上游油气与中下游制造的价差枢纽"
+order = 2
+desc = "PP/PE/PVC/PTA/苯乙烯与玻璃纯碱——外卖盒、矿泉水瓶、化纤衣服和门窗玻璃的上游原料"
 
 [[categories]]
 id = "metals_precious"
 name = "贵金属与有色金属"
 icon = "🥇"
-order = 2
-desc = "黄金、白银、伦铜/沪铜与沪铝——兼具避险货币属性与全球工业/算力电气化需求"
+order = 3
+desc = "黄金、白银、铜与铝——金店首饰底价、电线空调管、手机中框与工业制造的金属底座"
 
 [[categories]]
 id = "new_energy_mat"
 name = "新能源核心材料"
 icon = "🔋"
-order = 3
-desc = "碳酸锂、工业硅与电动车终端锚点——储能、光伏与动力电池周期的晴雨表"
+order = 4
+desc = "碳酸锂、工业硅与电动车锚点——新能源车动力电池与光伏发电的成本风向标"
 
 [[categories]]
 id = "macro_rates_fx"
 name = "宏观利率与汇率"
 icon = "🏦"
-order = 4
-desc = "中美十年国债、美元指数、离岸人民币与恐慌指数 VIX——全球风险资产估值总锚"
+order = 5
+desc = "中美十年国债、美元指数、离岸人民币与波动率 VIX——影响进口牛肉/手机汇率与全球资金松紧的总阀门"
 
 [[categories]]
 id = "ai_tech_indices"
 name = "AI 算力锚点与全球指数"
 icon = "🤖"
-order = 5
-desc = "英伟达、台积电、ASML、博通、美光、维谛与半导体/核心股指——全球科技景气与风险偏好标尺"
+order = 6
+desc = "英伟达、台积电、ASML、博通、美光、维谛与核心股指——AI 大模型与智能手机芯片最上游的算力硬件锚点"
 
 # ============================================================================
 # 1. 能源与油气航运 (energy_oil)
@@ -1028,3 +1035,305 @@ related_items = ["cn10y_etf", "usdcnh", "spx", "ndx"]
 sw_sectors = ["非银金融", "银行", "食品饮料"]
 keywords = ["沪深300", "a股", "上证指数", "大盘", "政治局会议", "国常会", "稳增长", "证监会", "平准", "宽基etf", "csi 300"]
 exclude_keywords = []
+
+# ============================================================================
+# 7. 吃穿住行农副源头 (agri_livelihood)
+# ============================================================================
+
+[[items]]
+id = "lh_fut"
+quote_key = "LH_FUT"
+name = "生猪期货 LH"
+short_name = "生猪 (猪肉源头)"
+symbol_code = "DCE LH0"
+category_id = "agri_livelihood"
+icon = "🐷"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#d9534f"
+life_link = "菜市场猪肉源头价：期货价 ÷ 2000 ≈ 每斤活猪出栏价，通常占零售猪肉成本大头"
+intro = "全国活体生猪出栏的公开定价基准，直接决定菜市场五花肉、排骨和前后腿肉的源头成本，也是居民 CPI 食品分项里波动最显眼的品种。"
+pricing_drivers = [
+  "10 个月前的全国能繁母猪存栏量（决定眼下生猪出栏供给）",
+  "玉米与豆粕饲料成本（合占生猪养殖成本约 60%）",
+  "养殖户压栏惜售、二次育肥节奏与冬季腌腊/节假日消费",
+  "国家冻猪肉收储与抛储稳价调控"
+]
+watch_guide = "把元/吨除以 2000 就是大致的每斤毛猪价（如 14000 元/吨 ≈ 7 元/斤）；毛猪经屠宰分割（出肉率约 72%）与冷链流通后形成菜场零售价。"
+linked_chains = []
+linked_products = ["pork", "beef"]
+related_items = ["c_fut", "m_fut", "jd_fut", "y_fut"]
+sw_sectors = ["农林牧渔", "食品饮料"]
+keywords = ["生猪", "猪价", "猪肉", "能繁母猪", "猪周期", "牧原", "温氏", "出栏", "二次育肥", "冻猪肉"]
+exclude_keywords = []
+
+[[items]]
+id = "jd_fut"
+quote_key = "JD_FUT"
+name = "鸡蛋期货 JD"
+short_name = "鸡蛋 (菜篮子)"
+symbol_code = "DCE JD0"
+category_id = "agri_livelihood"
+icon = "🥚"
+unit = "元/500千克"
+exchange = "大连商品交易所"
+accent = "#d97706"
+life_link = "超市鸡蛋源头批发锚：价格 ÷ 1000 ≈ 每斤鸡蛋产区批发参考价"
+intro = "鲜鸡蛋产区批发定价基准，单位为元/500千克（即每 1000 斤价格），高度贴近老百姓每天早餐和烘焙食品的蛋白成本。"
+pricing_drivers = [
+  "全国在产蛋鸡存栏量与养殖场补栏/淘汰老鸡节奏",
+  "玉米与豆粕饲料价格变化（直接影响单斤鸡蛋养殖成本线）",
+  "夏季高温产蛋率下降、开学季与中秋节前食品厂备货",
+  "冷库蛋出入库节奏与商超促销需求"
+]
+watch_guide = "把报价除以 1000 即为每斤产区批发价（如 3600 元/500千克 ≈ 3.6 元/斤），加上蛋托包装、冷链物流和商超损耗就是货架零售价。"
+linked_chains = []
+linked_products = ["pork"]
+related_items = ["c_fut", "m_fut", "lh_fut"]
+sw_sectors = ["农林牧渔"]
+keywords = ["鸡蛋", "蛋价", "蛋鸡", "鲜鸡蛋", "淘鸡", "蛋鸡存栏"]
+exclude_keywords = []
+
+[[items]]
+id = "c_fut"
+quote_key = "C_FUT"
+name = "玉米期货 C"
+short_name = "玉米 (能量饲料)"
+symbol_code = "DCE C0"
+category_id = "agri_livelihood"
+icon = "🌽"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#ca8a04"
+life_link = "猪牛鸡最核心的「口粮」：玉米涨跌会逐步传导到猪肉、牛肉、鸡蛋和淀粉糖价"
+intro = "中国第一大粮食作物与畜禽能量饲料底座，约六成以上用于猪、肉牛、蛋鸡养殖饲料，其余用于玉米淀粉、果葡糖浆（饮料甜味剂）和燃料乙醇。"
+pricing_drivers = [
+  "东北与华北主产区种植面积、春播天气与秋收单产",
+  "国家中储粮增储收购与进口玉米/高粱/大麦替代配额",
+  "下游生猪与肉牛存栏量决定的饲料刚性需求",
+  "深加工企业（淀粉、酒精）开工率与建库节奏"
+]
+watch_guide = "玉米和豆粕被称为养殖业「双主粮」，看懂玉米走势就能提前理解猪、牛、鸡、蛋的成本底线。"
+linked_chains = []
+linked_products = ["beef", "pork"]
+related_items = ["m_fut", "lh_fut", "jd_fut", "sr_fut"]
+sw_sectors = ["农林牧渔"]
+keywords = ["玉米", "饲料", "中储粮", "粮食产量", "淀粉", "秋粮", "春耕", "玉米期货"]
+exclude_keywords = []
+
+[[items]]
+id = "m_fut"
+quote_key = "M_FUT"
+name = "豆粕期货 M"
+short_name = "豆粕 (蛋白饲料)"
+symbol_code = "DCE M0"
+category_id = "agri_livelihood"
+icon = "🫘"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#a16207"
+life_link = "肉牛与生猪增重的核心蛋白饲料，受南美/美国进口大豆与人民币汇率直接影响"
+intro = "大豆压榨提油后的高蛋白副产品，是生猪、肉牛、家禽配合饲料中不可替代的蛋白来源；中国大豆高度依赖巴西、美国进口，因此极易受国际天气、关税与汇率波动影响。"
+pricing_drivers = [
+  "巴西与美国大豆主产区干旱/洪涝天气与 USDA 供需月报",
+  "中美贸易关税、海运船期与港口进口大豆到港量",
+  "离岸人民币汇率（USD/CNH 走弱会抬高进口大豆成本）",
+  "国内油厂压榨开机率与养殖场饲料配方豆粕减量替代"
+]
+watch_guide = "每当南美干旱或中美关税紧张时，豆粕往往最先异动，随后抬高牛肉、猪肉与鸡蛋的育肥养殖成本。"
+linked_chains = []
+linked_products = ["beef", "pork"]
+related_items = ["c_fut", "y_fut", "lh_fut", "usdcnh"]
+sw_sectors = ["农林牧渔"]
+keywords = ["豆粕", "大豆", "美豆", "巴西大豆", "蛋白饲料", "油厂压榨", "usda", "soybean"]
+exclude_keywords = []
+
+[[items]]
+id = "y_fut"
+quote_key = "Y_FUT"
+name = "豆油期货 Y"
+short_name = "豆油 (家用食用油)"
+symbol_code = "DCE Y0"
+category_id = "agri_livelihood"
+icon = "🫗"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#eab308"
+life_link = "超市 5 升装桶装食用油主力原料：期货价 ÷ 200 ≈ 一桶 5L 散装毛油成本参考"
+intro = "国内消费占比最大的植物食用油品种，既装进家庭厨房的 5 升桶装大豆油、调和油，也广泛用于餐厅炒菜与食品工业。"
+pricing_drivers = [
+  "进口大豆成本（美豆/巴西豆）与油厂压榨利润",
+  "棕榈油、菜籽油等替代植物油之间的价差切换",
+  "餐饮消费恢复节奏与节假日小包装油灌装备货",
+  "海外生物柴油政策对油脂工业需求的拉动"
+]
+watch_guide = "1 吨豆油约合 217 桶 5L 食用油（密度约 0.92），对照豆油批发价就能估出超市食用油里的包装、品牌与渠道空间。"
+linked_chains = []
+linked_products = ["pork"]
+related_items = ["p_fut", "m_fut", "brent", "usdcnh"]
+sw_sectors = ["农林牧渔", "食品饮料"]
+keywords = ["豆油", "食用油", "植物油", "油脂", "调和油", "菜籽油", "金龙鱼", "压榨"]
+exclude_keywords = []
+
+[[items]]
+id = "p_fut"
+quote_key = "P_FUT"
+name = "棕榈油期货 P"
+short_name = "棕榈油 (食品/零食油)"
+symbol_code = "DCE P0"
+category_id = "agri_livelihood"
+icon = "🌴"
+unit = "元/吨"
+exchange = "大连商品交易所"
+accent = "#b45309"
+life_link = "方便面、饼干、薯片、起酥面包与快餐煎炸用油的核心原料，100% 依赖东南亚进口"
+intro = "全球产量最大的植物油，因耐高温、成本低，几乎藏在超市所有零食、方便面、烘焙糕点和洗护皂基里；中国完全依赖印尼、马来西亚进口。"
+pricing_drivers = [
+  "马来西亚（MPOB）与印尼主产区棕榈果产量及厄尔尼诺天气",
+  "印尼生物柴油掺混政策（B35/B40）与出口关税/DMO 限制",
+  "与豆油、原油之间的价差及国内港口棕榈油库存",
+  "快餐连锁与包装食品厂季节性采购"
+]
+watch_guide = "因为中国 100% 进口棕榈油，印尼/马来一旦减产或限制出口，很快会推高国内烘焙、零食与餐饮用油成本。"
+linked_chains = []
+linked_products = []
+related_items = ["y_fut", "brent", "usdcnh"]
+sw_sectors = ["农林牧渔", "食品饮料"]
+keywords = ["棕榈油", "mpob", "印尼棕榈油", "马来棕榈油", "生物柴油", "油脂"]
+exclude_keywords = []
+
+[[items]]
+id = "sr_fut"
+quote_key = "SR_FUT"
+name = "白糖期货 SR"
+short_name = "白糖 (饮料/奶茶甜味)"
+symbol_code = "CZCE SR0"
+category_id = "agri_livelihood"
+icon = "🍬"
+unit = "元/吨"
+exchange = "郑州商品交易所"
+accent = "#db2777"
+life_link = "奶茶、可乐、面包蛋糕和厨房调料的甜味源头：1 吨白糖折合每斤约 3 元左右"
+intro = "国产甘蔗糖（广西为主）与甜菜糖的批发定价基准，直接关系到饮料、现制茶饮、烘焙糕点与糖果的甜味成本。"
+pricing_drivers = [
+  "广西/云南甘蔗榨季降雨、糖分含量与单产",
+  "全球头号产糖国巴西的制糖比（原油贵时巴西更愿把甘蔗拿去造燃料乙醇）",
+  "印度/泰国食糖出口限制政策与国内配额外进口关税利润",
+  "夏季饮料冷饮与中秋国庆烘焙旺季需求"
+]
+watch_guide = "白糖和国际原油有隐秘联动：国际油价大涨时，巴西糖厂把甘蔗转产乙醇，全球糖供应收紧，白糖也跟着涨。"
+linked_chains = []
+linked_products = []
+related_items = ["brent", "c_fut", "ap_fut"]
+sw_sectors = ["食品饮料", "农林牧渔"]
+keywords = ["白糖", "食糖", "原糖", "甘蔗", "广西糖", "巴西糖", "糖价"]
+exclude_keywords = []
+
+[[items]]
+id = "cf_fut"
+quote_key = "CF_FUT"
+name = "棉花期货 CF"
+short_name = "棉花 (纯棉衣服源头)"
+symbol_code = "CZCE CF0"
+category_id = "agri_livelihood"
+icon = "👕"
+unit = "元/吨"
+exchange = "郑州商品交易所"
+accent = "#0284c7"
+life_link = "一件纯棉 T 恤约用 250 克棉纱，源头棉花原料成本通常只有几块钱"
+intro = "新疆棉与国内纺织厂配棉的核心基准价，决定纯棉 T 恤、牛仔裤、内衣和纯棉四件套的最底层纤维原料价格。"
+pricing_drivers = [
+  "新疆棉主产区播种面积、生长期天气与目标价格补贴政策",
+  "全国纺织厂纱线库存、开机率与服装内销/跨境出口订单",
+  "进口棉配额、美棉/澳棉价格与贸易关税扰动",
+  "与化纤原料（PTA/涤纶短纤）之间的替代比价"
+]
+watch_guide = "按 15000 元/吨算，1 斤棉花才 7.5 元；一件卖一两百元的纯棉卫衣，大头其实在织布印染、设计人工、门店租金和品牌营销。"
+linked_chains = []
+linked_products = []
+related_items = ["pta_fut", "usdcnh", "scfi"]
+sw_sectors = ["纺织服饰", "农林牧渔"]
+keywords = ["棉花", "新疆棉", "棉纱", "纺织", "服装出口", "纯棉", "郑棉"]
+exclude_keywords = []
+
+[[items]]
+id = "ap_fut"
+quote_key = "AP_FUT"
+name = "苹果期货 AP"
+short_name = "苹果 (国民水果)"
+symbol_code = "CZCE AP0"
+category_id = "agri_livelihood"
+icon = "🍎"
+unit = "元/吨"
+exchange = "郑州商品交易所"
+accent = "#dc2626"
+life_link = "红富士等国民水果产区批发基准：期货价 ÷ 2000 ≈ 每斤入库果源头价"
+intro = "以陕西、山东等主产区红富士为交割基准的水果期货，直观折射极端天气（倒春寒/冰雹）、冷库储存费和水果零售价的波动逻辑。"
+pricing_drivers = [
+  "春季花期霜冻/倒春寒、夏季冰雹与秋季着色期的天气变化",
+  "新季苹果优果率与全国冷库入库总量",
+  "柑橘、梨、香蕉等当季替代水果的丰产与比价",
+  "春节、清明、端午等节假日礼盒与电商走货节奏"
+]
+watch_guide = "每逢春季陕西/山东传出花期冻害，产区优果率下降，下半年超市好果子往往就会明显贵上一截。"
+linked_chains = []
+linked_products = []
+related_items = ["sr_fut", "c_fut"]
+sw_sectors = ["农林牧渔"]
+keywords = ["苹果期货", "红富士", "果农", "冷库苹果", "水果价格", "苹果产区"]
+exclude_keywords = ["苹果公司", "apple", "iphone", "ipad", "macbook", "苹果手机", "果链"]
+
+[[items]]
+id = "ru_fut"
+quote_key = "RU_FUT"
+name = "天然橡胶 RU"
+short_name = "天然橡胶 (轮胎原料)"
+symbol_code = "SHFE RU0"
+category_id = "agri_livelihood"
+icon = "🛞"
+unit = "元/吨"
+exchange = "上海期货交易所"
+accent = "#475569"
+life_link = "家用轿车和电动两轮车轮胎的核心原料，直接影响换一条轮胎的成本底价"
+intro = "由东南亚（泰国/印尼/越南）及云南海南橡胶林割胶制成的天然弹性体，约七成用于制造汽车、卡车与电动车轮胎。"
+pricing_drivers = [
+  "泰国、越南、云南主产区停割期与强降雨天气（影响割胶产出）",
+  "国内外乘用车、新能源车与重卡产销量及替换胎需求",
+  "青岛保税区天然橡胶社会库存与轮胎厂开工率",
+  "原油价格波动带动的合成橡胶（丁苯/顺丁）替代效应"
+]
+watch_guide = "轮胎厂最敏感的两大成本就是天然橡胶和合成橡胶（原油下游），油价和胶价齐涨时，轮胎换胎和整车成本压力会明显上升。"
+linked_chains = ["new_energy_ev_chain", "crude_oil_plastics"]
+linked_products = ["gasoline_mobility"]
+related_items = ["brent", "pp_fut", "tsla"]
+sw_sectors = ["汽车", "基础化工"]
+keywords = ["天然橡胶", "沪胶", "橡胶", "轮胎", "割胶", "赛轮轮胎", "玲珑轮胎", "全钢胎", "半钢胎"]
+exclude_keywords = []
+
+[[items]]
+id = "rb_fut"
+quote_key = "RB_FUT"
+name = "螺纹钢 RB"
+short_name = "螺纹钢 (盖房钢筋)"
+symbol_code = "SHFE RB0"
+category_id = "agri_livelihood"
+icon = "🏗️"
+unit = "元/吨"
+exchange = "上海期货交易所"
+accent = "#64748b"
+life_link = "商品房、地铁和桥梁里的钢筋骨架，每平米住宅通常需要约 40~60 公斤钢筋"
+intro = "建筑用带肋钢筋的国内核心定价基准，直接反映房地产新开工、基建施工热度与建筑安装建造成本。"
+pricing_drivers = [
+  "国内房地产新开工面积、保交房进度与重大基建项目开工",
+  "上游铁矿石与焦煤价格（构成高炉炼钢核心原料成本）",
+  "钢厂利润、粗钢产量调控与电炉/高炉检修减产节奏",
+  "季节性工地施工淡旺季（金三银四、银十与冬季停工）"
+]
+watch_guide = "按 3300 元/吨算，一套 100 平米房子里的钢筋原料成本大约 1.5~2 万元；对比房价，就能直观感受地价、税费和建安人工在房价里的比重。"
+linked_chains = ["metals_gold_chain"]
+linked_products = []
+related_items = ["coal", "glass_fut", "sh_cu", "sh_al"]
+sw_sectors = ["钢铁", "房地产", "建筑装饰"]
+keywords = ["螺纹钢", "钢价", "钢筋", "粗钢", "钢厂", "铁矿石", "建材", "工地开工"]
+exclude_keywords = []
+

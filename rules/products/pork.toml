@@ -1,0 +1,387 @@
+# 日常消费单品解剖：猪肉（按常见部位拆解，直连生猪期货与玉米豆粕）
+# 声明式配置，零大模型调用、零主观预测。
+
+id = "pork"
+name = "猪肉"
+short_name = "猪肉 (菜篮子)"
+icon = "🐷"
+category_id = "food_daily"
+category = "吃喝菜篮子"
+order = 3
+accent = "#d9534f"
+price_range_label = "¥11 ~ ¥28 / 斤"
+sub_price_note = "前后腿 ¥11~16 · 五花肉 ¥14~22 · 排骨 ¥20~30"
+unit_label = "元 / 斤 (零售参考)"
+variant_dimension = "按常见部位"
+tagline = "毛猪出栏才七八块钱一斤，为什么菜场排骨卖二十五、五花肉卖十八？"
+overview_summary = "猪肉是中国老百姓餐桌最核心的蛋白质。从养殖场的一头活猪（直接对应国内公开交易的「生猪期货 LH」）到你拎回家的五花肉和排骨，中间要过三道账：① **出肉率折算**（一头 240 斤活猪去内脏去骨后白条肉约 170 斤，再按部位拆，好部位自然贵）；② **10 个月猪周期**（今天猪价贵不贵，其实 10 个月前全国能繁母猪存栏就已经埋下伏笔）；③ **玉米+豆粕双主粮饲料**占了养猪六成成本。"
+honesty_note = "说明：猪肉零售价随城市级别、黑猪/白猪品种及季节波动显著；以下为常规白猪肉菜场/商超参考区间，并实时挂钩大连商品交易所「生猪期货 LH0」与「玉米/豆粕」公开行情。"
+search_keywords = ["猪肉", "生猪", "五花肉", "排骨", "前腿肉", "猪价", "猪周期", "能繁母猪", "玉米", "豆粕", "牧原", "温氏"]
+linked_macro_nodes = ["agri_food_supply", "household_cpi_jobs"]
+upstream_quote_keys = ["LH_FUT", "C_FUT", "M_FUT"]
+linked_chains = []
+
+[[variants]]
+id = "pork_belly"
+name = "五花肉（肥瘦相间）"
+short_name = "五花肉"
+badge = "家常红烧主力 · 实时锚生猪期货"
+icon = "🥓"
+accent = "#d9534f"
+price_range = "¥14 ~ ¥22 / 斤"
+price_min = 14.0
+price_max = 22.0
+typical_price = 17.5
+unit = "元/斤 (参考)"
+tagline = "菜市场最常买的五花肉，如何从 7~9 元/斤的活猪出栏价一步步走到 17 元/斤？"
+summary = "五花肉取自猪腹部，肥瘦层次分明，是中餐红烧肉、回锅肉的绝对主角。一般经验公式：活猪出栏价（生猪期货 ÷ 2000）乘以 1.35~1.45 大致是白条肉批发价，而精选五花肉因消费需求集中，零售价通常在活猪毛价的 2.0~2.4 倍左右。"
+why_this_price = "毛猪变白条要扣掉近 28% 非肉重量，再扣屠宰费、冷链配送、农批市场摊位费和生鲜切损；另外一头猪上真正的「精品五层五花」占比有限，需要承担比肥膘和碎肉更高的部位溢价。"
+upstream_quote_key = "LH_FUT"
+upstream_quote_note = "实时挂钩大商所生猪期货 LH0（元/吨 ÷ 2000 ≈ 每斤毛猪出栏价），源头涨跌 1~2 周内即传导至菜场"
+keywords = ["猪肉", "生猪", "猪价", "猪周期", "五花肉", "能繁母猪", "牧原", "温氏"]
+exclude_keywords = []
+
+[[variants.tiers]]
+label = "农贸市场常规白猪五花"
+price = "¥14 ~ ¥19 / 斤"
+spec = "普通瘦肉型三元白猪，日常家常菜主力"
+note = "紧跟全国毛猪出栏价波动，冬季腌腊前易阶段性走高"
+
+[[variants.tiers]]
+label = "商超品牌冷鲜 / 土猪黑猪五花"
+price = "¥22 ~ ¥38 / 斤"
+spec = "排酸冷鲜小盒装，或养殖周期更长的土猪/黑猪品种"
+note = "品牌屠宰排酸、商超扣点与慢长品种饲料成本推高溢价"
+
+[[variants.cost_parts]]
+label = "活猪出栏成本（饲料占养殖 60% + 仔猪人工）"
+pct_label = "约 55%~65%"
+pct_num = 60
+color = "#d9534f"
+note = "生猪养殖本身是最核心的成本大头，其中玉米和豆粕饲料占养殖成本约六成"
+
+[[variants.cost_parts]]
+label = "屠宰白条折损（净出肉率约 72%）与检疫"
+pct_label = "约 12%~16%"
+pct_num = 14
+color = "#2563eb"
+note = "活猪到白条肉自然掉重，叠加定点屠宰检疫与预冷费用"
+
+[[variants.cost_parts]]
+label = "农批流通、冷链运输与末端零售摊位加价"
+pct_label = "约 20%~30%"
+pct_num = 26
+color = "#d97706"
+note = "覆盖城配冷链、摊位租金、肉贩人工与当日未售出打折损耗"
+
+[[variants.price_history]]
+date = "2020"
+label = "超级猪周期顶点"
+price_val = 32.0
+price_display = "约 ¥30~35 / 斤"
+note = "非洲猪瘟导致产能骤降，猪肉价格创历史天价"
+
+[[variants.price_history]]
+date = "2022-H1"
+label = "产能过剩低谷"
+price_val = 13.0
+price_display = "约 ¥12~15 / 斤"
+note = "全行业大规模补栏后供给严重过剩，养殖户普遍深度亏损"
+
+[[variants.price_history]]
+date = "2024"
+label = "周期温和修复"
+price_val = 18.0
+price_display = "约 ¥16~20 / 斤"
+note = "能繁母猪缓慢去化叠加饲料玉米豆粕降价，养殖端重回盈利"
+
+[[variants.price_history]]
+date = "2025+"
+label = "规模化平滑波动"
+price_val = 16.5
+price_display = "¥14~20 / 斤常态带"
+note = "头部集团猪企占比提升，猪周期振幅较十年前明显收窄"
+
+[[variants.supply_chain]]
+id = "pk_retail"
+stage = 0
+stage_label = "① 菜场/商超零售"
+name = "鲜切五花肉零售价"
+short_name = "零售 ¥14~22/斤"
+icon = "🥓"
+cost_share = "终端 100%"
+role = "菜场鲜猪肉通常每天清晨从屠宰场直达，价格对活猪源头波动反应最快（几天到两周）。"
+key_players = ["菜场鲜肉摊", "盒马/永辉/钱大妈", "双汇/雨润冷鲜柜"]
+upstream_ids = ["pk_slaughter"]
+keywords = ["猪肉", "菜篮子", "食品价格"]
+
+[[variants.supply_chain]]
+id = "pk_slaughter"
+stage = 1
+stage_label = "② 屠宰与白条流通"
+name = "定点屠宰、白条分割与冷链"
+short_name = "屠宰 & 冷链批发"
+icon = "🔪"
+cost_share = "屠宰净利极薄，靠走量"
+role = "将活猪变成白条肉并拆成五花、前腿、排骨、里脊，副产品（猪蹄/内脏）一并计价。"
+key_players = ["双汇发展", "牧原肉食", "龙大美食", "各地定点屠宰场"]
+upstream_ids = ["pk_hog"]
+keywords = ["屠宰", "双汇", "白条肉"]
+
+[[variants.supply_chain]]
+id = "pk_hog"
+stage = 2
+stage_label = "③ 生猪出栏（猪周期中枢）"
+name = "生猪育肥出栏（约 10 个月周期）"
+short_name = "生猪出栏 (LH0 期货)"
+icon = "🐷"
+cost_share = "占零售价核心 ~60%"
+role = "从能繁母猪配种怀孕（4个月）到仔猪育肥出栏（6个月）共约 10 个月，直接锚定大商所生猪期货。"
+key_players = ["牧原股份", "温氏股份", "新希望", "广大散户养殖场"]
+upstream_ids = ["pk_corn", "pk_meal"]
+link_price_id = "lh_fut"
+keywords = ["生猪", "猪周期", "能繁母猪", "牧原", "温氏"]
+
+[[variants.supply_chain]]
+id = "pk_corn"
+stage = 3
+stage_label = "④ 最上游：能量饲料"
+name = "玉米饲料（占比 ~60% 配方）"
+short_name = "玉米期货 (C0)"
+icon = "🌽"
+cost_share = "猪饲料第一大原料"
+role = "生猪每长 1 斤肉大约要吃掉 2.6~2.8 斤配合饲料，其中大半是玉米。"
+key_players = ["东北/华北玉米产区", "海大集团等饲料厂"]
+upstream_ids = []
+link_price_id = "c_fut"
+keywords = ["玉米", "饲料", "海大集团"]
+
+[[variants.supply_chain]]
+id = "pk_meal"
+stage = 3
+stage_label = "④ 最上游：蛋白饲料"
+name = "豆粕饲料（占比 ~15%~20% 配方）"
+short_name = "豆粕期货 (M0)"
+icon = "🫘"
+cost_share = "猪饲料核心蛋白"
+role = "豆粕提供生猪生长必需氨基酸，随巴西/美国大豆收成与关税汇率波动。"
+key_players = ["进口大豆压榨油厂", "南美/北美大豆产区"]
+upstream_ids = []
+link_price_id = "m_fut"
+keywords = ["豆粕", "大豆", "饲料"]
+
+[[variants]]
+id = "shoulder_leg"
+name = "前后腿肉（日常炒菜/馅料）"
+short_name = "前后腿肉"
+badge = "最亲民走量部位"
+icon = "🥩"
+accent = "#e11d48"
+price_range = "¥11 ~ ¥16 / 斤"
+price_min = 11.0
+price_max = 16.0
+typical_price = 13.5
+unit = "元/斤 (参考)"
+tagline = "菜场里最实惠的瘦肉部位，为什么总比五花肉和排骨便宜一大截？"
+summary = "前后腿肉占一头猪净肉的比重超过四成，出肉量大、供给充裕，因此是菜场里贴着白条批发价走的「流量品」，超市经常拿前腿肉当引流特价吸引买菜阿姨进店。"
+why_this_price = "出肉占比最高 + 商超常拿来做生鲜引流（低毛利甚至平价销售），所以最接近生猪源头成本曲线。"
+upstream_quote_key = "LH_FUT"
+upstream_quote_note = "前后腿肉是菜场最直接跟随生猪期货 LH0 涨跌的风向标"
+keywords = ["猪肉", "生猪", "前腿肉", "后腿肉", "猪价"]
+exclude_keywords = []
+
+[[variants.tiers]]
+label = "农贸/平价超市前后腿肉"
+price = "¥10.5 ~ ¥15 / 斤"
+spec = "日常炒肉丝、包饺子馅主力"
+note = "最贴近白条肉批发成本"
+
+[[variants.tiers]]
+label = "品牌冷鲜前槽/梅花肉"
+price = "¥16 ~ ¥24 / 斤"
+spec = "梅花肉（前肩最嫩一块）出肉少，单价高于普通腿肉"
+note = "精细分切溢价"
+
+[[variants.cost_parts]]
+label = "活猪源头出栏成本"
+pct_label = "约 62%~70%"
+pct_num = 66
+color = "#e11d48"
+note = "大宗部位加价率最低，源头活猪成本占比最高"
+
+[[variants.cost_parts]]
+label = "屠宰冷链与商超极薄加价"
+pct_label = "约 30%~38%"
+pct_num = 34
+color = "#2563eb"
+note = "商超常以平价腿肉引流，靠排骨、五花与熟食赚回综合毛利"
+
+[[variants.price_history]]
+date = "2020"
+label = "猪周期高点"
+price_val = 28.0
+price_display = "约 ¥26~30 / 斤"
+note = "连最便宜的后腿肉都曾接近 30 元"
+
+[[variants.price_history]]
+date = "2022"
+label = "低谷特价期"
+price_val = 10.5
+price_display = "约 ¥9.9~12 / 斤"
+note = "超市频现 9.9 元/斤引流特价"
+
+[[variants.price_history]]
+date = "2025+"
+label = "温和区间"
+price_val = 13.5
+price_display = "¥11~16 / 斤"
+note = "保持老百姓日常蛋白最亲民选择"
+
+[[variants.supply_chain]]
+id = "sl_retail"
+stage = 0
+stage_label = "① 终端零售"
+name = "菜场/商超引流鲜腿肉"
+short_name = "零售 ¥11~16/斤"
+icon = "🛒"
+cost_share = "商超低毛利引流品"
+role = "出肉量大，超市最常用它做特价，价格几乎透明贴着批发走。"
+key_players = ["农贸市场", "社区生鲜超市"]
+upstream_ids = ["sl_hog"]
+keywords = ["猪肉", "生猪"]
+
+[[variants.supply_chain]]
+id = "sl_hog"
+stage = 1
+stage_label = "② 屠宰与活猪出栏"
+name = "屠宰白条 ◀ 生猪期货 LH0"
+short_name = "生猪出栏 (LH0)"
+icon = "🐷"
+cost_share = "占零售价 >65%"
+role = "活猪出栏价与屠宰白条价直接传导至此。"
+key_players = ["国内猪企与屠宰厂"]
+upstream_ids = ["sl_feed"]
+link_price_id = "lh_fut"
+keywords = ["生猪", "猪价", "屠宰"]
+
+[[variants.supply_chain]]
+id = "sl_feed"
+stage = 2
+stage_label = "③ 最上游：饲料双主粮"
+name = "玉米 + 豆粕"
+short_name = "玉米 & 豆粕"
+icon = "🌽"
+cost_share = "占养殖成本 ~60%"
+role = "玉米和豆粕价格直接决定养猪盈亏平衡线。"
+key_players = ["粮食产区", "饲料企业"]
+upstream_ids = []
+link_price_id = "c_fut"
+keywords = ["玉米", "豆粕", "饲料"]
+
+[[variants]]
+id = "ribs"
+name = "猪排骨（肋排/精排）"
+short_name = "排骨"
+badge = "稀缺高价部位"
+icon = "🍖"
+accent = "#9f1239"
+price_range = "¥20 ~ ¥32 / 斤"
+price_min = 20.0
+price_max = 32.0
+typical_price = 25.0
+unit = "元/斤 (参考)"
+tagline = "明明一半都是骨头，为什么精肋排反而卖得比纯瘦肉贵一倍？"
+summary = "一头 240 斤的猪，剔下来真正漂亮整齐的「精肋排（中段小排）」其实只有十来斤，占比不到全猪净肉的 8%~10%；而中式炖汤、糖醋排骨需求极旺，肉铺老板历来都是「腿肉走量不赚钱，利润靠排骨和五花找回来」。"
+why_this_price = "精肋排整猪占比极低 + 肉铺交叉补贴定价结构（压低前后腿肉价，抬高精排价格），叠加剔骨剁切损耗。"
+upstream_quote_key = "LH_FUT"
+upstream_quote_note = "排骨虽有部位溢价，大方向依然随生猪期货 LH0 周期同涨同跌"
+keywords = ["排骨", "猪肉", "生猪", "猪价"]
+exclude_keywords = []
+
+[[variants.tiers]]
+label = "普通大排 / 杂排（含脊骨）"
+price = "¥17 ~ ¥23 / 斤"
+spec = "带脊骨或边角排，适合炖汤"
+note = "性价比高于精小排"
+
+[[variants.tiers]]
+label = "精切中段肋排 / 小排"
+price = "¥24 ~ ¥34 / 斤"
+spec = "剔除脆骨与脊骨，整齐适合糖醋、红烧"
+note = "一头猪产量稀少，是猪肉摊溢价最高的常规部位"
+
+[[variants.cost_parts]]
+label = "源头活猪与稀缺部位分摊"
+pct_label = "约 52%~60%"
+pct_num = 56
+color = "#9f1239"
+note = "精排部位权重高，分摊更多整猪收购成本"
+
+[[variants.cost_parts]]
+label = "精修剔骨损耗、冷链与肉铺综合毛利"
+pct_label = "约 40%~48%"
+pct_num = 44
+color = "#d97706"
+note = "精细分切去除多余骨头边角，并承担肉铺主要利润来源"
+
+[[variants.price_history]]
+date = "2020"
+label = "高点精排"
+price_val = 42.0
+price_display = "约 ¥38~45 / 斤"
+note = "高价期排骨甚至一度比肩牛肉"
+
+[[variants.price_history]]
+date = "2022"
+label = "低谷期精排"
+price_val = 21.0
+price_display = "约 ¥19~23 / 斤"
+note = "随猪价大跌显著回落"
+
+[[variants.price_history]]
+date = "2025+"
+label = "常态参考带"
+price_val = 25.0
+price_display = "¥20~32 / 斤"
+note = "稳居普通猪肉摊最高价档"
+
+[[variants.supply_chain]]
+id = "rb_retail"
+stage = 0
+stage_label = "① 终端定价"
+name = "精肋排 / 杂排分级零售"
+short_name = "零售 ¥20~32/斤"
+icon = "🍖"
+cost_share = "肉摊主要利润部位"
+role = "全猪分部位定价里「高需求+低占比」的典型代表。"
+key_players = ["菜场鲜肉铺", "精品生鲜超市"]
+upstream_ids = ["rb_hog"]
+keywords = ["排骨", "猪肉"]
+
+[[variants.supply_chain]]
+id = "rb_hog"
+stage = 1
+stage_label = "② 屠宰与生猪周期"
+name = "屠宰精细拆解 ◀ 生猪出栏"
+short_name = "生猪期货 (LH0)"
+icon = "🐷"
+cost_share = "源头底价锚"
+role = "活猪出栏价决定整个猪肉价格中枢。"
+key_players = ["屠宰企业", "养殖企业"]
+upstream_ids = ["rb_feed"]
+link_price_id = "lh_fut"
+keywords = ["生猪", "猪周期"]
+
+[[variants.supply_chain]]
+id = "rb_feed"
+stage = 2
+stage_label = "③ 最上游：饲料原料"
+name = "玉米 + 豆粕"
+short_name = "玉米 & 豆粕"
+icon = "🌽"
+cost_share = "养殖成本核心"
+role = "猪粮比直接决定养殖场补栏还是去产能。"
+key_players = ["玉米与大豆产区"]
+upstream_ids = []
+link_price_id = "c_fut"
+keywords = ["玉米", "豆粕"]

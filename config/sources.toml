@@ -577,6 +577,44 @@ timeout_sec = 12
 max_items = 15
 max_age_hours = 24
 
+# ==================== 6.5 民生菜篮子、消费科技与家庭物价（价格墙与全景民生专线）====================
+
+# 民生农副与油价物价（生猪/猪肉/牛肉/鸡蛋/玉米豆粕/成品油调价/CPI）
+[[sources]]
+id = "rss:gnews_livelihood_agri"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E7%8C%AA%E4%BB%B7+OR+%E7%8C%AA%E8%82%89%E4%BB%B7%E6%A0%BC+OR+%E7%89%9B%E8%82%89%E4%BB%B7%E6%A0%BC+OR+%E9%B8%A1%E8%9B%8B%E4%BB%B7%E6%A0%BC+OR+%E6%88%90%E5%93%81%E6%B2%B9%E8%B0%83%E4%BB%B7+OR+%E5%B1%85%E6%B0%91%E6%B6%88%E8%B4%B9%E4%BB%B7%E6%A0%BC)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 15
+max_age_hours = 36
+
+# 消费电子与 AI 定价（DeepSeek/OpenAI/Gemini 降价定价 + 智能手机/内存闪存涨价）
+[[sources]]
+id = "rss:gnews_consumer_tech"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(DeepSeek+OR+ChatGPT+OR+Gemini+OR+%E5%A4%A7%E6%A8%A1%E5%9E%8B%E9%99%8D%E4%BB%B7+OR+%E6%99%BA%E8%83%BD%E6%89%8B%E6%9C%BA+OR+%E5%AD%98%E5%82%A8%E8%8A%AF%E7%89%87%E6%B6%A8%E4%BB%B7+OR+iPhone+OR+%E5%8D%8E%E4%B8%BAMate+OR+%E5%B0%8F%E7%B1%B3%E6%89%8B%E6%9C%BA)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "Global_macro"
+lang = "zh"
+timeout_sec = 12
+max_items = 15
+max_age_hours = 36
+
+# 家庭钱袋子与医疗文旅（房贷利率/存款利率/金饰克价/医保集采/文旅消费）
+[[sources]]
+id = "rss:gnews_household_services"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E6%88%BF%E8%B4%B7%E5%88%A9%E7%8E%87+OR+%E5%AD%98%E6%AC%BE%E5%88%A9%E7%8E%87+OR+%E9%BB%84%E9%87%91%E9%A6%96%E9%A5%B0+OR+%E5%8C%BB%E4%BF%9D%E9%9B%86%E9%87%87+OR+%E6%96%87%E6%97%85%E6%B6%88%E8%B4%B9)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 15
+max_age_hours = 36
+
 # ==================== 7. DeepSeek 官方 Search API（低频定时门控 · 约 $0.4/月）====================
 # 复用 LLM_API_KEY（或 DEEPSEEK_SEARCH_API_KEY），仅在每日 5 个关键北京时间整点窗内触发，
 # 其余 15 分钟轮次自动静默跳过（零额外费用），专补无官方 RSS 的重点催化、部委政策与能源化工涨价线索。
