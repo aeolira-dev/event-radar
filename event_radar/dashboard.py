@@ -270,7 +270,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button id="win-session_day" type="button" onclick="setWindow('session_day')" title="上一交易日15:00 ~ 今日15:00，对应今日收盘ETF">今日盘面</button>
             <button id="win-post_close" type="button" onclick="setWindow('post_close')" title="今日15:00后新增，作用于下一交易日开盘">盘后→明开</button>
           </div>
-          <a href="./chain.html" class="ctrl" style="text-decoration:none;display:inline-flex;align-items:center;" title="从原油到普拉司塑胶与下游制造全景推演 Demo">🕸️ 产业链全景</a>
+          <a href="./tracker.html" class="ctrl" style="text-decoration:none;display:inline-flex;align-items:center;" title="物品生产路径时间线与跟踪统计大表（原油 → 塑胶全路径）">📋 生产路径大表</a>
+          <a href="./chain.html" class="ctrl" style="text-decoration:none;display:inline-flex;align-items:center;opacity:0.82;" title="旧版 2D 产业链图谱滑块推演 Demo">🕸️ 图谱Demo</a>
           <button id="sched-btn" type="button" class="ctrl" onclick="toggleSchedule()">⏰ 时间表</button>
           <button id="auto-btn" type="button" class="ctrl on" onclick="toggleAutoRefresh()">🔄 自动刷新</button>
           <button id="check-btn" type="button" class="ctrl" onclick="checkForUpdate(true)">立即同步</button>

@@ -490,7 +490,8 @@ _CHAIN_HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="subtitle" id="header-sub"></div>
         </div>
         <div class="controls">
-          <a class="btn" href="./index.html">← 返回分行业情绪面板</a>
+          <a class="btn" href="./index.html">📊 分行业情绪面板</a>
+          <a class="btn" href="./tracker.html">📋 生产路径大表</a>
           <button class="btn" type="button" onclick="resetShocks()">↺ 恢复实时态</button>
           <button class="btn" type="button" onclick="toggleTheme()">🌓 明暗切换</button>
         </div>

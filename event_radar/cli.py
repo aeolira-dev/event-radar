@@ -346,6 +346,19 @@ def _cmd_build_chain(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_build_tracker(args: argparse.Namespace) -> int:
+    from event_radar.path_tracker import build_path_tracker
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    summary = build_path_tracker(
+        store=store,
+        rules_path=Path(args.rules) if args.rules else None,
+        max_days=int(args.max_days),
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _cmd_mcp(args: argparse.Namespace) -> int:
     from event_radar.mcp_server import run_mcp_stdio
 
@@ -373,6 +386,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/scoring_v1.toml",
         "rules/sentiment_v1.toml",
         "rules/chain_crude_oil.toml",
+        "rules/tracker_crude_oil.toml",
     ):
         fpath = root / rel
         if fpath.is_file():
@@ -497,6 +511,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_chain.add_argument("--rules", default=None, help="Path to rules/chain_*.toml")
     p_chain.add_argument("--lookback-days", type=int, default=7)
     p_chain.set_defaults(func=_cmd_build_chain)
+
+    # build-tracker
+    p_tracker = sub.add_parser(
+        "build-tracker",
+        help="Generate interactive production-path timeline & summary table HTML (views/tracker.html & docs/tracker.html).",
+    )
+    p_tracker.add_argument("--data-dir", default=default_data_dir)
+    p_tracker.add_argument("--rules", default=None, help="Optional single rules/tracker_*.toml path (default: auto-discover all)")
+    p_tracker.add_argument("--max-days", type=int, default=30, help="Max archive days to include in timeline")
+    p_tracker.set_defaults(func=_cmd_build_tracker)
 
     # mcp
     p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server.")
