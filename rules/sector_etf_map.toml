@@ -28,6 +28,7 @@ version = "sw2021-l1-v2"
 name = "石油石化"
 sw_code = "801960.SI"
 etf_symbol = "561360.SH"
+etf_name = "石油ETF"
 index_symbol = "801960.SI"
 direct_keywords = [
   "石油石化", "布伦特", "布油", "国际原油", "原油期货", "原油库存", "商业原油", "成品油",
@@ -44,6 +45,7 @@ theme_only_exclusions = ["食用油", "大豆油", "棕榈油", "布伦特福德
 name = "基础化工"
 sw_code = "801030.SI"
 etf_symbol = "159870.SZ"
+etf_name = "化工ETF"
 index_symbol = "801030.SI"
 direct_keywords = [
   "基础化工", "煤化工", "煤制烯烃", "乙烷裂解", "聚丙烯", "聚乙烯", "聚氯乙烯", "聚碳酸酯",
@@ -61,6 +63,7 @@ theme_only_exclusions = ["乙烯利", "烟草", "塑胶跑道"]
 name = "煤炭"
 sw_code = "801950.SI"
 etf_symbol = "515220.SH"
+etf_name = "煤炭ETF"
 index_symbol = "801950.SI"
 direct_keywords = [
   "煤炭", "动力煤", "焦煤", "焦炭", "炼焦煤", "坑口煤", "长协煤", "煤炭保供", "煤价",
@@ -73,6 +76,7 @@ theme_only_exclusions = []
 name = "有色金属"
 sw_code = "801050.SI"
 etf_symbol = "512400.SH"
+etf_name = "有色金属ETF"
 index_symbol = "801050.SI"
 direct_keywords = [
   "有色金属", "黄金", "现货黄金", "金价", "白银", "现货白银", "沪金", "沪铜", "期铜", "铜价", "铜矿", "铜库存",
@@ -90,6 +94,7 @@ theme_only_exclusions = ["黄金周", "黄金时段", "黄金联赛", "黄金搭
 name = "钢铁"
 sw_code = "801040.SI"
 etf_symbol = "515210.SH"
+etf_name = "钢铁ETF"
 index_symbol = "801040.SI"
 direct_keywords = [
   "钢铁", "粗钢", "螺纹钢", "热卷", "铁矿石", "特钢", "普钢", "钢厂限产", "钢铁去产能",
@@ -101,7 +106,8 @@ theme_only_exclusions = []
 [[sectors]]
 name = "电子"
 sw_code = "801080.SI"
-etf_symbol = "512480.SH"
+etf_symbol = "159997.SZ"
+etf_name = "电子ETF"
 index_symbol = "801080.SI"
 direct_keywords = [
   "半导体", "芯片", "晶圆", "光刻机", "光刻胶", "封装测试", "封测", "先进封装", "存储芯片", "模拟芯片",
@@ -123,6 +129,7 @@ theme_only_exclusions = ["apple tv+", "apple music", "apple arcade"]
 name = "通信"
 sw_code = "801770.SI"
 etf_symbol = "515880.SH"
+etf_name = "通信ETF"
 index_symbol = "801770.SI"
 direct_keywords = [
   "光模块", "CPO", "硅光", "光通信", "光芯片", "铜缆高速连接", "高速铜缆", "算力网络", "交换机", "5G", "5.5G", "6G", "光纤光缆",
@@ -138,6 +145,7 @@ theme_only_exclusions = []
 name = "计算机"
 sw_code = "801750.SI"
 etf_symbol = "512720.SH"
+etf_name = "计算机ETF"
 index_symbol = "801750.SI"
 direct_keywords = [
   "大模型", "人工智能", "AI应用", "AI Agent", "智能体", "云计算", "信创", "国产软件",
@@ -154,6 +162,7 @@ theme_only_exclusions = []
 name = "电力设备"
 sw_code = "801730.SI"
 etf_symbol = "516160.SH"
+etf_name = "新能源ETF"
 index_symbol = "801730.SI"
 direct_keywords = [
   "光伏", "光伏装机", "组件排产", "多晶硅", "硅料", "硅片", "逆变器", "光伏胶膜",
@@ -171,6 +180,7 @@ theme_only_exclusions = []
 name = "机械设备"
 sw_code = "801890.SI"
 etf_symbol = "159886.SZ"
+etf_name = "机械ETF"
 index_symbol = "801890.SI"
 direct_keywords = [
   "人形机器人", "具身智能", "工业机器人", "减速器", "谐波减速器", "行星滚柱丝杠", "灵巧手", "伺服电机",
@@ -187,6 +197,7 @@ theme_only_exclusions = []
 name = "汽车"
 sw_code = "801880.SI"
 etf_symbol = "516110.SH"
+etf_name = "汽车ETF"
 index_symbol = "801880.SI"
 direct_keywords = [
   "新能源汽车", "汽车销量", "汽车产销", "乘联会", "智能驾驶", "自动驾驶", "智驾", "激光雷达",
@@ -203,6 +214,7 @@ theme_only_exclusions = []
 name = "国防军工"
 sw_code = "801740.SI"
 etf_symbol = "512660.SH"
+etf_name = "军工ETF"
 index_symbol = "801740.SI"
 direct_keywords = [
   "国防军工", "军工订单", "商业航天", "低空经济", "卫星互联网", "无人机", "大飞机", "航发",
@@ -218,6 +230,7 @@ theme_only_exclusions = []
 name = "医药生物"
 sw_code = "801150.SI"
 etf_symbol = "512010.SH"
+etf_name = "医药ETF"
 index_symbol = "801150.SI"
 direct_keywords = [
   "医药生物", "创新药", "临床试验", "获批上市", "药品集采", "医保谈判", "CXO", "ADC药物",
@@ -234,6 +247,7 @@ theme_only_exclusions = []
 name = "家用电器"
 sw_code = "801110.SI"
 etf_symbol = "159996.SZ"
+etf_name = "家电ETF"
 index_symbol = "801110.SI"
 direct_keywords = [
   "家用电器", "白色家电", "空调排产", "冰箱产量", "洗衣机", "小家电", "厨电", "扫地机器人",
@@ -247,6 +261,7 @@ theme_only_exclusions = []
 name = "食品饮料"
 sw_code = "801120.SI"
 etf_symbol = "515170.SH"
+etf_name = "食品饮料ETF"
 index_symbol = "801120.SI"
 direct_keywords = [
   "食品饮料", "白酒", "飞天茅台", "啤酒", "乳制品", "乳业", "调味品", "零食", "饮料", "预制菜",
@@ -259,6 +274,7 @@ theme_only_exclusions = []
 name = "农林牧渔"
 sw_code = "801010.SI"
 etf_symbol = "159825.SZ"
+etf_name = "农业ETF"
 index_symbol = "801010.SI"
 direct_keywords = [
   "农林牧渔", "生猪", "猪价", "猪周期", "能繁母猪", "猪肉", "白羽肉鸡", "禽养殖", "饲料",
@@ -271,7 +287,9 @@ theme_only_exclusions = []
 [[sectors]]
 name = "纺织服饰"
 sw_code = "801130.SI"
-etf_symbol = "159928.SZ"
+etf_symbol = "159936.SZ"
+etf_name = "可选消费ETF"
+etf_is_proxy = true
 index_symbol = "801130.SI"
 direct_keywords = [
   "纺织服饰", "纺织服装", "纺服出口", "服装出口", "棉纱", "印染", "鞋服", "户外运动服饰", "织机开工",
@@ -283,7 +301,9 @@ theme_only_exclusions = []
 [[sectors]]
 name = "轻工制造"
 sw_code = "801140.SI"
-etf_symbol = "159928.SZ"
+etf_symbol = "159936.SZ"
+etf_name = "可选消费ETF"
+etf_is_proxy = true
 index_symbol = "801140.SI"
 direct_keywords = [
   "轻工制造", "造纸", "纸浆", "瓦楞纸", "家居", "定制家居", "软体家具", "包装印刷", "塑料包装", "出口家居",
@@ -295,7 +315,9 @@ theme_only_exclusions = []
 [[sectors]]
 name = "商贸零售"
 sw_code = "801200.SI"
-etf_symbol = "159928.SZ"
+etf_symbol = "159936.SZ"
+etf_name = "可选消费ETF"
+etf_is_proxy = true
 index_symbol = "801200.SI"
 direct_keywords = [
   "商贸零售", "即时零售", "跨境电商", "百货", "超市", "连锁零售", "黄金珠宝", "免税店", "小商品",
@@ -308,6 +330,7 @@ theme_only_exclusions = []
 name = "社会服务"
 sw_code = "801210.SI"
 etf_symbol = "159766.SZ"
+etf_name = "旅游ETF"
 index_symbol = "801210.SI"
 direct_keywords = [
   "社会服务", "旅游", "文旅", "酒店", "景区", "免税", "餐饮", "职业教育", "人力资源服务", "出入境游",
@@ -319,7 +342,9 @@ theme_only_exclusions = []
 [[sectors]]
 name = "美容护理"
 sw_code = "801980.SI"
-etf_symbol = "159928.SZ"
+etf_symbol = "159936.SZ"
+etf_name = "可选消费ETF"
+etf_is_proxy = true
 index_symbol = "801980.SI"
 direct_keywords = [
   "美容护理", "化妆品", "医美", "美妆", "护肤品", "重组胶原蛋白", "玻尿酸", "个护",
@@ -332,6 +357,7 @@ theme_only_exclusions = []
 name = "公用事业"
 sw_code = "801160.SI"
 etf_symbol = "560190.SH"
+etf_name = "公用事业ETF"
 index_symbol = "801160.SI"
 direct_keywords = [
   "公用事业", "火电", "水电", "核电", "绿电", "发电量", "全社会用电量", "电价", "电力市场化",
@@ -344,7 +370,8 @@ theme_only_exclusions = []
 [[sectors]]
 name = "交通运输"
 sw_code = "801170.SI"
-etf_symbol = "516910.SH"
+etf_symbol = "159666.SZ"
+etf_name = "交通运输ETF"
 index_symbol = "801170.SI"
 direct_keywords = [
   "交通运输", "航运", "集运", "欧线集运", "VLCC", "油运", "干散货", "BDI", "港口", "航空", "民航",
@@ -358,6 +385,7 @@ theme_only_exclusions = []
 name = "房地产"
 sw_code = "801180.SI"
 etf_symbol = "512200.SH"
+etf_name = "房地产ETF"
 index_symbol = "801180.SI"
 direct_keywords = [
   "房地产", "楼市", "商品房销售", "二手房", "房贷利率", "首付比例", "限购", "保交房", "土拍", "城中村改造", "收储",
@@ -370,6 +398,7 @@ theme_only_exclusions = []
 name = "建筑材料"
 sw_code = "801710.SI"
 etf_symbol = "159745.SZ"
+etf_name = "建材ETF"
 index_symbol = "801710.SI"
 direct_keywords = [
   "建筑材料", "水泥", "熟料", "浮法玻璃", "光伏玻璃", "玻纤", "防水材料", "管材", "耐火材料",
@@ -382,6 +411,7 @@ theme_only_exclusions = []
 name = "建筑装饰"
 sw_code = "801720.SI"
 etf_symbol = "516970.SH"
+etf_name = "基建ETF"
 index_symbol = "801720.SI"
 direct_keywords = [
   "建筑装饰", "基建", "基建投资", "重大工程", "央企基建", "一带一路工程", "化学工程", "钢结构", "装修装饰",
@@ -394,6 +424,7 @@ theme_only_exclusions = []
 name = "环保"
 sw_code = "801970.SI"
 etf_symbol = "512580.SH"
+etf_name = "环保ETF"
 index_symbol = "801970.SI"
 direct_keywords = [
   "环保", "污水处理", "固废处理", "垃圾焚烧", "环卫", "大气治理", "碳交易", "碳中和", "再生资源", "再生塑料",
@@ -406,6 +437,7 @@ theme_only_exclusions = []
 name = "银行"
 sw_code = "801780.SI"
 etf_symbol = "512800.SH"
+etf_name = "银行ETF"
 index_symbol = "801780.SI"
 direct_keywords = [
   "银行", "商业银行", "国有大行", "城商行", "农商行", "净息差", "存款利率", "不良贷款", "信贷投放", "新增人民币贷款",
@@ -417,7 +449,8 @@ theme_only_exclusions = []
 [[sectors]]
 name = "非银金融"
 sw_code = "801790.SI"
-etf_symbol = "512000.SH"
+etf_symbol = "512070.SH"
+etf_name = "证券保险ETF"
 index_symbol = "801790.SI"
 direct_keywords = [
   "非银金融", "券商", "证券公司", "券商并购", "保险", "寿险", "财险", "新业务价值", "多元金融", "期货公司",
@@ -431,6 +464,7 @@ theme_only_exclusions = []
 name = "传媒"
 sw_code = "801760.SI"
 etf_symbol = "512980.SH"
+etf_name = "传媒ETF"
 index_symbol = "801760.SI"
 direct_keywords = [
   "传媒", "游戏版号", "国产网络游戏", "进口网络游戏", "A股游戏", "影视票房", "春节档", "暑期档",
@@ -448,6 +482,8 @@ theme_only_exclusions = [
 name = "综合"
 sw_code = "801230.SI"
 etf_symbol = "510300.SH"
+etf_name = "沪深300ETF"
+etf_is_proxy = true
 index_symbol = "801230.SI"
 direct_keywords = ["综合类上市公司", "综合控股", "产业园运营", "综合贸易"]
 supply_chain_anchors = []

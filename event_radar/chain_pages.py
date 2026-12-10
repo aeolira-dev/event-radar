@@ -1340,7 +1340,8 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
       const stEl = document.getElementById("insp-status");
       stEl.className = `badge ${st.impact.cls}`;
       stEl.textContent = st.impact.score > 0 ? `影响权重 ${st.impact.signedLabel} · ${st.impact.regime}` : "静默";
-      document.getElementById("insp-sub").textContent = `${n.sw_sector || ""}${n.etf_symbol ? ` · 参考 ETF ${n.etf_symbol}` : ""}`;
+      const etfDisp = n.etf_symbol ? `${n.etf_name ? `${n.etf_name}${n.etf_is_proxy ? "(代理)" : ""} ` : ""}${n.etf_symbol}` : "";
+      document.getElementById("insp-sub").textContent = `${n.sw_sector || ""}${etfDisp ? ` · 参考 ${etfDisp}` : ""}`;
 
       document.getElementById("insp-body").innerHTML = `
         ${st.priceDisplay ? `<div class="hc-price"><span class="muted">${esc(st.priceSource)}</span><strong class="mono" style="color:var(--accent);">${esc(st.priceDisplay)}</strong></div>` : ""}

@@ -151,11 +151,15 @@ class SectorSentimentRow:
     total_count: int
     regime: str
     events: list[SectorEventContribution] = field(default_factory=list)
+    etf_name: str = ""
+    etf_is_proxy: bool = False
 
     def to_dict(self, max_events: int = 35) -> dict[str, Any]:
         return {
             "sector": self.sector,
             "etf_symbol": self.etf_symbol,
+            "etf_name": self.etf_name,
+            "etf_is_proxy": self.etf_is_proxy,
             "bull_score": round(self.bull_score, 1),
             "bear_score": round(self.bear_score, 1),
             "net_score": round(self.net_score, 1),
@@ -1031,10 +1035,14 @@ def compute_market_sentiment(
         neu_c = sum(1 for c in contribs if c.fact_polarity == "neutral" and not c.superseded)
         sec_def = smap.by_name.get(sec)
         etf = sec_def.etf_symbol if sec_def and sec_def.etf_symbol else "-"
+        etf_nm = sec_def.etf_name if sec_def else ""
+        etf_proxy = sec_def.etf_is_proxy if sec_def else False
         sector_rows.append(
             SectorSentimentRow(
                 sector=sec,
                 etf_symbol=etf,
+                etf_name=etf_nm,
+                etf_is_proxy=etf_proxy,
                 bull_score=round(bull, 1),
                 bear_score=round(bear, 1),
                 net_score=round(net, 1),
@@ -1194,8 +1202,12 @@ def render_sentiment_markdown_table(snapshot: MarketSentimentSnapshot) -> str:
     for r in active:
         net_int = int(round(r.net_score))
         net_str = f"{net_int:+d}" if net_int != 0 else "0"
+        if r.etf_name and r.etf_symbol and r.etf_symbol != "-":
+            etf_cell = f"{r.etf_name}{'(代理)' if r.etf_is_proxy else ''} `{r.etf_symbol}`"
+        else:
+            etf_cell = f"`{r.etf_symbol}`"
         lines.append(
-            f"| {r.sector} | `{r.etf_symbol}` | +{r.bull_score:.0f} | -{r.bear_score:.0f} | "
+            f"| {r.sector} | {etf_cell} | +{r.bull_score:.0f} | -{r.bear_score:.0f} | "
             f"**{net_str}** | {r.pos_count}/{r.neg_count}/{r.mixed_count}/{r.neu_count} | {r.regime} |"
         )
     lines.append("")

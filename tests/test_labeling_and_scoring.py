@@ -15,15 +15,15 @@ from event_radar.storage import JsonlArchiveStore
 
 class TestLabelingAndScoring(unittest.TestCase):
     def _write_sample_csv_bars(self, path: Path) -> None:
-        # Semiconductor ETF 512480.SH and AI ETF 515070.SH across 6 trading days (Mon-Fri + Mon)
+        # Electronics ETF 159997.SZ and Telecom ETF 515880.SH across 6 trading days (Mon-Fri + Mon)
         rows = [
-            # 512480.SH (电子): Monday 12-07..Monday 12-14
-            {"ts_code": "512480.SH", "trade_date": "20261207", "open": 1.02, "high": 1.06, "low": 1.01, "close": 1.05, "pre_close": 1.00},
-            {"ts_code": "512480.SH", "trade_date": "20261208", "open": 1.08, "high": 1.12, "low": 1.04, "close": 1.06, "pre_close": 1.05},
-            {"ts_code": "512480.SH", "trade_date": "20261209", "open": 1.06, "high": 1.15, "low": 1.05, "close": 1.10, "pre_close": 1.06},
-            {"ts_code": "512480.SH", "trade_date": "20261210", "open": 1.10, "high": 1.13, "low": 1.08, "close": 1.12, "pre_close": 1.10},
-            {"ts_code": "512480.SH", "trade_date": "20261211", "open": 1.12, "high": 1.18, "low": 1.11, "close": 1.16, "pre_close": 1.12},
-            {"ts_code": "512480.SH", "trade_date": "20261214", "open": 1.16, "high": 1.20, "low": 1.14, "close": 1.18, "pre_close": 1.16},
+            # 159997.SZ (电子): Monday 12-07..Monday 12-14
+            {"ts_code": "159997.SZ", "trade_date": "20261207", "open": 1.02, "high": 1.06, "low": 1.01, "close": 1.05, "pre_close": 1.00},
+            {"ts_code": "159997.SZ", "trade_date": "20261208", "open": 1.08, "high": 1.12, "low": 1.04, "close": 1.06, "pre_close": 1.05},
+            {"ts_code": "159997.SZ", "trade_date": "20261209", "open": 1.06, "high": 1.15, "low": 1.05, "close": 1.10, "pre_close": 1.06},
+            {"ts_code": "159997.SZ", "trade_date": "20261210", "open": 1.10, "high": 1.13, "low": 1.08, "close": 1.12, "pre_close": 1.10},
+            {"ts_code": "159997.SZ", "trade_date": "20261211", "open": 1.12, "high": 1.18, "low": 1.11, "close": 1.16, "pre_close": 1.12},
+            {"ts_code": "159997.SZ", "trade_date": "20261214", "open": 1.16, "high": 1.20, "low": 1.14, "close": 1.18, "pre_close": 1.16},
             # 515880.SH (通信): gap up +4% then fade negative on T1
             {"ts_code": "515880.SH", "trade_date": "20261207", "open": 2.00, "high": 2.04, "low": 1.98, "close": 2.00, "pre_close": 2.00},
             {"ts_code": "515880.SH", "trade_date": "20261208", "open": 2.08, "high": 2.10, "low": 2.01, "close": 2.02, "pre_close": 2.00},
@@ -100,7 +100,7 @@ class TestLabelingAndScoring(unittest.TestCase):
                 store=store, market_path=csv_path, sector_filter="电子", write_l2=False
             )
             self.assertEqual(len(semi_recs), 1)
-            self.assertEqual(semi_recs[0].target_symbol, "512480.SH")
+            self.assertEqual(semi_recs[0].target_symbol, "159997.SZ")
             self.assertEqual(semi_recs[0].t1_date, "2026-12-07")
 
             # 2. Full alignment and write L2
@@ -109,7 +109,7 @@ class TestLabelingAndScoring(unittest.TestCase):
             by_sym = {r.target_symbol: r for r in recs}
 
             # Verify exact PIT math for pre-open Electronics event
-            r_semi = by_sym["512480.SH"]
+            r_semi = by_sym["159997.SZ"]
             self.assertEqual(r_semi.t1_date, "2026-12-07")
             self.assertEqual(r_semi.t3_date, "2026-12-09")
             self.assertAlmostEqual(r_semi.next_open_gap_pct, 2.0, places=3)

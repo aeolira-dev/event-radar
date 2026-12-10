@@ -327,8 +327,40 @@ def _fetch_eastmoney_quote(
     return price, pct
 
 
+_EXTRA_THEMATIC_ETF_SPECS: tuple[tuple[str, str, str], ...] = (
+    ("512480.SH", "半导体ETF", "sh512480"),
+    ("512000.SH", "券商ETF", "sh512000"),
+    ("159928.SZ", "消费ETF", "sz159928"),
+    ("518880.SH", "黄金ETF", "sh518880"),
+    ("513100.SH", "纳指ETF", "sh513100"),
+    ("513500.SH", "标普500ETF", "sh513500"),
+)
+
+_EXTRA_ETF_NAME_MAP: dict[str, str] = {sym: name for sym, name, _ in _EXTRA_THEMATIC_ETF_SPECS}
+
+
+def resolve_etf_info(
+    etf_symbol: str,
+    sector_map: SectorMap | None = None,
+) -> tuple[str, bool]:
+    """Return ``(real_etf_name, is_proxy)`` for any A-share ETF symbol in rules."""
+    sym = etf_symbol.strip().upper()
+    if not sym:
+        return "", False
+    try:
+        smap = sector_map or SectorMap.load()
+        sec = smap.by_etf.get(sym)
+        if sec is not None and sec.etf_name:
+            return sec.etf_name, sec.etf_is_proxy
+    except Exception:
+        pass
+    if sym in _EXTRA_ETF_NAME_MAP:
+        return _EXTRA_ETF_NAME_MAP[sym], False
+    return "", False
+
+
 def _build_etf_specs(sector_map: SectorMap | None = None) -> list[tuple[str, str, str, str, str]]:
-    """Build Sina quote specs for all Shenwan 2021 Level-1 sector benchmark ETFs."""
+    """Build Sina quote specs for all sector benchmark ETFs using verified real official ETF names."""
     try:
         smap = sector_map or SectorMap.load()
     except Exception:
@@ -345,7 +377,14 @@ def _build_etf_specs(sector_map: SectorMap | None = None) -> list[tuple[str, str
         if q_key in seen_keys:
             continue
         seen_keys.add(q_key)
-        specs.append((q_key, f"{sec.name} ETF ({sec.etf_symbol})", sc, "ashare", "元"))
+        real_name = sec.etf_name or f"{sec.name}ETF"
+        specs.append((q_key, f"{real_name} ({sec.etf_symbol})", sc, "ashare", "元"))
+    for sym, real_name, sc in _EXTRA_THEMATIC_ETF_SPECS:
+        q_key = f"ETF_{sym}"
+        if q_key in seen_keys:
+            continue
+        seen_keys.add(q_key)
+        specs.append((q_key, f"{real_name} ({sym})", sc, "ashare", "元"))
     return specs
 
 
