@@ -145,11 +145,11 @@ flowchart LR
 
 ### 3.2 L1 双轨抽取（OpenAI 兼容 API + 外置确定性规则引擎）
 - **优先轨（LLM）**：配置 `LLM_API_KEY` 后，通过标准 `POST {LLM_BASE_URL}/chat/completions` 调用任意 OpenAI 兼容模型（默认先过滤明显水文，并受 `LLM_MAX_ITEMS_PER_RUN` 保护预算）；
-- **确定性降级轨（`rule-fallback-v1`）**：未配置 Key、达到单轮预算上限或 API 异常时，无缝由 `RuleFallbackExtractor` 驱动 `rules/l1_fallback_rules.toml` + `rules/sector_etf_map.toml` 完成全部 8 字段抽取：
+- **确定性降级轨（`rule-fallback-v2`）**：未配置 Key、达到单轮预算上限或 API 异常时，无缝由 `RuleFallbackExtractor` 驱动 `rules/l1_fallback_rules.toml` + `rules/sector_etf_map.toml` + `rules/sw_l1_stock_map.json` 完成全部客观字段抽取：
   - `is_noise`：过滤广告、早/午/晚评、纯涨跌停快报；
   - `event_type`：按优先级词典判定（`risk_negative` 最高优先确保排雷不漏报）；
   - `is_unexpected`：预告/日程/倒计时词典判 `False`，突发/首次/立案/留置/停产等判 `True`；
-  - `a_share_link_level` & `linked_targets`：A 股代码直连判 `direct_company`；命中核心供应链锚点（如 NVIDIA Blackwell/GB200 → `AI算力`，ASML/光刻机/晶圆代工 → `半导体`，Apple 供应链 → `消费电子`）判 `core_supply_chain`；纯海外文娱/非供应链事件（如 GTA 6 发售）显式归为 `theme_only`；
+  - `a_share_link_level`、`sectors` & `linked_targets`：采用全市场统一的 **申万 2021 版 31 个一级行业（SW2021 L1）** 标准；对公告主体代码优先查 `rules/sw_l1_stock_map.json`（覆盖全市场 5,900+ 在市 A 股代码精确映射），避免券商承销商/保荐机构名称误标为 `非银金融`；命中核心供应链锚点（如 NVIDIA Blackwell/GB200 → `电子`/`通信`，ASML/光刻机/晶圆代工 → `电子`，Brent/WTI/炼化 → `石油石化`，PP/PE/ABS/PVC/煤制烯烃 → `基础化工`）判 `core_supply_chain`；纯海外文娱/非供应链事件（如 GTA 6 发售）显式归为 `theme_only`；
   - `key_numbers`：正则精准抽取原文金额、同比/环比百分比、产能/销量数字。
 
 ### 3.3 门禁推送、密钥防泄漏与隐私隔离（`notifier.py` & `security.py`）
@@ -159,9 +159,9 @@ flowchart LR
 - **幂等防重**：按 `event_id` 与规范化标题指纹双重去重，状态记录在 `--state-dir/notified.jsonl`（GitHub Actions 中走 `actions/cache`，绝不写入公开数据仓）；
 - **密钥防泄漏守门（`SecretLeakGuard`）**：所有待落盘 JSONL 与待推送文本必须通过扫描，一旦检测到当前环境变量中的敏感值或常见 Token/Webhook 模式立即拦截。
 
-### 3.4 行业优先的 L2 对齐与规则重放（`labeling.py` & `scoring.py`）
+### 3.4 申万一级行业（SW2021 L1）优先的 L2 对齐与规则重放（`labeling.py` & `scoring.py`）
 - **外部行情读取**：原生零依赖支持 CSV 与 JSONL，检测已安装 `pyarrow` 时自动支持 Parquet；自动识别常见列名别名（`ts_code`/`symbol`/`code`，`trade_date`/`date`，`open`/`high`/`low`/`close`/`pre_close`，以及可选 `adj_open`/`adj_high`/`adj_close`）；
-- **行业优先映射**：读取 `rules/sector_etf_map.toml`，将 `linked_targets` 中的标准行业名自动映射到基准行业 ETF（如 `半导体 -> 512480.SH`），同时直接兼容个股/ETF 代码，并支持 `--sector` 单行业聚焦验证；
+- **申万一级行业（SW2021 L1）与历史只读兼容**：读取 `rules/sector_etf_map.toml`（31 个官方申万 2021 一级行业 + `宏观与全市场` + `[legacy_aliases]`）与 `rules/sw_l1_stock_map.json`（A 股全市场代码查表），在不改写历史不可变 L1 JSONL 的前提下，自动将旧版 12 行业名称（如 `能源化工`、`AI算力`、`半导体`、`金融券商`）只读归一到官方申万一级行业，并映射到基准行业 ETF（如 `电子 -> 512480.SH`、`石油石化 -> 561360.SH`、`基础化工 -> 159870.SZ`），同时直接兼容个股/ETF 代码与 `--sector` 单行业聚焦验证；
 - **零重算重放**：`score-replay` 读取外部 `rules/scoring_*.toml` 权重表与 `fade_gap_threshold_pct`（默认 `2.0%`），支持按 `event_type`、`sector`、`a_share_link_level`、`origin_market`、`score_bucket` 分组输出样本数、胜率、收益均值/中位数及高开见光死率。
 
 ### 3.5 薄层 STDIO MCP 服务（`mcp_server.py`）
@@ -171,34 +171,37 @@ flowchart LR
   - `score_replay`：传入任意 `rules/scoring_*.toml` 路径即时重放 L1+L2 统计；
   - `collect_now`：触发单次采集（支持 `dry_run=true`）。
 
-### 3.6 零大模型分类视图、交易时段对齐的 Sentiment v2 与交互式实时面板（`sessions.py`、`sentiment.py`、`chart_card.py`、`dashboard.py`、`views.py`、`digest.py`）
+### 3.6 零大模型分类视图、重宏观轻个股的 Sentiment v2 与交互式实时面板（`sessions.py`、`sentiment.py`、`chart_card.py`、`dashboard.py`、`views.py`、`digest.py`）
 - **统一 `UTC+08:00` 与 A 股交易时段对齐（`event_radar/sessions.py`）**：
   - 所有海外新闻（美东 `-05:00`、`EST`/`PST`/`GMT`/`UTC` 等）在 L0 入库与内存读取时统一换算为 `UTC+08:00`；
   - 严格对齐 A 股开盘集合竞价截止线（`09:25:00+08:00`）与收盘线（`15:00:00+08:00`），提供 4 个标准交易视图窗口：`rolling`（综合存续，含衰减与反转覆盖）、`pre_open`（上一交易日 15:00 ~ 今日 09:25，作用于今开）、`session_day`（上一交易日 15:00 ~ 今日 15:00，严格对齐当日收盘 ETF，绝不混入盘后）、`post_close`（今日 15:00 后新增，作用于下一交易日开盘），并向下兼容 `morning`/`evening`/`full`；
   - **48 小时冷启动旧闻过滤**：若 `(captured_at - published_at) > 48h`（如首次接入 RSS 拉到的多日历史文章），自动排除出当日情绪打分与日报精选，但保持 L0/L1 不可变底稿完整；巨潮晚间次日披露日公告（负时差）完整保留。
-- **Sentiment v2 交易日衰减与政策反转覆盖（`event_radar/sentiment.py` & `rules/sentiment_v1.toml`）**：
-  - 严格零 L1 主观打分：先做**跨源同事件聚类去重**（保留最早 PIT 捕获时刻防止延迟转载重置衰减），再按外置权重表确定性聚合，并将 `宏观与全市场` 固定置顶且独立缩放；
-  - **按已完成的 A 股 `15:00` 收盘次数 `k` 阶梯衰减（`gamma^k`）**：周末及隔夜休市期间 `k = 0`（权重保持 `100%` 冻结不衰减）；不同事件类型与权威度采用差异化留存系数（如 `policy_macro` 官宣 `0.75` vs 媒体 `0.35`、`industry_supply` `0.75`、`risk_negative` `0.65`、`earnings_surprise`/`major_order` `0.55`、`product_launch`/`exec_change` `0.25`、`other` `0.20`，传闻再乘 `0.55`，有效权重 `< 0.10` 自动淘汰）；
+- **Sentiment v2（申万 31 一级行业 · 宏观置顶 · 轻个股权重 · 交易日衰减与反转覆盖）**：
+  - 严格零 L1 主观打分：先做**跨源同事件聚类去重**（保留最早 PIT 捕获时刻防止延迟转载重置衰减），再按 `rules/sentiment_v1.toml` 确定性聚合，并将 `宏观与全市场` 固定置顶且独立缩放；
+  - **重宏观/行业、轻个股权重**：外置 `impact_scope_multiplier` 将 `macro`（`1.40`）与 `industry`（`1.25`）设为高权重主轴，将单一公司级公告 `company` 大幅降权（`0.22`），避免单只个股的常规公告（理财/董事会/人事/减持）淹没宏观与全行业大势；交互面板默认启用 `🏛️ 宏观/行业` 筛选（一键可切回 `全部(含个股)`）；
+  - **按已完成的 A 股 `15:00` 收盘次数 `k` 阶梯衰减（`gamma^k`）**：周末及隔夜休市期间 `k = 0`（权重保持 `100%` 冻结不衰减）；不同事件类型与权威度采用差异化留存系数，有效权重 `< 0.10` 自动淘汰；
   - **同主题政策/宏观反转覆盖**：在同主题锚点（如美关税贸易、美联储利率、芯片出口管制、国内货币财政、地缘冲突能源、加密监管 ETF）或同实体叙事内，若后续出现极性反转或含辟谣/豁免/暂缓/澄清信号且权威度不低于旧消息（传闻绝不覆盖官宣），自动将旧事件折减（权威覆盖 `0.10` / 同级口径分歧 `0.50`）并标记 `superseded`。
 - **零大模型派生视图与实时 HTML 面板**：`event-radar build-views` 纯本地读 `data/l0 + data/l1`（**0 次大模型 API 调用**），在数据仓派生：
-  - Markdown 分类导航：`views/README.md`、`views/daily/YYYY/YYYY-MM-DD.md`（含分行业多空催化表）、`views/by_sector/<行业>.md`、`views/by_type/<类型>.md`；
-  - 零外部 CDN 依赖的单文件交互式 HTML 面板：`views/dashboard.html` 与 GitHub Pages 入口 `docs/index.html`（配套轻量 `docs/meta.json` 与 `docs/.nojekyll`），提供实时跳动北京时间（UTC+8）与当前盘面阶段徽章、明确标示作用交易时段、可折叠 7×24 采集与推送时间表（实时高亮当前时段）、4 个交易对齐标签页、每条事件 UTC+8 发布/捕获时间与留存率/反转覆盖标签，以及基于 `meta.json` 的 180 秒无闪烁智能自动刷新（仅在 `generated_at` 变化时重载并保留筛选状态）；绝不改动 `data/` 不可篡改底稿；
+  - Markdown 分类导航：`views/README.md`、`views/daily/YYYY/YYYY-MM-DD.md`（含分行业多空催化表）、`views/by_sector/<申万一级行业>.md`、`views/by_type/<类型>.md`（自动清理旧自定义行业残留及已下线的历史视图文件）；
+  - 零外部 CDN 依赖的单文件交互式 HTML 面板：`views/dashboard.html` 与 GitHub Pages 入口 `docs/index.html`（配套轻量 `docs/meta.json` 与 `docs/.nojekyll`），提供实时跳动北京时间（UTC+8）与当前盘面阶段徽章、明确标示作用交易时段、可折叠 7×24 采集与推送时间表、4 个交易对齐标签页、宏观/行业默认过滤开关，以及基于 `meta.json` 的 180 秒无闪烁智能自动刷新；绝不改动 `data/` 不可篡改底稿；
 - **Telegram 双形态高清简报**：
-  - 存在可选 `Pillow` 环境时（如 Actions 简报任务），`event_radar/chart_card.py` 在**纯内存中渲染 2x 高清深色双向柱状图卡片 PNG（零落盘、零入 Git）**，头部清晰标示作用交易时段与新增/存续/去重/滤旧/反转覆盖统计，由纯标准库 `multipart/form-data` 通过 `sendPhoto` 推送并附 `📊 打开交互情绪面板` 按钮，紧随一条静音（`disable_notification=true`）无代码框精选简报 + 日报/行业按钮；
+  - 存在可选 `Pillow` 环境时（如 Actions 简报任务），`event_radar/chart_card.py` 在**纯内存中渲染 2x 高清深色双向柱状图卡片 PNG（零落盘、零入 Git）**，由纯标准库 `multipart/form-data` 通过 `sendPhoto` 推送并附 `📊 打开交互情绪面板` 按钮，紧随一条静音（`disable_notification=true`）无代码框精选简报 + 日报/行业按钮；
   - 无 `Pillow` 依赖时自动优雅降级为单条原生 `<blockquote>` 清爽文字卡片简报（≤ 3800 字符），保持核心零强制第三方依赖。
 
-### 3.7 官方政策扩展与产业链全景推演引擎（`sources/gov_cn.py`、`chain_graph.py`、`rules/chain_*.toml`）
-- **中外权威政策与能化源扩展**：新增纯标准库 `GovCnPolicyAdapter`（直连中国政府网官方 `ZUIXINZHENGCE.json` 与经济要闻 JSON），并新增欧洲央行（ECB）、日本央行（BOJ）、美国能源信息署（EIA）、东方财富全球宏观/商品专线、华尔街见闻大宗商品专线及中文政策/能化定向聚合，配合 `rules/sector_etf_map.toml` 新增的 `能源化工`（`159870.SZ`）板块。
-- **声明式产业链全景图谱与行为推演（`event_radar/chain_graph.py`）**：
-  - 全部节点、上下游耦合权重、敏感度参数、行为规则外置于 `rules/chain_crude_oil.toml`（首条验证主线：**原油 → 采掘/油头炼化/煤制烯烃 CTO/乙烷裂解/PDH → 普拉司东莞塑胶现货报价层 PP/PE/ABS/PC/EVA/PTA → 改性/化纤/胶膜龙头 → 终端家电/汽车/光伏/包装**）；
-  - 在 `build-views` 或 `build-chain` 阶段自动挂载近 7 日 Event Radar 实时有效新闻，按「基础链权重 + 实时新闻热度 + 传导冲击能量」动态缩放节点半径，按「耦合密度 × 传导流量」动态缩放连线粗细，并同步推演每个节点的 **「能否做（能力值）」×「愿不愿意做（意愿值）」四象限行动建议**；
-  - 生成零 CDN 单文件交互式 HTML5 Canvas 全景面板 `views/chain.html` 与 GitHub Pages 入口 `docs/chain.html`，支持拖拽缩放、悬停高亮上下游因果链、一键情景切换与连续滑块实时推演，且无需修改代码即可克隆 TOML 扩展至半导体、新能源锂电、AI 算力等任意行业。
+### 3.7 官方政策与大宗商品数据源扩展（`sources/gov_cn.py`）
+- **中外权威政策与能化源扩展**：纯标准库 `GovCnPolicyAdapter`（直连中国政府网官方 `ZUIXINZHENGCE.json` 与经济要闻 JSON），并覆盖欧洲央行（ECB）、日本央行（BOJ）、美国能源信息署（EIA）、东方财富全球宏观/商品专线、华尔街见闻大宗商品专线及中文政策/能化定向聚合，直接服务申万 `石油石化`、`基础化工`、`煤炭` 及 `宏观与全市场` 研究。
+- （注：早期试验性静态 Canvas 全景页面已正式下线移除，产业链追踪能力统一升级并收敛至下方 `3.8` 节的时间线 + 生产路径大表引擎。）
 
 ### 3.8 物品生产路径时间线与统计大表引擎（`path_tracker.py`、`rules/tracker_*.toml`）
-- **声明式多物品扩展架构**：自动发现所有 `rules/tracker_*.toml` 配置（首期落地 `rules/tracker_crude_oil.toml`，覆盖 **原油/煤炭/轻烃/VLCC → 四大工艺路线（油头大炼化 / 煤制烯烃 CTO / 乙烷裂解 C2 / PDH 丙烷脱氢）→ 普拉司塑胶现货层（PP / PE / ABS / PVC / PC·MDI / EVA / PTA）→ 改性/东莞注塑/长丝/胶膜 → 家电/汽车/光伏/包装终端** 共 25 个核心生产环节、7 条垂直产品/路线一键预设、40 条含滞后期的上下游传导边）。未来扩展新物品只需新增一份 `rules/tracker_<id>.toml`，无需修改核心代码。
-- **精准匹配 + 跨源去重 + 确定性运营信号抽取**：
+- **声明式多物品扩展架构**：自动发现所有 `rules/tracker_*.toml` 配置（首期落地 `rules/tracker_crude_oil.toml`，覆盖 **原油/煤炭/轻烃/VLCC → 四大工艺路线（油头大炼化 / 煤制烯烃 CTO / 乙烷裂解 C2 / PDH 丙烷脱氢）→ 普拉司塑胶现货层（PP / PE / ABS / PVC / PC·MDI / EVA / PTA）→ 改性/东莞注塑/长丝/胶膜 → 家电/汽车/光伏/包装终端** 共 25 个核心生产环节、各节点均标注官方申万一级行业 `sw_sector`、7 条垂直产品/路线一键预设、40 条含滞后期的上下游传导边）。未来扩展新物品只需新增一份 `rules/tracker_<id>.toml`，无需修改核心代码。
+- **精准匹配 + 重宏观轻个股自动折叠 + 跨源去重 + 确定性运营信号抽取**：
   - 匹配引擎支持 `keywords`（短英文词边界保护）、`context_keywords + context_required`（行业上下文消歧，杜绝 `PC CPU`、`乙烯利`、足球队名等误匹配）与 `exclude_keywords` 硬排噪，且严禁匹配粗粒度行业伞标签；
-  - 对 36 小时窗内的多源重复转载自动合并并**严格保留最早 PIT `captured_at`**，按外置 `[signal_rules]` 确定性提取 6 类运营信号（涨跌价/现货报价、检修停产/扩产、去库/累库、价差成本、政策地缘、风险警示）与关键数字，零大模型调用；
+  - 通过 `[company_noise].patterns` 识别个股常规杂讯公告（如委托理财、证券投资、董事会/股东会、常规关联交易、回购、换审计等）并标注 `is_company_routine`，前端**默认折叠个股常规公告**（保留一键勾选展开），权重上突出宏观/行业动态（`macro=1.40` / `industry=1.25` / `company=0.25`）；
+  - 对 36 小时窗内的多源重复转载自动合并并**严格保留最早 PIT `captured_at`**，按外置 `[signal_rules]` 确定性提取 6 类运营信号与关键数字，零大模型调用；
   - 严格只读 `data/l0 + data/l1`（若存在 `data/l2` 则自动绑定 `T+1/T+3/T+5` 脉冲收益），支持按日 / 按 A 股交易时段切片双颗粒度严格 PIT 时间轴回放（绝不泄露未来事件）。
-- **零 CDN 单文件交互大表（`views/tracker.html` & `docs/tracker.html`）**：由 `event-radar build-views` 或独立命令 `event-radar build-tracker` 生成，包含顶部时间轴滑块与自动回放、可搜索/路径切分/阶段折叠/排序/紧凑切换的统计总表、点击任意节点呼出的右侧全维细则抽屉（含上下游直连跳转与专属时间轴）、以及底部 4 标签细节区（全链时间流水 / 四大工艺路线横向对比 / 跨环节传导监测 / L2 行情脉冲对照）。
+- **零 CDN 单文件直观可视化大表 v2（`views/tracker.html` & `docs/tracker.html`）**：由 `event-radar build-views` 或独立命令 `event-radar build-tracker` 生成，彻底取消局促侧边抽屉，采用四区清爽布局：
+  1. 顶部极简时间轴（按日/按时段、仅看当期/累计、一键回放与大字号时间卡片 + 杂讯折叠摘要）；
+  2. 五阶段横向可视化生产路径总览条（`源头锚 → 工艺路线 → 塑胶现货 → 加工制造 → 终端需求`，悬停/点击实时高亮上下游传导链路）；
+  3. 五列清爽统计总表（`生产环节 / 申万行业`、`当前信号`、`关键数字`、`行业动态 / 上游传导`、`最新宏观与行业一句话`，点击任意行在行内原地大空间展开上下游跳转卡片与完整 PIT 事件明细，支持按路线/搜索/仅看有动态/含个股公告过滤及 CSV 导出）；
+  4. 底部双标签详情区（`🌊 宏观与行业时间流水` 与 `⚔️ 四大工艺路线对比`）。
 

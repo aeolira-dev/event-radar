@@ -22,23 +22,43 @@ from event_radar.sessions import (
 MACRO_FALLBACK_SECTOR = "宏观与全市场"
 
 _COMPACT_SECTOR_LABELS = {
-    "新能源储能": "新能源",
-    "加密与流动性": "加密流动",
     "宏观与全市场": "宏观全盘",
-    "消费电子": "消费电子",
-    "游戏传媒": "游戏传媒",
+    "石油石化": "石油石化",
+    "基础化工": "基础化工",
+    "煤炭": "煤炭",
+    "有色金属": "有色金属",
+    "钢铁": "钢铁",
+    "电子": "电子",
+    "通信": "通信",
+    "计算机": "计算机",
+    "电力设备": "电力设备",
+    "机械设备": "机械设备",
+    "汽车": "汽车",
+    "国防军工": "国防军工",
     "医药生物": "医药生物",
-    "军工航天": "军工航天",
-    "金融券商": "金融券商",
-    "智能汽车": "智能汽车",
-    "AI算力": "AI算力",
-    "半导体": "半导体",
-    "机器人": "机器人",
-    "能源化工": "能源化工",
+    "家用电器": "家用电器",
+    "食品饮料": "食品饮料",
+    "农林牧渔": "农林牧渔",
+    "纺织服饰": "纺织服饰",
+    "轻工制造": "轻工制造",
+    "商贸零售": "商贸零售",
+    "社会服务": "社会服务",
+    "美容护理": "美容护理",
+    "公用事业": "公用事业",
+    "交通运输": "交通运输",
+    "房地产": "房地产",
+    "建筑材料": "建筑材料",
+    "建筑装饰": "建筑装饰",
+    "环保": "环保",
+    "银行": "银行",
+    "非银金融": "非银金融",
+    "传媒": "传媒",
+    "综合": "综合",
 }
 
 _TOKEN_CLEAN_RE = re.compile(r"[^\u4e00-\u9fffA-Za-z0-9]+")
 _ALNUM_RE = re.compile(r"[a-z0-9]{2,}")
+_CODE_IN_TEXT_RE = re.compile(r"(?:stockCode=|(?<![0-9]))((?:688|600|601|603|605|000|001|002|003|300|301|900|200|83|87|43|92)\d{3,4})(?:\.(?:SH|SZ|BJ))?(?![0-9])", re.IGNORECASE)
 _CONF_RANK = {"official": 2, "media_reported": 1, "rumor_or_commentary": 0}
 
 
@@ -60,6 +80,7 @@ class SectorEventContribution:
     tags: list[str]
     bull_delta: float
     bear_delta: float
+    impact_scope: str = "industry"
     source_count: int = 1
     sessions_elapsed: int = 0
     decay_factor: float = 1.0
@@ -84,6 +105,7 @@ class SectorEventContribution:
             "event_type": self.event_type,
             "fact_polarity": self.fact_polarity,
             "confirmation_level": self.confirmation_level,
+            "impact_scope": self.impact_scope,
             "is_unexpected": self.is_unexpected,
             "a_share_link_level": self.a_share_link_level,
             "key_numbers": self.key_numbers,
@@ -308,6 +330,7 @@ def _resolve_sentiment_sectors(
 ) -> list[str]:
     sectors: list[str] = []
     seen: set[str] = set()
+    text_hint = f"{ev.title} {fact.fact_summary} {ev.snippet}"
 
     def _add(name: str) -> None:
         cleaned = name.strip()
@@ -315,14 +338,34 @@ def _resolve_sentiment_sectors(
             seen.add(cleaned)
             sectors.append(cleaned)
 
-    for sec in fact.sectors:
-        _add(sec)
-    for tgt in fact.linked_targets:
-        if tgt in sector_map.by_name:
-            _add(tgt)
+    # 1. Exact official SW2021 L1 stock-code lookup for CNINFO & stock-coded announcements
+    if ev.source.startswith("cninfo:") or fact.a_share_link_level == "direct_company":
+        for tgt in fact.linked_targets:
+            mapped = sector_map.lookup_stock_sector(tgt)
+            if mapped:
+                _add(mapped)
+        if not sectors:
+            for m in _CODE_IN_TEXT_RE.finditer(f"{ev.url} {ev.title}"):
+                mapped = sector_map.lookup_stock_sector(m.group(1))
+                if mapped:
+                    _add(mapped)
+                    break
+
+    # 2. Normalize frozen L1 sectors & linked_targets (supports both SW2021 L1 and legacy v1 aliases)
+    if not sectors:
+        for sec in fact.sectors:
+            for norm in sector_map.normalize_sector_name(sec, text_hint=text_hint):
+                _add(norm)
+        for tgt in fact.linked_targets:
+            mapped = sector_map.lookup_stock_sector(tgt)
+            if mapped:
+                _add(mapped)
+            else:
+                for norm in sector_map.normalize_sector_name(tgt, text_hint=text_hint):
+                    _add(norm)
 
     if not sectors and fact.a_share_link_level != "theme_only":
-        direct, supply, _excluded = sector_map.match_text(f"{ev.title} {ev.snippet}")
+        direct, supply, _excluded = sector_map.match_text(text_hint)
         for sec in (*direct, *supply):
             _add(sec)
 
@@ -569,7 +612,7 @@ def compute_market_sentiment(
         l_mul = float(link_mults.get(fact.a_share_link_level, 1.0))
         sc_mul = float(scope_mults.get(fact.impact_scope, 1.0))
         if fact.event_type == "risk_negative" and fact.impact_scope == "company":
-            sc_mul = max(sc_mul, 0.85)
+            sc_mul = max(sc_mul, 0.45)
         u_mul = float(
             unexp_cfg.get("unexpected_true", 1.35)
             if fact.is_unexpected
@@ -609,6 +652,7 @@ def compute_market_sentiment(
             tags=list(fact.tags),
             bull_delta=raw_bull,
             bear_delta=raw_bear,
+            impact_scope=fact.impact_scope,
             source_count=source_count,
             sessions_elapsed=sessions_elapsed,
             decay_factor=decay_factor,
@@ -649,6 +693,7 @@ def compute_market_sentiment(
                     tags=list(base_c.tags),
                     bull_delta=s_bull,
                     bear_delta=s_bear,
+                    impact_scope=base_c.impact_scope,
                     source_count=base_c.source_count,
                     sessions_elapsed=base_c.sessions_elapsed,
                     decay_factor=base_c.decay_factor,

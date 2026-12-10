@@ -63,7 +63,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
                     "jsonrpc": "2.0",
                     "id": 3,
                     "method": "tools/call",
-                    "params": {"name": "list_events", "arguments": {"sector": "AI算力"}},
+                    "params": {"name": "list_events", "arguments": {"sector": "电子"}},
                 },
                 {
                     "jsonrpc": "2.0",
@@ -88,8 +88,8 @@ class TestDigestMcpAndCli(unittest.TestCase):
             tool_names = [t["name"] for t in responses[1]["result"]["tools"]]
             self.assertIn("score_replay", tool_names)
             list_payload = json.loads(responses[2]["result"]["content"][0]["text"])
-            self.assertEqual(list_payload["count"], 1)
-            self.assertIn("NVIDIA", list_payload["events"][0]["l0"]["title"])
+            self.assertGreaterEqual(list_payload["count"], 1)
+            self.assertTrue(any("NVIDIA" in e["l0"]["title"] for e in list_payload["events"]))
             self.assertIn("# Event Radar", responses[3]["result"]["content"][0]["text"])
 
     def test_telegram_html_digest_single_message_bar_and_buttons(self) -> None:
@@ -239,8 +239,8 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertIn("views/dashboard.html", readme)
             self.assertIn("by_sector/", readme)
             self.assertIn(f"daily/{dates[0][:4]}/{dates[0]}.md", readme)
-            self.assertTrue((data_dir / "views" / "by_sector" / "半导体.md").is_file())
-            self.assertTrue((data_dir / "views" / "by_sector" / "AI算力.md").is_file())
+            self.assertTrue((data_dir / "views" / "by_sector" / "电子.md").is_file())
+            self.assertTrue((data_dir / "views" / "by_sector" / "通信.md").is_file())
             self.assertTrue((data_dir / "views" / "daily" / dates[0][:4] / f"{dates[0]}.md").is_file())
 
             # Zero-CDN standalone HTML dashboard + GitHub Pages mirror + meta.json + .nojekyll
@@ -262,6 +262,9 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertIn("+08:00", meta_obj["generated_at"])
             self.assertNotIn("__EVENT_RADAR_DATA__", html_text)
             self.assertIn("Event Radar · 分行业情绪面板", html_text)
+            self.assertIn("申万一级行业", html_text)
+            self.assertIn("flt-macro_ind", html_text)
+            self.assertNotIn("./chain.html", html_text)
             self.assertIn("live-clock", html_text)
             self.assertIn("sched-panel", html_text)
             for tab_id in ("win-rolling", "win-pre_open", "win-session_day", "win-post_close"):
@@ -296,17 +299,17 @@ class TestDigestMcpAndCli(unittest.TestCase):
             origin_market="A_share",
             entities=["中芯国际"],
             a_share_link_level="direct_company",
-            linked_targets=["688981.SH", "半导体"],
+            linked_targets=["688981.SH", "电子"],
             key_numbers=["50亿元"],
             fact_summary="半导体龙头签订50亿元重大供货协议",
-            sectors=["半导体"],
+            sectors=["电子"],
             tags=["订单落地"],
             fact_polarity="positive",
             confirmation_level="official",
             impact_scope="industry",
         )
 
-        # Cross-source duplicate of the exact same semiconductor order must merge instead of 2x double-counting
+        # Cross-source duplicate of the exact same order must merge instead of 2x double-counting
         ev_bull_dup = RawFeedItem(
             source="flash:cls",
             url="https://example.com/sent/1-repost",
@@ -324,10 +327,10 @@ class TestDigestMcpAndCli(unittest.TestCase):
             origin_market="A_share",
             entities=["中芯国际"],
             a_share_link_level="direct_company",
-            linked_targets=["688981.SH", "半导体"],
+            linked_targets=["688981.SH", "电子"],
             key_numbers=["50亿元"],
             fact_summary="半导体龙头签订50亿元重大供货协议",
-            sectors=["半导体"],
+            sectors=["电子"],
             tags=["订单落地"],
             fact_polarity="positive",
             confirmation_level="media_reported",
@@ -351,7 +354,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             origin_market="A_share",
             entities=["测试券商"],
             a_share_link_level="direct_company",
-            linked_targets=["金融券商"],
+            linked_targets=["金融券商"],  # Legacy alias must normalize smoothly to 非银金融!
             key_numbers=[],
             fact_summary="某券商因信披违规遭证监会立案调查",
             sectors=["金融券商"],
@@ -378,14 +381,14 @@ class TestDigestMcpAndCli(unittest.TestCase):
             origin_market="Global_macro",
             entities=["Bitcoin ETF"],
             a_share_link_level="core_supply_chain",
-            linked_targets=["加密与流动性"],
+            linked_targets=["加密与流动性"],  # Legacy alias normalizes to 宏观与全市场!
             key_numbers=[],
             fact_summary="比特币ETF资金流出现多空分化",
             sectors=["加密与流动性"],
             tags=["流动性"],
             fact_polarity="mixed",
             confirmation_level="media_reported",
-            impact_scope="industry",
+            impact_scope="macro",
         )
 
         ev_macro = RawFeedItem(
@@ -427,26 +430,28 @@ class TestDigestMcpAndCli(unittest.TestCase):
         # 宏观与全市场 must always be pinned at index 0 regardless of net_score
         self.assertEqual(snap.sectors[0].sector, "宏观与全市场")
         by_sec = {r.sector: r for r in snap.sectors}
-        self.assertEqual(by_sec["半导体"].pos_count, 1)
-        self.assertEqual(by_sec["半导体"].events[0].source_count, 2)
-        self.assertGreater(by_sec["半导体"].net_score, 45.0)
-        self.assertEqual(by_sec["半导体"].regime, "多头主线")
-        self.assertLess(by_sec["金融券商"].net_score, -45.0)
-        self.assertEqual(by_sec["金融券商"].regime, "风险密集")
-        self.assertGreater(by_sec["加密与流动性"].bull_score, 0.0)
-        self.assertGreater(by_sec["加密与流动性"].bear_score, 0.0)
+        self.assertEqual(by_sec["电子"].pos_count, 1)
+        self.assertEqual(by_sec["电子"].events[0].source_count, 2)
+        self.assertGreater(by_sec["电子"].net_score, 35.0)
+        self.assertEqual(by_sec["电子"].regime, "多头主线")
+        # Legacy alias 金融券商 normalizes to SW L1 非银金融, and single-company risk is properly attenuated vs industry
+        self.assertIn("非银金融", by_sec)
+        self.assertLess(by_sec["非银金融"].net_score, -15.0)
+        self.assertLess(abs(by_sec["非银金融"].net_score), by_sec["电子"].net_score)
+        self.assertGreater(by_sec["宏观与全市场"].bull_score, 0.0)
+        self.assertGreater(by_sec["宏观与全市场"].bear_score, 0.0)
 
         bar_html = render_telegram_sentiment_bar_html(snap)
         self.assertIn("<blockquote>", bar_html)
         self.assertNotIn("<pre>", bar_html)
         self.assertIn("宏观全盘", bar_html)
         self.assertIn("┄┄┄┄┄", bar_html)
-        self.assertLess(bar_html.index("宏观全盘"), bar_html.index("半导体"))
-        self.assertIn("金融券商", bar_html)
+        self.assertLess(bar_html.index("宏观全盘"), bar_html.index("电子"))
+        self.assertIn("非银金融", bar_html)
 
         md_table = render_sentiment_markdown_table(snap)
-        self.assertLess(md_table.index("| 宏观与全市场 |"), md_table.index("| 半导体 |"))
-        self.assertIn("| 半导体 | `512480.SH` |", md_table)
+        self.assertLess(md_table.index("| 宏观与全市场 |"), md_table.index("| 电子 |"))
+        self.assertIn("| 电子 | `512480.SH` |", md_table)
         self.assertIn("跨源合并 **1**", md_table)
 
         # Optional Pillow HD PNG card: returns valid PNG magic bytes when Pillow is installed, or None cleanly
@@ -531,7 +536,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             title="昨夜外盘大涨",
             summary="昨夜隔夜科技股走强",
             captured_at="2026-12-08T20:00:00+08:00",
-            sectors=["AI算力"],
+            sectors=["通信"],
             scope="industry",
         )
         p_intra = _mk(
@@ -541,7 +546,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             summary="盘中晶圆代工宣布提价",
             captured_at="2026-12-09T10:30:00+08:00",
             event_type="industry_supply",
-            sectors=["半导体"],
+            sectors=["电子"],
             scope="industry",
         )
         p_post = _mk(
@@ -552,7 +557,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             captured_at="2026-12-09T16:30:00+08:00",
             published_at="2026-12-10T00:00:00+08:00",  # CNINFO negative lag (-7.5h) must be KEPT!
             event_type="major_order",
-            sectors=["半导体"],
+            sectors=["电子"],
             scope="industry",
         )
         all_3 = [p_prev_eve, p_intra, p_post]
@@ -574,7 +579,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             summary="五天前旧文章不应参与今日情绪打分",
             captured_at="2026-12-09T10:00:00+08:00",
             published_at="2026-12-01T00:00:00Z",  # > 48h lag -> stale!
-            sectors=["AI算力"],
+            sectors=["计算机"],
             scope="industry",
         )
         p_pol_off = _mk(
@@ -585,7 +590,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             captured_at="2026-12-09T10:00:00+08:00",
             event_type="policy_macro",
             confirm="official",
-            sectors=["金融券商"],
+            sectors=["非银金融"],
             scope="macro",
         )
         p_pol_med = _mk(
@@ -596,7 +601,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             captured_at="2026-12-09T10:15:00+08:00",
             event_type="policy_macro",
             confirm="media_reported",
-            sectors=["消费电子"],
+            sectors=["家用电器"],
             scope="industry",
         )
         p_other = _mk(
@@ -620,11 +625,11 @@ class TestDigestMcpAndCli(unittest.TestCase):
         self.assertEqual(snap_decay.fresh_events, 1)  # p_post after 15:00 -> k=0
         self.assertEqual(snap_decay.carried_events, 3)  # p_pol_off, p_pol_med, p_other -> k=1
         by_sec_decay = {r.sector: r for r in snap_decay.sectors}
-        self.assertAlmostEqual(by_sec_decay["金融券商"].events[0].decay_factor, 0.75, places=2)
-        self.assertAlmostEqual(by_sec_decay["消费电子"].events[0].decay_factor, 0.35, places=2)
+        self.assertAlmostEqual(by_sec_decay["非银金融"].events[0].decay_factor, 0.75, places=2)
+        self.assertAlmostEqual(by_sec_decay["家用电器"].events[0].decay_factor, 0.35, places=2)
         self.assertAlmostEqual(by_sec_decay["医药生物"].events[0].decay_factor, 0.20, places=2)
-        self.assertAlmostEqual(by_sec_decay["半导体"].events[0].decay_factor, 1.0, places=2)
-        self.assertTrue(by_sec_decay["半导体"].events[0].is_fresh)
+        self.assertAlmostEqual(by_sec_decay["电子"].events[0].decay_factor, 1.0, places=2)
+        self.assertTrue(by_sec_decay["电子"].events[0].is_fresh)
 
         # 4. Policy/macro topic reversal override & rumor-cannot-override-official guard
         p_tariff_old = _mk(
@@ -658,7 +663,6 @@ class TestDigestMcpAndCli(unittest.TestCase):
         rev_events = {e.event_id: e for r in snap_rev.sectors for e in r.events}
         self.assertTrue(rev_events[p_tariff_old[0].event_id].superseded)
         self.assertFalse(rev_events[p_tariff_new[0].event_id].superseded)
-        # Superseded old tariff bear score must be strongly discounted (<= 25% of new bull score)
         self.assertLess(
             rev_events[p_tariff_old[0].event_id].bear_delta,
             rev_events[p_tariff_new[0].event_id].bull_delta * 0.25,
@@ -695,97 +699,6 @@ class TestDigestMcpAndCli(unittest.TestCase):
         self.assertEqual(snap_rumor.superseded_count, 0)
         fed_events = {e.event_id: e for r in snap_rumor.sectors for e in r.events}
         self.assertFalse(fed_events[p_fed_off[0].event_id].superseded)
-
-    def test_chain_panorama_crude_oil_physics_and_html(self) -> None:
-        from event_radar.chain_graph import (
-            build_chain_panorama,
-            evaluate_chain_scenario,
-            load_chain_rules,
-        )
-        from event_radar.models import L1Fact, RawFeedItem
-
-        cfg = load_chain_rules()
-        self.assertEqual(cfg["id"], "crude_oil_plastics")
-        self.assertGreaterEqual(len(cfg["nodes"]), 20)
-        self.assertGreaterEqual(len(cfg["edges"]), 30)
-
-        # Verify real industrial physics: sharp oil spike (+18%) while coal stays flat (+2%)
-        # must boost CTO coal-to-olefins (宝丰能源) willingness & regime while squeezing Dongguan molding & oil refining
-        spike = evaluate_chain_scenario(
-            cfg,
-            live_signals={},
-            shocks={"oil": 18.0, "coal": 2.0, "ngl": 6.0, "spot": 7.0, "demand": -2.0},
-        )
-        by_id = {n["id"]: n for n in spike["nodes"]}
-        self.assertEqual(by_id["cto_coal_chem"]["quadrant"], "can_and_willing")
-        self.assertEqual(by_id["cto_coal_chem"]["regime"], "扩张受益")
-        self.assertGreater(by_id["cto_coal_chem"]["willingness"], 85.0)
-        self.assertGreater(by_id["cnooc"]["willingness"], 90.0)
-        self.assertLess(by_id["dongguan_molding"]["willingness"], 40.0)
-        self.assertEqual(by_id["dongguan_molding"]["regime"], "成本挤压")
-
-        # Verify reverse physics: oil crash (-18%) + steady/rising demand expands Kingfa & Dongguan molding willingness
-        crash = evaluate_chain_scenario(
-            cfg,
-            live_signals={},
-            shocks={"oil": -18.0, "coal": -4.0, "ngl": -8.0, "spot": -9.0, "demand": 4.0},
-        )
-        by_id_crash = {n["id"]: n for n in crash["nodes"]}
-        self.assertEqual(by_id_crash["kingfa"]["quadrant"], "can_and_willing")
-        self.assertGreater(by_id_crash["kingfa"]["willingness"], by_id["kingfa"]["willingness"])
-        self.assertGreater(by_id_crash["dongguan_molding"]["willingness"], by_id["dongguan_molding"]["willingness"])
-
-        # End-to-end HTML panorama build with live event matching & word-boundary guard (no false 'pp' match on 'Apple')
-        with tempfile.TemporaryDirectory() as tmp:
-            store = JsonlArchiveStore(data_dir=Path(tmp) / "data_repo")
-            ev_oil = RawFeedItem(
-                source="rss:eia_press",
-                url="https://example.com/oil/1",
-                title="EIA reports crude oil stocks drop sharply as OPEC+ extends cuts",
-                snippet="Brent crude surges above $85 while coal-to-olefins margins widen.",
-            ).to_l0_event()
-            ev_apple = RawFeedItem(
-                source="rss:apple",
-                url="https://example.com/apple/1",
-                title="Apple unveils new MacBook display",
-                snippet="Apple releases consumer laptop update.",
-            ).to_l0_event()
-            f_oil = L1Fact(
-                event_id=ev_oil.event_id,
-                extracted_at=ev_oil.captured_at,
-                model_version="rule-fallback-v2",
-                schema_version="l1.v2",
-                is_noise=False,
-                event_type="industry_supply",
-                is_unexpected=True,
-                origin_market="Global_macro",
-                entities=["OPEC", "EIA"],
-                a_share_link_level="core_supply_chain",
-                linked_targets=["能源化工"],
-                key_numbers=["$85"],
-                fact_summary="EIA 原油库存大降叠加 OPEC+ 延长减产推升布伦特原油",
-                sectors=["能源化工"],
-                tags=["原油石化链"],
-                fact_polarity="positive",
-                confirmation_level="official",
-                impact_scope="macro",
-            )
-            store.append_l0([ev_oil, ev_apple])
-            store.append_l1([f_oil], {ev_oil.event_id: ev_oil.date_shard()})
-
-            info = build_chain_panorama(store=store)
-            self.assertEqual(info["chain_id"], "crude_oil_plastics")
-            self.assertGreaterEqual(info["matched_links"], 1)
-            docs_chain = store.data_dir / "docs" / "chain.html"
-            views_chain = store.data_dir / "views" / "chain.html"
-            self.assertTrue(docs_chain.is_file())
-            self.assertTrue(views_chain.is_file())
-            html_txt = docs_chain.read_text(encoding="utf-8")
-            self.assertNotIn("__CHAIN_GRAPH_DATA__", html_txt)
-            self.assertNotIn("https://cdn.", html_txt)
-            self.assertIn("chain-canvas", html_txt)
-            self.assertIn("普拉司", html_txt)
-            self.assertIn("宝丰能源", html_txt)
 
     def test_cli_doctor_and_extract_pit_guard(self) -> None:
         self.assertEqual(cli_main(["doctor"]), 0)

@@ -320,14 +320,27 @@ class RuleFallbackExtractor:
         stock_codes: list[str],
         origin_market: str,
     ) -> tuple[str, list[str], list[str]]:
+        # 1. Explicit A-share listed company filings or explicit A-share stock codes:
+        #    Prefer official Shenwan 2021 L1 stock lookup to prevent underwriter/keyword mislabeling!
+        if event.source.startswith("cninfo:") or stock_codes:
+            mapped_from_code = _dedupe_list(
+                [
+                    sec
+                    for code in stock_codes
+                    if (sec := self.sector_map.lookup_stock_sector(code))
+                ]
+            )
+            if mapped_from_code:
+                targets = _dedupe_list([*stock_codes, *mapped_from_code])
+                return "direct_company", targets, mapped_from_code
+            direct_sectors, supply_sectors, _excluded = self.sector_map.match_text(combined)
+            matched_sectors = _dedupe_list([*direct_sectors, *supply_sectors])
+            targets = _dedupe_list([*stock_codes, *matched_sectors])
+            return "direct_company", targets, matched_sectors
+
         direct_sectors, supply_sectors, sector_excluded = self.sector_map.match_text(combined)
         theme_override = any(pat.search(combined) for pat in self.theme_only_res)
         matched_sectors = _dedupe_list([*direct_sectors, *supply_sectors])
-
-        # 1. Explicit A-share listed company filings or explicit A-share stock codes
-        if event.source.startswith("cninfo:") or stock_codes:
-            targets = _dedupe_list([*stock_codes, *matched_sectors])
-            return "direct_company", targets, matched_sectors
 
         # 2. Explicit overseas pure entertainment/consumer theme-only overrides (e.g. GTA 6)
         if theme_override or (sector_excluded and not matched_sectors):
@@ -483,11 +496,11 @@ class L1Extractor:
             "   - is_unexpected (boolean: true ONLY if sudden/unscheduled; false for scheduled/pre-announced)\n"
             "   - origin_market (one of: A_share, US_tech, Global_macro)\n"
             "   - fact_summary (string in concise Chinese, <= 80 chars, purely objective 1-sentence factual summary; translate English news accurately)\n"
-            f"   - sectors (array of standardized A-share sector labels strictly chosen from [{sectors}]; empty [] if none directly relevant)\n"
-            "   - tags (array of 2 to 5 concise Chinese objective catalyst/concept tags, e.g. 订单落地, 光模块, 出口管制, 涨价, 业绩超预期)\n"
+            f"   - sectors (array of official Shenwan 2021 Level-1 industries strictly chosen from [{sectors}]; empty [] for pure global macro/crypto or if none directly relevant)\n"
+            "   - tags (array of 2 to 5 concise Chinese objective catalyst/theme tags, e.g. AI算力, 人形机器人, 订单落地, 光模块, 出口管制, 原油石化链, 涨价)\n"
             "   - fact_polarity (one of: positive, negative, mixed, neutral — objective business/industry direction of the fact itself, NOT a stock price prediction)\n"
             "   - confirmation_level (one of: official, media_reported, rumor_or_commentary — e.g. 'reportedly'/传闻 MUST be rumor_or_commentary)\n"
-            "   - impact_scope (one of: company, industry, macro)\n"
+            "   - impact_scope (one of: company, industry, macro — routine single-company board/buyback/wealth-management/related-party filings MUST be company; sector-wide supply/price/policy MUST be industry; central-bank/tariff/geopolitical/national policy MUST be macro)\n"
             "   - entities (array of company, executive, or product names explicitly mentioned)\n"
             "   - a_share_link_level (one of: direct_company, core_supply_chain, theme_only; "
             "pure overseas entertainment/consumer events without direct A-share revenue link MUST be theme_only)\n"

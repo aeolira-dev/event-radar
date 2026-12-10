@@ -191,10 +191,20 @@ policy_geo = [
   "eia", "国务院", "生物燃料", "hormuz", "tariff", "sanction", "policy"
 ]
 
+[company_noise]
+# 个股日常杂讯过滤词（默认在生产路径大表中静默折叠，突出宏观与全行业供需/价格/库存信号；前端可一键展开查看）
+patterns = [
+  "委托理财", "证券投资", "董事会", "股东大会", "股东会", "关联交易", "金融服务框架协议",
+  "优先购买权", "回购", "增持", "减持", "会计师事务所", "会计估计", "募集资金",
+  "分红回报", "取消.*上市地位", "退市", "独立董事", "出售.*船", "成立.*综合能源公司",
+  "开展技术交流", "核查意见", "问询函"
+]
+
 # ==================== 5. 25 个核心生产路径节点 ====================
 
 [[nodes]]
 id = "brent_crude"
+sw_sector = "石油石化"
 order = 10
 name = "布伦特 / WTI / SC 原油"
 short_name = "布伦特原油"
@@ -216,12 +226,13 @@ keywords = [
 ]
 context_keywords = ["原油", "油价", "eia", "油市", "霍尔木兹"]
 context_required = ["油", "库存", "减产", "增产", "供应", "期货", "桶", "炼厂", "opec", "crude", "oil", "hormuz"]
-exclude_keywords = ["食用油", "大豆油", "棕榈油", "菜籽油", "橄榄油", "原油宝纠纷", "布伦特福德", "足球", "英超", "懂球帝", "到访生物工程"]
+exclude_keywords = ["食用油", "大豆油", "棕榈油", "菜籽油", "橄榄油", "原油宝纠纷", "布伦特福德", "足球", "英超", "懂球帝", "到访生物工程", "迷你原油跨期", "moomoo", "ft 布伦特原油期货"]
 watch_points = ["每周三晚 EIA 美国商业原油库存变动", "OPEC+ 产量会议与沙特官价（OSP）", "中东/霍尔木兹航道冲突与油轮遇袭预警"]
 regime_notes = { tight_or_up = "油价走强推升全链成本底，石脑油路线承压而煤化工/乙烷替代剪刀差走阔", loose_or_down = "油价回落释放炼化与改性塑料成本红利，边际油田趋于控产", watch = "窄幅震荡区间，紧盯 EIA 周库存与中东地缘脉冲是否持续" }
 
 [[nodes]]
 id = "thermal_coal"
+sw_sector = "煤炭"
 order = 20
 name = "国内动力煤 / 原料煤"
 short_name = "原料煤锚"
@@ -245,6 +256,7 @@ regime_notes = { tight_or_up = "煤价偏强抬升煤化工成本底线，采掘
 
 [[nodes]]
 id = "us_ngl_ethane"
+sw_sector = "石油石化"
 order = 30
 name = "进口乙烷 / CP 丙烷轻烃"
 short_name = "乙烷 / 丙烷"
@@ -268,6 +280,7 @@ regime_notes = { tight_or_up = "轻烃原料涨价直接挤压国内 PDH 与乙�
 
 [[nodes]]
 id = "vlcc_shipping"
+sw_sector = "交通运输"
 order = 40
 name = "VLCC 油运与霍尔木兹航道"
 short_name = "VLCC 油运"
@@ -291,6 +304,7 @@ regime_notes = { tight_or_up = "航道风险与绕航拉长吨海里需求，船
 
 [[nodes]]
 id = "cnooc"
+sw_sector = "石油石化"
 order = 50
 name = "上游油气采掘 · 中国海油 / 三桶油"
 short_name = "上游采掘"
@@ -314,6 +328,7 @@ regime_notes = { tight_or_up = "高油价直接放大单桶净利，现金流与
 
 [[nodes]]
 id = "shenhua"
+sw_sector = "煤炭"
 order = 60
 name = "煤炭保供长协 · 中国神华 / 陕煤"
 short_name = "煤炭保供"
@@ -337,6 +352,7 @@ regime_notes = { tight_or_up = "煤价坚挺增厚现货敞口收益，现金流
 
 [[nodes]]
 id = "oil_refining"
+sw_sector = "石油石化"
 order = 70
 name = "油头大炼化 · 荣盛 / 恒力 / 中石化"
 short_name = "油头大炼化"
@@ -363,6 +379,7 @@ regime_notes = { tight_or_up = "装置集中检修收紧烯烃现货供应；若
 
 [[nodes]]
 id = "cto_coal_chem"
+sw_sector = "基础化工"
 order = 80
 name = "煤制烯烃 CTO · 宝丰能源 / 华鲁"
 short_name = "煤化工 CTO"
@@ -386,6 +403,7 @@ regime_notes = { tight_or_up = "油煤剪刀差拉大，煤制 PP/PE 成本优�
 
 [[nodes]]
 id = "ethane_cracker"
+sw_sector = "基础化工"
 order = 90
 name = "乙烷轻烃裂解 C2 · 卫星化学"
 short_name = "乙烷裂解 C2"
@@ -409,6 +427,7 @@ regime_notes = { tight_or_up = "大型乙烯项目砍减或检修缓和远期过
 
 [[nodes]]
 id = "pdh_propane"
+sw_sector = "石油石化"
 order = 100
 name = "PDH 丙烷脱氢 C3 · 东华能源"
 short_name = "PDH 丙烷脱氢"
@@ -432,6 +451,7 @@ regime_notes = { tight_or_up = "PDH 集中降负停车立刻收紧华东/华南�
 
 [[nodes]]
 id = "spot_pp"
+sw_sector = "基础化工"
 order = 110
 name = "PP 聚丙烯 · 普拉司东莞现货"
 short_name = "PP 聚丙烯"
@@ -455,6 +475,7 @@ regime_notes = { tight_or_up = "成本推动或集中检修叠加补库，贸易
 
 [[nodes]]
 id = "spot_pe"
+sw_sector = "基础化工"
 order = 120
 name = "PE 聚乙烯 · 普拉司东莞现货"
 short_name = "PE 聚乙烯"
@@ -478,6 +499,7 @@ regime_notes = { tight_or_up = "油价与旺季共振带动石化上调挂牌价
 
 [[nodes]]
 id = "spot_abs"
+sw_sector = "基础化工"
 order = 130
 name = "ABS 工程塑料 · 普拉司东莞现货"
 short_name = "ABS 工程塑胶"
@@ -501,6 +523,7 @@ regime_notes = { tight_or_up = "家电以旧换新排产旺盛叠加苯乙烯成
 
 [[nodes]]
 id = "spot_pvc"
+sw_sector = "基础化工"
 order = 140
 name = "PVC 聚氯乙烯 · 煤电石/乙烯双线"
 short_name = "PVC 聚氯乙烯"
@@ -524,6 +547,7 @@ regime_notes = { tight_or_up = "氯碱检修叠加出口放量或政策稳地产
 
 [[nodes]]
 id = "spot_pc_mdi"
+sw_sector = "基础化工"
 order = 150
 name = "PC 聚碳酸酯 / MDI · 万华化学"
 short_name = "PC · MDI"
@@ -547,6 +571,7 @@ regime_notes = { tight_or_up = "海外装置扰动或下游回暖叠加寡头挺
 
 [[nodes]]
 id = "spot_eva"
+sw_sector = "基础化工"
 order = 160
 name = "EVA / POE 光伏粒子 · 联泓新科"
 short_name = "EVA · POE 粒子"
@@ -570,6 +595,7 @@ regime_notes = { tight_or_up = "组件排产上修引发粒子紧缺，加工费
 
 [[nodes]]
 id = "spot_pta"
+sw_sector = "石油石化"
 order = 170
 name = "PX → PTA 聚酯链（瓶片/长丝）"
 short_name = "PX · PTA 链"
@@ -593,6 +619,7 @@ regime_notes = { tight_or_up = "原油上行叠加聚酯旺季补库，PX/PTA �
 
 [[nodes]]
 id = "kingfa"
+sw_sector = "基础化工"
 order = 180
 name = "改性塑料龙头 · 金发科技 / 普利特"
 short_name = "改性塑料龙头"
@@ -616,6 +643,7 @@ regime_notes = { tight_or_up = "上游树脂急涨短期挤压季度毛利，龙
 
 [[nodes]]
 id = "dongguan_molding"
+sw_sector = "基础化工"
 order = 190
 name = "东莞塑胶贸易与注塑加工集群"
 short_name = "东莞注塑 / 贸易"
@@ -639,6 +667,7 @@ regime_notes = { tight_or_up = "上游硬涨但终端不给涨价时极易出现
 
 [[nodes]]
 id = "tongkun"
+sw_sector = "石油石化"
 order = 200
 name = "涤纶长丝龙头 · 桐昆 / 新凤鸣"
 short_name = "涤纶长丝"
@@ -662,6 +691,7 @@ regime_notes = { tight_or_up = "旺季织机高开工叠加行业协同挺价，
 
 [[nodes]]
 id = "first_eva"
+sw_sector = "电力设备"
 order = 210
 name = "光伏胶膜龙头 · 福斯特"
 short_name = "光伏胶膜"
@@ -685,6 +715,7 @@ regime_notes = { tight_or_up = "装机排产上行叠加粒子平稳，满产交
 
 [[nodes]]
 id = "appliances"
+sw_sector = "家用电器"
 order = 220
 name = "白色家电 · 美的 / 海尔 / 格力"
 short_name = "白色家电"
@@ -708,6 +739,7 @@ regime_notes = { tight_or_up = "以旧换新与出海排产饱满，向上游 AB
 
 [[nodes]]
 id = "auto_ev"
+sw_sector = "汽车"
 order = 230
 name = "汽车与新能源车 · 比亚迪 / 轮胎"
 short_name = "汽车 / 新能源"
@@ -731,6 +763,7 @@ regime_notes = { tight_or_up = "产销与出口高增直接拉动车用改性 PP
 
 [[nodes]]
 id = "solar_install"
+sw_sector = "电力设备"
 order = 240
 name = "光伏组件装机与排产需求"
 short_name = "光伏装机"
@@ -754,6 +787,7 @@ regime_notes = { tight_or_up = "装机放量或反内卷稳价见效，组件排
 
 [[nodes]]
 id = "packaging_textile"
+sw_sector = "轻工制造"
 order = 250
 name = "包装薄膜、纺服与外贸出口链"
 short_name = "包装与纺服出口"

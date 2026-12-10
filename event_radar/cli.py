@@ -333,19 +333,6 @@ def _cmd_build_views(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_build_chain(args: argparse.Namespace) -> int:
-    from event_radar.chain_graph import build_chain_panorama
-
-    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
-    summary = build_chain_panorama(
-        store=store,
-        rules_path=Path(args.rules) if args.rules else None,
-        lookback_days=int(args.lookback_days),
-    )
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 0
-
-
 def _cmd_build_tracker(args: argparse.Namespace) -> int:
     from event_radar.path_tracker import build_path_tracker
 
@@ -385,7 +372,6 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/l1_fallback_rules.toml",
         "rules/scoring_v1.toml",
         "rules/sentiment_v1.toml",
-        "rules/chain_crude_oil.toml",
         "rules/tracker_crude_oil.toml",
     ):
         fpath = root / rel
@@ -397,6 +383,18 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
                 checks["configs"][rel] = f"invalid: {exc}"
         else:
             checks["configs"][rel] = "missing"
+
+    sw_map_path = root / "rules" / "sw_l1_stock_map.json"
+    if sw_map_path.is_file():
+        try:
+            sw_data = json.loads(sw_map_path.read_text(encoding="utf-8"))
+            checks["configs"]["rules/sw_l1_stock_map.json"] = (
+                "ok" if isinstance(sw_data.get("by_code"), dict) and len(sw_data["by_code"]) > 1000 else "invalid: empty"
+            )
+        except Exception as exc:  # noqa: BLE001
+            checks["configs"]["rules/sw_l1_stock_map.json"] = f"invalid: {exc}"
+    else:
+        checks["configs"]["rules/sw_l1_stock_map.json"] = "missing"
 
     llm_cfg = LlmConfig.from_env()
     notifier_cfg = NotifierConfig.from_env()
@@ -501,16 +499,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_views.add_argument("--sector-map", default=None)
     p_views.add_argument("--max-items-per-category", type=int, default=200)
     p_views.set_defaults(func=_cmd_build_views)
-
-    # build-chain
-    p_chain = sub.add_parser(
-        "build-chain",
-        help="Generate interactive industry value-chain panorama HTML (views/chain.html & docs/chain.html).",
-    )
-    p_chain.add_argument("--data-dir", default=default_data_dir)
-    p_chain.add_argument("--rules", default=None, help="Path to rules/chain_*.toml")
-    p_chain.add_argument("--lookback-days", type=int, default=7)
-    p_chain.set_defaults(func=_cmd_build_chain)
 
     # build-tracker
     p_tracker = sub.add_parser(

@@ -217,7 +217,20 @@ class TestPathTracker(unittest.TestCase):
                 tags=["原油石化链", "能源化工"],
             )
 
-            all_pairs = [p_tanker_early, p_tanker_official, p_pp, p_eth, p_stale, p_cninfo, p_umbrella_noise]
+            # 7. Routine single-company treasury filing MUST be flagged is_company_routine=True
+            p_routine = _mk_pair(
+                8,
+                source="cninfo:announcements",
+                title="荣盛石化(002493.SZ)：拟使用不超过45亿元自有资金进行委托理财",
+                summary="荣盛石化及子公司拟使用不超过45亿元自有资金进行委托理财与证券投资",
+                captured_at="2026-12-10T09:18:00+08:00",
+                event_type="other",
+                polarity="neutral",
+                confirm="official",
+                entities=["荣盛石化"],
+            )
+
+            all_pairs = [p_tanker_early, p_tanker_official, p_pp, p_eth, p_stale, p_cninfo, p_umbrella_noise, p_routine]
             store.append_l0([p[0] for p in all_pairs])
             store.append_l1([p[1] for p in all_pairs], {p[0].event_id: p[0].date_shard() for p in all_pairs})
 
@@ -225,8 +238,8 @@ class TestPathTracker(unittest.TestCase):
             l2_rec = L2ImpulseRecord(
                 event_id=p_pp[0].event_id,
                 captured_at=p_pp[0].captured_at,
-                target_raw="能源化工",
-                sector="能源化工",
+                target_raw="基础化工",
+                sector="基础化工",
                 target_symbol="159870.SZ",
                 t1_date="2026-12-10",
                 t3_date="2026-12-14",
@@ -249,11 +262,17 @@ class TestPathTracker(unittest.TestCase):
             ds = collect_tracker_dataset(store=store, tracker_cfg=load_tracker_rules())
             self.assertEqual(ds["stats"]["stale_skipped"], 1)
             self.assertEqual(ds["stats"]["dedup_merged"], 1)
-            self.assertEqual(ds["stats"]["events_count"], 4)  # tanker(merged), pp, eth, cninfo
+            self.assertEqual(ds["stats"]["events_count"], 5)  # tanker(merged), pp, eth, cninfo, routine
+            self.assertEqual(ds["stats"]["macro_industry_count"], 4)
+            self.assertEqual(ds["stats"]["company_routine_count"], 1)
             self.assertEqual(ds["stats"]["l2_records"], 1)
+
+            routine_ev = next(e for e in ds["events"] if "委托理财" in e["summary"])
+            self.assertTrue(routine_ev["is_company_routine"])
 
             # Verify strict PIT on merged tanker event: keeps earliest captured_at (2026-12-09T22:10) & official confirm
             tanker_ev = next(e for e in ds["events"] if "霍尔木兹" in e["summary"])
+            self.assertFalse(tanker_ev["is_company_routine"])
             self.assertEqual(tanker_ev["source_count"], 2)
             self.assertEqual(tanker_ev["confirmation_level"], "official")
             self.assertEqual(tanker_ev["captured_at"], "2026-12-09T22:10:00+08:00")
@@ -263,6 +282,7 @@ class TestPathTracker(unittest.TestCase):
 
             # Verify PP metrics & signals & L2
             pp_ev = next(e for e in ds["events"] if "6.76%" in e["summary"])
+            self.assertFalse(pp_ev["is_company_routine"])
             self.assertIn("spot_pp", pp_ev["matched_nodes"])
             self.assertIn("price_up", pp_ev["signal_tags"])
             self.assertIn("price_quote", pp_ev["signal_tags"])
@@ -281,10 +301,24 @@ class TestPathTracker(unittest.TestCase):
             self.assertIn("cto_coal_chem", cto_ev["matched_nodes"])
             self.assertIn("supply_loose", cto_ev["signal_tags"])
 
-            # Build full archive views (includes tracker) & verify immutable L0/L1 untouched
+            # Pre-populate retired derived files to ensure build_archive_views prunes them cleanly
+            (data_dir / "views" / "by_sector").mkdir(parents=True, exist_ok=True)
+            (data_dir / "docs").mkdir(parents=True, exist_ok=True)
+            stale_sec = data_dir / "views" / "by_sector" / "能源化工.md"
+            stale_sec.write_text("legacy", encoding="utf-8")
+            retired_views_chain = data_dir / "views" / "chain.html"
+            retired_views_chain.write_text("legacy", encoding="utf-8")
+            retired_docs_chain = data_dir / "docs" / "chain.html"
+            retired_docs_chain.write_text("legacy", encoding="utf-8")
+
+            # Build full archive views (includes tracker, NO retired chain.html) & verify immutable L0/L1 untouched
             views_summary = build_archive_views(store=store)
             self.assertEqual(views_summary["tracker"]["primary_chain_id"], "crude_oil_plastics")
-            self.assertEqual(views_summary["tracker"]["events_count"], 4)
+            self.assertEqual(views_summary["tracker"]["events_count"], 5)
+            self.assertNotIn("chain", views_summary)
+            self.assertFalse(stale_sec.exists())
+            self.assertFalse(retired_views_chain.exists())
+            self.assertFalse(retired_docs_chain.exists())
 
             for d, raw in l0_bytes.items():
                 self.assertEqual(store.layer_path("l0", d).read_bytes(), raw)
@@ -299,22 +333,28 @@ class TestPathTracker(unittest.TestCase):
             self.assertEqual(views_html.read_text(encoding="utf-8"), html)
             self.assertNotIn("__TRACKER_BUNDLE_DATA__", html)
             self.assertNotIn("https://cdn.", html)
-            self.assertIn("master-tbl", html)
+            self.assertNotIn("./chain.html", html)
+            self.assertNotIn("node-drawer", html)  # Zero cramped sidebar!
+            self.assertIn("pipeline-grid", html)
+            self.assertIn("master-tbody", html)
             self.assertIn("tl-slider", html)
-            self.assertIn("node-drawer", html)
             self.assertIn("普拉司", html)
             self.assertIn("宝丰能源", html)
 
-            # Verify dashboard & README link to tracker.html
-            self.assertIn("./tracker.html", (data_dir / "docs" / "index.html").read_text(encoding="utf-8"))
-            self.assertIn("views/tracker.html", (data_dir / "views" / "README.md").read_text(encoding="utf-8"))
+            # Verify dashboard & README link to tracker.html and NOT retired chain.html
+            idx_html = (data_dir / "docs" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("./tracker.html", idx_html)
+            self.assertNotIn("./chain.html", idx_html)
+            readme_txt = (data_dir / "views" / "README.md").read_text(encoding="utf-8")
+            self.assertIn("views/tracker.html", readme_txt)
+            self.assertNotIn("views/chain.html", readme_txt)
 
             # Extract embedded JSON payload and ensure it parses cleanly
             m = re.search(r"const BUNDLE = (\{.*?\});\n", html, re.S)
             self.assertIsNotNone(m)
             bundle = json.loads(m.group(1).replace("<\\/", "</"))
-            self.assertEqual(bundle["schema_version"], "tracker-bundle-v1")
-            self.assertEqual(bundle["chains"][0]["stats"]["events_count"], 4)
+            self.assertEqual(bundle["schema_version"], "tracker-bundle-v2")
+            self.assertEqual(bundle["chains"][0]["stats"]["events_count"], 5)
 
             # Standalone CLI build-tracker & doctor
             self.assertEqual(cli_main(["build-tracker", "--data-dir", str(data_dir)]), 0)

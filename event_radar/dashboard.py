@@ -271,7 +271,6 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button id="win-post_close" type="button" onclick="setWindow('post_close')" title="今日15:00后新增，作用于下一交易日开盘">盘后→明开</button>
           </div>
           <a href="./tracker.html" class="ctrl" style="text-decoration:none;display:inline-flex;align-items:center;" title="物品生产路径时间线与跟踪统计大表（原油 → 塑胶全路径）">📋 生产路径大表</a>
-          <a href="./chain.html" class="ctrl" style="text-decoration:none;display:inline-flex;align-items:center;opacity:0.82;" title="旧版 2D 产业链图谱滑块推演 Demo">🕸️ 图谱Demo</a>
           <button id="sched-btn" type="button" class="ctrl" onclick="toggleSchedule()">⏰ 时间表</button>
           <button id="auto-btn" type="button" class="ctrl on" onclick="toggleAutoRefresh()">🔄 自动刷新</button>
           <button id="check-btn" type="button" class="ctrl" onclick="checkForUpdate(true)">立即同步</button>
@@ -329,8 +328,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="card">
       <div class="section-head">
         <div>
-          <h2>📊 分行业多空催化分布（宏观置顶 · 独立缩放）</h2>
-          <div class="hint">点击任意行业行，下方即刻展开该行业逐条利多/利空、衰减留存率与政策反转覆盖记录</div>
+          <h2>📊 申万一级行业多空催化分布（SW 2021 · 宏观置顶 · 轻个股）</h2>
+          <div class="hint">重宏观与各行各业，单只个股公告大幅降权；点击任意申万一级行业，下方展开逐条明细</div>
         </div>
         <div class="seg">
           <button id="chart-bar" type="button" onclick="setChartMode('bar')">双向柱状图</button>
@@ -348,7 +347,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
         <div class="controls">
           <div class="seg">
-            <button id="flt-all" type="button" onclick="setPolFilter('all')">全部</button>
+            <button id="flt-macro_ind" type="button" onclick="setPolFilter('macro_ind')">🏛️ 宏观/行业</button>
+            <button id="flt-all" type="button" onclick="setPolFilter('all')">全部(含个股)</button>
             <button id="flt-fresh" type="button" onclick="setPolFilter('fresh')">⚡未开盘增量</button>
             <button id="flt-pos" type="button" onclick="setPolFilter('positive')">🟢利多</button>
             <button id="flt-neg" type="button" onclick="setPolFilter('negative')">🔴利空</button>
@@ -366,6 +366,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
   <script>
     const DATA = __EVENT_RADAR_DATA__;
     const CONFIRM_ZH = { official: "官宣", media_reported: "媒体", rumor_or_commentary: "传闻" };
+    const SCOPE_ZH = { macro: "宏观", industry: "行业", company: "个股" };
     const POL_ICON = { positive: "🟢", negative: "🔴", mixed: "🟡", neutral: "⚪" };
     const TYPE_ZH = {
       earnings_surprise: "业绩超预期", major_order: "重大订单", product_launch: "新品发布",
@@ -403,7 +404,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       window: VALID_WINDOWS.includes(normWin) ? normWin : "rolling",
       chartMode: savedState.chartMode === "donut" ? "donut" : "bar",
       selectedSector: savedState.selectedSector || null,
-      polFilter: savedState.polFilter || "all",
+      polFilter: savedState.polFilter || "macro_ind",
       autoRefresh: savedState.autoRefresh !== false,
       nextCheckSec: 180
     };
@@ -613,6 +614,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         document.getElementById("chart-" + m).classList.toggle("active", state.chartMode === m);
       });
       [
+        ["macro_ind", "flt-macro_ind"],
         ["all", "flt-all"],
         ["fresh", "flt-fresh"],
         ["positive", "flt-pos"],
@@ -830,6 +832,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const q = (document.getElementById("search-input").value || "").trim().toLowerCase();
       events = events.filter(ev => {
+        if (state.polFilter === "macro_ind" && ev.impact_scope === "company") return false;
         if (state.polFilter === "fresh" && !ev.is_fresh) return false;
         if (state.polFilter === "positive" && ev.fact_polarity !== "positive") return false;
         if (state.polFilter === "negative" && ev.fact_polarity !== "negative") return false;
@@ -848,7 +851,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       );
 
       if (!events.length) {
-        stage.innerHTML = `<div class="empty">当前筛选条件下暂无匹配事件。</div>`;
+        stage.innerHTML = `<div class="empty">当前筛选条件下暂无匹配事件（可切换至「全部(含个股)」查看个股公告）。</div>`;
         return;
       }
 
@@ -860,6 +863,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         const nums = (ev.key_numbers || []).slice(0, 3).map(n => `<span class="pill">🔢 ${esc(n)}</span>`).join("");
         const tags = (ev.tags || []).slice(0, 3).map(t => `<span class="pill">#${esc(t)}</span>`).join("");
         const srcBadge = (ev.source_count && ev.source_count > 1) ? `<span class="pill">${ev.source_count}源报道</span>` : "";
+        const scopeBadge = ev.impact_scope ? `<span class="pill">${esc(SCOPE_ZH[ev.impact_scope] || ev.impact_scope)}</span>` : "";
         const decayBadge = ev.is_fresh
           ? `<span class="pill fresh">⚡未开盘增量</span>`
           : `<span class="pill">⏳留存 ${Math.round((ev.decay_factor || 1) * 100)}% · T-${ev.sessions_elapsed}</span>`;
@@ -874,6 +878,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
           </div>
           <div class="ev-meta">
             <span class="pill">${esc(ev._sector)}</span>
+            ${scopeBadge}
             <span class="pill">${esc(TYPE_ZH[ev.event_type] || ev.event_type)}</span>
             <span class="pill">${esc(CONFIRM_ZH[ev.confirmation_level] || ev.confirmation_level)}</span>
             ${decayBadge}
