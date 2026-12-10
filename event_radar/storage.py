@@ -95,11 +95,41 @@ class JsonlArchiveStore:
         for row in self._iter_jsonl_dicts("l2", date_from=date_from, date_to=date_to):
             yield L2ImpulseRecord.from_dict(row)
 
+    @staticmethod
+    def _parse_pub_date(iso_str: str) -> datetime | None:
+        raw = str(iso_str or "").strip()
+        if len(raw) < 10:
+            return None
+        try:
+            return datetime.strptime(raw[:10], "%Y-%m-%d")
+        except ValueError:
+            return None
+
+    @classmethod
+    def _is_content_hash_duplicate(
+        cls,
+        content_hash: str,
+        published_at: str,
+        seen_hash_pub_dates: dict[str, set[str]],
+        max_pub_gap_days: int = 3,
+    ) -> bool:
+        existing_dates = seen_hash_pub_dates.get(content_hash)
+        if not existing_dates:
+            return False
+        cur_dt = cls._parse_pub_date(published_at)
+        if cur_dt is None or "" in existing_dates:
+            return True
+        for prev_str in existing_dates:
+            prev_dt = cls._parse_pub_date(prev_str)
+            if prev_dt is None or abs((cur_dt - prev_dt).days) <= max_pub_gap_days:
+                return True
+        return False
+
     def _load_recent_l0_keys(
         self,
         target_dates: set[str],
         dedup_window_days: int,
-    ) -> tuple[set[str], set[str], set[str]]:
+    ) -> tuple[set[str], set[str], dict[str, set[str]]]:
         dates_to_scan: set[str] = set()
         for date_str in target_dates:
             dt = datetime.strptime(date_str, "%Y-%m-%d")
@@ -108,7 +138,7 @@ class JsonlArchiveStore:
 
         seen_ids: set[str] = set()
         seen_urls: set[str] = set()
-        seen_hashes: set[str] = set()
+        seen_hash_pub_dates: dict[str, set[str]] = {}
         for date_str in sorted(dates_to_scan):
             path = self.layer_path("l0", date_str)
             if not path.is_file():
@@ -121,8 +151,11 @@ class JsonlArchiveStore:
                     row = json.loads(stripped)
                     seen_ids.add(str(row.get("event_id", "")))
                     seen_urls.add(str(row.get("url", "")))
-                    seen_hashes.add(str(row.get("content_sha256", "")))
-        return seen_ids, seen_urls, seen_hashes
+                    chash = str(row.get("content_sha256", ""))
+                    if chash:
+                        pub_day = str(row.get("published_at", ""))[:10]
+                        seen_hash_pub_dates.setdefault(chash, set()).add(pub_day)
+        return seen_ids, seen_urls, seen_hash_pub_dates
 
     def append_l0(
         self,
@@ -135,7 +168,9 @@ class JsonlArchiveStore:
             return [], 0
 
         target_dates = {ev.date_shard() for ev in events}
-        seen_ids, seen_urls, seen_hashes = self._load_recent_l0_keys(target_dates, dedup_window_days)
+        seen_ids, seen_urls, seen_hash_pub_dates = self._load_recent_l0_keys(
+            target_dates, dedup_window_days
+        )
 
         written: list[L0Event] = []
         skipped = 0
@@ -146,7 +181,9 @@ class JsonlArchiveStore:
             if (
                 event.event_id in seen_ids
                 or event.url in seen_urls
-                or event.content_sha256 in seen_hashes
+                or self._is_content_hash_duplicate(
+                    event.content_sha256, event.published_at, seen_hash_pub_dates
+                )
             ):
                 skipped += 1
                 continue
@@ -159,7 +196,9 @@ class JsonlArchiveStore:
 
             seen_ids.add(event.event_id)
             seen_urls.add(event.url)
-            seen_hashes.add(event.content_sha256)
+            seen_hash_pub_dates.setdefault(event.content_sha256, set()).add(
+                str(event.published_at or "")[:10]
+            )
             written.append(event)
 
             if self.local_fulltext_dir and raw_fulltexts and event.event_id in raw_fulltexts:

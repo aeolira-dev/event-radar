@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 import zlib
+from datetime import UTC
 from pathlib import Path
 from unittest.mock import patch
 
@@ -525,6 +526,51 @@ class TestSourcesIsolation(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertIn("以旧换新", items[0].title)
         self.assertEqual(items[0].published_at, "2026-12-09T09:00:00+08:00")
+
+    def test_rss_official_stub_snippet_enrichment(self) -> None:
+        from datetime import datetime
+        from email.utils import format_datetime
+
+        from event_radar.sources.rss import RssSourceAdapter
+
+        pub_rfc2822 = format_datetime(datetime.now(UTC))
+        rss_xml = f"""<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0"><channel><title>Federal Reserve</title>
+  <item>
+    <title>Federal Reserve issues FOMC statement</title>
+    <link>https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm</link>
+    <description>Federal Reserve issues FOMC statement</description>
+    <pubDate>{pub_rfc2822}</pubDate>
+  </item>
+</channel></rss>""".encode()
+
+        fed_html = b"""<html><body><div id="article">
+          <p>For release at 2:00 p.m. EST</p>
+          <p>The Committee decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent, in support of the Federal Reserve's dual mandate.</p>
+          <p>For media inquiries, please email media@frb.gov.</p>
+        </div></body></html>"""
+
+        def fake_fetch(url: str, *_args):
+            if url.endswith("press_monetary.xml"):
+                return rss_xml
+            if url.endswith("monetary20261209a.htm"):
+                return fed_html
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        cfg = SourceConfig(
+            id="rss:fed_monetary",
+            type="rss",
+            enabled=True,
+            url="https://www.federalreserve.gov/feeds/press_monetary.xml",
+            origin_market="Global_macro",
+            lang="en",
+            extra={"enrich_stub_snippet": True},
+        )
+        items = RssSourceAdapter(cfg, http_fetch=fake_fetch).fetch()
+        self.assertEqual(len(items), 1)
+        self.assertIn("1/4 percentage point to 4 to 4-1/4 percent", items[0].snippet)
+        self.assertLessEqual(len(items[0].snippet), 240)
+        self.assertEqual(items[0].raw_fulltext, "")
 
 
 if __name__ == "__main__":

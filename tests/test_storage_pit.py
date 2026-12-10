@@ -117,6 +117,37 @@ class TestStorageAndPit(unittest.TestCase):
             self.assertTrue(bytes_after_second.startswith(bytes_after_first))
             self.assertEqual(len(list(store.iter_l0())), 2)
 
+            # Recurring official title (e.g. Oct 28 vs Dec 9 FOMC statement) with different URL & >3d published_at gap MUST NOT be swallowed
+            fomc_oct = RawFeedItem(
+                source="rss:fed_monetary",
+                url="https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm",
+                title="Federal Reserve issues FOMC statement",
+                snippet="Federal Reserve issues FOMC statement",
+                published_at="2026-10-28T18:00:00Z",
+            ).to_l0_event(captured_at="2026-12-09T16:31:42+08:00")
+            fomc_dec = RawFeedItem(
+                source="rss:fed_monetary",
+                url="https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+                title="Federal Reserve issues FOMC statement",
+                snippet="Federal Reserve issues FOMC statement",
+                published_at="2026-12-09T19:00:00Z",
+            ).to_l0_event(captured_at="2026-12-10T09:17:27+08:00")
+            w_oct, s_oct = store.append_l0([fomc_oct])
+            w_dec, s_dec = store.append_l0([fomc_dec])
+            self.assertEqual((len(w_oct), s_oct), (1, 0))
+            self.assertEqual((len(w_dec), s_dec), (1, 0))
+
+            # Same-day syndicated mirror with different URL & same content hash MUST still be skipped
+            mirror_same_day = RawFeedItem(
+                source="rss:other_wire",
+                url="https://wire.example.com/copy/fomc-dec9",
+                title="Federal Reserve issues FOMC statement",
+                snippet="Federal Reserve issues FOMC statement",
+                published_at="2026-12-09T19:05:00Z",
+            ).to_l0_event(captured_at="2026-12-10T09:20:00+08:00")
+            w_mir, s_mir = store.append_l0([mirror_same_day])
+            self.assertEqual((len(w_mir), s_mir), (0, 1))
+
     def test_fulltext_dir_must_be_outside_data_dir_and_secret_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             data_dir = Path(tmp) / "public_data"

@@ -303,6 +303,11 @@ def _compute_event_impact_weight(
     scope_m = float(scope_m_cfg.get(fact.impact_scope, 1.0))
     conf_m = float(conf_m_cfg.get(fact.confirmation_level, 1.0))
     link_m = float(link_m_cfg.get(fact.a_share_link_level, 1.0))
+    if fact.impact_scope == "macro":
+        if fact.confirmation_level == "official":
+            link_m = max(link_m, 1.0)
+        elif fact.confirmation_level == "media_reported":
+            link_m = max(link_m, 0.85)
     unexp_m = float(
         unexp_cfg.get("unexpected_true", 1.35) if fact.is_unexpected else unexp_cfg.get("unexpected_false", 0.85)
     )
@@ -597,6 +602,7 @@ def collect_macro_map_dataset(
             "source": str(e["source"]),
             "target": str(e["target"]),
             "coupling": float(e.get("coupling", 0.7)),
+            "relation_type": str(e.get("relation_type", "宏观联动")),
             "relation_label": str(e.get("relation_label", "宏观传导")),
         }
         for e in edges_cfg
@@ -837,7 +843,8 @@ def collect_sw_industry_dataset(
                 "source": "sw_macro",
                 "target": nid,
                 "coupling": 0.65,
-                "relation_label": f"{cluster_name}映射",
+                "relation_type": "宏观映射",
+                "relation_label": f"{cluster_name}板块映射",
             }
         )
 
@@ -1131,6 +1138,16 @@ def collect_tracker_dataset(
                 "target": str(e["target"]),
                 "coupling": float(e.get("coupling", 0.5)),
                 "relation": str(e.get("relation", "cost_push")),
+                "relation_type": str(
+                    e.get("relation_type")
+                    or {
+                        "cost_push": "上游供给/成本",
+                        "demand_pull": "下游需求拉动",
+                        "macro_link": "外部制约/博弈",
+                        "substitution": "路线替代",
+                        "logistics": "物流成本",
+                    }.get(str(e.get("relation", "cost_push")), "传导联动")
+                ),
                 "relation_label": _edge_label(e),
                 "mechanism": str(e.get("mechanism", "")),
             }
@@ -1455,33 +1472,120 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     .zoom-btn:hover { background: var(--paper); color: var(--text); }
 
-    /* Universal Floating Bottom Category Switcher Dock */
+    /* Collapsible Overnight & Today Macro Briefing Strip */
+    .brief-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 11px 15px; box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; gap: 9px;
+    }
+    .brief-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px;
+    }
+    @media (max-width: 1080px) { .brief-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 580px) { .brief-grid { grid-template-columns: 1fr; } }
+    .brief-item {
+      text-align: left; width: 100%; cursor: pointer; font-family: inherit; color: inherit;
+      background: var(--paper); border: 1px solid var(--border); border-radius: 12px;
+      padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .brief-item:hover { border-color: var(--accent); background: var(--card); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+    .brief-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 700; }
+    .brief-txt {
+      font-size: 12.2px; color: var(--text-2); line-height: 1.45;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .brief-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--muted); }
+
+    /* Universal Floating Bottom 2-Tier Category Switcher Dock */
     .view-dock-wrap {
-      position: absolute; bottom: 16px; left: 16px; right: 16px; z-index: 6;
-      display: flex; justify-content: center; pointer-events: none;
+      position: absolute; bottom: 14px; left: 16px; right: 16px; z-index: 20;
+      display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
     }
     .view-dock {
       pointer-events: auto;
       display: flex; align-items: center; gap: 6px;
       padding: 6px 8px; border-radius: 999px;
-      background: var(--card-glass); border: 1px solid var(--border);
-      backdrop-filter: blur(10px); box-shadow: var(--shadow-md);
-      overflow-x: auto; max-width: 100%;
+      background: var(--card-glass); border: 1px solid var(--border-strong);
+      backdrop-filter: blur(12px); box-shadow: var(--shadow-md);
+      max-width: 100%; flex-wrap: nowrap; overflow-x: auto;
     }
     .dock-item {
       display: inline-flex; align-items: center; gap: 6px;
       padding: 6px 14px; border-radius: 999px; border: 1px solid transparent;
       background: transparent; color: var(--text-2); font-size: 12.5px; font-weight: 600;
-      cursor: pointer; white-space: nowrap; transition: all 0.15s ease;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s ease; text-decoration: none;
     }
     .dock-item:hover { background: var(--paper); color: var(--text); }
     .dock-item.active {
       background: var(--card); color: var(--text); border-color: var(--border-strong);
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
     }
+    .dock-item.subpage-cta {
+      background: var(--accent-soft); color: var(--accent); border-color: transparent; padding: 6px 12px;
+    }
+    .dock-item.subpage-cta:hover { border-color: var(--accent); }
     .dock-meta {
       font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--accent);
       padding-left: 6px; border-left: 1px solid var(--border);
+    }
+    .dock-sep { width: 1px; height: 20px; background: var(--border-strong); margin: 0 2px; flex-shrink: 0; }
+
+    /* Scalable 2-Tier Category -> Sub-Chain Popover Menu */
+    .chain-pop {
+      pointer-events: auto;
+      width: min(680px, calc(100vw - 44px));
+      max-height: min(410px, 56vh);
+      background: var(--card); border: 1px solid var(--border-strong);
+      border-radius: 18px; box-shadow: 0 20px 48px rgba(26, 22, 16, 0.22);
+      display: none; flex-direction: column; overflow: hidden;
+    }
+    .chain-pop.open { display: flex; }
+    .cp-head {
+      padding: 11px 14px; border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px; background: var(--paper);
+    }
+    .cp-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .cp-search {
+      flex: 1; min-width: 190px; padding: 6px 12px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      font-size: 12.5px; outline: none;
+    }
+    .cp-search:focus { border-color: var(--accent); }
+    .cp-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cp-cat-btn {
+      padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text-2); font-size: 11.5px; font-weight: 600; cursor: pointer;
+    }
+    .cp-cat-btn.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .cp-body { overflow-y: auto; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+    .cp-group-title {
+      font-size: 11.5px; font-weight: 800; color: var(--muted); letter-spacing: 0.03em;
+      margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .cp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    @media (max-width: 560px) { .cp-grid { grid-template-columns: 1fr; } }
+    .cp-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 11px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--paper); transition: all 0.13s ease;
+    }
+    .cp-item:hover { border-color: var(--accent); background: var(--card); }
+    .cp-item.active { border-color: var(--accent); background: var(--accent-soft); }
+    .cp-item-btn {
+      flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; text-align: left;
+      cursor: pointer; padding: 0; font-family: inherit; display: flex; flex-direction: column; gap: 2px;
+    }
+    .cp-item-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .cp-item-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cp-page-link {
+      flex-shrink: 0; padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      text-decoration: none; background: var(--card); color: var(--accent); border: 1px solid var(--border);
+    }
+    .cp-page-link:hover { border-color: var(--accent); background: var(--accent); color: #ffffff; }
+    .rel-tag {
+      display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 6px;
+      font-size: 10.5px; font-weight: 700; background: var(--accent-soft); color: var(--accent);
     }
 
     /* Rich Floating Hover Preview Card (Shows Macro Price + Top Related News!) */
@@ -1648,8 +1752,8 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         <span id="sync-badge" class="badge warn" style="display:none;cursor:pointer;"></span>
       </div>
       <div class="grp">
-        <a class="nav-btn" href="./index.html">📊 情绪看板</a>
         <span class="nav-btn primary">🧭 宏观节点星图</span>
+        <a class="nav-btn" href="./dashboard.html">📊 情绪看板</a>
         <a class="nav-btn" href="./chains.html">🧬 产业链专题库</a>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色星图">🌓</button>
       </div>
@@ -1693,6 +1797,21 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       </div>
     </section>
 
+    <!-- Collapsible Overnight & Today Core Macro Briefing Strip (Zero-LLM PIT Synthesis) -->
+    <section class="brief-card" id="macro-briefing-bar" style="display:none;">
+      <div class="row">
+        <div class="grp" style="gap:7px;">
+          <strong style="font-size:13.5px;">⚡ 隔夜与今日核心宏观焦点</strong>
+          <span id="brief-sub" class="muted" style="font-size:12px;">自动置顶央行动议/重磅政策落地，点击卡片直达星图节点</span>
+        </div>
+        <div class="grp" style="gap:6px;">
+          <a class="nav-btn" href="./dashboard.html" style="padding:3px 10px;font-size:11.5px;">📊 查看宏观定调 × 31行业情绪 →</a>
+          <button id="brief-toggle-btn" class="nav-btn" type="button" onclick="toggleBriefing()" style="padding:3px 10px;font-size:11.5px;">收起速览</button>
+        </div>
+      </div>
+      <div id="brief-grid" class="brief-grid"></div>
+    </section>
+
     <!-- Universal Editorial Dot-Grid Interactive Node Map -->
     <section class="map-shell" id="map-shell">
       <div class="hud-tl">
@@ -1715,7 +1834,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
       </div>
 
-      <svg id="node-map" viewBox="0 -44 1360 768" preserveAspectRatio="xMidYMid meet">
+      <svg id="node-map" viewBox="0 -44 1360 806" preserveAspectRatio="xMidYMid meet">
         <defs>
           <pattern id="canvas-dots" width="16" height="16" patternUnits="userSpaceOnUse">
             <circle cx="2" cy="2" r="1.05" fill="var(--dot-color)" />
@@ -1761,8 +1880,9 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div id="insp-body" class="insp-body"></div>
       </aside>
 
-      <!-- Bottom Universal Category Switcher Dock -->
-      <div class="view-dock-wrap">
+      <!-- Bottom Scalable 2-Tier Category Switcher Dock & Popover -->
+      <div class="view-dock-wrap" id="dock-wrap">
+        <div id="chain-pop" class="chain-pop" aria-hidden="true"></div>
         <div id="view-dock" class="view-dock"></div>
       </div>
     </section>
@@ -1812,14 +1932,17 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
     const BUNDLE = __TRACKER_BUNDLE_DATA__;
     const SCOPE_ZH = { macro: "宏观", industry: "行业", company: "个股" };
     const CONF_ZH = { official: "官宣", media_reported: "媒体", rumor_or_commentary: "传闻" };
+    const CATEGORY_ORDER = { tech_ai: 0, energy_materials: 1, new_energy_mfg: 2 };
+    const PREVIEW_DEMOTE_RE = /静待|前瞻|关注点|即将|今夜|今晚|能否|会否|ahead of|awaits|expected to|poised to|looms|what to expect|名家点金|早报：|早餐/i;
+    const DECISION_BOOST_RE = /12-0|点阵图|宣布加息|宣布降息|如期加息|如期降息|加息25|降息25|维持利率|政策利率升至|政策利率降至|新闻发布会要点|国常会|政治局|正式批复|印发通知|一揽子政策|raises interest rates|cuts interest rates|fomc statement|target range/i;
 
-    // Clean organic coordinates for chain drill-down view when x/y aren't explicitly set in TOML
+    // Clean organic coordinates for chain drill-down view when x/y aren't explicitly set in TOML (all y <= 544, clear of bottom dock)
     const CHAIN_PRESET_POS = {
-      brent_crude: [145, 162], vlcc_shipping: [210, 295], us_ngl_ethane: [140, 428], thermal_coal: [200, 550],
-      cnooc: [392, 108], oil_refining: [452, 210], pdh_propane: [368, 308], ethane_cracker: [456, 405], cto_coal_chem: [374, 502], shenhua: [446, 588],
-      spot_pta: [678, 112], spot_abs: [766, 188], spot_pp: [646, 276], spot_pe: [762, 362], spot_eva: [648, 452], spot_pc_mdi: [768, 530], spot_pvc: [656, 596],
-      tongkun: [974, 148], kingfa: [946, 286], plastic_processing: [1018, 414], first_eva: [956, 548],
-      packaging_textile: [1208, 155], appliances: [1242, 294], auto_ev: [1192, 428], solar_install: [1234, 556]
+      brent_crude: [145, 138], vlcc_shipping: [210, 265], us_ngl_ethane: [140, 392], thermal_coal: [200, 514],
+      cnooc: [392, 92], oil_refining: [452, 182], pdh_propane: [368, 272], ethane_cracker: [456, 362], cto_coal_chem: [374, 452], shenhua: [446, 538],
+      spot_pta: [678, 92], spot_abs: [766, 166], spot_pp: [646, 240], spot_pe: [762, 314], spot_eva: [648, 390], spot_pc_mdi: [768, 466], spot_pvc: [656, 540],
+      tongkun: [974, 132], kingfa: [946, 260], plastic_processing: [1018, 386], first_eva: [956, 514],
+      packaging_textile: [1208, 136], appliances: [1242, 264], auto_ev: [1192, 392], solar_install: [1234, 518]
     };
 
     const state = {
@@ -1840,6 +1963,10 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       pos: {},
       view: { x: 0, y: 0, k: 1 },
       drag: null,
+      chainMenuOpen: false,
+      chainCatFilter: "all",
+      chainMenuQuery: "",
+      briefingCollapsed: false,
     };
 
     const esc = s => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
@@ -1849,6 +1976,19 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const v = curView();
       return (state.gran === "session" && v.session_frames && v.session_frames.length) ? v.session_frames : (v.daily_frames || []);
     };
+
+    function leadEventRank(ev) {
+      const text = `${ev.summary || ""} ${ev.title || ""}`;
+      const confMul = ev.confirmation_level === "official" ? 1.55 : (ev.confirmation_level === "rumor_or_commentary" ? 0.55 : 1.0);
+      const isDec = DECISION_BOOST_RE.test(text);
+      const isPrev = PREVIEW_DEMOTE_RE.test(text);
+      const hasZh = /[\u4e00-\u9fff]/.test(ev.summary || "");
+      let s = (Number(ev.impact_weight) || 10) * confMul;
+      if (isDec) s *= 1.55;
+      if (isPrev && !isDec) s *= 0.42;
+      if (hasZh) s *= 1.1;
+      return s;
+    }
 
     function visualWidth(str) {
       let w = 0;
@@ -1872,10 +2012,10 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const stageXs = [165, 412, 706, 976, 1218];
       for (const [sIdx, list] of Object.entries(byStage)) {
         const bx = stageXs[Number(sIdx)] || (160 + Number(sIdx) * 260);
-        const step = Math.max(82, Math.min(130, 500 / Math.max(1, list.length)));
-        const startY = 340 - ((list.length - 1) * step) / 2;
+        const step = Math.max(78, Math.min(120, 450 / Math.max(1, list.length)));
+        const startY = 312 - ((list.length - 1) * step) / 2;
         list.forEach((n, i) => {
-          pos[n.id] = { x: bx + (i % 2 === 0 ? -36 : 36), y: startY + i * step };
+          pos[n.id] = { x: bx + (i % 2 === 0 ? -36 : 36), y: Math.max(74, Math.min(538, startY + i * step)) };
         });
       }
       return pos;
@@ -1953,7 +2093,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
       const routineHidden = inRange.filter(ev => ev.is_company_routine && !state.includeCompany).length;
       const events = inRange.filter(ev => state.includeCompany || !ev.is_company_routine).sort((a, b) =>
-        (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at)
+        (leadEventRank(b) - leadEventRank(a)) || b.captured_at.localeCompare(a.captured_at)
       );
 
       const nodeMap = Object.fromEntries(v.nodes.map(n => [n.id, n]));
@@ -1999,8 +2139,8 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       for (const st of Object.values(byNode)) {
-        st.events.sort((a, b) => (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at));
-        st.allInRangeEvents.sort((a, b) => (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at));
+        st.events.sort((a, b) => (leadEventRank(b) - leadEventRank(a)) || b.captured_at.localeCompare(a.captured_at));
+        st.allInRangeEvents.sort((a, b) => (leadEventRank(b) - leadEventRank(a)) || b.captured_at.localeCompare(a.captured_at));
         const useSync = v.kind === "industry" && isLatestCum && Boolean(st.node.sentiment_sync);
         st.impact = summarizeNodeImpact(st, useSync);
         // When an industry node is lit via Sentiment v2 sync but only has company filings in-range, surface them cleanly
@@ -2295,6 +2435,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const chainHint = linked.length
         ? `<div style="font-size:11.5px;color:var(--accent);font-weight:700;padding-top:4px;border-top:1px dashed var(--border);">🧬 含专属产业链子页：${linked.map(c => esc(c.short_name)).join(" · ")}（点击进入）</div>`
         : "";
+      const relHintWord = state.comp.view.kind === "chain" ? "上下游与制约跳转" : "驱动与传导机制跳转";
       card.innerHTML = `
         <div class="row" style="gap:6px;">
           <strong style="font-size:14px;">${esc(st.node.name)}</strong>
@@ -2303,7 +2444,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         ${priceHtml}
         <div style="display:flex;flex-direction:column;gap:6px;">${evHtml}</div>
         ${chainHint}
-        <div class="muted" style="font-size:11px;border-top:1px solid var(--border);padding-top:6px;">点击节点锁定完整明细、产业链专页与上下游跳转 · 按住可拖拽</div>
+        <div class="muted" style="font-size:11px;border-top:1px solid var(--border);padding-top:6px;">点击节点锁定完整明细、产业链专页与${relHintWord} · 按住可拖拽</div>
       `;
       card.classList.add("show");
       card.setAttribute("aria-hidden", "false");
@@ -2324,15 +2465,228 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       card.setAttribute("aria-hidden", "true");
     }
 
+    function getCategorizedChainGroups() {
+      const views = BUNDLE.views || [];
+      const groupsMap = {};
+      views.forEach((v, idx) => {
+        if (v.kind !== "chain") return;
+        const cid = v.category_id || "other";
+        if (!groupsMap[cid]) {
+          groupsMap[cid] = {
+            id: cid,
+            name: v.category || v.commodity_group || "行业专题链",
+            icon: v.category_icon || "🧬",
+            order: CATEGORY_ORDER[cid] !== undefined ? CATEGORY_ORDER[cid] : 99,
+            items: [],
+          };
+        }
+        groupsMap[cid].items.push({ view: v, viewIdx: idx });
+      });
+      const groups = Object.values(groupsMap).sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name));
+      for (const g of groups) {
+        g.items.sort((a, b) => {
+          const aPri = a.view.id === "nvidia_ai_chain" ? 0 : 1;
+          const bPri = b.view.id === "nvidia_ai_chain" ? 0 : 1;
+          return aPri - bPri;
+        });
+      }
+      return groups;
+    }
+
+    function renderChainPopover() {
+      const pop = document.getElementById("chain-pop");
+      if (!pop) return;
+      pop.classList.toggle("open", state.chainMenuOpen);
+      pop.setAttribute("aria-hidden", state.chainMenuOpen ? "false" : "true");
+      if (!state.chainMenuOpen) return;
+
+      const groups = getCategorizedChainGroups();
+      const q = (state.chainMenuQuery || "").trim().toLowerCase();
+      const catBtns = [
+        `<button type="button" class="cp-cat-btn ${state.chainCatFilter === "all" ? "active" : ""}" onclick="setChainCatFilter('all')">全部大类 (${groups.reduce((s, g) => s + g.items.length, 0)})</button>`,
+        ...groups.map(g => `<button type="button" class="cp-cat-btn ${state.chainCatFilter === g.id ? "active" : ""}" onclick="setChainCatFilter('${esc(g.id)}')">${esc(g.icon)} ${esc(g.name)} (${g.items.length})</button>`)
+      ].join("");
+
+      const bodyParts = [];
+      for (const g of groups) {
+        if (state.chainCatFilter !== "all" && state.chainCatFilter !== g.id) continue;
+        const matched = g.items.filter(({ view }) => {
+          if (!q) return true;
+          const hay = `${view.name} ${view.short_name} ${view.category || ""} ${view.featured_anchor || ""} ${view.subtitle || ""} ${(view.nodes || []).map(n => n.short_name).join(" ")}`.toLowerCase();
+          return hay.includes(q);
+        });
+        if (!matched.length) continue;
+        bodyParts.push(`
+          <div>
+            <div class="cp-group-title">
+              <span>${esc(g.icon)} ${esc(g.name)}</span>
+              <span class="mono">${matched.length} 条产业链</span>
+            </div>
+            <div class="cp-grid">
+              ${matched.map(({ view, viewIdx }) => {
+                const isAct = viewIdx === state.viewIdx;
+                const cnt = state.includeCompany ? view.stats.events_count : view.stats.macro_industry_count;
+                const anchor = view.featured_anchor || view.reference_market || `${view.nodes.length} 个核心环节`;
+                return `<div class="cp-item ${isAct ? "active" : ""}">
+                  <button type="button" class="cp-item-btn" onclick="selectChainFromMenu(${viewIdx})">
+                    <div class="cp-item-title">
+                      <span>${esc(view.icon || "🧬")}</span>
+                      <span>${esc(view.short_name || view.name)}</span>
+                      <span class="badge warm" style="padding:1px 6px;font-size:10.5px;">${cnt}条</span>
+                    </div>
+                    <div class="cp-item-sub">${esc(anchor)}</div>
+                  </button>
+                  <a class="cp-page-link" href="./chains/${esc(view.id)}.html" title="打开独立百科介绍专页">专页 ↗</a>
+                </div>`;
+              }).join("")}
+            </div>
+          </div>
+        `);
+      }
+
+      pop.innerHTML = `
+        <div class="cp-head">
+          <div class="cp-head-row">
+            <input id="cp-search-input" class="cp-search" type="search" value="${esc(state.chainMenuQuery)}" placeholder="🔍 搜索行业大类 / 产业链 / 锚点（如 英伟达、CoWoS、铜、锂）..." oninput="onChainMenuSearch(this.value)" />
+            <a class="nav-btn" href="./chains.html" style="padding:5px 11px;font-size:11.5px;">📚 专题库总览 →</a>
+          </div>
+          <div class="cp-cats">${catBtns}</div>
+        </div>
+        <div class="cp-body">
+          ${bodyParts.length ? bodyParts.join("") : `<div class="empty" style="padding:16px;">未找到匹配的产业链，试试搜索“英伟达”“原油”或“有色”。</div>`}
+        </div>
+      `;
+    }
+
     function renderViewDock() {
       const views = BUNDLE.views || [];
-      document.getElementById("view-dock").innerHTML = views.map((v, i) => {
+      const cur = curView();
+      const topViews = views.map((v, i) => ({ v, i })).filter(({ v }) => v.kind !== "chain");
+      const chains = views.filter(v => v.kind === "chain");
+      const isChainActive = cur && cur.kind === "chain";
+
+      const topBtns = topViews.map(({ v, i }) => {
         const isAct = i === state.viewIdx;
         const cnt = state.includeCompany ? v.stats.events_count : v.stats.macro_industry_count;
         return `<button type="button" class="dock-item ${isAct ? "active" : ""}" onclick="switchView(${i})">
           <span>${esc(v.icon || "•")}</span>
           <span>${esc(v.short_name || v.name)}</span>
           <span class="dock-meta">${cnt}条</span>
+        </button>`;
+      }).join("");
+
+      let chainTrigger = "";
+      if (chains.length > 0) {
+        if (isChainActive) {
+          const catLabel = cur.category || cur.commodity_group || "专题链";
+          const cnt = state.includeCompany ? cur.stats.events_count : cur.stats.macro_industry_count;
+          chainTrigger = `
+            <span class="dock-sep"></span>
+            <button type="button" class="dock-item active" onclick="toggleChainMenu(event)" title="按行业大类切换特定产业链">
+              <span>${esc(cur.category_icon || "🧬")}</span>
+              <span class="muted" style="font-size:11.5px;">${esc(catLabel)} ›</span>
+              <span>${esc(cur.icon || "")} ${esc(cur.short_name || cur.name)}</span>
+              <span class="dock-meta">${cnt}条</span>
+              <span style="font-size:10px;opacity:0.7;">${state.chainMenuOpen ? "▲" : "▾"}</span>
+            </button>
+            <a class="dock-item subpage-cta" href="./chains/${esc(cur.id)}.html" title="打开本产业链深度百科介绍专页">📖 百科专页 ↗</a>
+          `;
+        } else {
+          chainTrigger = `
+            <span class="dock-sep"></span>
+            <button type="button" class="dock-item ${state.chainMenuOpen ? "active" : ""}" onclick="toggleChainMenu(event)" title="按行业大类浏览并切换全部细分产业链">
+              <span>🧬</span>
+              <span>产业链图谱</span>
+              <span class="dock-meta">${chains.length}条链</span>
+              <span style="font-size:10px;opacity:0.7;">${state.chainMenuOpen ? "▲" : "▾"}</span>
+            </button>
+          `;
+        }
+      }
+
+      document.getElementById("view-dock").innerHTML = topBtns + chainTrigger;
+      renderChainPopover();
+    }
+
+    function renderBriefing() {
+      const bar = document.getElementById("macro-briefing-bar");
+      const grid = document.getElementById("brief-grid");
+      const btn = document.getElementById("brief-toggle-btn");
+      if (!bar || !grid) return;
+
+      const macroIdx = (BUNDLE.views || []).findIndex(v => v.id === "macro_global");
+      const macroView = macroIdx >= 0 ? BUNDLE.views[macroIdx] : null;
+      if (!macroView || !(macroView.events || []).length) {
+        bar.style.display = "none";
+        return;
+      }
+
+      const curFrame = state.comp && state.comp.frame ? state.comp.frame : null;
+      const inRange = macroView.events.filter(ev => {
+        if (ev.is_company_routine) return false;
+        if (!curFrame) return true;
+        return ev.captured_at <= curFrame.end_at;
+      });
+      if (!inRange.length) {
+        bar.style.display = "none";
+        return;
+      }
+
+      const nodeMap = Object.fromEntries((macroView.nodes || []).map(n => [n.id, n]));
+      const bestByNode = {};
+      for (const ev of inRange) {
+        const rank = leadEventRank(ev);
+        for (const nid of (ev.matched_nodes || [])) {
+          if (!nodeMap[nid]) continue;
+          if (!bestByNode[nid] || rank > bestByNode[nid].rank) {
+            bestByNode[nid] = { nid, node: nodeMap[nid], ev, rank };
+          }
+        }
+      }
+
+      // Guarantee top macro policy hubs (Fed, CN Policy, Crude/Gold, AI) appear distinctly without duplicate summaries
+      const priorityIds = ["fed_rates", "cn_macro_policy", "crude_oil", "ai_tech_semi", "gold_precious", "geopolitics_trade", "global_fx_liquidity"];
+      const picked = [];
+      const seenEvIds = new Set();
+      const candidates = Object.values(bestByNode).sort((a, b) => {
+        const aP = priorityIds.includes(a.nid) ? 1 : 0;
+        const bP = priorityIds.includes(b.nid) ? 1 : 0;
+        return (b.rank * (bP ? 1.15 : 1) - a.rank * (aP ? 1.15 : 1));
+      });
+      for (const item of candidates) {
+        if (seenEvIds.has(item.ev.event_id)) continue;
+        seenEvIds.add(item.ev.event_id);
+        picked.push(item);
+        if (picked.length >= 4) break;
+      }
+
+      if (!picked.length) {
+        bar.style.display = "none";
+        return;
+      }
+      bar.style.display = "flex";
+      if (btn) btn.textContent = state.briefingCollapsed ? "展开速览" : "收起速览";
+      grid.style.display = state.briefingCollapsed ? "none" : "grid";
+      if (state.briefingCollapsed) return;
+
+      grid.innerHTML = picked.map(({ nid, node, ev }) => {
+        const lq = node.live_quote;
+        const qStr = lq && lq.price != null
+          ? `${lq.price}${lq.unit === "%" ? "%" : ""} (${lq.change_pct >= 0 ? "+" : ""}${lq.change_pct ?? 0}%)`
+          : (node.l0_quote_hint || "");
+        const polCls = ev.polarity === "positive" ? "bull" : (ev.polarity === "negative" ? "bear" : (ev.polarity === "mixed" ? "warn" : "info"));
+        const confTxt = CONF_ZH[ev.confirmation_level] || "媒体";
+        const ts = String(ev.captured_at || "").slice(5, 16).replace("T", " ");
+        return `<button type="button" class="brief-item" onclick="jumpToMacroNode('${esc(nid)}')">
+          <div class="brief-top">
+            <span>${esc(node.short_name)}</span>
+            <span class="badge ${polCls}" style="padding:1px 7px;font-size:10.5px;">${esc(confTxt)}</span>
+          </div>
+          <div class="brief-txt">${esc(ev.summary)}</div>
+          <div class="brief-meta">
+            <span class="mono" style="color:var(--accent);font-weight:700;">${esc(qStr || node.cluster || "")}</span>
+            <span class="mono">${esc(ts)}</span>
+          </div>
         </button>`;
       }).join("");
     }
@@ -2378,32 +2732,52 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
       ` : "";
 
+      // Context-accurate relationship terminology (NEVER call macro cross-market constraints "upstream suppliers"!)
+      const relCopy = view.kind === "macro" ? {
+        inTitle: "外部制约 / 驱动输入（影响本节点的宏观因子，点击跳转）",
+        inEmpty: "本节点为顶层外生宏观变量（无外部前置节点）",
+        outTitle: "传导影响 / 映射领域（受本节点影响的资产与板块，点击跳转）",
+        outEmpty: "本节点为实体或终端资产映射层",
+      } : (view.kind === "industry" ? {
+        inTitle: "宏观驱动 / 成本输入（点击跳转）",
+        inEmpty: "本节点为宏观全盘中枢",
+        outTitle: "景气传导 / 联动板块（点击跳转）",
+        outEmpty: "本节点为申万一级细分行业",
+      } : {
+        inTitle: "上游供应 / 外部制约来源（点击跳转节点）",
+        inEmpty: "本环节为本链起点或外部制约源",
+        outTitle: "下游需求 / 传导去向（点击跳转节点）",
+        outEmpty: "本环节为产业链终端应用",
+      });
+
       document.getElementById("insp-body").innerHTML = `
         ${st.priceDisplay ? `<div class="hc-price"><span class="muted">${esc(st.priceSource)}</span><strong class="mono" style="color:var(--accent);">${esc(st.priceDisplay)}</strong></div>` : ""}
         ${linkedHtml}
-        ${n.sentiment_sync ? `<div style="display:flex;justify-content:flex-end;"><a class="nav-btn" href="./index.html" style="padding:4px 10px;font-size:11.5px;">📊 打开情绪看板对照完整打分 →</a></div>` : ""}
+        ${n.sentiment_sync ? `<div style="display:flex;justify-content:flex-end;"><a class="nav-btn" href="./dashboard.html" style="padding:4px 10px;font-size:11.5px;">📊 打开情绪看板对照完整打分 →</a></div>` : ""}
         <div style="font-size:12.5px;color:var(--text-2);line-height:1.55;">${esc(n.role)}</div>
         ${encyHtml}
         <div>
-          <div class="insp-sec-title">上游传导来源（点击跳转节点）</div>
+          <div class="insp-sec-title">${relCopy.inTitle}</div>
           <div class="jump-chips">
             ${ups.length ? ups.map(e => {
               const sSt = byNode[e.source];
-              return sSt ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.source)}')">← ${esc(sSt.node.short_name)} <span class="muted">${esc(e.relation_label)}</span></button>` : "";
-            }).join("") : `<span class="muted" style="font-size:12px;">本节点为宏观顶层起点</span>`}
+              const rt = e.relation_type ? `<span class="rel-tag">${esc(e.relation_type)}</span>` : "";
+              return sSt ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.source)}')">← ${esc(sSt.node.short_name)} ${rt} <span class="muted">${esc(e.relation_label)}</span></button>` : "";
+            }).join("") : `<span class="muted" style="font-size:12px;">${relCopy.inEmpty}</span>`}
           </div>
         </div>
         <div>
-          <div class="insp-sec-title">下游传导去向（点击跳转节点）</div>
+          <div class="insp-sec-title">${relCopy.outTitle}</div>
           <div class="jump-chips">
             ${downs.length ? downs.map(e => {
               const tSt = byNode[e.target];
-              return tSt ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.target)}')">→ ${esc(tSt.node.short_name)} <span class="muted">${esc(e.relation_label)}</span></button>` : "";
-            }).join("") : `<span class="muted" style="font-size:12px;">本节点为终端映射方向</span>`}
+              const rt = e.relation_type ? `<span class="rel-tag">${esc(e.relation_type)}</span>` : "";
+              return tSt ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.target)}')">→ ${esc(tSt.node.short_name)} ${rt} <span class="muted">${esc(e.relation_label)}</span></button>` : "";
+            }).join("") : `<span class="muted" style="font-size:12px;">${relCopy.outEmpty}</span>`}
           </div>
         </div>
         <div>
-          <div class="insp-sec-title">本节点重要相关动态（按影响权重排序 · 共 ${st.events.length} 条）</div>
+          <div class="insp-sec-title">本节点重要相关动态（优先落地决议 · 共 ${st.events.length} 条）</div>
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${st.events.length ? st.events.slice(0, 20).map(ev => `
               <div class="ev-card">
@@ -2584,6 +2958,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         document.getElementById("tl-dots").innerHTML = "";
       }
 
+      renderBriefing();
       renderGraph();
       renderInspector();
       renderTable();
@@ -2600,7 +2975,7 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       } else {
         const rect = svg.getBoundingClientRect();
         sx = ((clientX - rect.left) / Math.max(1, rect.width)) * 1360;
-        sy = -44 + ((clientY - rect.top) / Math.max(1, rect.height)) * 768;
+        sy = -44 + ((clientY - rect.top) / Math.max(1, rect.height)) * 806;
       }
       return { sx, sy, wx: (sx - state.view.x) / state.view.k, wy: (sy - state.view.y) / state.view.k };
     }
@@ -2669,11 +3044,42 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       }, { passive: false });
 
       svg.addEventListener("dblclick", e => { if (!e.target.closest(".node-g")) resetView(); });
-      document.addEventListener("keydown", e => { if (e.key === "Escape" && state.selectedId) selectNode(null); });
+      document.addEventListener("click", e => {
+        if (state.chainMenuOpen && !e.target.closest("#dock-wrap")) {
+          state.chainMenuOpen = false;
+          renderViewDock();
+        }
+      });
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape") {
+          if (state.chainMenuOpen) { state.chainMenuOpen = false; renderViewDock(); }
+          else if (state.selectedId) selectNode(null);
+        }
+      });
     }
 
     function stopPlay() { state.playing = false; if (state.timer) { clearInterval(state.timer); state.timer = null; } }
-    function switchView(i) { stopPlay(); state.viewIdx = i; initView(); renderAll(); }
+    function switchView(i) { stopPlay(); state.chainMenuOpen = false; state.viewIdx = i; initView(); renderAll(); }
+    function toggleChainMenu(ev) {
+      if (ev) ev.stopPropagation();
+      state.chainMenuOpen = !state.chainMenuOpen;
+      renderViewDock();
+      if (state.chainMenuOpen) {
+        const inp = document.getElementById("cp-search-input");
+        if (inp) setTimeout(() => inp.focus(), 20);
+      }
+    }
+    function selectChainFromMenu(i) { state.chainMenuOpen = false; switchView(i); }
+    function setChainCatFilter(cid) { state.chainCatFilter = cid; renderChainPopover(); }
+    function onChainMenuSearch(val) { state.chainMenuQuery = val || ""; renderChainPopover(); }
+    function toggleBriefing() { state.briefingCollapsed = !state.briefingCollapsed; renderBriefing(); }
+    function jumpToMacroNode(nid) {
+      const macroIdx = (BUNDLE.views || []).findIndex(v => v.id === "macro_global");
+      if (macroIdx >= 0 && state.viewIdx !== macroIdx) {
+        switchView(macroIdx);
+      }
+      focusOnMap(nid);
+    }
     function setGran(g) { stopPlay(); state.gran = g; state.frameIdx = Math.max(0, curFrames().length - 1); renderAll(); }
     function setWin(w) { state.win = w; renderAll(); }
     function jumpFrame(i) { const fs = curFrames(); if (!fs.length) return; state.frameIdx = Math.max(0, Math.min(i, fs.length - 1)); renderAll(); }
@@ -2780,7 +3186,7 @@ def build_path_tracker(
     max_days: int = 30,
     max_publish_lag_hours: float = 48.0,
 ) -> dict[str, Any]:
-    """Generate standalone zero-CDN universal macro/industry map + chain directory & subpages."""
+    """Generate standalone zero-CDN universal macro/industry map homepage (`docs/index.html` + `tracker.html`) & chain pages."""
     from event_radar.chain_pages import build_chain_catalog_meta, build_chain_pages
 
     quotes = load_macro_quotes_snapshot(store)
@@ -2850,10 +3256,11 @@ def build_path_tracker(
     store.guard.assert_clean(html_content, context="path_tracker_html")
 
     views_path = store.data_dir / "views" / "tracker.html"
+    docs_index_path = store.data_dir / "docs" / "index.html"
     docs_path = store.data_dir / "docs" / "tracker.html"
     nojekyll_path = store.data_dir / "docs" / ".nojekyll"
 
-    for target in (views_path, docs_path):
+    for target in (views_path, docs_index_path, docs_path):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(html_content, encoding="utf-8")
     nojekyll_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2887,6 +3294,7 @@ def build_path_tracker(
         "daily_frames": len(primary["daily_frames"]),
         "session_frames": len(primary["session_frames"]),
         "views_tracker": str(views_path),
+        "pages_index": str(docs_index_path),
         "pages_tracker": str(docs_path),
         "pages_chains_index": chain_pages_info["chains_index"],
         "bytes": len(html_content.encode("utf-8")),
