@@ -222,7 +222,7 @@ flowchart LR
     3. **国内黄金原料金 / 水贝批发 / 品牌金店实时价**：直连上金所 Au9999、深圳水贝实时批发与回收价、周大福/老凤祥/周生生/菜百/中国黄金当日零售与金条挂牌价，自动测算品牌实时溢价；
     4. **农业农村部每日 14:00 猪肉 & 牛肉全国批发均价**：零外部脆弱性，直接从本系统 7×24 `data/l0` 快讯底稿中确定性提取每日 14:00 监测公报（元/公斤折元/斤），叠加实时生猪期货 `LH_FUT` 折合活猪斤价；
     5. **Apple 中国官网在售全系实时直连**：动态发现 `apple.com.cn/iphone/` 当前在售机型并拉取官方 RMB 全配置售价；华为/小米同步官网核验日并自动置顶 7×24 最新调价/发布快讯；
-  - **强透明防过时守门机制**：每份 `rules/products/*.toml` 强制声明 `data_verified_at`、`max_stale_days`、`live_feed_key` 与 `official_source_url`；页面清晰区分 `🟢 实时同步（含时间与官网外链）` 与 `📅 官网核验日`，静态基准超期自动展示 `⚠️ 过期预警`，且由 `event-radar doctor` 与离线单测持续巡检。
+  - **强透明防过时守门机制**：每份 `rules/products/*.toml` 强制声明 `data_verified_at`、`max_stale_days`、`live_feed_key` 与 `official_source_url`；页面清晰区分 `🟢 实时同步（含时间与官网外链）` 与 `📅 官网核验日`，静态基准超期自动展示 `⚠️ 过期预警`，且由 `event-radar doctor` 与离线单测持续巡检（完整硬规范与新增商品 Checklist 见 [`docs/freshness_and_live_data.md`](freshness_and_live_data.md)）。
 - **生活日常与常见商品三层钻取专区（`rules/products/*.toml` & `event_radar/product_pages.py`）**：
   - 面向普通消费者的**三层渐进钻取架构**：
     1. **总览页海报卡（`docs/prices.html` 上半区）**：卡片只展示**产品总名称 + 实时参考价格区间 + 实采状态角标 + 一句话定位 + 可直达的品牌/部位子标签**；支持全站统一搜索；
