@@ -34,6 +34,10 @@
    - Parquet（`pyarrow`）与 PDF 增强解析（`pypdf`）仅作为可选依赖，缺失时必须优雅降级或给出清晰提示。
 6. **零密钥泄漏守门**：
    - 任何落盘 JSONL 与任何对外推送文本必须经过 `SecretLeakGuard` 检查，拦截环境变量敏感值及常见凭据模式（`ghp_`、`github_pat_`、`sk-`、Bearer Token、Webhook Key 等）。
+7. **强时效信息零写死拍脑袋（Live-First & Anti-Staleness）**：
+   - `event-radar` 是强时效项目。**严禁**凭记忆往 `rules/products/*.toml` 或页面模板里写死过时的产品型号、AI API 单价、油价、金价或肉菜价格。
+   - 凡是存在公开实时数据源或 7×24 快讯公报的价格/型号（AI 官方定价文档与 OpenRouter、全国 31 省每日油价、金店/水贝/上金所金价、农业农村部每日 14 时农批均价、品牌官网标价等），必须接入 `event_radar/product_prices.py` 自动实采并写入 `views/product_prices.json` 与 `views/product_price_history.json`。
+   - 每份 `rules/products/*.toml` 必须声明 `data_verified_at`、`max_stale_days` 与 `official_source_url`；UI 必须透明区分「🟢 实时同步（含时间与来源外链）」与「📅 官网核验日」，并在静态基准超期时自动展示「⚠️ 过期预警」，同时由 `event-radar doctor` 与离线单测持续巡检。
 
 ---
 

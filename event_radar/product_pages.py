@@ -23,6 +23,11 @@ from typing import Any
 
 from event_radar.config import load_toml, project_root
 from event_radar.models import L0Event, L1Fact, now_utc8_iso
+from event_radar.product_prices import (
+    compute_staleness_status,
+    extract_moa_agri_wholesale_from_archive,
+    load_product_prices_snapshot,
+)
 from event_radar.provenance import (
     classify_source_tier,
     compute_publish_lag_minutes,
@@ -37,6 +42,10 @@ from event_radar.storage import JsonlArchiveStore
 _ASCII_SHORT_RE = re.compile(r"^[a-z0-9_+.-]{1,5}$")
 _SHINGLE_CLEAN_RE = re.compile(r"[^\w\u4e00-\u9fff]+", re.UNICODE)
 _CONF_ORDER = {"official": 0, "media_reported": 1, "rumor_or_commentary": 2}
+_PRICE_ALERT_RE = re.compile(
+    r"(?:涨价|降价|调价|上调|下调|起售|定价|报价|克价|油价|均价|新低|新高|发布|开售|破万|补贴|token|pricing)",
+    re.IGNORECASE,
+)
 
 
 def discover_product_rule_files(products_dir: Path | None = None) -> list[Path]:
@@ -261,15 +270,39 @@ def collect_products_dataset(
     history_map: dict[str, list[dict[str, Any]]],
     raw_items_by_qkey: dict[str, dict[str, Any]] | None = None,
     products_dir: Path | None = None,
+    store: JsonlArchiveStore | None = None,
+    product_prices_snapshot: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Load all declarative everyday product TOMLs and attach live quotes, history, and PIT news."""
+    """Load declarative product TOMLs and merge live synced prices, L0 MOA bulletins & PIT news."""
     raw_lookup = raw_items_by_qkey or {}
     rule_files = discover_product_rule_files(products_dir)
+
+    snap = product_prices_snapshot
+    if snap is None and store is not None:
+        snap = load_product_prices_snapshot(store)
+    live_products_map: dict[str, Any] = dict((snap or {}).get("products") or {})
+
+    # Always derive live MOA pork/beef wholesale averages directly from local L0 archive (zero network!)
+    if store is not None:
+        lh_q = quotes_map.get("LH_FUT") if isinstance(quotes_map, dict) else None
+        lh_px = float(lh_q["price"]) if isinstance(lh_q, dict) and lh_q.get("price") is not None else None
+        moa_live = extract_moa_agri_wholesale_from_archive(store, lh_fut_price=lh_px)
+        for mpid, mdata in moa_live.items():
+            prev = live_products_map.get(mpid)
+            if not isinstance(prev, dict) or str(mdata.get("data_date", "")) >= str(prev.get("data_date", "")):
+                live_products_map[mpid] = mdata
+
     products: list[dict[str, Any]] = []
 
     for pfile in rule_files:
         cfg = load_product_rules(pfile)
         pid = str(cfg.get("id") or pfile.stem)
+        verified_at = str(cfg.get("data_verified_at") or "")
+        max_stale_days = int(cfg.get("max_stale_days") or 30)
+        official_source_url = str(cfg.get("official_source_url") or "")
+        live_p = live_products_map.get(pid) if isinstance(live_products_map.get(pid), dict) else {}
+        live_variants_map = live_p.get("variants") if isinstance(live_p.get("variants"), dict) else {}
+
         variants_out: list[dict[str, Any]] = []
         product_events_seen: set[str] = set()
         product_events: list[dict[str, Any]] = []
@@ -285,6 +318,17 @@ def collect_products_dataset(
                     product_events_seen.add(ev["event_id"])
                     product_events.append(ev)
 
+            price_alerts = [
+                {
+                    "summary": ev["summary"],
+                    "captured_at": ev["captured_at"],
+                    "url": ev["url"],
+                    "source_tier_label": ev["source_tier_label"],
+                }
+                for ev in v_events
+                if _PRICE_ALERT_RE.search(ev["summary"])
+            ][:2]
+
             # Build micro supply-chain nodes & match node-level live events
             nodes_out: list[dict[str, Any]] = []
             for raw_n in raw_v.get("supply_chain", []):
@@ -292,7 +336,6 @@ def collect_products_dataset(
                 n_events = _match_events_for_keywords(pairs, n_kws, v_exc, max_events=8) if n_kws else []
                 link_pid = str(raw_n.get("link_price_id") or "")
                 link_cid = str(raw_n.get("link_chain_id") or "")
-                # Attach live quote badge on node if linked to a raw-material item
                 node_quote = None
                 if link_pid:
                     for qk, rmeta in raw_lookup.items():
@@ -330,6 +373,25 @@ def collect_products_dataset(
             up_qkey = str(raw_v.get("upstream_quote_key") or "")
             up_anchor = _summarize_upstream_anchor(up_qkey, quotes_map, history_map, raw_lookup)
 
+            # Merge real-time variant override when available
+            live_v = live_variants_map.get(vid) if isinstance(live_variants_map.get(vid), dict) else {}
+            v_is_live = bool(live_v.get("is_live"))
+            v_price_range = str(live_v.get("price_range") or raw_v.get("price_range", ""))
+            v_price_min = float(live_v["price_min"]) if live_v.get("price_min") is not None else float(raw_v.get("price_min", 0.0))
+            v_price_max = float(live_v["price_max"]) if live_v.get("price_max") is not None else float(raw_v.get("price_max", 0.0))
+            v_typical = float(live_v["typical_price"]) if live_v.get("typical_price") is not None else float(raw_v.get("typical_price", 0.0))
+            v_tiers = [dict(t) for t in (live_v.get("tiers") or raw_v.get("tiers", []))]
+            v_live_source = str(live_v.get("source_name") or "")
+            v_live_url = str(live_v.get("source_url") or official_source_url)
+            v_live_at = str(live_v.get("fetched_at") or "")
+            v_live_date = str(live_v.get("data_date") or "")
+            v_freshness = compute_staleness_status(
+                verified_at=verified_at,
+                max_stale_days=max_stale_days,
+                is_live=v_is_live,
+                live_date=v_live_date or (str(live_p.get("data_date") or "") if live_p.get("is_live") else ""),
+            )
+
             variants_out.append(
                 {
                     "id": vid,
@@ -338,10 +400,10 @@ def collect_products_dataset(
                     "badge": str(raw_v.get("badge", "")),
                     "icon": str(raw_v.get("icon", cfg.get("icon", "🏷️"))),
                     "accent": str(raw_v.get("accent", cfg.get("accent", "#c95628"))),
-                    "price_range": str(raw_v.get("price_range", "")),
-                    "price_min": float(raw_v.get("price_min", 0.0)),
-                    "price_max": float(raw_v.get("price_max", 0.0)),
-                    "typical_price": float(raw_v.get("typical_price", 0.0)),
+                    "price_range": v_price_range,
+                    "price_min": v_price_min,
+                    "price_max": v_price_max,
+                    "typical_price": v_typical,
                     "unit": str(raw_v.get("unit", "")),
                     "tagline": str(raw_v.get("tagline", "")),
                     "summary": str(raw_v.get("summary", "")),
@@ -349,12 +411,19 @@ def collect_products_dataset(
                     "upstream_quote_key": up_qkey,
                     "upstream_quote_note": str(raw_v.get("upstream_quote_note", "")),
                     "upstream_anchor": up_anchor,
-                    "tiers": [dict(t) for t in raw_v.get("tiers", [])],
+                    "tiers": v_tiers,
                     "cost_parts": [dict(cp) for cp in raw_v.get("cost_parts", [])],
                     "price_history": [dict(ph) for ph in raw_v.get("price_history", [])],
                     "supply_chain": nodes_out,
                     "events": v_events,
                     "events_count": len(v_events),
+                    "price_alerts": price_alerts,
+                    "is_live": v_is_live,
+                    "live_source_name": v_live_source,
+                    "live_source_url": v_live_url,
+                    "live_fetched_at": v_live_at,
+                    "live_data_date": v_live_date,
+                    "freshness": v_freshness,
                 }
             )
 
@@ -374,6 +443,20 @@ def collect_products_dataset(
                     }
                 )
 
+        p_is_live = bool(live_p.get("is_live")) or any(v["is_live"] for v in variants_out)
+        p_live_date = str(live_p.get("data_date") or "")
+        p_live_at = str(live_p.get("fetched_at") or "")
+        p_live_source = str(live_p.get("source_name") or "")
+        p_live_url = str(live_p.get("source_url") or official_source_url)
+        p_price_range = str(live_p.get("product_price_range") or cfg.get("price_range_label", ""))
+        p_headline_badges = [str(b) for b in (live_p.get("headline_badges") or [])]
+        p_freshness = compute_staleness_status(
+            verified_at=verified_at,
+            max_stale_days=max_stale_days,
+            is_live=p_is_live,
+            live_date=p_live_date,
+        )
+
         products.append(
             {
                 "id": pid,
@@ -384,7 +467,10 @@ def collect_products_dataset(
                 "category": str(cfg.get("category", "生活日常")),
                 "order": int(cfg.get("order", 99)),
                 "accent": str(cfg.get("accent", "#c95628")),
-                "price_range_label": str(cfg.get("price_range_label", "")),
+                "data_verified_at": verified_at,
+                "max_stale_days": max_stale_days,
+                "official_source_url": official_source_url,
+                "price_range_label": p_price_range,
                 "sub_price_note": str(cfg.get("sub_price_note", "")),
                 "unit_label": str(cfg.get("unit_label", "")),
                 "variant_dimension": str(cfg.get("variant_dimension", "按品牌/品类")),
@@ -395,6 +481,13 @@ def collect_products_dataset(
                 "linked_macro_nodes": [str(x) for x in cfg.get("linked_macro_nodes", [])],
                 "linked_chains": [str(x) for x in cfg.get("linked_chains", [])],
                 "upstream_live": upstream_live,
+                "is_live": p_is_live,
+                "live_source_name": p_live_source,
+                "live_source_url": p_live_url,
+                "live_fetched_at": p_live_at,
+                "live_data_date": p_live_date,
+                "live_headline_badges": p_headline_badges,
+                "freshness": p_freshness,
                 "variants": variants_out,
                 "events": product_events[:36],
                 "events_count": len(product_events),
@@ -427,6 +520,11 @@ def build_product_catalog_meta(products: list[dict[str, Any]]) -> list[dict[str,
                 "search_keywords": p["search_keywords"],
                 "linked_macro_nodes": p["linked_macro_nodes"],
                 "upstream_live": p["upstream_live"][:3],
+                "is_live": bool(p.get("is_live")),
+                "live_source_name": p.get("live_source_name", ""),
+                "live_data_date": p.get("live_data_date", ""),
+                "live_headline_badges": (p.get("live_headline_badges") or [])[:3],
+                "freshness": p.get("freshness") or {},
                 "variants_preview": [
                     {
                         "id": v["id"],
@@ -770,6 +868,29 @@ _PRODUCT_DETAIL_TEMPLATE = r"""<!DOCTYPE html>
       renderMain();
     }
 
+    function renderFreshnessPill(obj) {
+      const f = obj.freshness || {};
+      const srcUrl = obj.live_source_url || obj.official_source_url || "";
+      if (obj.is_live) {
+        const dtStr = (obj.live_fetched_at || obj.live_data_date || f.ref_date || "").slice(0, 16).replace("T", " ");
+        const srcTxt = obj.live_source_name ? ` · 源：${obj.live_source_name}` : "";
+        const label = `🟢 实时同步 ${dtStr}${srcTxt}`;
+        return srcUrl
+          ? `<a class="badge bull" href="${esc(srcUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">${esc(label)} ↗</a>`
+          : `<span class="badge bull">${esc(label)}</span>`;
+      }
+      const ver = f.verified_at || obj.data_verified_at || "";
+      if (f.is_stale) {
+        return `<span class="badge bear">⚠️ 基准标价已超 ${f.age_days} 天未核验（核验日 ${esc(ver)}）· 请以实时快讯/官网为准</span>`;
+      }
+      if (ver) {
+        return srcUrl
+          ? `<a class="badge info" href="${esc(srcUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">📅 官网核验 ${esc(ver)} ↗</a>`
+          : `<span class="badge info">📅 官网核验 ${esc(ver)}</span>`;
+      }
+      return "";
+    }
+
     function renderHero() {
       const el = document.getElementById("hero-card");
       el.style.setProperty("--prod-accent", PROD.accent || "var(--accent)");
@@ -779,6 +900,10 @@ _PRODUCT_DETAIL_TEMPLATE = r"""<!DOCTYPE html>
         const href = u.item_id ? `./${encodeURIComponent(u.item_id)}.html` : "../prices.html";
         return `<a class="nav-btn" href="${href}" style="padding:3px 10px;font-size:11.5px;">📡 上游 ${esc(u.name)} <span class="mono">${esc(fmtNum(u.price))} ${esc(u.unit)}${esc(chgTxt)}</span> →</a>`;
       }).join("");
+      const headlineBadges = (PROD.live_headline_badges || []).map(b =>
+        `<span class="badge bull" style="font-size:12px;">${esc(b)}</span>`
+      ).join("");
+      const freshPill = renderFreshnessPill(PROD);
 
       el.innerHTML = `
         <div class="hero-title-row">
@@ -788,17 +913,19 @@ _PRODUCT_DETAIL_TEMPLATE = r"""<!DOCTYPE html>
               <div class="grp" style="gap:6px;margin-bottom:4px;">
                 <span class="badge warm">${esc(PROD.category)}</span>
                 <span class="badge">${esc(PROD.variant_dimension)} · 共 ${(PROD.variants || []).length} 个细项</span>
+                ${freshPill}
               </div>
               <h1>${esc(PROD.name)}</h1>
               <div class="hero-tagline">${esc(PROD.tagline)}</div>
             </div>
           </div>
           <div class="hero-range-box">
-            <div class="muted" style="font-size:11.5px;">常见公开参考价格区间</div>
+            <div class="muted" style="font-size:11.5px;">${PROD.is_live ? "🟢 当日实时参考价格带" : "常见公开参考价格区间"}</div>
             <div class="hero-range-val">${esc(PROD.price_range_label)}</div>
             <div class="muted" style="font-size:11.5px;margin-top:3px;">${esc(PROD.sub_price_note || PROD.unit_label)}</div>
           </div>
         </div>
+        ${headlineBadges ? `<div class="grp" style="gap:7px;"><span class="muted" style="font-size:12px;font-weight:700;">📡 今日实时标尺：</span>${headlineBadges}</div>` : ""}
         ${liveChips ? `<div class="grp" style="gap:7px;"><span class="muted" style="font-size:12px;">实时上游锚点：</span>${liveChips}</div>` : ""}
         <div class="honesty-strip">⚠️ <strong>透明口径声明：</strong>${esc(PROD.honesty_note)}</div>
       `;
@@ -1163,10 +1290,20 @@ _PRODUCT_DETAIL_TEMPLATE = r"""<!DOCTYPE html>
             <strong style="font-size:13.5px;">${esc(t.label)}</strong>
             <span class="tier-price">${esc(t.price)}</span>
           </div>
-          <div style="font-size:12.5px;color:var(--text-2);">${esc(t.spec)}</div>
+          <div style="font-size:12.5px;color:var(--text-2);">${fmtRich(t.spec)}</div>
           ${t.note ? `<div class="muted" style="font-size:11.5px;">💡 ${fmtRich(t.note)}</div>` : ""}
         </div>
       `).join("");
+
+      const alertHtml = (v.price_alerts || []).length
+        ? `<div style="background:var(--warn-soft);border:1px solid rgba(180,105,14,0.25);border-radius:11px;padding:9px 12px;margin-top:8px;display:flex;flex-direction:column;gap:5px;">
+            <strong style="font-size:12px;color:var(--warn);">⚡ 近期实时调价 / 发布快讯（7×24 自动捕获）</strong>
+            ${v.price_alerts.map(a => `<div style="font-size:12px;line-height:1.45;">
+              <span class="mono muted" style="font-size:11px;margin-right:5px;">${esc(String(a.captured_at || "").slice(5, 16).replace("T", " "))}</span>
+              <a href="${esc(a.url)}" target="_blank" rel="noopener" style="color:var(--text);font-weight:700;text-decoration:none;">${esc(a.summary)}</a>
+            </div>`).join("")}
+          </div>`
+        : "";
 
       const totalPct = (v.cost_parts || []).reduce((acc, c) => acc + (Number(c.pct_num) || 0), 0) || 100;
       const costBarSegs = (v.cost_parts || []).map(c => {
@@ -1189,6 +1326,7 @@ _PRODUCT_DETAIL_TEMPLATE = r"""<!DOCTYPE html>
             <div class="grp" style="gap:7px;margin-bottom:6px;">
               <span class="badge warm">${esc(v.badge)}</span>
               <span class="badge">${esc(v.unit)}</span>
+              ${renderFreshnessPill(v)}
             </div>
             <div style="font-size:20px;font-weight:800;">${esc(v.icon)} ${esc(v.name)}</div>
             <div class="mono" style="font-size:20px;font-weight:800;color:${esc(v.accent)};margin:6px 0;">${esc(v.price_range)}</div>
@@ -1196,6 +1334,7 @@ _PRODUCT_DETAIL_TEMPLATE = r"""<!DOCTYPE html>
             <div style="background:var(--paper);border-radius:11px;padding:10px 12px;font-size:12.5px;margin-top:8px;">
               <strong>🔍 为什么定这个价？</strong> ${fmtRich(v.why_this_price)}
             </div>
+            ${alertHtml}
             <div class="tier-list">${tiersHtml}</div>
           </div>
           <div class="card">
