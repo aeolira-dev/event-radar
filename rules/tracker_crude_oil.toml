@@ -5,13 +5,51 @@
 # 3. 纯客观结构化归因：零主观涨跌打分，全部信号维度（价格/供给/库存/价差/政策/风险）均由 L0+L1 事实确定性提取。
 
 id = "crude_oil_plastics"
+icon = "🛢️"
 version = "tracker-v1"
+category_id = "energy_materials"
+category = "能源与大宗周期"
+category_icon = "🛢️"
+featured_anchor = "原油 · 煤化工 · 合成树脂"
+parent_macro_nodes = ["crude_oil", "chemicals_materials", "coal_power", "global_shipping"]
+parent_sectors = ["石油石化", "基础化工", "煤炭", "交通运输"]
 name = "能源化工链（原油/煤炭 → 工艺路线 → 合成树脂 → 终端制造）"
 short_name = "能源化工链"
 commodity_group = "能源化工与材料"
 subtitle = "以国际原油、国内煤炭与轻烃为成本起点，贯穿四大工艺路线、合成树脂与聚酯链至下游终端制造的宏观级专题图谱"
-reference_market = "EIA / 大商所·郑商所化工期货 / 华东华南基准现货 / 生意社"
+reference_market = "Brent / SC原油 / 焦煤 / 集运欧线 / PP·PE·PVC·PTA·苯乙烯期货 / 石化·化工 ETF"
 default_route = "all"
+
+[intro]
+tagline = "从国际原油、煤炭与轻烃出发，看懂四大化工工艺成本博弈与塑胶/化纤全产业链传导"
+summary = "化工品的核心盈利来自「工艺路线成本差（油头 vs 煤头 vs 乙烷裂解 vs PDH 丙烷脱氢）」与「下游库存周期顺价能力」。当国际原油因 OPEC+ 配额或中东霍尔木兹航运风险大幅波动时，煤制烯烃（CTO）和轻烃乙烷裂解的成本剪刀差迅速走阔；中游通用树脂（PP/PE/PVC/ABS/PC/EVA）与聚酯 PTA 的装置检修、社会库存和下游白电/汽车/光伏/包装订单决定涨价能否顺利兑现。"
+value_chain_flow = "布伦特原油 · 原料煤 · 乙烷/丙烷 · VLCC油运 → 油头大炼化 / 煤制CTO / 乙烷裂解C2 / PDH丙烷脱氢 → 合成树脂 (PP/PE/ABS/PVC/PC/EVA) & PTA → 改性塑料 / 制品加工 / 涤纶长丝 / 光伏胶膜 → 白电·汽车·光伏·包装终端"
+core_bottlenecks = [
+  "油煤气剪刀差定价：布伦特原油突破高区间时，煤制烯烃 CTO 与轻烃乙烷裂解路线迎来显著超额利润",
+  "PDH 丙烷脱氢是 PP 供给边际调节阀：开工率紧贴现金流盈亏线，停车检修往往触发阶段性现货反弹",
+  "霍尔木兹海峡与 VLCC/VLEC 航运风险：同时扰动原油到岸成本与美湾乙烷/中东丙烷轻烃进口",
+  "中游顺价取决于终端开工率：白色家电排产、汽车产销、光伏胶膜需求与出口包装决定树脂去库速度"
+]
+
+[[intro.key_drivers]]
+title = "国际原油、OPEC+ 与地缘航运溢价"
+desc = "布伦特原油、美国 EIA 库存以及霍尔木兹海峡油轮动态，是全链成本底盘与炼化裂解价差的第一驱动。"
+watch_signal = "布伦特/SC 原油期货、EIA 周度原油库存、集运/油运运价指数"
+
+[[intro.key_drivers]]
+title = "四大工艺路线价差与装置检修"
+desc = "油头石脑油、煤制烯烃 CTO、乙烷裂解 C2 与 PDH 丙烷脱氢四线成本竞合，装置停车检修决定边际供给。"
+watch_signal = "油煤价差、丙烷 CP 价格、PDH 与大炼化开工率及大型乙烯项目调整"
+
+[[intro.key_drivers]]
+title = "合成树脂现货期货与社会库存"
+desc = "大商所 PP/PE/PVC/苯乙烯、郑商所 PTA 期货及华东华南现货基差，直观反映中游博弈强弱。"
+watch_signal = "PP/PE/PVC/PTA 主力合约走势、石化两油库存与贸易商补库节奏"
+
+[[intro.key_drivers]]
+title = "终端制造业与国补需求开关"
+desc = "白电排产、汽车与新能源车产销、光伏组件装机与出口包装决定化工品涨价能否顺利向下游传导。"
+watch_signal = "家电国补以旧换新、乘联会车市产销、光伏排产与出口订单"
 
 # ==================== 1. 五大生产阶段（源头 → 终端）====================
 

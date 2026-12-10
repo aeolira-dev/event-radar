@@ -1,0 +1,504 @@
+# 黄金与有色金属资源产业链声明式规则与百科配置
+# 所属大类：能源与大宗周期（子分类专页）
+# 严格遵循全市场通用百科标准：零个人持仓硬编码、零主观涨跌预测、零虚构传导天数。
+
+id = "metals_gold_chain"
+icon = "🥇"
+version = "tracker-v1"
+category_id = "energy_materials"
+category = "能源与大宗周期"
+category_icon = "🛢️"
+featured_anchor = "黄金 · 铜 · 铝 · 锂 · 稀土"
+parent_macro_nodes = ["gold_precious", "industrial_metals", "fed_rates", "global_fx_liquidity"]
+parent_sectors = ["有色金属", "钢铁"]
+name = "黄金与有色金属资源链（宏观利率/美元 → 贵金属/铜铝锂稀土矿冶 → 电网/新能源/算力终端）"
+short_name = "黄金与有色链"
+commodity_group = "有色与贵金属"
+subtitle = "以实际利率、央行购金与全球矿山供给约束为主轴，贯通黄金白银、铜矿冶炼、电解铝、碳酸锂与稀土永磁至下游电网、新能源与 AI 算力用铜全链路"
+reference_market = "COMEX 黄金/白银 / LME 伦铜 / 沪金·沪铜 / 碳酸锂期货 / 有色金属 ETF"
+default_route = "all"
+
+[intro]
+tagline = "兼具「全球货币避险属性」与「电气化/AI 算力实体刚需」的资源定价中枢"
+summary = "有色金属与贵金属产业链分为两大定价逻辑：一是以黄金、白银为核心的贵金属，受美债实际利率、美元信用、地缘冲突与全球央行购金共振驱动；二是以铜、铝、碳酸锂、稀土为代表的工业与能源金属，上游受长期资本开支不足与矿山品位下滑/电力产能天花板约束，下游直接挂钩全球电网升级、AI 数据中心用铜、新能源汽车与风光电装机。"
+value_chain_flow = "美联储实际利率 & 美元汇率 / 地缘避险 → 上游矿山采选与资源禀赋（金/铜/铝土矿/锂矿/稀土） → 中游冶炼加工（精炼铜/电解铝/碳酸锂/稀土磁材） → 央行储备 · 特高压电网/AIDC · 锂电新能源 · 高端军工制造"
+core_bottlenecks = [
+  "上游矿端刚性供给：全球主力铜矿老龄化、品位下行且新矿审批周期长达 7-10 年，矿端 TC/RC 加工费长期低位反映铜精矿紧缺",
+  "中国电解铝 4500 万吨合规产能红线叠加水电/绿电成本结构，使铝行业具备高盈利中枢与强现金流属性",
+  "黄金定价逻辑重构：除传统美债实际利率外，新兴市场央行持续增持黄金储备与主权债务担忧构成底部强支撑",
+  "锂与稀土的周期弹性与政策阀门：碳酸锂受澳洲/非洲/盐湖扩产与出清节奏主导，稀土受国内开采总量指标与出口管制直接定价"
+]
+
+[[intro.key_drivers]]
+title = "美债实际利率、美元指数与全球央行购金"
+desc = "美联储利率路径、10Y 美债收益率与 DXY 决定贵金属与美元计价大宗的金融折现锚；央行购金与地缘风险抬升避险溢价。"
+watch_signal = "10Y 美债收益率、DXY 美元指数、COMEX 黄金与全球央行黄金储备变动"
+
+[[intro.key_drivers]]
+title = "铜矿资本开支、LME/SHFE 库存与 TC 加工费"
+desc = "全球大型铜矿（智利/秘鲁/刚果金）扰动与 LME/上期所显性库存去化，是判断「铜博士」供需缺口的核心先行指标。"
+watch_signal = "LME 铜库存日度变动、铜精矿现货 TC、力拓/必和必拓等巨头矿山产销指引"
+
+[[intro.key_drivers]]
+title = "电解铝产能红线与氧化铝/电力成本差"
+desc = "国内电解铝产能逼近 4500 万吨天花板，氧化铝价格波动与云南水电/新疆煤电成本差决定冶炼吨铝利润。"
+watch_signal = "沪铝与氧化铝价格比、铝锭社会库存、电解铝行业吨利润"
+
+[[intro.key_drivers]]
+title = "碳酸锂出清周期与稀土战略配额"
+desc = "锂矿高成本产能停产/复产盈亏线决定碳酸锂底部区间；稀土总量指标与战略小金属出口管制决定结构性脉冲。"
+watch_signal = "广期所碳酸锂连续合约价格、澳洲锂辉石精矿报价、稀土指标与出口政策"
+
+[[stages]]
+index = 0
+id = "macro_anchor"
+name = "01 · 宏观利率与金融锚"
+short_name = "宏观金融锚"
+color = "#d97706"
+description = "美联储利率、美元指数与地缘避险溢价，决定贵金属与全球金属的金融定价环境。"
+
+[[stages]]
+index = 1
+id = "precious_metals"
+name = "02 · 贵金属（黄金 / 白银）"
+short_name = "黄金与白银"
+color = "#eab308"
+description = "COMEX/沪金现货期货、全球央行购金、黄金矿业与白银工业光伏需求。"
+
+[[stages]]
+index = 2
+id = "base_metals"
+name = "03 · 核心工业金属（铜 / 铝）"
+short_name = "铜与电解铝"
+color = "#ea580c"
+description = "全球制造业与电气化晴雨表：铜矿冶炼、LME 库存、氧化铝与电解铝。"
+
+[[stages]]
+index = 3
+id = "energy_strategic"
+name = "04 · 能源与战略金属（锂 / 稀土 / 小金属）"
+short_name = "锂与战略小金属"
+color = "#0891b2"
+description = "新能源与军工高科技咽喉材料：碳酸锂、稀土永磁、钨钼锑镓锗等战略资源。"
+
+[[stages]]
+index = 4
+id = "metal_demand"
+name = "05 · 下游实体与战略需求"
+short_name = "终端与储备"
+color = "#16a34a"
+description = "央行储备与消费、全球电网与 AI 数据中心用铜、新能源电池及高端制造需求。"
+
+[[routes]]
+id = "all"
+name = "贵金属与有色全链"
+short_name = "全产业链"
+desc = "涵盖宏观锚 → 黄金白银 / 铜铝 / 锂与稀土小金属 → 下游终端全部 12 个节点"
+
+[[routes]]
+id = "gold_silver"
+name = "黄金与白银避险链"
+short_name = "黄金白银"
+desc = "美联储实际利率 & 美元指数 → 黄金 / 白银 → 央行购金与避险资产配置"
+
+[[routes]]
+id = "copper_aluminum"
+name = "铜铝电气化周期链"
+short_name = "铜与电解铝"
+desc = "全球制造流动性 → 铜矿冶炼 / 氧化铝电解铝 → 电网特高压、AIDC 算力与工业制造"
+
+[[routes]]
+id = "lithium_rare_earth"
+name = "能源与战略小金属链"
+short_name = "锂与稀土"
+desc = "碳酸锂矿盐 / 稀土永磁与战略小金属 → 锂电储能、新能源汽车与人形机器人电机"
+
+[signal_rules]
+price_up = ["涨价", "大涨", "突破", "创新高", "飙升", "走强", "收涨", "涨超", "反弹", "上调"]
+price_down = ["跳水", "下跌", "暴跌", "回落", "收跌", "跌超", "承压", "跌破", "降价"]
+price_quote = ["美元/盎司", "美元/吨", "元/吨", "元/克", "库存", "LME", "COMEX", "沪铜", "沪金", "碳酸锂"]
+supply_tight = ["减产", "停产", "罢工", "出口管制", "库存减少", "去库", "矿山扰动", "配额", "禁令", "紧缺"]
+supply_loose = ["扩产", "投产", "复产", "增产", "库存增加", "累库", "开采寿命"]
+margin = ["吨利润", "盈利改善", "业绩超预期", "毛利率", "投资"]
+policy_geo = ["央行购金", "美联储", "加息", "降息", "出口管制", "稀土指标", "关税", "战略储备"]
+risk = ["暴跌", "跳水", "罢工", "事故", "禁令", "制裁", "过剩"]
+
+[company_noise]
+patterns = [
+  "委托理财", "证券投资", "董事会", "股东大会", "股东会", "监事会",
+  "关联交易", "回购.*股", "变更会计师", "审计机构", "股权激励", "质押"
+]
+
+[[nodes]]
+id = "m_rates_dxy"
+name = "美债利率与美元汇率锚"
+short_name = "利率与美元锚"
+sw_sector = "宏观与全市场"
+stage = 0
+order = 0
+x = 155
+y = 220
+routes = ["all", "gold_silver", "copper_aluminum"]
+quote_key = "US10Y"
+etf_symbol = "518880.SH"
+role = "决定所有美元计价金属（金、银、铜）金融属性与持有机会成本的顶层宏观测温计。"
+bottleneck = "美联储利率决议、核心 PCE 通胀与美元指数 DXY 方向。"
+cost_share = "金属金融估值锚"
+global_players = ["美联储 FOMC", "美国财政部", "全球主要央行"]
+cn_players = ["黄金 ETF (518880.SH)", "有色金属 ETF (512400.SH)"]
+track_metrics = ["10Y 美债实际利率 (TIPS)", "美元指数 DXY", "美联储降息/加息预期"]
+keywords = ["美联储", "美债收益率", "美元指数", "实际利率", "降息", "加息", "dxy", "federal reserve", "treasury yield"]
+context_keywords = ["美元", "利率"]
+context_required = ["黄金", "白银", "铜", "金属", "大宗", "央行", "通胀"]
+exclude_keywords = ["足球"]
+
+[[nodes]]
+id = "m_geo_reserve"
+name = "地缘避险与央行购金"
+short_name = "地缘与央行购金"
+sw_sector = "宏观与全市场"
+stage = 0
+order = 1
+x = 155
+y = 460
+routes = ["all", "gold_silver", "lithium_rare_earth"]
+quote_key = "DXY"
+etf_symbol = "518880.SH"
+role = "全球地缘冲突、去美元化储备配置与关键矿产出口博弈对贵金属及战略金属的溢价催化。"
+bottleneck = "地缘政治升级与多国央行官方储备再平衡。"
+cost_share = "贵金属避险溢价与战略资源风险溢价来源"
+global_players = ["世界黄金协会 WGC", "全球新兴市场央行"]
+cn_players = ["中国人民银行黄金储备月度数据"]
+track_metrics = ["全球央行季度净购金吨数", "地缘避险情绪指标", "关键矿产关税与管制清单"]
+keywords = ["央行购金", "黄金储备", "地缘", "避险", "霍尔木兹", "伊朗", "中东冲突", "关税", "关键矿产", "战略储备"]
+context_keywords = ["央行", "黄金", "储备"]
+context_required = ["吨", "掉期", "增持", "购金", "金库", "避险", "拍卖"]
+exclude_keywords = ["黄金周"]
+
+[[nodes]]
+id = "m_gold"
+name = "黄金现货期货与金矿开采"
+short_name = "黄金与金矿"
+sw_sector = "有色金属"
+stage = 1
+order = 0
+x = 425
+y = 195
+routes = ["all", "gold_silver"]
+quote_key = "XAU"
+etf_symbol = "518880.SH"
+role = "全球核心避险与抗通胀硬通货，金价中枢上移直接放大上游金矿企业克金利润弹性。"
+bottleneck = "全球大型优质金矿品位下滑、矿山开采成本（AISC）刚性抬升。"
+cost_share = "高纯度金矿企业对金价具备显著经营杠杆"
+global_players = ["纽蒙特 Newmont", "巴里克 Barrick", "COMEX / LBMA"]
+cn_players = ["紫金矿业", "山东黄金", "中金黄金", "山金国际", "赤峰黄金", "黄金 ETF (518880.SH)"]
+track_metrics = ["COMEX 黄金价格 (美元/盎司)", "沪金 Au(T+D) 价差", "SPDR 黄金 ETF 持仓量"]
+keywords = ["黄金", "金价", "现货黄金", "comex黄金", "纽约金", "沪金", "金矿", "山东黄金", "中金黄金", "gold price", "spot gold", "bullion", "gold vault"]
+context_keywords = ["黄金", "gold"]
+context_required = ["盎司", "美元", "跳水", "大涨", "涨幅", "突破", "期货", "储备", "避险", "矿"]
+exclude_keywords = ["黄金周", "黄金时段", "黄金联赛", "黄金搭档"]
+
+[[nodes]]
+id = "m_silver"
+name = "白银（贵金属 + 光伏工业双属性）"
+short_name = "白银"
+sw_sector = "有色金属"
+stage = 1
+order = 1
+x = 425
+y = 465
+routes = ["all", "gold_silver"]
+quote_key = "XAG"
+etf_symbol = "512400.SH"
+role = "兼具金银比修复金融弹性与 N 型光伏银浆工业刚需的高波动贵金属品种。"
+bottleneck = "全球白银多为铜铅锌伴生矿，独立增产弹性低，光伏 N 型电池单瓦银耗支撑工业需求。"
+cost_share = "金银比高位回落阶段往往呈现强于黄金的弹性"
+global_players = ["泛美白银 PAAS", "Fresnillo", "COMEX 白银"]
+cn_players = ["兴业银锡", "盛达资源", "银泰/白银有色", "光伏银浆环节"]
+track_metrics = ["COMEX 白银价格", "金银比 (Gold/Silver Ratio)", "光伏银浆单耗"]
+keywords = ["白银", "现货白银", "纽约银", "沪银", "银价", "金银比", "silver"]
+context_keywords = ["银矿", "白银"]
+context_required = ["盎司", "美元", "涨幅", "大涨", "期货", "工业", "光伏"]
+exclude_keywords = ["白银市", "真金白银"]
+
+[[nodes]]
+id = "m_copper"
+name = "铜矿开采、精炼与 LME / 沪铜"
+short_name = "铜矿与冶炼"
+sw_sector = "有色金属"
+stage = 2
+order = 0
+x = 695
+y = 175
+routes = ["all", "copper_aluminum"]
+quote_key = "LME_CU"
+etf_symbol = "512400.SH"
+role = "「铜博士」：全球工业周期、新能源电气化与 AI 数据中心配电的核心基础金属，上游矿端高度集中于南美与非洲。"
+bottleneck = "主力铜矿资本开支长期不足、干扰率高、铜精矿加工费 TC 处历史低位。"
+cost_share = "上游自有铜矿自给率越高，在铜价上行周期盈利弹性越大"
+global_players = ["必和必拓 BHP", "力拓 Rio Tinto", "自由港 FCX", "南方铜业 SCCO", "嘉能可 Glencore"]
+cn_players = ["紫金矿业", "洛阳钼业", "江西铜业", "铜陵有色", "西部矿业", "金诚信"]
+track_metrics = ["LME 伦铜 / 沪铜价格", "LME & 上期所铜库存", "铜精矿现货 TC 加工费"]
+keywords = ["铜价", "沪铜", "伦铜", "lme期铜", "lme铜", "国际铜", "铜矿", "铜库存", "精炼铜", "力拓", "紫金矿业", "洛阳钼业", "copper", "kennecott", "肯尼科特"]
+context_keywords = ["铜", "有色"]
+context_required = ["期货", "现货", "美元/吨", "库存", "矿山", "开采", "产量", "收涨", "收跌", "冶炼"]
+exclude_keywords = ["铜牌", "铜缆", "高速铜缆"]
+
+[[nodes]]
+id = "m_aluminum"
+name = "铝土矿、氧化铝与电解铝"
+short_name = "氧化铝与电解铝"
+sw_sector = "有色金属"
+stage = 2
+order = 1
+x = 695
+y = 355
+routes = ["all", "copper_aluminum"]
+quote_key = "SH_AL"
+etf_symbol = "512400.SH"
+role = "具备国内 4500 万吨合规产能红线的红利型周期品：覆盖几内亚铝土矿进口、氧化铝提炼与水电/火电电解铝。"
+bottleneck = "国内产能天花板锁死新增供给，电力成本（13500 度电/吨铝）与氧化铝自给率决定利润。"
+cost_share = "吨铝现金流稳健，分红与高股息属性持续增强"
+global_players = ["美铝 Alcoa", "海德鲁 Norsk Hydro", "力拓铝业"]
+cn_players = ["中国铝业", "中国宏桥", "云铝股份", "神火股份", "天山铝业", "南山铝业"]
+track_metrics = ["沪铝 / LME 铝价格与库存", "氧化铝价格", "吨铝毛利与水电开工率"]
+keywords = ["电解铝", "氧化铝", "铝土矿", "沪铝", "期铝", "铝库存", "铝价", "中国铝业", "中国宏桥", "云铝", "神火股份", "alumina", "bauxite", "aluminum"]
+context_keywords = ["铝", "铝材"]
+context_required = ["期货", "库存", "产能", "产量", "美元/吨", "元/吨", "冶炼", "收涨", "收跌"]
+exclude_keywords = ["铝合金B型舱"]
+
+[[nodes]]
+id = "m_base_zinc_nickel"
+name = "工业小金属（锌 / 镍 / 锡 / 钢铁）"
+short_name = "锌镍锡与钢铁"
+sw_sector = "钢铁"
+stage = 2
+order = 2
+x = 695
+y = 535
+routes = ["all", "copper_aluminum"]
+quote_key = "ETF_515210.SH"
+etf_symbol = "515210.SH"
+role = "与全球制造业、半导体焊料（锡）、不锈钢/三元电池（镍）及地产基建（钢铁/铁矿石）紧密相连的基础金属群。"
+bottleneck = "印尼镍矿政策、缅甸锡矿复产进度与国内粗钢产量调控。"
+cost_share = "顺周期制造业与基建弹性风向标"
+global_players = ["淡水河谷 Vale", "FMG", "印尼镍冶炼集群"]
+cn_players = ["锡业股份", "华友钴业", "宝钢股份", "中信特钢", "驰宏锌锗"]
+track_metrics = ["LME 锌/镍/锡库存与价格", "铁矿石与螺纹钢吨钢毛利"]
+keywords = ["沪锌", "期锌", "锌库存", "沪镍", "期镍", "沪锡", "锡库存", "铁矿石", "螺纹钢", "粗钢", "钢价", "宝钢", "iron ore", "nickel", "zinc", "tin"]
+context_keywords = ["钢铁", "钢厂", "镍", "锡", "锌"]
+context_required = ["库存", "产量", "期货", "价格", "收涨", "收跌", "限产", "出口"]
+exclude_keywords = ["钢铁侠"]
+
+[[nodes]]
+id = "m_lithium"
+name = "锂矿、盐湖提锂与碳酸锂"
+short_name = "碳酸锂与锂矿"
+sw_sector = "有色金属"
+stage = 3
+order = 0
+x = 965
+y = 225
+routes = ["all", "lithium_rare_earth"]
+quote_key = "LC_FUT"
+etf_symbol = "512400.SH"
+role = "动力电池与储能电芯的上游核心能源金属，价格直接锚定澳洲锂辉石、南美盐湖与江西云母成本曲线。"
+bottleneck = "资本开支周期与高成本矿山出清节奏决定供需反转拐点。"
+cost_share = "碳酸锂价格每波动 1 万元/吨，直接影响正极与电芯成本"
+global_players = ["雅保 Albemarle", "SQM", "Pilbara Minerals", "Mineral Resources"]
+cn_players = ["天齐锂业", "赣锋锂业", "盐湖股份", "藏格矿业", "永兴材料", "中矿资源"]
+track_metrics = ["广期所碳酸锂连续合约价", "澳洲锂辉石精矿价格", "国内碳酸锂周度库存"]
+keywords = ["碳酸锂", "氢氧化锂", "锂矿", "锂辉石", "盐湖提锂", "锂云母", "天齐锂业", "赣锋锂业", "盐湖股份", "雅保", "lithium carbonate", "lithium"]
+context_keywords = ["锂", "锂盐"]
+context_required = ["价格", "期货", "库存", "减产", "停产", "矿山", "元/吨", "产能"]
+exclude_keywords = ["充电宝"]
+
+[[nodes]]
+id = "m_rare_earth_minor"
+name = "稀土永磁与战略小金属 (钨/锑/镓/锗)"
+short_name = "稀土与战略金属"
+sw_sector = "有色金属"
+stage = 3
+order = 1
+x = 965
+y = 455
+routes = ["all", "lithium_rare_earth"]
+quote_key = "ETF_512400.SH"
+etf_symbol = "512400.SH"
+role = "中国具备全球绝对供应链话语权的战略资源：稀土开采冶炼配额、钕铁硼永磁（风电/新能源车/人形机器人电机）及钨锑镓锗。"
+bottleneck = "国家稀土开采冶炼总量控制指标与战略两用物项出口管制。"
+cost_share = "地缘贸易反制与高端电机需求共振的高弹性品种"
+global_players = ["MP Materials", "Lynas"]
+cn_players = ["北方稀土", "中国稀土", "金力永磁", "中科三环", "厦门钨业", "湖南黄金 (锑)", "云南锗业"]
+track_metrics = ["氧化镨钕现货报价", "年度稀土开采总量控制指标", "两用物项出口管制动态"]
+keywords = ["稀土", "稀土永磁", "氧化镨钕", "钕铁硼", "北方稀土", "中国稀土", "金力永磁", "钨", "锑", "镓", "锗", "战略小金属", "rare earth"]
+context_keywords = ["磁材", "小金属", "永磁"]
+context_required = ["稀土", "出口", "管制", "指标", "价格", "电机", "机器人", "军工"]
+exclude_keywords = []
+
+[[nodes]]
+id = "m_grid_ai_demand"
+name = "电网特高压、AIDC 算力与工业制造需求"
+short_name = "电网与算力需求"
+sw_sector = "电力设备"
+stage = 4
+order = 0
+x = 1225
+y = 175
+routes = ["all", "copper_aluminum"]
+quote_key = "ETF_516160.SH"
+etf_symbol = "516160.SH"
+role = "全球电网老化改造、特高压投资以及 AI 超大规模数据中心配电变压器对铜、铝构成的长期结构性增量需求。"
+bottleneck = "海外高压变压器交期拉长与电网投资资本开支落地节奏。"
+cost_share = "支撑铜/铝脱离传统地产周期的核心新需求引擎"
+global_players = ["伊顿 Eaton", "西门子能源", "施耐德电气"]
+cn_players = ["国电南瑞", "特变电工", "思源电气", "三星医疗", "海兴电力"]
+track_metrics = ["国家电网年度投资额", "北美变压器进口与交期", "AIDC 电力装机规划"]
+keywords = ["特高压", "电网投资", "电网设备", "变压器", "数据中心电力", "算力电力", "配电网", "电力体制"]
+context_keywords = ["电网", "电力"]
+context_required = ["投资", "改造", "变压器", "铜", "铝", "数据中心", "装机"]
+exclude_keywords = []
+
+[[nodes]]
+id = "m_ev_battery_demand"
+name = "新能源车、储能与人形机器人电机需求"
+short_name = "新能源与机器人"
+sw_sector = "汽车"
+stage = 4
+order = 1
+x = 1225
+y = 355
+routes = ["all", "copper_aluminum", "lithium_rare_earth"]
+quote_key = "NEV"
+etf_symbol = "516160.SH"
+role = "拉动碳酸锂（电池）、铜（电机/线束）、铝（车身轻量化）与稀土永磁（驱动/关节电机）的终端放量引擎。"
+bottleneck = "新能源汽车渗透率、大储装机增速与人形机器人量产节奏。"
+cost_share = "锂/稀土/新能源用铜铝的核心下游景气风向标"
+global_players = ["特斯拉 Tesla", "全球主流新能源车企与储能集成商"]
+cn_players = ["宁德时代", "比亚迪", "阳光电源", "人形机器人关节电机环节"]
+track_metrics = ["全球动力与储能电池装机 GWh", "新能源汽车月度渗透率"]
+keywords = ["动力电池", "储能", "锂电池", "新能源车", "新能源汽车", "人形机器人", "光伏装机"]
+context_keywords = ["电池", "新能源"]
+context_required = ["装机", "销量", "排产", "碳酸锂", "需求", "渗透率"]
+exclude_keywords = []
+
+[[nodes]]
+id = "m_central_jewelry"
+name = "资产配置、黄金 ETF 与实物消费"
+short_name = "储备与黄金配置"
+sw_sector = "有色金属"
+stage = 4
+order = 2
+x = 1225
+y = 535
+routes = ["all", "gold_silver"]
+quote_key = "SH_AU"
+etf_symbol = "518880.SH"
+role = "主权储备配置、黄金 ETF 资金申赎、代客/机构实物金库及消费金饰需求构成的贵金属终端需求侧。"
+bottleneck = "高金价下实物首饰需求与金融投资/ETF 买盘的跷跷板效应。"
+cost_share = "反映黄金投资买盘持续性的资金流向指标"
+global_players = ["SPDR Gold Shares (GLD)", "全球私人银行金库"]
+cn_players = ["华安黄金 ETF (518880.SH)", "老铺黄金", "周大福", "老凤祥"]
+track_metrics = ["全球黄金 ETF 净流入吨数", "上金所 Au99.99 交割量"]
+keywords = ["黄金etf", "实物黄金", "金饰", "黄金消费", "金库", "tokenized gold", "黄金代币", "黄金掉期"]
+context_keywords = ["黄金", "白银"]
+context_required = ["配置", "申购", "流入", "金库", "消费", "央行", "代币"]
+exclude_keywords = ["黄金周"]
+
+[[edges]]
+source = "m_rates_dxy"
+target = "m_gold"
+relation = "macro_link"
+mechanism = "实际利率与美元反向定价"
+coupling = 0.94
+
+[[edges]]
+source = "m_rates_dxy"
+target = "m_silver"
+relation = "macro_link"
+mechanism = "贵金属金融折现锚"
+coupling = 0.86
+
+[[edges]]
+source = "m_rates_dxy"
+target = "m_copper"
+relation = "macro_link"
+mechanism = "美元计价与全球周期预期"
+coupling = 0.82
+
+[[edges]]
+source = "m_geo_reserve"
+target = "m_gold"
+relation = "demand_pull"
+mechanism = "避险溢价与央行持续购金"
+coupling = 0.92
+
+[[edges]]
+source = "m_geo_reserve"
+target = "m_rare_earth_minor"
+relation = "macro_link"
+mechanism = "关键矿产关税与出口管制"
+coupling = 0.85
+
+[[edges]]
+source = "m_gold"
+target = "m_silver"
+relation = "macro_link"
+mechanism = "金银比联动与资金轮动"
+coupling = 0.84
+
+[[edges]]
+source = "m_gold"
+target = "m_central_jewelry"
+relation = "demand_pull"
+mechanism = "金价趋势驱动ETF与配置"
+coupling = 0.82
+
+[[edges]]
+source = "m_copper"
+target = "m_grid_ai_demand"
+relation = "cost_push"
+mechanism = "电网升级与AIDC算力用铜"
+coupling = 0.90
+
+[[edges]]
+source = "m_aluminum"
+target = "m_grid_ai_demand"
+relation = "cost_push"
+mechanism = "特高压导线与轻量化材料"
+coupling = 0.80
+
+[[edges]]
+source = "m_aluminum"
+target = "m_ev_battery_demand"
+relation = "cost_push"
+mechanism = "车身轻量化与光伏边框"
+coupling = 0.78
+
+[[edges]]
+source = "m_copper"
+target = "m_ev_battery_demand"
+relation = "cost_push"
+mechanism = "新能源车单车高铜耗与铜箔"
+coupling = 0.84
+
+[[edges]]
+source = "m_lithium"
+target = "m_ev_battery_demand"
+relation = "cost_push"
+mechanism = "正极材料与电芯核心原料"
+coupling = 0.92
+
+[[edges]]
+source = "m_rare_earth_minor"
+target = "m_ev_battery_demand"
+relation = "cost_push"
+mechanism = "新能源与人形机器人永磁电机"
+coupling = 0.86
+
+[[edges]]
+source = "m_base_zinc_nickel"
+target = "m_ev_battery_demand"
+relation = "cost_push"
+mechanism = "三元电池镍与工业配套"
+coupling = 0.72

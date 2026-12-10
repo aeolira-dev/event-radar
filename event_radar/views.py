@@ -74,10 +74,14 @@ def _resolve_event_sectors(ev: L0Event, fact: L1Fact, sector_map: SectorMap) -> 
                 for norm in sector_map.normalize_sector_name(tgt, text_hint=text_hint):
                     _add(norm)
 
-    if not sectors and fact.a_share_link_level != "theme_only":
-        direct, supply, _excluded = sector_map.match_text(text_hint)
-        for sec in (*direct, *supply):
-            _add(sec)
+    if not sectors:
+        direct, supply, excluded = sector_map.match_text(text_hint)
+        if fact.a_share_link_level != "theme_only":
+            for sec in (*direct, *supply):
+                _add(sec)
+        elif not excluded:
+            for sec in direct:
+                _add(sec)
     return sectors
 
 
@@ -242,6 +246,18 @@ def build_archive_views(
     tracker_info = build_path_tracker(store=store)
 
     # 5. Generate master navigation README under views/README.md
+    from event_radar.chain_pages import _CATEGORY_ORDER, _CHAIN_DISPLAY_ORDER
+    from event_radar.path_tracker import discover_tracker_rule_files, load_tracker_rules
+
+    chain_cfgs = [load_tracker_rules(p) for p in discover_tracker_rule_files()]
+    chain_cfgs.sort(
+        key=lambda c: (
+            _CATEGORY_ORDER.get(str(c.get("category_id", "")), 99),
+            _CHAIN_DISPLAY_ORDER.get(str(c.get("id", "")), 99),
+            str(c.get("id", "")),
+        )
+    )
+
     updated_at = now_utc8_iso()
     nav_lines = [
         "# Event Radar 分类浏览总导航",
@@ -251,12 +267,35 @@ def build_archive_views(
         "> 行业分类采用 **申万 2021 版 31 个一级行业（SW L1）** 标准，重宏观/行业催化、轻个股杂讯。",
         "> 📊 交互式分行业多空情绪面板：本地打开 [`views/dashboard.html`](dashboard.html) 或访问仓库 GitHub Pages（`docs/index.html`）。",
         "> 🧭 交互式宏观与行业节点星图（宏观全景 / 申万行业版图 / 专题链）：本地打开 [`views/tracker.html`](tracker.html) 或访问 GitHub Pages（`docs/tracker.html`）。",
+        "> 🧬 特定行业产业链深度介绍专题库（如英伟达 AI 算力链、原油化工链、有色黄金链、新能源智驾链）：本地打开 [`views/chains.html`](chains.html) 或访问 GitHub Pages（`docs/chains.html`）。",
         "",
-        "## 1. 按申万一级行业分类浏览（SW 2021 · 31 行业）",
+        "## 1. 按特定行业产业链专题浏览（独立深度介绍专页）",
         "",
-        "| 申万一级行业 | 基准 ETF | 累计有效事件 | 最新捕获时间 |",
-        "|---|---|---:|---|",
+        "| 所属大类 | 产业链专页 | 关联申万行业 | 核心简介 |",
+        "|---|---|---|---|",
     ]
+    for cfg in chain_cfgs:
+        cid = str(cfg.get("id", ""))
+        if not cid:
+            continue
+        cat = str(cfg.get("category", cfg.get("commodity_group", "专题产业链")))
+        icon = str(cfg.get("icon", "🧬"))
+        sname = str(cfg.get("short_name", cid))
+        secs = " / ".join(str(x) for x in cfg.get("parent_sectors", [])) or "-"
+        tagline = str((cfg.get("intro") or {}).get("tagline") or cfg.get("subtitle") or "")
+        nav_lines.append(
+            f"| {cat} | [{icon} {sname}](chains/{cid}.html) | `{secs}` | {tagline} |"
+        )
+
+    nav_lines.extend(
+        [
+            "",
+            "## 2. 按申万一级行业分类浏览（SW 2021 · 31 行业）",
+            "",
+            "| 申万一级行业 | 基准 ETF | 累计有效事件 | 最新捕获时间 |",
+            "|---|---|---:|---|",
+        ]
+    )
     if sector_summary:
         for sec_name, etf_label, cnt, latest_str in sorted(
             sector_summary, key=lambda x: (-x[2], x[0])
@@ -271,7 +310,7 @@ def build_archive_views(
     nav_lines.extend(
         [
             "",
-            "## 2. 按事件类型浏览",
+            "## 3. 按事件类型浏览",
             "",
             "| 事件类型 | 英文枚举 | 累计条数 |",
             "|---|---|---:|",
@@ -287,7 +326,7 @@ def build_archive_views(
     nav_lines.extend(
         [
             "",
-            "## 3. 每日完整中文日报（最近 60 天）",
+            "## 4. 每日完整中文日报（最近 60 天）",
             "",
             "| 日期 | 归档总数 | 有效事件 | 突发线索 | 风险排雷 |",
             "|---|---:|---:|---:|---:|",

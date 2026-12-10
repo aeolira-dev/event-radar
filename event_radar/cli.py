@@ -152,13 +152,13 @@ def run_collect_pipeline(
         notify_summary = dispatcher.dispatch_events(pairs, watchlist=watchlist, dry_run=dry_run)
 
     macro_quotes_updated = 0
-    if not offline_fixture and not dry_run:
+    if not offline_fixture:
         try:
             from event_radar.quotes import fetch_macro_quotes, write_macro_quotes_snapshot
 
             quotes = fetch_macro_quotes()
             if quotes:
-                write_macro_quotes_snapshot(store=store, quotes=quotes)
+                write_macro_quotes_snapshot(store=store, quotes=quotes, merge_existing=True)
                 macro_quotes_updated = len(quotes)
         except Exception:  # noqa: BLE001
             macro_quotes_updated = 0
@@ -332,16 +332,34 @@ def _cmd_score_replay(args: argparse.Namespace) -> int:
     return 0
 
 
+def _maybe_refresh_quotes(store: JsonlArchiveStore, sector_map: SectorMap | None = None) -> int:
+    try:
+        from event_radar.quotes import fetch_macro_quotes, write_macro_quotes_snapshot
+
+        quotes = fetch_macro_quotes(sector_map=sector_map)
+        if quotes:
+            write_macro_quotes_snapshot(store=store, quotes=quotes, merge_existing=True)
+            return len(quotes)
+    except Exception:  # noqa: BLE001
+        return 0
+    return 0
+
+
 def _cmd_build_views(args: argparse.Namespace) -> int:
     from event_radar.views import build_archive_views
 
     store = JsonlArchiveStore(data_dir=Path(args.data_dir))
     sector_map = SectorMap.load(Path(args.sector_map) if args.sector_map else None)
+    refreshed = 0
+    if bool(getattr(args, "refresh_quotes", False)):
+        refreshed = _maybe_refresh_quotes(store=store, sector_map=sector_map)
     summary = build_archive_views(
         store=store,
         sector_map=sector_map,
         max_items_per_category=int(args.max_items_per_category),
     )
+    if refreshed:
+        summary["quotes_refreshed"] = refreshed
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 
@@ -350,11 +368,16 @@ def _cmd_build_tracker(args: argparse.Namespace) -> int:
     from event_radar.path_tracker import build_path_tracker
 
     store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    refreshed = 0
+    if bool(getattr(args, "refresh_quotes", False)):
+        refreshed = _maybe_refresh_quotes(store=store)
     summary = build_path_tracker(
         store=store,
         rules_path=Path(args.rules) if args.rules else None,
         max_days=int(args.max_days),
     )
+    if refreshed:
+        summary["quotes_refreshed"] = refreshed
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 
@@ -387,7 +410,10 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/sentiment_v1.toml",
         "rules/macro_map.toml",
         "rules/tracker_ai_tech.toml",
+        "rules/tracker_nvidia_ai.toml",
         "rules/tracker_crude_oil.toml",
+        "rules/tracker_metals_gold.toml",
+        "rules/tracker_new_energy_ev.toml",
     ):
         fpath = root / rel
         if fpath.is_file():
@@ -508,21 +534,31 @@ def build_parser() -> argparse.ArgumentParser:
     # build-views
     p_views = sub.add_parser(
         "build-views",
-        help="Generate zero-LLM Markdown category views and interactive HTML sentiment dashboard (views/ & docs/).",
+        help="Generate zero-LLM Markdown category views, interactive sentiment dashboard, node map & chain subpages.",
     )
     p_views.add_argument("--data-dir", default=default_data_dir)
     p_views.add_argument("--sector-map", default=None)
     p_views.add_argument("--max-items-per-category", type=int, default=200)
+    p_views.add_argument(
+        "--refresh-quotes",
+        action="store_true",
+        help="Best-effort refresh of derived public macro/ETF/futures quotes snapshot (views/quotes.json)",
+    )
     p_views.set_defaults(func=_cmd_build_views)
 
     # build-tracker
     p_tracker = sub.add_parser(
         "build-tracker",
-        help="Generate interactive universal macro & industry node map HTML (views/tracker.html & docs/tracker.html).",
+        help="Generate interactive macro/industry node map, chain directory & dedicated chain subpages.",
     )
     p_tracker.add_argument("--data-dir", default=default_data_dir)
     p_tracker.add_argument("--rules", default=None, help="Optional single rules/tracker_*.toml path (default: auto-discover all)")
     p_tracker.add_argument("--max-days", type=int, default=30, help="Max archive days to include in timeline")
+    p_tracker.add_argument(
+        "--refresh-quotes",
+        action="store_true",
+        help="Best-effort refresh of derived public macro/ETF/futures quotes snapshot (views/quotes.json)",
+    )
     p_tracker.set_defaults(func=_cmd_build_tracker)
 
     # mcp

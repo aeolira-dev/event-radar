@@ -522,6 +522,159 @@ class TestPathTracker(unittest.TestCase):
             self.assertIn("gpu_ai_chips", ai_ev["matched_nodes"])
             self.assertIn("optical_cpo", ai_ev["matched_nodes"])
 
+    def test_all_five_chains_nvidia_subpage_and_cross_page_links(self) -> None:
+        files = discover_tracker_rule_files()
+        file_names = [f.name for f in files]
+        for expected in (
+            "tracker_crude_oil.toml",
+            "tracker_ai_tech.toml",
+            "tracker_nvidia_ai.toml",
+            "tracker_metals_gold.toml",
+            "tracker_new_energy_ev.toml",
+        ):
+            self.assertIn(expected, file_names)
+
+        # Verify every chain TOML has valid category, intro block, edges & zero fabricated lag_days
+        for rpath in files:
+            cfg = load_tracker_rules(rpath)
+            self.assertTrue(str(cfg.get("category", "")).strip(), f"missing category in {rpath.name}")
+            intro = cfg.get("intro")
+            self.assertIsInstance(intro, dict, f"missing [intro] in {rpath.name}")
+            self.assertTrue(str(intro.get("summary", "")).strip())
+            self.assertTrue(str(intro.get("value_chain_flow", "")).strip())
+            node_ids = {str(n["id"]) for n in cfg["nodes"]}
+            for e in cfg["edges"]:
+                self.assertIn(e["source"], node_ids)
+                self.assertIn(e["target"], node_ids)
+                if rpath.name != "tracker_crude_oil.toml":
+                    self.assertNotIn("lag_days", e)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "full_data"
+            store = JsonlArchiveStore(data_dir=data_dir)
+            write_macro_quotes_snapshot(
+                store=store,
+                quotes={
+                    "NVDA": {"key": "NVDA", "label": "NVIDIA (NVDA)", "price": 132.82, "change_pct": 2.28, "unit": "美元"},
+                    "TSM": {"key": "TSM", "label": "台积电 (TSM)", "price": 341.43, "change_pct": 1.12, "unit": "美元"},
+                    "XAU": {"key": "XAU", "label": "COMEX 黄金", "price": 3816.4, "change_pct": 0.38, "unit": "美元/盎司"},
+                    "ETF_512480.SH": {"key": "ETF_512480.SH", "label": "电子 ETF (512480.SH)", "price": 0.856, "change_pct": 3.51, "unit": "元"},
+                },
+            )
+
+            p_nvda = _mk_pair(
+                201,
+                source="flash:cls",
+                title="英伟达 GB200 NVL72 液冷机柜放量，台积电 CoWoS 扩产叠加中际旭创 1.6T 光模块与沃尔核材高速铜缆需求饱满",
+                summary="英伟达 Blackwell 机柜交付加速，台积电 CoWoS 先进封装、1.6T 光模块、高速铜缆与液冷散热全面受益",
+                captured_at="2026-12-10T10:15:00+08:00",
+                event_type="industry_supply",
+                polarity="positive",
+                confirm="official",
+                unexpected=True,
+                impact_scope="industry",
+                sectors=["电子", "通信"],
+                tags=["AI算力"],
+            )
+            # Legacy 能源化工 copper event must resolve cleanly to 有色金属
+            p_cu = _mk_pair(
+                202,
+                source="flash:cls",
+                title="力拓投资29亿美元延长肯尼科特铜矿开采寿命，LME铜库存减少2400吨",
+                summary="力拓投资29亿美元延长铜矿开采寿命，LME期铜库存减少2400吨",
+                captured_at="2026-12-10T10:20:00+08:00",
+                event_type="industry_supply",
+                polarity="positive",
+                confirm="media_reported",
+                impact_scope="industry",
+                sectors=["能源化工"],
+                tags=["铜矿"],
+            )
+            # Pure-price L0 flash (is_noise=True) still supplies l0_quote_hint without polluting events_count
+            p_gold_flash_ev = RawFeedItem(
+                source="flash:wallstreetcn_astock",
+                url="https://example.com/gold-flash",
+                title="现货黄金日内涨幅达1.5%，报3815.59美元/盎司",
+                snippet="现货黄金日内涨幅达1.5%，报3815.59美元/盎司",
+                published_at="2026-12-10T10:25:00+08:00",
+            ).to_l0_event(captured_at="2026-12-10T10:25:00+08:00")
+            p_gold_flash_fact = L1Fact(
+                event_id=p_gold_flash_ev.event_id,
+                extracted_at="2026-12-10T10:25:00+08:00",
+                model_version="deepseek-flash",
+                schema_version="l1.v2",
+                is_noise=True,
+                event_type="other",
+                is_unexpected=False,
+                origin_market="Global_macro",
+                entities=["现货黄金"],
+                a_share_link_level="theme_only",
+                linked_targets=[],
+                key_numbers=["3815.59美元/盎司"],
+                fact_summary="现货黄金日内涨幅达1.5%，报3815.59美元/盎司",
+                sectors=[],
+                tags=[],
+                fact_polarity="positive",
+                confirmation_level="media_reported",
+                impact_scope="macro",
+            )
+
+            store.append_l0([p_nvda[0], p_cu[0], p_gold_flash_ev])
+            store.append_l1(
+                [p_nvda[1], p_cu[1], p_gold_flash_fact],
+                {
+                    p_nvda[0].event_id: p_nvda[0].date_shard(),
+                    p_cu[0].event_id: p_cu[0].date_shard(),
+                    p_gold_flash_ev.event_id: p_gold_flash_ev.date_shard(),
+                },
+            )
+
+            views_res = build_archive_views(store=store)
+            tracker_info = views_res["tracker"]
+            self.assertEqual(tracker_info["chains_count"], 5)
+            self.assertEqual(tracker_info["chain_subpages"], 5)
+            self.assertIn("nvidia_ai_chain", tracker_info["chain_subpage_ids"])
+
+            # Verify chains directory and NVIDIA dedicated subpage exist in both views/ and docs/
+            chains_dir_html = (data_dir / "docs" / "chains.html").read_text(encoding="utf-8")
+            nv_subpage_html = (data_dir / "docs" / "chains" / "nvidia_ai_chain.html").read_text(encoding="utf-8")
+            self.assertTrue((data_dir / "views" / "chains" / "nvidia_ai_chain.html").is_file())
+            self.assertIn("英伟达 AI 算力链", chains_dir_html)
+            self.assertIn("台积电 CoWoS", nv_subpage_html)
+            self.assertIn("高速铜缆", nv_subpage_html)
+            self.assertIn("液冷散热", nv_subpage_html)
+            self.assertIn("132.82", nv_subpage_html)
+            self.assertNotIn("https://cdn.", nv_subpage_html)
+
+            # Verify tracker.html links AI 与半导体 and 电子 to nvidia_ai_chain subpage
+            tracker_html = (data_dir / "docs" / "tracker.html").read_text(encoding="utf-8")
+            m = re.search(r"const BUNDLE = (\{.*?\});\n", tracker_html, re.S)
+            self.assertIsNotNone(m)
+            bundle = json.loads(m.group(1).replace("<\\/", "</"))
+            macro_view = bundle["views"][0]
+            ai_hub = next(n for n in macro_view["nodes"] if n["id"] == "ai_tech_semi")
+            self.assertTrue(any(c["id"] == "nvidia_ai_chain" for c in ai_hub["linked_chains"]))
+            gold_hub = next(n for n in macro_view["nodes"] if n["id"] == "gold_precious")
+            self.assertIn("3815.59", gold_hub["l0_quote_hint"])
+            self.assertEqual(gold_hub["live_quote"]["price"], 3816.4)
+
+            sw_view = bundle["views"][1]
+            elec_sw = next(n for n in sw_view["nodes"] if n["name"] == "电子")
+            self.assertEqual(elec_sw["live_quote"]["price"], 0.856)
+            self.assertTrue(any(c["id"] == "nvidia_ai_chain" for c in elec_sw["linked_chains"]))
+            metal_sw = next(n for n in sw_view["nodes"] if n["name"] == "有色金属")
+            self.assertIsNotNone(metal_sw["sentiment_sync"])
+            self.assertGreater(metal_sw["sentiment_sync"]["total"], 0)
+
+            # Verify dashboard index.html embeds sector_chains links
+            idx_html = (data_dir / "docs" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("./chains.html", idx_html)
+            self.assertIn("nvidia_ai_chain", idx_html)
+
+            # Verify README lists industry chain subpages
+            readme_txt = (data_dir / "views" / "README.md").read_text(encoding="utf-8")
+            self.assertIn("chains/nvidia_ai_chain.html", readme_txt)
+
     def test_build_path_tracker_handles_empty_archive_gracefully(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = JsonlArchiveStore(data_dir=Path(tmp) / "empty_data")
@@ -531,6 +684,8 @@ class TestPathTracker(unittest.TestCase):
             self.assertEqual(info["events_count"], 0)
             self.assertEqual(info["daily_frames"], 0)
             self.assertTrue((store.data_dir / "docs" / "tracker.html").is_file())
+            self.assertTrue((store.data_dir / "docs" / "chains.html").is_file())
+            self.assertTrue((store.data_dir / "docs" / "chains" / "nvidia_ai_chain.html").is_file())
 
 
 if __name__ == "__main__":

@@ -1,0 +1,649 @@
+# 英伟达 AI 算力产业链声明式规则与百科配置
+# 所属大类：科技与 AI 算力（子分类专页）
+# 定位：全面介绍英伟达（NVIDIA）从上游晶圆封装/HBM存储 → GPU/NVLink核心平台 →
+#       AI服务器六大关键配套硬件（光模块CPO/高速铜缆/PCB/液冷/电源/ODM整机）→
+#       北美云厂Capex与AI实验室 → 出口管制与竞品博弈的全景结构与实时PIT催化追踪。
+# 严格遵循全市场通用百科标准：零个人持仓硬编码、零主观涨跌预测、零虚构传导天数。
+
+id = "nvidia_ai_chain"
+icon = "🟢"
+version = "tracker-v1"
+category_id = "tech_ai"
+category = "科技与 AI 算力"
+category_icon = "💻"
+featured_anchor = "NVIDIA · 英伟达"
+parent_macro_nodes = ["ai_tech_semi", "us_global_equities", "geopolitics_trade"]
+parent_sectors = ["电子", "通信", "计算机", "电力设备"]
+name = "英伟达 AI 算力产业链（晶圆封装/HBM → GPU/NVLink → 光铜板冷电整机 → 云厂 Capex）"
+short_name = "英伟达 AI 算力链"
+commodity_group = "科技与 AI 算力"
+subtitle = "以英伟达 GPU 迭代（Hopper → Blackwell GB200/GB300 → Rubin）为核心主轴，逐环拆解上游晶圆/HBM 瓶颈、中游光模块/铜缆/PCB/液冷/电源/ODM 供应链映射与下游云厂资本开支"
+reference_market = "NVDA / TSM / ASML / MU / AVGO / VRT / SMCI / 费城半导体 SOX / A股电子·通信 ETF"
+default_route = "all"
+
+[intro]
+tagline = "全球 AI 算力投资的「卖水总龙头」及其全栈硬科技供应链全景图"
+summary = "英伟达（NVIDIA）凭借 GPU 芯片 + CUDA 软件护城河 + NVLink/InfiniBand 高速互联，主导了全球 AI 训练与推理算力底座。每一代平台升级（H100/H200 → Blackwell GB200/GB300 → Rubin）不仅考验台积电 CoWoS 先进封装与 SK 海力士/美光 HBM 产能，更直接拉动服务器整机柜中「光模块、高速铜缆、高多层 PCB、液冷散热、高功率电源」五大增量硬件环节的价值量跃升，是全球科技与 A 股算力产业链最核心的映射主线。"
+value_chain_flow = "光刻设备 & 台积电 CoWoS 封装 + HBM3E/HBM4 存储 → NVIDIA GPU 芯片 & NVLink/Spectrum-X 互联 → 光模块 CPO · 高速铜缆 · 高速 PCB · 液冷散热 · 服务器电源 · ODM 整机 → 北美四大云厂 Capex & 前沿大模型 → 出口管制 / ASIC 定制芯片博弈"
+core_bottlenecks = [
+  "上游硬瓶颈：台积电 CoWoS-L 先进封装产能与 SK 海力士/美光 HBM3E/HBM4 良率直接决定 GPU 季度交付上限",
+  "机柜级工程升级：Blackwell NVL72 单机柜功耗跃升至 120kW+，强制推动「风冷转液冷」「铜互联放量」「高多层超低损耗 PCB」与「PSU+BBU 电源扩容」",
+  "互联速率翻倍：单卡带宽翻倍驱动光模块从 800G 迈向 1.6T 及 CPO 共封装光学，是 A 股通信板块营收兑现度最高的直连环节",
+  "需求与政策双变量：北美四大云厂（微软/Meta/谷歌/亚马逊）季度 Capex 指引决定景气周期长度，美国对华出口管制与合规审查构成核心外生扰动"
+]
+
+[[intro.key_drivers]]
+title = "GPU 平台迭代与机柜交付节奏"
+desc = "跟踪 Blackwell GB200/GB300 NVL72 整机柜良率、爬坡进度以及下一代 Rubin 架构路线图与发布时间表。"
+watch_signal = "英伟达季度业绩指引、数据中心营收增速、毛利率与新架构量产进展"
+
+[[intro.key_drivers]]
+title = "北美四大云厂 Capex 与 AI 商业化 ROI"
+desc = "微软、Meta、Alphabet、Amazon 合计贡献英伟达数据中心近半需求，其资本开支上修或放缓直接重定价整条供应链。"
+watch_signal = "北美 CSP 季报 Capex 同比增速、OpenAI/xAI 集群扩张订单"
+
+[[intro.key_drivers]]
+title = "CoWoS 封装与 HBM 供给弹性"
+desc = "台积电先进封装扩产节奏与 SK 海力士/美光 HBM 合约价及产能锁单情况，反映上游产能松紧与交付拐点。"
+watch_signal = "台积电月度营收与法说会 CoWoS 产能指引、HBM3E/HBM4 认证进展"
+
+[[intro.key_drivers]]
+title = "出口管制、合规审查与定制 ASIC 竞合"
+desc = "美国商务部对华算力芯片出口管制、跨境服务器流向调查（如东南亚/台湾渠道合规），以及博通/谷歌 TPU/亚马逊 Trainium 等 ASIC 份额变化。"
+watch_signal = "美国出口管制新规、SEC 10-Q/8-K 风险披露、定制 ASIC 出货预期"
+
+# ==================== 1. 五大产业阶段 ====================
+
+[[stages]]
+index = 0
+id = "upstream_silicon"
+name = "01 · 上游制造与核心瓶颈"
+short_name = "晶圆·封装·HBM"
+color = "#2563eb"
+description = "英伟达采用 Fabless（无晶圆厂）模式，芯片制造与内存配套高度依赖台积电先进制程/CoWoS、HBM 存储与光刻设备。"
+
+[[stages]]
+index = 1
+id = "nvidia_core"
+name = "02 · 英伟达芯片与互联核心"
+short_name = "NVIDIA 核心"
+color = "#16a34a"
+description = "GPU 算力芯片（Blackwell/Rubin）、CUDA 软件生态以及 NVLink / InfiniBand / Spectrum-X 集群互联底座。"
+
+[[stages]]
+index = 2
+id = "server_hardware"
+name = "03 · 服务器六大硬件供应链"
+short_name = "光铜板冷电整机"
+color = "#7c3aed"
+description = "单机柜功耗与带宽升级带来的六大核心增量硬件：光模块/CPO、高速铜缆、高速PCB、液冷散热、服务器电源与 ODM 整机。"
+
+[[stages]]
+index = 3
+id = "downstream_capex"
+name = "04 · 下游买单方与算力需求"
+short_name = "云厂与大模型"
+color = "#0891b2"
+description = "北美超大规模云厂（Hyperscalers）、前沿大模型实验室（OpenAI/xAI/Anthropic）与各国主权 AI 基础设施投资。"
+
+[[stages]]
+index = 4
+id = "policy_competition"
+name = "05 · 出口合规与竞品博弈"
+short_name = "管制与替代"
+color = "#d97706"
+description = "美国芯片出口管制与渠道合规调查，以及 AMD、博通定制 ASIC（TPU/MTIA）与国产算力生态的替代竞争。"
+
+# ==================== 2. 细分观察主线 ====================
+
+[[routes]]
+id = "all"
+name = "英伟达全栈产业链"
+short_name = "全产业链"
+desc = "完整呈现上游晶圆封装/HBM → NVIDIA GPU/互联 → 六大硬件供应链 → 云厂需求 → 合规竞品全部 14 个核心环节"
+
+[[routes]]
+id = "bottleneck"
+name = "上游制造与封装瓶颈"
+short_name = "晶圆与 HBM 瓶颈"
+desc = "光刻封测设备 → 台积电 CoWoS 先进封装 + HBM3E/HBM4 存储 → NVIDIA GPU 出货上限"
+
+[[routes]]
+id = "a_share_supply"
+name = "A股高弹性硬件映射链"
+short_name = "光铜板冷电整机"
+desc = "NVIDIA GPU/NVLink → 光模块 CPO / 高速铜缆 / 高速 PCB / 液冷散热 / 服务器电源 / ODM 整机"
+
+[[routes]]
+id = "capex_policy"
+name = "需求买单与出口合规博弈"
+short_name = "云厂与政策博弈"
+desc = "北美云厂 Capex / 前沿大模型 ↔ NVIDIA 核心平台 ↔ 芯片出口管制与 ASIC/国产替代"
+
+# ==================== 3. 确定性运营信号规则 ====================
+
+[signal_rules]
+price_up = ["涨价", "提价", "上调价格", "涨幅", "调涨", "供不应求", "紧缺", "上调资本开支", "上修"]
+price_down = ["降价", "下调价格", "砍单", "下调预期", "毛利率承压", "降幅"]
+price_quote = ["资本开支", "Capex", "出货量", "营收", "毛利率", "良率", "月产能", "美元", "亿美元"]
+supply_tight = ["产能紧张", "排产满载", "缺货", "瓶颈", "良率偏低", "延迟交付", "出口管制", "断供", "调查", "罚款"]
+supply_loose = ["扩产", "新增产能", "顺利量产", "交付爬坡", "放量", "验证通过", "开源"]
+margin = ["毛利率", "业绩超预期", "营收大增", "盈利改善", "订单饱满", "创历史新高"]
+policy_geo = ["出口管制", "实体清单", "芯片禁令", "10-Q", "SEC", "DOJ", "商务部", "罚款", "调查", "关税", "法案"]
+risk = ["禁令", "罚款", "调查", "延迟", "违规", "停建", "砍单", "起诉", "审查", "走私", "限制"]
+
+[company_noise]
+patterns = [
+  "委托理财", "证券投资", "董事会", "股东大会", "股东会", "监事会",
+  "关联交易", "优先购买权", "回购.*股", "变更会计师", "审计机构",
+  "募集资金", "股权激励", "员工持股", "核查意见", "问询函", "减持计划", "质押"
+]
+
+# ==================== 4. 14 个深度产业链百科节点 ====================
+
+[[nodes]]
+id = "nv_semi_equip"
+name = "光刻机与先进封装设备材料"
+short_name = "半导体设备材料"
+sw_sector = "电子"
+stage = 0
+order = 0
+x = 155
+y = 148
+routes = ["all", "bottleneck"]
+quote_key = "ASML"
+etf_symbol = "512480.SH"
+role = "先进制程与 2.5D/3D 封装的最底层设备材料供给：EUV 光刻机、刻蚀/薄膜沉积设备、CoWoS 键合机与 ABF 载板。"
+bottleneck = "EUV 光刻机全球独家垄断，高端 ABF 载板与封装测试设备交期长、验证壁垒极高。"
+cost_share = "晶圆厂资本开支最大项，决定先进制程与封装扩产速度上限"
+global_players = ["ASML (EUV光刻机)", "应用材料 AMAT", "泛林集团 LRCX", "东京电子 TEL", "爱德万测试"]
+cn_players = ["北方华创", "中微公司", "拓荆科技", "盛美上海", "兴森科技 (载板)"]
+track_metrics = ["ASML 季度 EUV 订单金额", "台积电年度 Capex 预算", "ABF 载板稼动率"]
+keywords = [
+  "光刻机", "asml", "阿斯麦", "euv", "半导体设备", "刻蚀", "键合机", "abf载板", "fc-bga",
+  "北方华创", "中微公司", "应用材料", "applied materials", "lam research", "东京电子", "lithography"
+]
+context_keywords = ["载板", "封装设备", "半导体材料"]
+context_required = ["芯片", "晶圆", "台积电", "英伟达", "先进封装", "基板"]
+exclude_keywords = ["光伏设备"]
+
+[[nodes]]
+id = "tsmc_cowos"
+name = "台积电先进制程与 CoWoS 封装"
+short_name = "台积电 CoWoS"
+sw_sector = "电子"
+stage = 0
+order = 1
+x = 155
+y = 340
+routes = ["all", "bottleneck"]
+quote_key = "TSM"
+etf_symbol = "512480.SH"
+role = "英伟达 GPU 独家晶圆代工与 CoWoS-S/L 2.5D 先进封装中枢，直接卡住全球高端 AI 芯片的季度交付总量。"
+bottleneck = "N4P/N3 先进制程与 CoWoS-L 中介层硅桥封装良率，是 Blackwell 产能爬坡的第一硬约束。"
+cost_share = "GPU 单颗 BOM 核心制造项，具备极强晶圆代工与封装提价权"
+global_players = ["台积电 TSMC (主代工+CoWoS)", "日月光 ASE (OSAT外溢封测)", "安靠 Amkor"]
+cn_players = ["中芯国际 (国内先进制程)", "长电科技", "通富微电", "盛合晶微 (先进封测映射)"]
+track_metrics = ["台积电 CoWoS 月产能 (万片/月)", "N3/N4 产能利用率", "台积电月度营收同比"]
+keywords = [
+  "台积电", "tsmc", "cowos", "cowos-l", "先进封装", "晶圆代工", "2.5d封装", "日月光",
+  "n4p", "3纳米", "2纳米", "3nm", "2nm", "先进制程", "foundry", "wafer"
+]
+context_keywords = ["晶圆", "封装", "代工", "良率"]
+context_required = ["英伟达", "nvidia", "ai芯片", "gpu", "blackwell", "半导体", "台积电", "芯片"]
+exclude_keywords = ["光伏硅片"]
+
+[[nodes]]
+id = "nv_hbm"
+name = "HBM 高带宽存储芯片"
+short_name = "HBM 高带宽存储"
+sw_sector = "电子"
+stage = 0
+order = 2
+x = 155
+y = 532
+routes = ["all", "bottleneck"]
+quote_key = "MU"
+etf_symbol = "512480.SH"
+role = "与 GPU 共同封装在 CoWoS 基板上的高带宽内存（HBM3E → HBM4），决定大模型推理的显存带宽与吞吐速度。"
+bottleneck = "TSV 硅通孔堆叠良率与产能稀缺，SK 海力士/美光年度产能通常提前 12 个月被锁单。"
+cost_share = "单颗高端 AI GPU 物料成本（BOM）中占比约 30%-40%，弹性极大"
+global_players = ["SK 海力士 (HBM核心主供)", "美光科技 Micron (HBM3E/HBM4)", "三星电子"]
+cn_players = ["兆易创新", "澜起科技 (内存接口)", "雅克科技 (前驱体材料)", "长鑫存储 (国产DRAM)"]
+track_metrics = ["HBM3E 12Hi 良率与合约价", "DRAM/NAND 季度涨幅", "美光/海力士 HBM 营收占比"]
+keywords = [
+  "hbm", "hbm3", "hbm3e", "hbm4", "sk海力士", "海力士", "sk hynix", "美光", "micron",
+  "高带宽内存", "高带宽存储", "存储芯片", "dram", "显存", "内存涨价", "澜起科技", "兆易创新"
+]
+context_keywords = ["存储", "内存", "堆叠"]
+context_required = ["ai", "芯片", "英伟达", "gpu", "半导体", "涨价", "hbm"]
+exclude_keywords = ["手机内存清理", "云存储套餐"]
+
+[[nodes]]
+id = "nv_gpu_core"
+name = "NVIDIA GPU 平台与 CUDA 生态"
+short_name = "NVIDIA GPU 核心"
+sw_sector = "电子"
+stage = 1
+order = 0
+x = 435
+y = 225
+routes = ["all", "bottleneck", "a_share_supply", "capex_policy"]
+quote_key = "NVDA"
+etf_symbol = "512480.SH"
+role = "全产业链定价总锚：涵盖 Hopper (H100/H200) → Blackwell (B200/GB200/GB300) → Rubin 架构演进、软件 CUDA 生态与公司治理/财报动态。"
+bottleneck = "软硬一体 CUDA 生态锁死开发者与集群调度效率，数据中心毛利率长期维持 70%+。"
+cost_share = "AI 整机柜绝对价值核心（占整机成本 60%+），决定整条供应链的景气度与节奏"
+global_players = ["NVIDIA 英伟达 (GPU/CUDA/整机架构定义者)"]
+cn_players = ["A股电子/半导体 ETF (512480.SH)", "下游算力硬件核心配套厂"]
+track_metrics = ["数据中心季度营收与指引", "GB200/GB300 NVL72 机柜出货量", "毛利率与库存周转"]
+keywords = [
+  "英伟达", "nvidia", "nvda", "黄仁勋", "jensen huang", "blackwell", "gb200", "gb300",
+  "b200", "b300", "rubin", "h100", "h200", "h20", "cuda", "nvl72", "dgx"
+]
+context_keywords = ["gpu", "算力芯片", "ai芯片"]
+context_required = ["英伟达", "nvidia", "数据中心", "服务器", "大模型", "集群", "财报", "10-q"]
+exclude_keywords = ["游戏显卡二手"]
+
+[[nodes]]
+id = "nv_interconnect"
+name = "NVLink / InfiniBand / 交换机网络"
+short_name = "NVLink 与交换网络"
+sw_sector = "通信"
+stage = 1
+order = 1
+x = 435
+y = 455
+routes = ["all", "a_share_supply"]
+quote_key = "AVGO"
+etf_symbol = "515880.SH"
+role = "实现万卡/十万卡 GPU 集群无损互联的神经网络：NVLink Switch 芯片、InfiniBand 量子交换机、Spectrum-X 以太网与 Retimer 芯片。"
+bottleneck = "高速 SerDes 224G 信号完整性与超大规模 RDMA 低时延拥塞控制。"
+cost_share = "集群规模越大，网络互联占算力总投资比例越高（约 15%-20%）"
+global_players = ["NVIDIA Networking (Mellanox)", "博通 Broadcom (Tomahawk交换芯片)", "Arista Networks", "Astera Labs"]
+cn_players = ["锐捷网络", "紫光股份 (新华三)", "中兴通讯", "澜起科技 (PCIe Retimer)"]
+track_metrics = ["Spectrum-X 以太网渗透率", "51.2T/102.4T 交换机出货节奏", "集群互联带宽升级速率"]
+keywords = [
+  "nvlink", "infiniband", "spectrum-x", "以太网交换机", "高速交换机", "博通", "broadcom",
+  "arista", "astera", "serdes", "retimer", "集群互联", "算力网络", "交换芯片"
+]
+context_keywords = ["交换机", "互联", "网卡"]
+context_required = ["ai", "算力", "英伟达", "数据中心", "集群", "博通", "通信"]
+exclude_keywords = ["家用路由器"]
+
+[[nodes]]
+id = "nv_optical_cpo"
+name = "光模块 (800G / 1.6T) 与硅光 CPO"
+short_name = "光模块 / CPO"
+sw_sector = "通信"
+stage = 2
+order = 0
+x = 715
+y = 102
+routes = ["all", "a_share_supply"]
+quote_key = "ETF_515880.SH"
+etf_symbol = "515880.SH"
+role = "A 股直接切入北美英伟达与云厂供应链、业绩兑现度最高的明星环节：800G 放量、1.6T 迭代及下一代硅光/CPO 共封装光学。"
+bottleneck = "EML/CW 激光器光芯片紧缺、1.6T 良率爬坡与北美云厂认证周期。"
+cost_share = "GPU 与光模块配比随网络架构升级持续提升（约 1:2.5 至 1:4+）"
+global_players = ["Coherent (II-VI)", "Lumentum", "Fabrinet (光模块代工)"]
+cn_players = ["中际旭创", "新易盛", "天孚通信 (光引擎)", "光迅科技", "源杰科技 (光芯片)"]
+track_metrics = ["800G/1.6T 光模块季度出货指引", "上游 EML/CW 光芯片交期", "硅光与 CPO 商用时间表"]
+keywords = [
+  "光模块", "cpo", "800g", "1.6t", "3.2t", "中际旭创", "新易盛", "天孚通信", "硅光",
+  "光引擎", "光芯片", "光通信", "coherent", "lumentum", "optical transceiver"
+]
+context_keywords = ["光互联", "光器件", "激光器"]
+context_required = ["算力", "ai", "数据中心", "英伟达", "通信", "模块"]
+exclude_keywords = ["光伏组件"]
+
+[[nodes]]
+id = "nv_copper_conn"
+name = "高速铜缆 (DAC / AEC) 与连接器"
+short_name = "高速铜缆连接器"
+sw_sector = "通信"
+stage = 2
+order = 1
+x = 715
+y = 200
+routes = ["all", "a_share_supply"]
+quote_key = "ETF_515880.SH"
+etf_symbol = "515880.SH"
+role = "GB200/GB300 NVL72 机柜内部短距（<2米）极致性价比与低功耗方案：背板高速铜缆（Copper Cartridge）、AEC 有源电缆与背板连接器。"
+bottleneck = "224G 超高频物理发泡芯线工艺与低损耗高速连接器精密制造。"
+cost_share = "单台 NVL72 机柜采用逾 5000 根铜缆，成为 Blackwell 世代新增爆款细分赛道"
+global_players = ["安费诺 Amphenol (核心主供)", "泰科电子 TE", "莫仕 Molex", "Credo (AEC芯片)"]
+cn_players = ["沃尔核材 (乐庭智联芯线)", "立讯精密", "神宇股份", "鼎通科技", "兆龙互连"]
+track_metrics = ["NVL72/NVL144 机柜铜缆用量变化", "224G 芯线扩产与交期", "安费诺数据中心订单增速"]
+keywords = [
+  "高速铜缆", "铜缆高速连接", "铜连接", "dac", "aec", "安费诺", "amphenol",
+  "沃尔核材", "神宇股份", "立讯精密", "鼎通科技", "credo", "背板连接器", "高速线缆"
+]
+context_keywords = ["铜缆", "连接器", "芯线"]
+context_required = ["英伟达", "gb200", "gb300", "算力", "服务器", "ai", "224g"]
+exclude_keywords = ["废铜回收"]
+
+[[nodes]]
+id = "nv_ai_pcb"
+name = "AI 服务器高速 PCB 与覆铜板 (CCL)"
+short_name = "高速 PCB / CCL"
+sw_sector = "电子"
+stage = 2
+order = 2
+x = 715
+y = 298
+routes = ["all", "a_share_supply"]
+quote_key = "ETF_512480.SH"
+etf_symbol = "512480.SH"
+role = "承载 GPU 计算板（Compute Tray / UBB）、交换板（Switch Tray）与高多层 HDI 的电路骨架，以及上游 M7/M8/M9 超低损耗高频覆铜板。"
+bottleneck = "20层以上高多层板及高阶 HDI 良率、高端 HVLP 铜箔与低介电电子布（Q布/Low-Dk）供给。"
+cost_share = "Blackwell/Rubin 单卡对应 PCB 面积与层数升级，单机柜 PCB 价值量大幅抬升"
+global_players = ["台光电子 (M8覆铜板)", "台燿科技", "松下电工", "欣兴电子"]
+cn_players = ["沪电股份", "胜宏科技", "深南电路", "生益科技 (CCL)", "生益电子", "鹏鼎控股"]
+track_metrics = ["M8/M9 高频覆铜板稼动率", "高多层/HDI 订单能见度", "AI 服务器 PCB 营收占比"]
+keywords = [
+  "高速pcb", "服务器pcb", "ai pcb", "覆铜板", "ccl", "hdi板", "高多层板", "沪电股份",
+  "胜宏科技", "深南电路", "生益科技", "台光电子", "电子布", "ubb", "oam板"
+]
+context_keywords = ["pcb", "印制电路板", "电路板"]
+context_required = ["ai", "算力", "服务器", "英伟达", "数据中心", "交换机", "高速"]
+exclude_keywords = ["家电控制板"]
+
+[[nodes]]
+id = "nv_liquid_cooling"
+name = "液冷散热系统 (CDU / 冷板 / 快接头)"
+short_name = "液冷散热"
+sw_sector = "电力设备"
+stage = 2
+order = 3
+x = 715
+y = 396
+routes = ["all", "a_share_supply"]
+quote_key = "VRT"
+etf_symbol = "516160.SH"
+role = "GB200/GB300 单芯片功耗突破 1000W+、机柜突破 120kW 后从「可选项」变为「必选项」的液冷热管理链：CDU 分配单元、冷板、Manifold 与 UQD 快接头。"
+bottleneck = "零泄漏 UQD 快接头精密制造、全链条热设计认证与大型数据中心一次侧/二次侧改造。"
+cost_share = "单机柜液冷系统价值量数万至十万美元级，渗透率正处快速陡峭爬坡期"
+global_players = ["维谛技术 Vertiv (英伟达官方液冷伙伴)", "奇鋐 AVC", "双鸿 Auras", "CoolIT", "史陶比尔 (快接头)"]
+cn_players = ["英维克", "申菱环境", "高澜股份", "曙光数创", "飞荣达", "川环科技"]
+track_metrics = ["维谛技术季度订单出货比 (Book-to-Bill)", "新建 AIDC 液冷渗透率", "NVL72 液冷机柜交付量"]
+keywords = [
+  "液冷", "液冷散热", "冷板", "浸没式液冷", "cdu", "快接头", "uqd", "维谛", "vertiv",
+  "英维克", "申菱环境", "曙光数创", "高澜股份", "奇鋐", "双鸿", "liquid cooling"
+]
+context_keywords = ["散热", "温控", "热管理"]
+context_required = ["ai", "算力", "数据中心", "服务器", "英伟达", "gb200", "机柜"]
+exclude_keywords = ["手机散热背夹"]
+
+[[nodes]]
+id = "nv_server_power"
+name = "AI 服务器电源 (PSU / BBU / HVDC)"
+short_name = "服务器电源供电"
+sw_sector = "电力设备"
+stage = 2
+order = 4
+x = 715
+y = 494
+routes = ["all", "a_share_supply"]
+quote_key = "ETF_516160.SH"
+etf_symbol = "516160.SH"
+role = "应对高功率密度机柜的电力心脏：高转换效率服务器电源架（Power Shelf）、BBU 备电电池单元、超级电容与 800V 直流 HVDC 供电架构。"
+bottleneck = "钛金级高功率密度电源转换效率认证、NVL72 瞬态峰值电流冲击防护与英伟达 AVL 认证。"
+cost_share = "随单机柜功率从 40kW 迈向 120kW-240kW+，单机柜电源+备电价值量成倍扩张"
+global_players = ["台达电子 Delta", "光宝科技 Lite-On", "伊顿 Eaton", "施耐德电气"]
+cn_players = ["麦格米特", "欧陆通", "科华数据", "中恒电气 (HVDC)", "蔚蓝锂芯 (BBU电芯)"]
+track_metrics = ["英伟达电源供应商白名单进展", "BBU 与超级电容标配率", "AIDC 电力与变压器缺口"]
+keywords = [
+  "服务器电源", "ai电源", "power shelf", "bbu", "hvdc", "巴拿马电源", "超级电容",
+  "台达电", "光宝科", "麦格米特", "欧陆通", "中恒电气", "算力电力", "数据中心供电", "燃气轮机"
+]
+context_keywords = ["电源", "供电", "电力", "电网"]
+context_required = ["ai", "算力", "数据中心", "服务器", "英伟达", "机柜", "aidc"]
+exclude_keywords = ["充电宝", "手机电源"]
+
+[[nodes]]
+id = "nv_odm_server"
+name = "AI 服务器整机 ODM 与系统集成"
+short_name = "AI 服务器 ODM"
+sw_sector = "计算机"
+stage = 2
+order = 5
+x = 715
+y = 592
+routes = ["all", "a_share_supply"]
+quote_key = "SMCI"
+etf_symbol = "512720.SH"
+role = "将芯片、板卡、铜缆、液冷与电源集成为 L10/L11 级整机柜（Rack-Scale）并交付给云厂的制造总装中枢。"
+bottleneck = "整机柜系统级测试（L11/L12）复杂性、跨境合规交付与全球产能布局（墨西哥/美国/台湾）。"
+cost_share = "体量最大、营收弹性直观，直接反映英伟达机柜级出货节拍与库存消化"
+global_players = ["鸿海/工业富联 (核心份额)", "广达 Quanta", "纬创/纬颖", "超微电脑 SMCI", "戴尔 Dell", "技嘉"]
+cn_players = ["工业富联", "浪潮信息", "中科曙光", "华勤技术", "神州数码"]
+track_metrics = ["台厂 ODM 月度营收增速", "NVL72 机柜月交付量", "服务器渠道库存与合规动态"]
+keywords = [
+  "工业富联", "鸿海", "广达", "纬创", "纬颖", "技嘉", "超微电脑", "supermicro", "smci",
+  "戴尔", "megaspeed", "ai服务器", "人工智能服务器", "计算机服务器", "服务器机柜", "浪潮信息", "ai server"
+]
+context_keywords = ["服务器", "机柜", "odm", "整机"]
+context_required = ["英伟达", "nvidia", "ai", "算力", "数据中心", "交付", "出口", "罚款", "调查"]
+exclude_keywords = ["游戏服务器维护"]
+
+[[nodes]]
+id = "nv_hyperscalers"
+name = "北美四大云厂 Capex (微软/Meta/谷歌/亚马逊)"
+short_name = "北美云厂 Capex"
+sw_sector = "计算机"
+stage = 3
+order = 0
+x = 1005
+y = 225
+routes = ["all", "capex_policy"]
+quote_key = "MSFT"
+etf_symbol = "513100.SH"
+role = "英伟达最大的终极买单方：微软 Azure、Meta、谷歌云、亚马逊 AWS 以及甲骨文 OCI 的 AI 数据中心资本开支周期。"
+bottleneck = "云业务 AI 增量收入能否覆盖巨额折旧与电力约束（决定资本开支能否持续上修）。"
+cost_share = "全球 AI 算力需求总引擎，贡献英伟达数据中心营收约 45%-55%"
+global_players = ["微软 Microsoft", "Meta Platforms", "Alphabet Google", "Amazon AWS", "Oracle OCI"]
+cn_players = ["阿里云", "腾讯云", "字节火山引擎", "华为云 (国内云厂 Capex 映射)"]
+track_metrics = ["四大云厂合计年度 Capex 指引", "云业务 AI 贡献增速", "新建超算集群电力审批"]
+keywords = [
+  "微软", "microsoft", "azure", "meta", "谷歌", "google", "alphabet", "亚马逊", "amazon", "aws",
+  "甲骨文", "oracle", "资本开支", "capex", "hyperscaler", "云厂商", "超大规模数据中心", "ai数据中心"
+]
+context_keywords = ["云计算", "数据中心", "资本支出"]
+context_required = ["ai", "算力", "英伟达", "芯片", "投资", "暂停", "新建", "电力", "扩张"]
+exclude_keywords = ["天气云"]
+
+[[nodes]]
+id = "nv_ai_labs"
+name = "前沿 AI 实验室与主权算力集群"
+short_name = "前沿模型与主权AI"
+sw_sector = "计算机"
+stage = 3
+order = 1
+x = 1005
+y = 455
+routes = ["all", "capex_policy"]
+quote_key = "NDX"
+etf_symbol = "512720.SH"
+role = "推动 Scaling Law 从预训练向推理测试时计算（Test-Time Compute）与多模态/世界模型扩张的新需求引擎。"
+bottleneck = "推理成本下降曲线与杀手级 Agent/具身应用商业化闭环。"
+cost_share = "决定算力从「训练卡军备竞赛」迈向「长周期推理刚需」的持续性"
+global_players = ["OpenAI", "xAI (Colossus集群)", "Anthropic", "Google DeepMind", "中东/欧洲主权 AI"]
+cn_players = ["DeepSeek", "通义千问", "豆包", "智谱", "智算中心运营与算力租赁"]
+track_metrics = ["前沿模型推理 Token 调用量", "十万卡级集群融资与建设进度", "企业级 AI Agent 付费率"]
+keywords = [
+  "openai", "anthropic", "claude", "xai", "grok", "deepmind", "gemini", "deepseek",
+  "主权ai", "主权算力", "推理算力", "预训练", "scaling law", "星际之门", "stargate", "nscale"
+]
+context_keywords = ["大模型", "模型训练", "算力集群"]
+context_required = ["英伟达", "gpu", "算力", "融资", "数据中心", "芯片", "推理"]
+exclude_keywords = ["币圈", "比特币筑底", "Arthur Hayes"]
+
+[[nodes]]
+id = "nv_policy_rivals"
+name = "出口管制、合规审查与 ASIC / 国产替代"
+short_name = "出口管制与竞品"
+sw_sector = "电子"
+stage = 4
+order = 0
+x = 1235
+y = 340
+routes = ["all", "capex_policy"]
+quote_key = "AMD"
+etf_symbol = "512480.SH"
+role = "英伟达估值与份额的双重外生变量：美国对华芯片出口禁令与渠道合规调查（SEC/DOJ/商务部），以及定制 ASIC（谷歌 TPU/博通）与 AMD、国产昇腾/寒武纪的竞争替代。"
+bottleneck = "地缘合规壁垒重塑区域供应链流向，同时高毛利引发云厂自研 ASIC 降本诉求。"
+cost_share = "短期引发股价/供应链波动的风险阀门，也是国产算力替代逻辑的反向催化剂"
+global_players = ["美国商务部 BIS / SEC / DOJ (监管)", "AMD (MI350/MI400)", "博通/Marvell (定制ASIC)"]
+cn_players = ["华为昇腾", "寒武纪", "海光信息", "国产算力服务器与信创生态"]
+track_metrics = ["美国对华算力芯片管制细则与豁免", "英伟达 10-Q 合规调查进展", "ASIC 占 AI 芯片总出货比例"]
+keywords = [
+  "出口管制", "芯片禁令", "实体清单", "输华芯片", "export control", "chip ban", "doj",
+  "台湾芯片交付", "重大罚款", "delayed 10-q", "10-q", "megaspeed", "amd", "asic", "tpu",
+  "寒武纪", "昇腾", "海光信息", "国产算力", "人工智能委员会", "暂停新建ai数据中心"
+]
+context_keywords = ["调查", "罚款", "制裁", "禁令", "替代"]
+context_required = ["英伟达", "nvidia", "芯片", "半导体", "ai", "服务器", "sec", "商务部", "算力"]
+exclude_keywords = ["食品安全", "足球"]
+
+# ==================== 5. 客观因果传导关系（仅展示真实产业机制） ====================
+
+[[edges]]
+source = "nv_semi_equip"
+target = "tsmc_cowos"
+relation = "cost_push"
+mechanism = "EUV与封装设备制约扩产"
+coupling = 0.90
+
+[[edges]]
+source = "nv_semi_equip"
+target = "nv_hbm"
+relation = "cost_push"
+mechanism = "存储键合设备供给"
+coupling = 0.78
+
+[[edges]]
+source = "tsmc_cowos"
+target = "nv_gpu_core"
+relation = "cost_push"
+mechanism = "CoWoS 产能卡住交付上限"
+coupling = 0.96
+
+[[edges]]
+source = "nv_hbm"
+target = "nv_gpu_core"
+relation = "cost_push"
+mechanism = "HBM 显存带宽与BOM瓶颈"
+coupling = 0.94
+
+[[edges]]
+source = "nv_gpu_core"
+target = "nv_interconnect"
+relation = "demand_pull"
+mechanism = "万卡集群高速互联刚需"
+coupling = 0.92
+
+[[edges]]
+source = "nv_gpu_core"
+target = "nv_optical_cpo"
+relation = "demand_pull"
+mechanism = "800G/1.6T 光模块配比跃升"
+coupling = 0.93
+
+[[edges]]
+source = "nv_interconnect"
+target = "nv_optical_cpo"
+relation = "demand_pull"
+mechanism = "交换机端口速率翻倍"
+coupling = 0.88
+
+[[edges]]
+source = "nv_interconnect"
+target = "nv_copper_conn"
+relation = "demand_pull"
+mechanism = "NVLink 机柜内高速铜互联"
+coupling = 0.90
+
+[[edges]]
+source = "nv_gpu_core"
+target = "nv_ai_pcb"
+relation = "demand_pull"
+mechanism = "高多层计算板与M8覆铜板"
+coupling = 0.89
+
+[[edges]]
+source = "nv_gpu_core"
+target = "nv_liquid_cooling"
+relation = "demand_pull"
+mechanism = "120kW机柜强制风冷转液冷"
+coupling = 0.92
+
+[[edges]]
+source = "nv_gpu_core"
+target = "nv_server_power"
+relation = "demand_pull"
+mechanism = "高功率PSU与BBU供电扩容"
+coupling = 0.88
+
+[[edges]]
+source = "nv_ai_pcb"
+target = "nv_odm_server"
+relation = "cost_push"
+mechanism = "核心板卡汇入机柜总装"
+coupling = 0.82
+
+[[edges]]
+source = "nv_liquid_cooling"
+target = "nv_odm_server"
+relation = "cost_push"
+mechanism = "液冷机柜L11整机集成"
+coupling = 0.84
+
+[[edges]]
+source = "nv_server_power"
+target = "nv_odm_server"
+relation = "cost_push"
+mechanism = "电源架与机柜集成测试"
+coupling = 0.80
+
+[[edges]]
+source = "nv_odm_server"
+target = "nv_hyperscalers"
+relation = "demand_pull"
+mechanism = "整机柜交付兑现云厂Capex"
+coupling = 0.93
+
+[[edges]]
+source = "nv_odm_server"
+target = "nv_ai_labs"
+relation = "demand_pull"
+mechanism = "超算集群支撑模型训练推理"
+coupling = 0.88
+
+[[edges]]
+source = "nv_hyperscalers"
+target = "nv_gpu_core"
+relation = "demand_pull"
+mechanism = "季度Capex指引反向定价全链"
+coupling = 0.94
+
+[[edges]]
+source = "nv_policy_rivals"
+target = "nv_gpu_core"
+relation = "macro_link"
+mechanism = "出口管制与ASIC替代博弈"
+coupling = 0.92
+
+[[edges]]
+source = "nv_policy_rivals"
+target = "nv_odm_server"
+relation = "macro_link"
+mechanism = "跨境渠道合规与交付审查"
+coupling = 0.84
+
+[[edges]]
+source = "nv_policy_rivals"
+target = "tsmc_cowos"
+relation = "macro_link"
+mechanism = "晶圆流向审查与地缘约束"
+coupling = 0.82
