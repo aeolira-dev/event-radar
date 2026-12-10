@@ -9,14 +9,18 @@ category_id = "tech_life"
 category = "数码科技与 AI 服务"
 order = 1
 accent = "#c95628"
-price_range_label = "¥1,500 ~ ¥9,999 / 台"
-sub_price_note = "主流中端 ¥2,500~4,500 · 旗舰 ¥5,000+"
-unit_label = "单台零售参考"
+data_verified_at = "2026-12-10"
+max_stale_days = 30
+live_feed_key = "smartphone"
+official_source_url = "https://www.apple.com.cn/iphone/"
+price_range_label = "¥1,599 ~ ¥19,999+ / 台（Apple 官网实时直连）"
+sub_price_note = "2nm 芯片与存储涨价推升 2026 旗舰带：主流 ¥5,000~10,000 · 折叠屏破万"
+unit_label = "单台官网标价参考"
 variant_dimension = "按手机品牌"
-tagline = "老百姓只认机身后面的 Logo，但一部卖五六千的手机，钱到底分给了哪几十家上下游？"
-overview_summary = "同样是一部智能手机，为什么有的卖两千、有的卖八九千？而且不同品牌背后的「造手机链条」其实完全不同：苹果靠自研芯片 + 全球顶级元器件 + iOS 生态赚走最高品牌溢价；华为走深度国产供应链替代与自研系统路线；小米则强依赖高通骁龙芯片采购与专利费，靠硬件薄利和规模换性价比。点击下方品牌，看清各自真实的上下游和每一笔钱的去向。"
-honesty_note = "说明：智能手机因型号、发布时间、存储容量（256G/512G/1TB）及大促国补差异极大，以下价格与硬件 BOM 占比为基于公开拆机报告与行业常识的典型参考区间。"
-search_keywords = ["手机", "智能手机", "苹果", "iphone", "华为", "mate", "pura", "小米", "骁龙", "高通", "芯片", "屏幕", "oled", "内存", "闪存", "富士康"]
+tagline = "老百姓只认机身后面的 Logo，但 2026 年一部旗舰动辄六千到上万，钱到底分给了哪几十家上下游？"
+overview_summary = "同样是一部智能手机，为什么有的卖一两千、有的卖一两万？而且不同品牌背后的「造手机链条」其实完全不同：苹果靠自研 A 系列芯片 + 台积电独家最先进制程 + iOS 生态赚走最高品牌溢价；华为走深度国产供应链替代与纯血鸿蒙路线；小米则采购高通 2nm 旗舰芯片与存储，硬件毛利克制所以上游内存一涨价最先承压。本页 Apple 机型实时直连苹果中国官网同步，华为/小米按官网核验并联动 7×24 调价快讯。"
+honesty_note = "说明：Apple 在售机型与官方起售价由系统自动直连 Apple 中国官网实时拉取；华为与小米档位标明官网核验日期（2026-12-10）并自动挂载 7×24 最新调价/发布快讯；硬件 BOM 占比为公开行业拆解估算。"
+search_keywords = ["手机", "智能手机", "苹果", "iphone", "iphone 18", "华为", "mate 90", "pura 90", "小米", "小米18", "骁龙", "高通", "芯片", "屏幕", "oled", "内存", "闪存", "富士康"]
 linked_macro_nodes = ["consumer_electronics", "ai_tech_semi", "industrial_metals"]
 upstream_quote_keys = ["TSM", "MU", "SH_AL", "SH_CU"]
 linked_chains = ["ai_tech_chain"]
@@ -28,40 +32,46 @@ linked_chains = ["ai_tech_chain"]
 id = "apple_iphone"
 name = "Apple（iPhone）"
 short_name = "Apple iPhone"
-badge = "全球顶尖件 · 高品牌溢价"
+badge = "官网实时直连 · 全球顶尖件"
 icon = "🍎"
 accent = "#334155"
-price_range = "¥5,499 ~ ¥13,999 / 台"
-price_min = 5499.0
-price_max = 13999.0
-typical_price = 7999.0
-unit = "元/台 (旗舰参考)"
-tagline = "一部 ¥7,999 的 iPhone Pro，硬件物料其实三四千，剩下四千多块花哪去了？"
-summary = "苹果手握全球利润最厚的一条手机供应链：自己设计 A 系列芯片找台积电独家首发 3nm 工艺，屏幕用三星/LG 顶级 OLED，摄像头传感器用索尼，内存闪存找海力士/美光/铠侠，最后交给富士康/立讯精密组装（组装代工费每台其实只有百元左右）。你多付的钱，大头在于 iOS 软硬件研发、13% 增值税、全球门店渠道，以及行业最高的品牌净利润（典型如 256G 升 512G 官网加价 ¥2,000，而闪存颗粒实际差价通常只需两三百元）。"
-why_this_price = "硬件物料（BOM）只占零售价约 40%~48%；芯片、OLED 屏、潜望镜模组是硬件三大件，而「存储容量阶梯定价」和「iOS 生态锁定」贡献了最核心的品牌毛利。"
+price_range = "官网实时 ¥5,299 ~ ¥26,499"
+price_min = 5299.0
+price_max = 26499.0
+typical_price = 9999.0
+unit = "元/台 (Apple 官网实时)"
+tagline = "2026 款 iPhone 18 Pro 起价飙到 ¥9,999、折叠屏 Duo 卖到 ¥15,999，钱到底花在哪了？"
+summary = "苹果手握全球利润最厚的一条手机供应链：自己设计 A20 Pro 等 A 系列芯片找台积电独家首发 2nm 先进制程，屏幕用三星/LG 顶级 OLED，摄像头传感器用索尼，内存闪存找海力士/美光/铠侠，最后交给富士康/立讯精密组装（组装代工费每台其实只有百元左右）。除了 2026 年 2nm 晶圆与存储成本抬升外，你多付的钱大头仍在于 iOS 软硬件研发、13% 增值税、全球门店渠道及行业最高的存储阶梯品牌毛利。"
+why_this_price = "硬件物料（BOM）只占零售价约 40%~48%；2nm 芯片、OLED 屏、潜望镜模组是硬件三大件，而「存储容量阶梯定价」和「iOS 生态锁定」贡献了最核心的品牌毛利。"
 upstream_quote_key = "TSM"
-upstream_quote_note = "苹果历代 A 系列芯片均由台积电 (TSM) 最先进制程独家代工，晶圆涨价直接推高芯片成本"
-keywords = ["苹果", "apple", "iphone", "果链", "立讯精密", "蓝思科技", "富士康", "台积电", "a18", "a19"]
+upstream_quote_note = "苹果历代 A 系列芯片均由台积电 (TSM) 最先进制程独家代工，2nm 晶圆涨价直接推高芯片成本"
+keywords = ["苹果", "apple", "iphone", "iphone 18", "iphone duo", "果链", "立讯精密", "蓝思科技", "富士康", "台积电"]
 exclude_keywords = ["苹果期货", "红富士", "果农"]
 
 [[variants.tiers]]
-label = "数字标准版（128G / 256G）"
-price = "¥5,499 ~ ¥6,999"
-spec = "标准 A 芯片 + 双摄 + 铝金属中框"
+label = "iPhone 17e / iPhone 17 入门与标准版"
+price = "¥5,299 ~ ¥8,799"
+spec = "Apple 中国官网在售标准款（由系统实时直连同步）"
 note = "电商大促叠加国补常较官网发售价下探 ¥500~1,200"
 
 [[variants.tiers]]
-label = "Pro / Pro Max 旗舰版"
-price = "¥7,999 ~ ¥11,999"
-spec = "Pro 芯片 + 潜望长焦 + 高刷 OLED + 钛/铝合金机身"
-note = "高配 512G / 1TB 版本存储溢价最明显（颗粒差价远低于官网加价）"
+label = "iPhone Air / iPhone 18 Pro 系列"
+price = "Air ¥8,799 起 · 18 Pro ¥9,999 起 · Pro Max ¥10,999 起"
+spec = "A20 Pro 2nm 芯片 + Pro 级融合三摄 + 高刷 OLED（256GB 起步）"
+note = "2026 年受 2nm 制程与内存涨价影响，Pro 国行起售价较前代显著上移"
+
+[[variants.tiers]]
+label = "iPhone Duo 折叠屏旗舰"
+price = "¥15,999 起（顶配 ¥26,499）"
+spec = "苹果首款折叠屏形态，精密铰链与双柔性屏显著拉高物料与良率成本"
+note = "直接由 Apple 中国官网实时拉取全部在售容量价位"
 
 [[variants.cost_parts]]
 label = "核心芯片、屏幕、镜头与内存闪存 (硬件BOM)"
 pct_label = "约 40%~48%"
 pct_num = 44
 color = "#2563eb"
-note = "芯片+基带、三星/LG OLED屏、索尼三摄、DRAM/NAND 占硬件成本七成以上"
+note = "2nm 芯片+基带、三星/LG OLED屏、索尼三摄、DRAM/NAND 占硬件成本七成以上"
 
 [[variants.cost_parts]]
 label = "整机代工组装、结构件与物流"
@@ -92,25 +102,25 @@ price_display = "¥7,999 起 (128G)"
 note = "首次下放 120Hz 高刷屏，高端价位锚定 8 千元档"
 
 [[variants.price_history]]
-date = "2023"
-label = "iPhone 15 Pro"
-price_val = 7999.0
-price_display = "¥7,999 起 (128G)"
-note = "首发台积电 3nm 芯片与钛金属中框，物料成本创历代新高"
-
-[[variants.price_history]]
 date = "2024"
 label = "iPhone 16 Pro"
 price_val = 7999.0
 price_display = "¥7,999 起 (128G)"
-note = "国补与电商补贴推动实际成交价较官网定价出现更大幅度松动"
+note = "连续多代 Pro 守住 7999 起步价，国补与电商渠道竞争加剧"
 
 [[variants.price_history]]
-date = "2025+"
-label = "AI 旗舰与大内存周期"
-price_val = 8499.0
-price_display = "¥7,999~8,999 档"
-note = "端侧 AI 倒逼运存升级，上游 DRAM/NAND 与 3nm/2nm 晶圆涨价直接考验BOM"
+date = "2025"
+label = "iPhone 17 Pro"
+price_val = 8999.0
+price_display = "¥8,999 起 (256G)"
+note = "大内存与存储成本抬升，旗舰起步容量与价格带同步上移"
+
+[[variants.price_history]]
+date = "2026-09"
+label = "iPhone 18 Pro / Duo"
+price_val = 9999.0
+price_display = "18 Pro ¥9,999 起 · Duo ¥15,999 起"
+note = "A20 Pro 2nm 芯片 + 内存涨价潮推动 Pro 国行站上万元门槛"
 
 [[variants.supply_chain]]
 id = "ap_retail"
@@ -213,41 +223,41 @@ keywords = ["电解铝", "沪铜", "碳酸锂", "特种玻璃", "稀土"]
 # ============================================================================
 [[variants]]
 id = "huawei_flagship"
-name = "华为（Mate / Pura）"
+name = "华为（Mate 90 / Pura 90）"
 short_name = "华为"
-badge = "深度国产供应链 · 自研系统"
+badge = "深度国产供应链 · 自研麒麟与鸿蒙"
 icon = "🌺"
 accent = "#dc2626"
-price_range = "¥4,499 ~ ¥12,999 / 台"
-price_min = 4499.0
-price_max = 12999.0
-typical_price = 6499.0
-unit = "元/台 (旗舰参考)"
+price_range = "¥4,699 ~ ¥19,999+ / 台"
+price_min = 4699.0
+price_max = 19999.0
+typical_price = 6999.0
+unit = "元/台 (官网核验 2026-12-10)"
 tagline = "华为旗舰的上下游跟苹果和小米为什么不一样？国产化率越高，成本结构怎么变？"
-summary = "经历外部供应链制裁后，华为旗舰走出了全球独一份的「深度国产替代链」：自研芯片与纯血鸿蒙（HarmonyOS）系统、国产 OLED 屏幕（京东方/维信诺）、国产主摄 CMOS 传感器（豪威/思特威）、国产卫星通信芯片与特种昆仑玻璃。前期攻克卡脖子环节的研发与良率爬坡成本高，因此旗舰定价站稳 5 千~1 万元高端带。"
-why_this_price = "相比买现成通用芯片的方案，华为需要独自承担底层芯片架构、自主操作系统生态建设、通信基带与影像光学的巨额研发摊销，同时本土先进制造良率与线下直营体验店成本也体现在售价中。"
+summary = "经历外部供应链制裁后，华为旗舰走出了全球独一份的「深度国产替代链」：自研麒麟芯片（9030S/9050 系列）与纯血鸿蒙（HarmonyOS）系统、国产 OLED 屏幕（京东方/维信诺）、国产主摄 CMOS 传感器（豪威/思特威）、国产卫星通信芯片与特种昆仑玻璃。前期攻克卡脖子环节的研发与良率爬坡成本高，因此旗舰定价站稳 5 千~1 万元高端带。"
+why_this_price = "相比买现成通用芯片的方案，华为需要独自承担底层芯片架构、自主操作系统生态建设、通信基带与影像光学的巨额研发摊销，同时本土先进制造良率、内存涨价与线下直营体验店成本也体现在售价中。"
 upstream_quote_key = "ELEC_ETF"
 upstream_quote_note = "华为旗舰强绑定国内电子与半导体国产替代供应链，参考国内电子行业整体景气锚点"
-keywords = ["华为", "mate", "pura", "鸿蒙", "京东方", "豪威", "韦尔股份", "国产替代", "卫星通信", "昆仑玻璃"]
+keywords = ["华为", "mate 90", "mate 80", "pura 90", "mate xt", "鸿蒙", "麒麟", "京东方", "豪威", "韦尔股份", "国产替代", "卫星通信", "昆仑玻璃"]
 exclude_keywords = []
 
 [[variants.tiers]]
-label = "nova 中端系列"
-price = "¥2,499 ~ ¥3,999"
-spec = "主打轻薄影像与鸿蒙体验，覆盖大众价位"
-note = "线下门店出货主力，性价比与品牌认知平衡"
+label = "Pura 90 / Pura X View 影像与阔直板系列"
+price = "Pura 90 ¥4,699 起 · Pura X View ¥5,999 起"
+spec = "麒麟芯片 + 国产高阶影像 + 鸿蒙系统（官网核验 2026-12-10）"
+note = "主力影像旗舰，电商大促及渠道补贴期价格常有松动"
 
 [[variants.tiers]]
-label = "Mate / Pura 旗舰系列"
-price = "¥5,499 ~ ¥9,999"
-spec = "自研芯片 + 卫星通信 + 国产高阶影像 + 昆仑玻璃"
-note = "高端主力区间，研发与国产供应链突破集中在此"
+label = "Mate 90 / Mate 90 Pro / Pro Max 系列"
+price = "标准版 ¥5,999 起 · Pro ¥6,999 起 · Pro Max ¥9,499 起"
+spec = "麒麟 9050 系列 + 卫星通信 + 全昆仑玄武架构 + 红枫原色影像"
+note = "2026 年秋季旗舰主力区间，研发与国产供应链突破集中在此"
 
 [[variants.tiers]]
-label = "折叠屏系列（Mate X / XT）"
-price = "¥11,999 ~ ¥19,999+"
-spec = "精密水滴铰链 + 柔性折叠 OLED 屏"
-note = "铰链机械加工与折叠屏良率损耗使硬件成本显著高于直板机"
+label = "折叠屏系列（Mate X8 / Mate XT 2 三折叠）"
+price = "Mate XT 2 非凡大师 ¥19,999 ~ ¥24,999+"
+spec = "精密展翼三折叠铰链 + 柔性折叠 OLED 屏"
+note = "超精密铰链加工与大尺寸柔性屏良率损耗使硬件成本远高于直板机"
 
 [[variants.cost_parts]]
 label = "国产芯片、屏幕、影像传感器与存储 (BOM)"
@@ -285,18 +295,25 @@ price_display = "¥6,999 (12+512G)"
 note = "标志国产高端芯片与卫星通话链条跑通，高端市场全面回归"
 
 [[variants.price_history]]
-date = "2024-04"
-label = "Pura 70 系列"
-price_val = 5499.0
-price_display = "¥5,499 起"
-note = "国产主摄传感器与伸缩镜头进一步提高本土零部件占比"
-
-[[variants.price_history]]
 date = "2024-11"
 label = "Mate 70 系列"
 price_val = 5499.0
 price_display = "¥5,499 起"
 note = "原生鸿蒙正式落地，国产化率与系统自研度迈上新台阶"
+
+[[variants.price_history]]
+date = "2026-04"
+label = "Pura 90 系列"
+price_val = 4699.0
+price_display = "¥4,699 起"
+note = "标准版维持亲民起售价，进一步扩大鸿蒙旗舰盘"
+
+[[variants.price_history]]
+date = "2026-10"
+label = "Mate 90 系列 & Mate XT 2"
+price_val = 6999.0
+price_display = "Mate 90 ¥5,999 · Pro ¥6,999 · Pro Max ¥9,499"
+note = "受 2026 存储涨价潮与顶配影像堆料影响，高端主力价位带稳步上移"
 
 [[variants.supply_chain]]
 id = "hw_retail"
@@ -322,7 +339,7 @@ cost_share = "占长期成本 ~20%+"
 role = "不仅做手机外壳和软件，还从底层操作系统、芯片设计、5G/卫星通信一路向上自研。"
 key_players = ["华为海思", "鸿蒙生态伙伴"]
 upstream_ids = ["hw_chip", "hw_parts"]
-keywords = ["鸿蒙", "海思", "卫星通信", "国产软件"]
+keywords = ["鸿蒙", "海思", "麒麟", "卫星通信", "国产软件"]
 
 [[variants.supply_chain]]
 id = "hw_asm"
@@ -381,48 +398,48 @@ link_chain_id = "metals_gold_chain"
 keywords = ["光刻胶", "硅片", "沪铜", "碳酸锂"]
 
 # ============================================================================
-# 3. 小米 (数字旗舰 / Redmi)
+# 3. 小米 (数字旗舰 / REDMI)
 # ============================================================================
 [[variants]]
 id = "xiaomi_flagship"
-name = "小米（数字旗舰 / Redmi）"
+name = "小米（小米 18 / 17 / REDMI）"
 short_name = "小米"
-badge = "高通平台 · 硬件薄利冲量"
+badge = "高通 2nm 平台 + 自研玄戒 · 内存涨价敏感"
 icon = "🟠"
 accent = "#ea580c"
-price_range = "¥1,499 ~ ¥6,999 / 台"
-price_min = 1499.0
-price_max = 6999.0
-typical_price = 4499.0
-unit = "元/台 (数字旗舰参考)"
-tagline = "小米一直喊性价比，为什么数字旗舰也涨到了四千五？钱到底被谁赚走了？"
-summary = "小米是典型的「全球顶级通用件整合 + 硬件薄利」链路：核心处理器采购美国高通骁龙旗舰芯片（一颗顶配骁龙芯片采购价就能高达 150~200 美元，还得交 5G 专利授权费！），再配华星光电/三星 OLED 屏、徕卡联名镜头和大容量国产/韩系存储。因为硬件本身毛利率压得低，只要上游高通芯片和内存颗粒一涨价，小米旗舰就很难守住老价格，必须提价保本。"
-why_this_price = "小米的硬件净利率长期受制于「高通芯片采购价 + 专利费 + 内存闪存周期价」，硬件 BOM 占零售价比例常超过 55%~65%，靠规模出货和后续互联网/生态链服务补回利润。"
+price_range = "¥1,599 ~ ¥15,999 / 台"
+price_min = 1599.0
+price_max = 15999.0
+typical_price = 5499.0
+unit = "元/台 (官网核验 2026-12-10)"
+tagline = "小米一直喊性价比，为什么连标准版旗舰都守不住 ¥4,999、逼近五千五了？钱到底被谁赚走了？"
+summary = "小米是典型的「全球顶级器件整合 + 硬件薄利」链路：主力数字旗舰采购美国高通最新 2nm 骁龙 8 至尊版芯片（同时开始在部分折叠屏试水自研玄戒处理器），再配华星光电 OLED 屏、徕卡双 2 亿像素影像和大容量内存闪存。因为硬件本身毛利率压得低，2026 年上游台积电 2nm 晶圆 + AI 抢产能引发的 DRAM/NAND 内存大涨价一压下来，小米旗舰立刻被迫连续提价。"
+why_this_price = "小米的硬件净利率长期受制于「高通芯片采购价 + 专利费 + 内存闪存周期价」，硬件 BOM 占零售价比例常超过 55%~65%，靠规模出货和后续互联网/人车家生态服务补回利润。"
 upstream_quote_key = "MU"
 upstream_quote_note = "性价比手机对内存/闪存涨价极度敏感，美光 (MU) 走势直观反映全球 DRAM/NAND 周期"
-keywords = ["小米", "xiaomi", "redmi", "高通", "骁龙", "徕卡", "华星光电", "存储涨价", "手机涨价"]
+keywords = ["小米", "xiaomi", "小米18", "小米17", "redmi", "高通", "骁龙", "玄戒", "徕卡", "华星光电", "存储涨价", "手机涨价"]
 exclude_keywords = []
 
 [[variants.tiers]]
-label = "Redmi 国民走量档"
-price = "¥1,499 ~ ¥2,999"
-spec = "次旗舰/中端芯片 + 国产直屏 + 大电池"
-note = "硬件毛利极薄，最怕上游内存和闪存颗粒涨价"
+label = "REDMI Note 17 / K90 国民走量档"
+price = "Note 17 Pro ¥1,599 起 · K90 系列 ¥2,500~3,999"
+spec = "次旗舰/中端芯片 + 国产直屏 + 超大硅碳电池（核验 2026-12-10）"
+note = "硬件毛利极薄，2026 年因上游存储涨价 K90 系列同样小幅上调 ¥300~400"
 
 [[variants.tiers]]
-label = "小米数字旗舰（15 / 16 系列）"
-price = "¥4,499 ~ ¥5,499"
-spec = "高通最新旗舰骁龙芯片 + 徕卡光学 + 超声波指纹"
-note = "芯片+存储+影像三大件成本抬升，已告别早年 ¥1,999 / ¥3,999 时代"
+label = "小米 17 / 小米 18 & 18 Pro 数字旗舰"
+price = "小米 17 ¥5,099 起 · 小米 18 系列 2nm 旗舰约 ¥5,299~6,999+"
+spec = "2nm 第六代骁龙 8 至尊版 + 徕卡光学 + 超大硅碳电池"
+note = "2026 年 12 月官方明言 2nm 平台 + 内存涨价下 ¥4,999 已做不到；最新发售价自动同步下方 7×24 快讯"
 
 [[variants.tiers]]
-label = "Ultra 影像旗舰"
-price = "¥6,499 ~ ¥7,999"
-spec = "一英寸大底主摄 + 双长焦 + 陶瓷/素皮机身"
-note = "高规格多摄模组和定制镜头拉高物料与良率成本"
+label = "小米 18 Fold 折叠屏旗舰"
+price = "¥10,999 ~ ¥15,999（12月调价后起售价升至 ¥11,999）"
+spec = "玄戒 O3 AI 旗舰芯片 + 双层 UTG 折叠屏 + 徕卡三摄"
+note = "存储成本上涨叠加折叠屏精密转轴，小米首次迈入万元以上超高端带"
 
 [[variants.cost_parts]]
-label = "高通骁龙芯片 + 专利费 + 内存闪存 + 屏/摄 (BOM)"
+label = "高通 2nm 芯片 + 专利费 + 内存闪存 + 屏/摄 (BOM)"
 pct_label = "约 55%~65%"
 pct_num = 60
 color = "#ea580c"
@@ -443,32 +460,39 @@ color = "#2563eb"
 note = "系统适配、徕卡联合影像调校与自有/合作智能工厂装配"
 
 [[variants.cost_parts]]
-label = "硬件综合净利空间（叠加互联网服务反哺）"
+label = "硬件综合净利空间（叠加互联网与生态反哺）"
 pct_label = "约 6%~12%"
 pct_num = 10
 color = "#16a34a"
-note = "手机硬件本身毛利相对克制，部分靠应用商店、广告与 IoT 生态变现"
-
-[[variants.price_history]]
-date = "2020"
-label = "小米 10 冲击高端"
-price_val = 3999.0
-price_display = "¥3,999 起"
-note = "5G 芯片与高刷屏普及，告别 ¥1,999~2,999 旗舰时代"
+note = "手机硬件本身毛利相对克制，部分靠应用商店、广告与人车家生态变现"
 
 [[variants.price_history]]
 date = "2023"
 label = "小米 14 守住 ¥3,999"
 price_val = 3999.0
-price_display = "¥3,999 起 (8+256G)"
+price_display = "¥3,999 起"
 note = "最后一代 ¥3,999 起步的数字旗舰"
 
 [[variants.price_history]]
 date = "2024-10"
 label = "小米 15 上调至 ¥4,499"
 price_val = 4499.0
-price_display = "¥4,499 起 (12+256G)"
-note = "官方公开解释：台积电 3nm 高通骁龙芯片与上游内存双双大涨价"
+price_display = "¥4,499 起"
+note = "3nm 高通骁龙芯片与上游内存双双涨价，起售价跨过 4 千"
+
+[[variants.price_history]]
+date = "2025-10"
+label = "小米 17 站上 ¥5,099"
+price_val = 5099.0
+price_display = "¥5,099 起"
+note = "大电池与存储全线涨价，标准版迈过 5 千元大关"
+
+[[variants.price_history]]
+date = "2026-12"
+label = "小米 18 系列 & 18 Fold"
+price_val = 5599.0
+price_display = "2nm 旗舰告别 ¥4,999 · Fold 破万"
+note = "2nm 芯片 + 2026~2027 内存涨价周期，全行业旗舰集体进入 5500+ 时代"
 
 [[variants.supply_chain]]
 id = "xm_retail"

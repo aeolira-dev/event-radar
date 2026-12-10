@@ -443,6 +443,7 @@ def collect_price_wall_dataset(
         quotes_map=quotes_map,
         history_map=history_map,
         raw_items_by_qkey=raw_items_by_qkey,
+        store=store,
     )
     products_meta = build_product_catalog_meta(products_full)
     product_meta_by_id = {p["id"]: p for p in products_meta}
@@ -970,6 +971,15 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
       const newsLine = latest
         ? `<div class="pc-news">${latest.polarity === "positive" ? "🟢 " : (latest.polarity === "negative" ? "🔴 " : "⚪ ")}${esc(latest.summary)}</div>`
         : `<div class="pc-news muted">${esc(p.sub_price_note || "")}</div>`;
+      const fresh = p.freshness || {};
+      const statusBadge = p.is_live
+        ? `<span class="badge bull" title="${esc(p.live_source_name || "实时自动同步")}">🟢 实时 ${esc(String(p.live_data_date || fresh.ref_date || "").slice(5, 10))}</span>`
+        : (fresh.is_stale
+          ? `<span class="badge warn">⚠️ 核验超${fresh.age_days}天</span>`
+          : `<span class="badge warm">${(p.variants_preview || []).length} 个分类</span>`);
+      const liveHint = (p.live_headline_badges || []).length
+        ? `<div style="font-size:11.5px;color:var(--bull);font-weight:700;margin-top:3px;">📡 ${esc(p.live_headline_badges[0])}</div>`
+        : "";
 
       return `<div class="prod-card" style="--card-accent:${esc(p.accent)};">
         <a class="prod-main-link" href="./prices/${encodeURIComponent(p.id)}.html">
@@ -981,11 +991,12 @@ _PRICE_WALL_INDEX_TEMPLATE = r"""<!DOCTYPE html>
                 <div class="pc-code">${esc(p.category)} · ${esc(p.variant_dimension)}</div>
               </div>
             </div>
-            <span class="badge warm">${(p.variants_preview || []).length} 个分类</span>
+            ${statusBadge}
           </div>
           <div>
-            <div class="muted" style="font-size:11.5px;">大致公开参考区间（点进看细分品牌/部位）</div>
+            <div class="muted" style="font-size:11.5px;">${p.is_live ? "当日实时参考区间（点进看细分品牌/部位）" : "大致公开参考区间（点进看细分品牌/部位）"}</div>
             <div class="prod-range">${esc(p.price_range_label)}</div>
+            ${liveHint}
           </div>
           <div style="font-size:12.5px;color:var(--text-2);line-height:1.5;">${esc(p.tagline)}</div>
         </a>

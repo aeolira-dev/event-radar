@@ -9,14 +9,18 @@ category_id = "tech_life"
 category = "数码科技与 AI 服务"
 order = 0
 accent = "#2563eb"
-price_range_label = "免费 ~ ¥145 / 月"
-sub_price_note = "API 约 ¥0.5 ~ ¥100+ / 百万字级输出"
-unit_label = "月订阅 / 按量 API"
+data_verified_at = "2026-12-10"
+max_stale_days = 14
+live_feed_key = "ai_pricing"
+official_source_url = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"
+price_range_label = "免费 ~ ¥135 / 月（API 实时同步）"
+sub_price_note = "官方 API 定价实时直连 DeepSeek 文档与 OpenRouter 模型库"
+unit_label = "月订阅 / 实时 API"
 variant_dimension = "按厂商与路线"
-tagline = "同样是聊天写代码，为什么 DeepSeek 几块钱百万字，而 ChatGPT / Gemini 要收 $20/月？"
-overview_summary = "普通人用 AI 只看到网页免费或者每月 20 美元会员，但背后其实藏着三条完全不同的「算钱与硬件路线」：DeepSeek 靠算法极致压低显存与单次推理成本；OpenAI 重押万卡级前沿预训练 + 英伟达 GPU 集群；Google 则靠自研 TPU 芯片绕开英伟达高毛利，再用搜索和云生态补贴。点击下方不同厂商，逐层往回拆解你的钱到底花在哪了。"
-honesty_note = "说明：各家 AI 同时存在免费版、月订阅、按 Token 计费 API 及企业版，且经常随新模型发布大幅降价；以下价格为公开常见档位参考区间，成本拆解为公开技术报告与行业估算，不代表厂商内部财务账本。"
-search_keywords = ["ai", "大模型", "deepseek", "深度求索", "openai", "chatgpt", "gpt", "google", "gemini", "claude", "token", "订阅", "算力", "tpu", "gpu"]
+tagline = "同样是聊天写代码，为什么 DeepSeek 几块钱百万字，而 ChatGPT / Gemini 要收 $20~$500/月？"
+overview_summary = "普通人用 AI 只看到网页免费或者每月 20 美元会员，但背后其实藏着三条完全不同的「算钱与硬件路线」：DeepSeek 靠算法极致压低显存与单次推理成本（并用峰谷错峰价调节机房负载）；OpenAI 重押十万卡级前沿预训练 + 英伟达 GPU 集群；Google 则靠自研 TPU 芯片绕开英伟达高毛利，再用搜索和云生态补贴。点击下方不同厂商，看今日实时模型定价并逐层往回拆解。"
+honesty_note = "说明：本页 API 模型名与每百万 Token 单价由系统自动直连 DeepSeek 官方定价文档与 OpenRouter 公开模型库实时刷新（按实时离岸汇率折算人民币）；个人订阅月费按各家官网核验标价展示并标明核验日期；成本占比为公开行业估算。"
+search_keywords = ["ai", "大模型", "deepseek", "深度求索", "v4", "openai", "chatgpt", "gpt-6", "google", "gemini", "claude", "token", "订阅", "算力", "tpu", "gpu"]
 linked_macro_nodes = ["ai_tech_semi", "digital_internet", "coal_power"]
 upstream_quote_keys = ["NVDA", "TSM", "AVGO", "MU"]
 linked_chains = ["nvidia_ai_chain", "ai_tech_chain"]
@@ -28,39 +32,39 @@ linked_chains = ["nvidia_ai_chain", "ai_tech_chain"]
 id = "deepseek"
 name = "DeepSeek（深度求索）"
 short_name = "DeepSeek"
-badge = "极致算法降本 · 开源"
+badge = "极致算法降本 · 峰谷错峰 · 实时直连"
 icon = "🐋"
 accent = "#2563eb"
-price_range = "网页免费 · API 约 ¥2~16 / 百万输出Token"
+price_range = "网页免费 · API 实时 ¥4~27 / 百万输出Token"
 price_min = 0.0
-price_max = 16.0
+price_max = 27.0
 typical_price = 8.0
-unit = "元/百万输出Token (参考)"
-tagline = "网页 App 免费用、API 只要几块钱，它为什么敢定这么低还不亏本？"
-summary = "DeepSeek 把价格打下来的核心不是“亏本砸钱”，而是从模型数学架构上动刀：用 MoE 稀疏激活让每次回答只唤醒 5% 的参数，用 MLA 压缩显存占用，再叠加硬盘前缀缓存（命中打一折）与夜间错峰折扣，把单张算力卡每秒能吐出的字数拉到极高。"
-why_this_price = "大模型推理最大的隐形成本不是电费，而是「显存带宽」和「算力卡折旧」。DeepSeek 通过架构创新把每百万 Token 需要的 GPU 算力和显存砍掉一个数量级，同时开源权重减少庞大营销销售团队开销，从而能把 API 价格压在海外同类产品的十分之一左右。"
+unit = "元/百万输出Token (官方实时)"
+tagline = "从 V3/R1 到 V4.1-Flash / V4-Pro，DeepSeek 为什么既能打穿低价，又在白天高峰把价格翻倍？"
+summary = "DeepSeek 把价格打下来的核心不是“亏本砸钱”，而是从模型数学架构上动刀：用 MoE 稀疏激活让每次回答只唤醒极少参数，用 MLA 压缩长上下文（1M）显存占用，再叠加硬盘前缀缓存（命中低至 ¥0.02~0.30/百万输入）与工作日高峰/夜间周末空闲 5 折错峰定价，把单张算力卡的吞吐拉到极致。"
+why_this_price = "大模型推理最大的隐形成本不是电费，而是「显存带宽」和「算力卡折旧」。随着 Agent 长链路推理爆发，白天工作时段机房算力极其紧张，因此 DeepSeek 实行「工作日 9:00-12:00、14:00-18:00 高峰原价，其余及周末节假日全天 5 折」的真实供需定价机制。"
 upstream_quote_key = "NVDA"
-upstream_quote_note = "上游算力卡成本锚点参考（英伟达 GPU 与高端算力硬件价格决定机房折旧底线）"
-keywords = ["deepseek", "深度求索", "moe", "开源大模型", "国产大模型", "推理成本", "token降价", "算力租赁"]
+upstream_quote_note = "上游算力卡成本锚点参考（高端 AI 加速卡与 HBM 显存价格决定智算机房折旧底线）"
+keywords = ["deepseek", "深度求索", "v4", "moe", "开源大模型", "国产大模型", "推理成本", "token", "算力租赁"]
 exclude_keywords = []
 
 [[variants.tiers]]
 label = "网页版 / 手机 App"
 price = "免费"
-spec = "日常对话 + 深度思考 R1 + 联网搜索"
-note = "由 API 商业化与母体资金研发支撑，高峰期会限流排队"
+spec = "日常对话 + 深度思考 + 联网搜索（面向大众免费开放）"
+note = "由 API 商业化与研发母体支撑，高峰期可能限流排队"
 
 [[variants.tiers]]
-label = "DeepSeek-V3 常规 API"
-price = "约 ¥0.5~2 / 百万输入 · ¥8 / 百万输出"
-spec = "缓存命中低至 ¥0.5/百万输入，约合每问几千字不到 1 分钱"
-note = "适合客服、写作、翻译等大批量调用场景"
+label = "deepseek-flash 官方 API（V4.1-Flash）"
+price = "输入 ¥1~2 · 输出 ¥4~8 / 百万Token"
+spec = "1M 上下文 · 缓存命中低至 ¥0.02~0.04/百万输入（实时直连官网同步）"
+note = "空闲时段（工作日非高峰及周末节假日）享高峰价 5 折"
 
 [[variants.tiers]]
-label = "DeepSeek-R1 深度推理 API"
-price = "约 ¥1~4 / 百万输入 · ¥16 / 百万输出"
-spec = "会先输出一段长「思考过程」，思考字数也计入输出 Token"
-note = "夜间低谷时段曾推 2.5~5 折错峰价，充分利用闲置机房算力"
+label = "deepseek-v4-pro 官方 API（V4-Pro）"
+price = "输入 ¥4.5~9 · 输出 ¥13.5~27 / 百万Token"
+spec = "旗舰深度推理与复杂 Agent 任务 · 缓存命中 ¥0.15~0.30/百万输入"
+note = "空闲时段享高峰价 5 折；复杂长推理输出 Token 多，总账单需看输出长度"
 
 [[variants.cost_parts]]
 label = "算力卡折旧与集群租赁"
@@ -81,42 +85,42 @@ label = "算法研发与预训练沉没摊销"
 pct_label = "约 20%~25%"
 pct_num = 22
 color = "#7c3aed"
-note = "顶尖研究员团队 + 每次大版本预训练消耗的数百万美元级算力"
+note = "顶尖研究员团队 + 每次大版本预训练消耗的数百万至千万美元级算力"
 
 [[variants.cost_parts]]
 label = "工程运维、合规风控与毛利"
 pct_label = "约 10%~20%"
 pct_num = 15
 color = "#16a34a"
-note = "极简团队与低营销费用，使得低价下在理论高利用率时仍可保有正毛利"
+note = "极简团队与低营销费用，叠加峰谷定价平抑算力潮汐"
 
 [[variants.price_history]]
 date = "2024-05"
-label = "DeepSeek-V2 发布"
+label = "DeepSeek-V2 破冰"
 price_val = 2.0
 price_display = "¥2 / 百万输出"
 note = "MLA + MoE 架构引爆国内大模型价格战，首次把百万 Token 打到元级"
 
 [[variants.price_history]]
-date = "2024-12"
-label = "DeepSeek-V3 上线"
-price_val = 8.0
-price_display = "¥8 / 百万输出"
-note = "671B 参数（每次激活 37B），FP8 低精度训练把预训练成本压到数百万美元量级"
-
-[[variants.price_history]]
 date = "2025-01"
-label = "DeepSeek-R1 推理模型"
+label = "DeepSeek-R1 推理爆发"
 price_val = 16.0
 price_display = "¥16 / 百万输出"
-note = "推理能力对齐海外第一梯队，但 API 定价仅约同期海外头部推理模型的 1/20~1/30"
+note = "开源推理能力对齐海外第一梯队，定价仅为同期海外头部模型零头"
 
 [[variants.price_history]]
-date = "2025-02"
-label = "夜间错峰折扣推出"
-price_val = 4.0
-price_display = "低至 ¥4 / 百万输出"
-note = "凌晨闲时 API 低至 2.5 折，揭示出 AI 机房「白天堵车、半夜空转」的真实成本结构"
+date = "2026-05"
+label = "DeepSeek-V4-Pro 降价"
+price_val = 9.0
+price_display = "输入 ¥3 / 百万未命中"
+note = "新一代 V4 架构上线并大幅下调前缀缓存与常规调用单价"
+
+[[variants.price_history]]
+date = "2026-08"
+label = "V4 高峰/闲时重构调价"
+price_val = 27.0
+price_display = "Pro 输出 ¥13.5~27 · Flash ¥4~8"
+note = "Agent 时代推理负载陡增，官方上调 V4-Pro 价格并正式实行工作日高峰翻倍、闲时 5 折机制"
 
 [[variants.supply_chain]]
 id = "ds_price"
@@ -208,39 +212,39 @@ keywords = ["电力", "用电量", "电价", "绿电", "数据中心电力", "�
 id = "openai"
 name = "OpenAI（ChatGPT）"
 short_name = "OpenAI"
-badge = "重算力前沿探索 · 订阅制"
+badge = "重算力前沿探索 · 实时同步 API"
 icon = "🌀"
 accent = "#0f766e"
-price_range = "Plus $20/月 (约¥145) · Pro $200/月"
+price_range = "Go $8 · Plus $20 · Pro $100~$500/月"
 price_min = 0.0
-price_max = 145.0
-typical_price = 145.0
-unit = "元/月 (Plus参考)"
-tagline = "为什么 ChatGPT Plus 要收 20 美元一个月，Pro 甚至卖到 200 美元？"
-summary = "你交的 20 美元月费里，其实只有一小部分是你当月聊天烧掉的推理算力费；真正的大头，是在分摊 OpenAI 每年上百亿美元级的「下一代前沿模型训练集群」、全球数亿免费用户的算力兜底、以及硅谷顶级研究员与数据版权成本。"
-why_this_price = "OpenAI 走的是「最高算力堆砌 + 闭源商业化」路线，重度依赖微软 Azure 云和英伟达最新一代旗舰 GPU（H100/Blackwell），不仅要付极高的英伟达芯片毛利，还要承担多模态（语音/视频 Sora/深度研究）的巨额推理算力消耗，因此面向个人采用 $20 / $200 订阅分级。"
+price_max = 267.0
+typical_price = 135.0
+unit = "元/月 或 百万输出Token"
+tagline = "为什么 ChatGPT 个人订阅已经分层到 $8 / $20 / $100~$500，API 从几毛拉到两三百块？"
+summary = "你交的月费里，其实只有一小部分是你当月聊天烧掉的推理算力费；真正的大头，是在分摊 OpenAI 每年上百亿美元级的「下一代前沿模型训练集群」、全球数亿免费用户的算力兜底、以及硅谷顶级研究员与数据版权成本。"
+why_this_price = "OpenAI 走的是「最高算力堆砌 + 闭源商业化」路线，重度依赖超大规模云集群和英伟达最新一代旗舰 GPU，不仅要付极高的芯片毛利，还要承担深度推理、编程 Agent 与视频多模态的巨额推理算力消耗，因此订阅与 API 档位从平价 Go/Luna 一路拉开到旗舰 Astra/Pro 500。"
 upstream_quote_key = "NVDA"
 upstream_quote_note = "OpenAI 算力核心依赖英伟达最新 GPU 集群，NVDA 股价与产能侧面映射全球算力紧缺度"
-keywords = ["openai", "chatgpt", "gpt-4", "gpt-5", "sora", "微软", "azure", "sam altman", "奥尔特曼"]
+keywords = ["openai", "chatgpt", "gpt-5", "gpt-6", "astra", "sora", "微软", "azure", "sam altman", "奥尔特曼"]
 exclude_keywords = []
 
 [[variants.tiers]]
-label = "ChatGPT Free 免费版"
-price = "$0 / 月"
-spec = "基础对话与有限次数高阶模型体验"
-note = "作为获客入口，免费用户的服务器账单需要靠付费用户与企业 API 补贴"
+label = "ChatGPT 个人订阅（Free / Go / Plus / Pro）"
+price = "$0 / $8 / $20 / $100~$500 / 月"
+spec = "覆盖轻度对话到重度 GPT-6.2 Astra 推理、Codex 编程与多模态（官网标价核验 2026-12-10）"
+note = "Pro 细分为 $100 / $200 / $500 档，直接映射高算力长思考与 Agent 并发的真实集群账单"
 
 [[variants.tiers]]
-label = "ChatGPT Plus 个人会员"
-price = "$20 / 月（约 ¥140~148）"
-spec = "更高频主力模型、图片生成、语音与数据分析"
-note = "已成为全球 AI 消费级订阅的锚定价格带"
+label = "GPT-6.2 Astra / Sol 官方主力 API"
+price = "Sol $2/$10 · Astra $8/$40 / 百万Token"
+spec = "百万上下文主力旗舰 API（实时同步自 OpenRouter 公开模型定价库）"
+note = "按实时离岸汇率折算人民币，页面每次自动同步最新上线型号与价格"
 
 [[variants.tiers]]
-label = "ChatGPT Pro 重度版"
-price = "$200 / 月（约 ¥1,450）"
-spec = "高算力深度思考模式、更高并发与视频生成额度"
-note = "直接反映「深度推理 + 多模态」在英伟达高端集群上的真实高消耗"
+label = "GPT-6 Luna 普惠轻量化 API"
+price = "输入 $0.10 · 输出 $0.50 / 百万Token"
+spec = "主打高并发低延迟的日常轻量任务"
+note = "小模型大幅降价、旗舰重推理维持高价，是海外 AI 厂商普遍的「哑铃型定价」"
 
 [[variants.cost_parts]]
 label = "前沿新模型预训练集群烧钱"
@@ -254,7 +258,7 @@ label = "全球数亿用户日常推理云账单"
 pct_label = "约 25%~35%"
 pct_num = 30
 color = "#2563eb"
-note = "微软 Azure 托管与英伟达 GPU 推理集群，还要覆盖海量免费用户"
+note = "超级云托管与英伟达 GPU 推理集群，还要覆盖海量免费用户"
 
 [[variants.cost_parts]]
 label = "顶尖人才薪酬、安全对齐与数据授权"
@@ -273,40 +277,40 @@ note = "App Store / 信用卡支付抽成、全球 CDN 加速与客户支持"
 [[variants.price_history]]
 date = "2023-03"
 label = "GPT-4 首发 API"
-price_val = 430.0
-price_display = "约 ¥430 / 百万输出 ($60)"
-note = "早期旗舰模型极度昂贵，Plus 会员定锚 $20/月并限流每 3 小时 25 条"
-
-[[variants.price_history]]
-date = "2024-05"
-label = "GPT-4o 多模态降价"
-price_val = 108.0
-price_display = "约 ¥108 / 百万输出 ($15)"
-note = "统一多模态并把旗舰 API 价格腰斩再腰斩"
-
-[[variants.price_history]]
-date = "2024-07"
-label = "GPT-4o mini 普惠档"
-price_val = 4.3
-price_display = "约 ¥4.3 / 百万输出 ($0.6)"
-note = "小参数高性价比模型上线，普通应用成本下降超过 95%"
+price_val = 420.0
+price_display = "$60 / 百万输出"
+note = "早期旗舰模型极度昂贵，Plus 会员定锚 $20/月"
 
 [[variants.price_history]]
 date = "2024-12"
 label = "o1 / Pro $200 订阅推出"
-price_val = 1450.0
-price_display = "Pro ¥1,450/月 ($200)"
+price_val = 200.0
+price_display = "Pro $200/月"
 note = "慢思考推理模式让单次回答消耗数倍至数十倍算力，催生高价 Pro 档位"
+
+[[variants.price_history]]
+date = "2026-01"
+label = "ChatGPT Go $8 全球上线"
+price_val = 8.0
+price_display = "Go $8/月 普惠档"
+note = "向更大众人群推出低于 $10 的入门付费订阅"
+
+[[variants.price_history]]
+date = "2026-12"
+label = "GPT-6.2 系列 & Pro 500"
+price_val = 40.0
+price_display = "Astra $40/百万输出 · Pro 至 $500/月"
+note = "旗舰推理/Agent 算力消耗持续攀升，轻量档与顶级重算力档价差拉大至近百倍"
 
 [[variants.supply_chain]]
 id = "oa_price"
 stage = 0
 stage_label = "① 你看到的定价"
-name = "$20 Plus / $200 Pro 订阅"
-short_name = "$20~$200 订阅"
+name = "Go/Plus/Pro 订阅 & 实时 API"
+short_name = "$8~$500 订阅 & API"
 icon = "💳"
 cost_share = "终端收费层"
-role = "用固定月费平滑轻重度用户差异，同时向企业收分级 API 费用。"
+role = "用多档月费平滑轻重度用户差异，同时向企业收分级 API 费用。"
 key_players = ["OpenAI", "苹果/谷歌应用商店支付通道"]
 upstream_ids = ["oa_train", "oa_cloud"]
 keywords = ["openai", "chatgpt", "订阅", "api"]
@@ -322,7 +326,7 @@ cost_share = "长期最大烧钱黑洞"
 role = "每一代更聪明的模型都要先烧掉数亿到几十亿美元买算力做实验，这部分成本必须摊回产品收费里。"
 key_players = ["OpenAI 研究团队", "全球新闻/图库版权方"]
 upstream_ids = ["oa_cloud"]
-keywords = ["预训练", "大模型", "版权", "gpt-5", "ai研发"]
+keywords = ["预训练", "大模型", "版权", "gpt-6", "ai研发"]
 
 [[variants.supply_chain]]
 id = "oa_cloud"
@@ -347,12 +351,12 @@ name = "英伟达 GPU 芯片与软件税"
 short_name = "英伟达 GPU (NVDA)"
 icon = "🟢"
 cost_share = "单卡数万美元 · 70%+ 高毛利"
-role = "OpenAI 算力高度绑定英伟达 Hopper / Blackwell 平台与 CUDA 生态，单张算力卡就含很高的芯片毛利。"
+role = "OpenAI 算力高度绑定英伟达最新 GPU 平台与 CUDA 生态，单张算力卡就含很高的芯片毛利。"
 key_players = ["NVIDIA 英伟达", "SK海力士 / 美光 (HBM)"]
 upstream_ids = ["oa_fab"]
 link_price_id = "nvda"
 link_chain_id = "nvidia_ai_chain"
-keywords = ["英伟达", "blackwell", "gb200", "h100", "gpu", "cuda"]
+keywords = ["英伟达", "blackwell", "rubin", "gb200", "gpu", "cuda"]
 
 [[variants.supply_chain]]
 id = "oa_fab"
@@ -376,39 +380,39 @@ keywords = ["台积电", "cowos", "asml", "光刻机", "晶圆", "美光"]
 id = "google_gemini"
 name = "Google（Gemini）"
 short_name = "Google Gemini"
-badge = "全栈自研 TPU · 生态打包"
+badge = "全栈自研 TPU · 实时同步 API"
 icon = "✨"
 accent = "#c95628"
-price_range = "免费 · Google One $19.99/月（含2TB网盘）"
+price_range = "AI Plus $4.99 · Pro $19.99 · Ultra $99.99+/月"
 price_min = 0.0
-price_max = 145.0
-typical_price = 140.0
-unit = "元/月 (打包订阅参考)"
-tagline = "同样卖 $19.99/月，Google 为什么还能白送 2TB 云盘和超大免费 API 额度？"
+price_max = 135.0
+typical_price = 100.0
+unit = "元/月 或 百万输出Token"
+tagline = "同样卖 $19.99/月，Google 为什么还能白送 2TB 云盘、推出 $4.99 入门档并把 Gemini 4 API 压到 OpenAI 一半？"
 summary = "Google 的底层硬件链跟 OpenAI 根本不一样！OpenAI 得花高价向英伟达买卡，而 Google 早在十年前就自研了专门跑 AI 的 **TPU 芯片**（联合博通设计 + 台积电直接代工），省掉了中间巨额 GPU 芯片溢价，再用自有数据中心和搜索/安卓/网盘生态把成本摊薄。"
-why_this_price = "「自研芯片 + 自建机房 + 全家桶捆绑」让 Google 拥有全行业少见的垂直整合成本优势：Flash 系列轻量模型 API 极便宜，个人会员把 Gemini 和 2TB 云盘、Gmail/Docs 绑在一起卖 $19.99/月，靠生态留存赚钱。"
+why_this_price = "「自研 TPU 芯片 + 自建机房 + 全家桶捆绑」让 Google 拥有全行业少见的垂直整合成本优势：Gemini 4 系列旗舰 API 定价普遍低于同级闭源竞品，个人会员同时覆盖 $4.99 Plus / $19.99 Pro（含 2TB 云盘）/ $99.99+ Ultra 梯度。"
 upstream_quote_key = "AVGO"
 upstream_quote_note = "Google 自研 TPU 芯片核心定制协作伙伴为博通 (AVGO)，台积电 (TSM) 代工——完全不同于英伟达路线"
 keywords = ["google", "谷歌", "gemini", "tpu", "alphabet", "博通", "broadcom", "asic"]
 exclude_keywords = []
 
 [[variants.tiers]]
-label = "Gemini 免费版 & AI Studio"
-price = "$0 / 月"
-spec = "主力模型免费体验，开发者控制台提供高额度免费调试"
-note = "借助自研 TPU 边际成本优势，免费额度在海外巨头里最慷慨"
+label = "Google AI 个人订阅（Free / Plus / Pro / Ultra）"
+price = "$0 / $4.99 / $19.99 / $99.99+ / 月"
+spec = "Pro 档含高级 Gemini 4 系列模型 + 2TB 谷歌云盘 + Workspace 内嵌 AI（官网标价核验 2026-12-10）"
+note = "如果本来就需要 2TB 云盘，等于把 AI 订阅折算得更便宜"
 
 [[variants.tiers]]
-label = "Google One AI Premium"
-price = "$19.99 / 月（约 ¥144）"
-spec = "高级 Gemini 模型 + 2TB 谷歌云盘 + Gmail/Docs 内嵌 AI"
-note = "如果本来就需要云盘，等于把 AI 订阅折算得更便宜"
+label = "Gemini 4 Carbon / Neon 旗舰 API"
+price = "Neon $3/$15 · Carbon $4/$20 / 百万Token"
+spec = "1M 上下文主力旗舰模型（实时同步自 OpenRouter 公开模型定价库）"
+note = "依托自研 TPU 集群，旗舰输出单价约为同级纯 GPU 竞品的一半左右"
 
 [[variants.tiers]]
-label = "Gemini Flash / Pro API"
-price = "Flash 低至约 ¥1~3 / 百万输出 · Pro 约 ¥70+"
-spec = "超长百万字上下文窗口，Flash 档主打极低单价"
-note = "自研 TPU 在长文本和高并发批处理上有天然成本优势"
+label = "Gemini 4 Hydrogen / Flash Lite 普惠 API"
+price = "Flash Lite $0.25/$1.50 · Hydrogen $1.50/$7.50 / 百万Token"
+spec = "超长上下文与高并发轻量批处理主力"
+note = "Google AI Studio 另向个人开发者提供免费调试额度"
 
 [[variants.cost_parts]]
 label = "自研 TPU 定制流片与机房折旧"
@@ -441,23 +445,23 @@ note = "通过 Google Cloud 企业云和搜索广告间接回收 AI 投入"
 [[variants.price_history]]
 date = "2024-02"
 label = "Gemini 1.5 Pro 百万上下文"
-price_val = 75.0
-price_display = "约 ¥75 / 百万输出 ($10.5)"
+price_val = 10.5
+price_display = "$10.5 / 百万输出"
 note = "率先开放百万 Token 超长上下文窗口"
 
 [[variants.price_history]]
-date = "2024-05"
-label = "Gemini 1.5 Flash 推出"
-price_val = 2.2
-price_display = "约 ¥2.2 / 百万输出 ($0.3)"
-note = "面向普通应用的轻量高效档位大幅降价"
+date = "2025-05"
+label = "Gemini 2.5 Pro & AI Pro/Ultra"
+price_val = 10.0
+price_display = "$10 / 百万输出 · Pro $19.99/月"
+note = "推出 Google AI Pro/Ultra 个人订阅梯度与更强原生多模态"
 
 [[variants.price_history]]
-date = "2025-02"
-label = "Gemini 2.0 Flash 全面上线"
-price_val = 2.9
-price_display = "约 ¥2.9 / 百万输出 ($0.4)"
-note = "新一代多模态更快更强，同时保持极低 API 价格"
+date = "2026-12"
+label = "Gemini 4 系列全面上线"
+price_val = 15.0
+price_display = "Neon $15 · Carbon $20 / 百万输出"
+note = "新一代 Gemini 4 家族（Hydrogen/Neon/Carbon）叠加自研 TPU 成本护城河"
 
 [[variants.supply_chain]]
 id = "gg_price"
