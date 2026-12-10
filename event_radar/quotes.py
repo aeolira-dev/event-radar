@@ -18,12 +18,17 @@ Resilience guarantees:
 from __future__ import annotations
 
 import json
+import re
+import time
 import urllib.parse
 import urllib.request
+from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from event_radar.config import SectorMap
+from event_radar.config import SectorMap, load_toml, project_root
 from event_radar.models import now_utc8_iso
 from event_radar.storage import JsonlArchiveStore
 
@@ -53,7 +58,7 @@ _SINA_CORE_SPECS: list[tuple[str, str, str, str, str]] = [
     ("NEV", "新能源 ETF", "sh516160", "ashare", "元"),
     ("CPI", "消费 ETF", "sz159928", "ashare", "元"),
     ("CHEM_IDX", "化工 ETF", "sz159870", "ashare", "元"),
-    # ---- China Domestic Futures (Energy / Chemicals / Metals / Shipping) ----
+    # ---- China Domestic Futures (Energy / Chemicals / Metals / Shipping / Building Materials) ----
     ("SC_CRUDE", "上海 SC 原油连续", "nf_SC0", "nf", "元/桶"),
     ("PP_FUT", "聚丙烯 PP 连续", "nf_PP0", "nf", "元/吨"),
     ("PE_FUT", "塑料 PE 连续", "nf_L0", "nf", "元/吨"),
@@ -68,6 +73,8 @@ _SINA_CORE_SPECS: list[tuple[str, str, str, str, str]] = [
     ("SH_AL", "沪铝连续", "nf_AL0", "nf", "元/吨"),
     ("LC_FUT", "碳酸锂连续", "nf_LC0", "nf", "元/吨"),
     ("SI_FUT", "工业硅连续", "nf_SI0", "nf", "元/吨"),
+    ("GLASS_FUT", "玻璃连续", "nf_FG0", "nf", "元/吨"),
+    ("SODA_FUT", "纯碱连续", "nf_SA0", "nf", "元/吨"),
     # ---- Global Tech & NVIDIA AI Compute Chain Benchmarks ----
     ("NVDA", "NVIDIA (NVDA)", "gb_nvda", "gb", "美元"),
     ("TSM", "台积电 (TSM)", "gb_tsm", "gb", "美元"),
@@ -489,3 +496,438 @@ def load_macro_quotes_snapshot(store: JsonlArchiveStore) -> dict[str, dict[str, 
         return {}
     raw = data.get("quotes")
     return raw if isinstance(raw, dict) else {}
+
+
+# ============================================================================
+# Historical Daily OHLC Engine (Zero-API-Key, Pure-Stdlib -> views/price_history.json)
+# ============================================================================
+
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_SINA_US_INDEX_MAP = {
+    "gb_ixic": ".ixic",
+    "gb_inx": ".inx",
+    "gb_sox": ".sox",
+}
+_YAHOO_HISTORY_SPECS: dict[str, str] = {
+    "US10Y": "^TNX",
+    "VIX": "^VIX",
+}
+
+
+def _round_price(val: float) -> float:
+    decimals = 4 if val < 10 else (2 if val < 10000 else 1)
+    return round(val, decimals)
+
+
+def _normalize_ohlc_bars(
+    raw_bars: list[dict[str, Any]],
+    max_days: int = 180,
+) -> list[dict[str, Any]]:
+    """Validate, deduplicate by date, enforce OHLC invariants, and sort ascending."""
+    by_date: dict[str, dict[str, Any]] = {}
+    for row in raw_bars:
+        if not isinstance(row, dict):
+            continue
+        d_raw = str(row.get("d") or "").strip()[:10]
+        if not _ISO_DATE_RE.match(d_raw):
+            continue
+        c = _to_float(row.get("c"))
+        if c is None or c <= 0:
+            continue
+        o = _to_float(row.get("o"))
+        h = _to_float(row.get("h"))
+        lo = _to_float(row.get("l"))
+        o_val = o if (o is not None and o > 0) else c
+        h_val = h if (h is not None and h > 0) else max(o_val, c)
+        l_val = lo if (lo is not None and lo > 0) else min(o_val, c)
+        high = max(o_val, h_val, l_val, c)
+        low = min(o_val, h_val, l_val, c)
+        by_date[d_raw] = {
+            "d": d_raw,
+            "o": _round_price(o_val),
+            "h": _round_price(high),
+            "l": _round_price(low),
+            "c": _round_price(c),
+        }
+    ordered = [by_date[k] for k in sorted(by_date.keys())]
+    return ordered[-max_days:] if max_days > 0 else ordered
+
+
+def _extract_json_array(raw_text: str) -> list[dict[str, Any]]:
+    start = raw_text.find("[")
+    end = raw_text.rfind("]")
+    if start < 0 or end <= start:
+        return []
+    try:
+        parsed = json.loads(raw_text[start : end + 1])
+    except Exception:
+        return []
+    return parsed if isinstance(parsed, list) else []
+
+
+def parse_sina_global_futures_kline(raw_text: str, max_days: int = 180) -> list[dict[str, Any]]:
+    """Parse Sina `GlobalFuturesService.getGlobalFuturesDailyKLine` JSONP payload."""
+    rows = _extract_json_array(raw_text)
+    bars = [
+        {
+            "d": r.get("date"),
+            "o": r.get("open"),
+            "h": r.get("high"),
+            "l": r.get("low"),
+            "c": r.get("close"),
+        }
+        for r in rows
+        if isinstance(r, dict)
+    ]
+    return _normalize_ohlc_bars(bars, max_days=max_days)
+
+
+def parse_sina_inner_futures_kline(raw_text: str, max_days: int = 180) -> list[dict[str, Any]]:
+    """Parse Sina `InnerFuturesNewService.getDailyKLine` JSONP payload."""
+    rows = _extract_json_array(raw_text)
+    bars = [
+        {
+            "d": r.get("d"),
+            "o": r.get("o"),
+            "h": r.get("h"),
+            "l": r.get("l"),
+            "c": r.get("c"),
+        }
+        for r in rows
+        if isinstance(r, dict)
+    ]
+    return _normalize_ohlc_bars(bars, max_days=max_days)
+
+
+def parse_sina_us_kline(raw_text: str, max_days: int = 180) -> list[dict[str, Any]]:
+    """Parse Sina `US_MinKService.getDailyK` JSONP payload."""
+    rows = _extract_json_array(raw_text)
+    bars = [
+        {
+            "d": r.get("d"),
+            "o": r.get("o"),
+            "h": r.get("h"),
+            "l": r.get("l"),
+            "c": r.get("c"),
+        }
+        for r in rows
+        if isinstance(r, dict)
+    ]
+    return _normalize_ohlc_bars(bars, max_days=max_days)
+
+
+def parse_sina_fx_kline(raw_text: str, max_days: int = 180) -> list[dict[str, Any]]:
+    """Parse Sina `NewForexService.getDayKLine` payload (`date,open,low,high,close|...`)."""
+    m = re.search(r'"([^"]+)"', raw_text)
+    if not m:
+        return []
+    bars: list[dict[str, Any]] = []
+    for chunk in m.group(1).split("|"):
+        parts = [p.strip() for p in chunk.split(",") if p.strip()]
+        if len(parts) < 5:
+            continue
+        # Sina Forex K-line column order is: date, open, low, high, close
+        bars.append(
+            {
+                "d": parts[0],
+                "o": parts[1],
+                "l": parts[2],
+                "h": parts[3],
+                "c": parts[4],
+            }
+        )
+    return _normalize_ohlc_bars(bars, max_days=max_days)
+
+
+def parse_sina_cn_kline(raw_text: str, max_days: int = 180) -> list[dict[str, Any]]:
+    """Parse Sina `CN_MarketDataService.getKLineData` JSONP payload."""
+    rows = _extract_json_array(raw_text)
+    bars = [
+        {
+            "d": r.get("day"),
+            "o": r.get("open"),
+            "h": r.get("high"),
+            "l": r.get("low"),
+            "c": r.get("close"),
+        }
+        for r in rows
+        if isinstance(r, dict)
+    ]
+    return _normalize_ohlc_bars(bars, max_days=max_days)
+
+
+def parse_yahoo_chart_kline(payload: dict[str, Any], max_days: int = 180) -> list[dict[str, Any]]:
+    """Parse Yahoo Finance v8 chart JSON payload into daily OHLC bars."""
+    results = (payload.get("chart") or {}).get("result") or []
+    if not results or not isinstance(results[0], dict):
+        return []
+    res = results[0]
+    timestamps = res.get("timestamp") or []
+    quotes_list = (res.get("indicators") or {}).get("quote") or []
+    if not timestamps or not quotes_list or not isinstance(quotes_list[0], dict):
+        return []
+    q = quotes_list[0]
+    opens = q.get("open") or []
+    highs = q.get("high") or []
+    lows = q.get("low") or []
+    closes = q.get("close") or []
+
+    bars: list[dict[str, Any]] = []
+    for idx, ts in enumerate(timestamps):
+        if not isinstance(ts, (int, float)):
+            continue
+        # Use US/UTC market date (UTC-5 offset aligns US close to its trading calendar date cleanly)
+        d_str = datetime.fromtimestamp(float(ts), tz=UTC).astimezone(
+            datetime.now(UTC).tzinfo
+        )
+        # Shift by -5h so US trading sessions don't spill onto next UTC date
+        d_label = (d_str - timedelta(hours=5)).strftime("%Y-%m-%d")
+        c_val = closes[idx] if idx < len(closes) else None
+        if c_val is None:
+            continue
+        bars.append(
+            {
+                "d": d_label,
+                "o": opens[idx] if idx < len(opens) else c_val,
+                "h": highs[idx] if idx < len(highs) else c_val,
+                "l": lows[idx] if idx < len(lows) else c_val,
+                "c": c_val,
+            }
+        )
+    return _normalize_ohlc_bars(bars, max_days=max_days)
+
+
+def _http_get_text(url: str, timeout_sec: float = 8.0, referer: str = "https://finance.sina.com.cn/") -> str:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 EventRadar/0.4",
+            "Referer": referer,
+            "Accept": "*/*",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
+def _sina_history_spec_map() -> dict[str, tuple[str, str]]:
+    """Derive daily K-line provider + symbol mapping from `_SINA_CORE_SPECS`."""
+    mapping: dict[str, tuple[str, str]] = {}
+    for key, _label, scode, kind, _unit in _SINA_CORE_SPECS:
+        if kind == "hf" and scode.startswith("hf_"):
+            mapping[key] = ("sina_hf", scode[3:])
+        elif kind == "nf" and scode.startswith("nf_"):
+            mapping[key] = ("sina_nf", scode[3:])
+        elif kind == "fx":
+            mapping[key] = ("sina_fx", scode)
+        elif kind == "gb":
+            sym = _SINA_US_INDEX_MAP.get(scode, scode[3:] if scode.startswith("gb_") else scode)
+            mapping[key] = ("sina_us", sym)
+        elif kind == "ashare":
+            mapping[key] = ("sina_cn", scode)
+    return mapping
+
+
+def _default_price_wall_quote_keys() -> list[str]:
+    cfg_path = project_root() / "rules" / "price_wall.toml"
+    if cfg_path.is_file():
+        try:
+            data = load_toml(cfg_path)
+            keys = [
+                str(item.get("quote_key") or "").strip()
+                for item in data.get("items", [])
+                if isinstance(item, dict) and item.get("quote_key")
+            ]
+            if keys:
+                return list(dict.fromkeys(keys))
+        except Exception:
+            pass
+    return list(dict.fromkeys([spec[0] for spec in _SINA_CORE_SPECS] + list(_YAHOO_HISTORY_SPECS.keys())))
+
+
+def _fetch_one_sina_history(
+    key: str,
+    provider: str,
+    symbol: str,
+    days: int,
+    timeout_sec: float,
+) -> tuple[str, list[dict[str, Any]]]:
+    try:
+        if provider == "sina_hf":
+            url = (
+                "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20_k=/"
+                f"GlobalFuturesService.getGlobalFuturesDailyKLine?symbol={urllib.parse.quote(symbol)}"
+            )
+            return key, parse_sina_global_futures_kline(_http_get_text(url, timeout_sec), max_days=days)
+        if provider == "sina_nf":
+            url = (
+                "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20_k=/"
+                f"InnerFuturesNewService.getDailyKLine?symbol={urllib.parse.quote(symbol)}"
+            )
+            return key, parse_sina_inner_futures_kline(_http_get_text(url, timeout_sec), max_days=days)
+        if provider == "sina_us":
+            url = (
+                "https://stock.finance.sina.com.cn/usstock/api/jsonp_v2.php/var%20_k=/"
+                f"US_MinKService.getDailyK?symbol={urllib.parse.quote(symbol)}"
+            )
+            return key, parse_sina_us_kline(_http_get_text(url, timeout_sec), max_days=days)
+        if provider == "sina_fx":
+            url = (
+                "https://vip.stock.finance.sina.com.cn/forex/api/jsonp.php/var%20_k=/"
+                f"NewForexService.getDayKLine?symbol={urllib.parse.quote(symbol)}"
+            )
+            return key, parse_sina_fx_kline(_http_get_text(url, timeout_sec), max_days=days)
+        if provider == "sina_cn":
+            url = (
+                "https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20_k=/"
+                f"CN_MarketDataService.getKLineData?symbol={urllib.parse.quote(symbol)}&scale=240&ma=no&datalen={days}"
+            )
+            return key, parse_sina_cn_kline(_http_get_text(url, timeout_sec), max_days=days)
+    except Exception:
+        return key, []
+    return key, []
+
+
+def fetch_price_history(
+    keys: Iterable[str] | None = None,
+    days: int = 180,
+    timeout_sec: float = 8.0,
+) -> dict[str, list[dict[str, Any]]]:
+    """Fetch up to `days` trading days of daily OHLC history for flagship Price Wall items."""
+    target_keys = list(dict.fromkeys(keys)) if keys is not None else _default_price_wall_quote_keys()
+    sina_specs = _sina_history_spec_map()
+    out: dict[str, list[dict[str, Any]]] = {}
+
+    sina_jobs: list[tuple[str, str, str]] = []
+    yahoo_jobs: list[tuple[str, str]] = []
+    for k in target_keys:
+        if k in sina_specs:
+            prov, sym = sina_specs[k]
+            sina_jobs.append((k, prov, sym))
+        elif k in _YAHOO_HISTORY_SPECS:
+            yahoo_jobs.append((k, _YAHOO_HISTORY_SPECS[k]))
+
+    if sina_jobs:
+        workers = min(8, len(sina_jobs))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [
+                pool.submit(_fetch_one_sina_history, k, prov, sym, days, timeout_sec)
+                for k, prov, sym in sina_jobs
+            ]
+            for fut in futs:
+                try:
+                    k, bars = fut.result()
+                    if bars:
+                        out[k] = bars
+                except Exception:
+                    continue
+
+    # Run gentle sequential Yahoo v8 history requests strictly for US10Y & VIX (prevents 429s)
+    for idx, (k, yf_sym) in enumerate(yahoo_jobs):
+        if idx > 0:
+            time.sleep(0.35)
+        try:
+            encoded = urllib.parse.quote(yf_sym, safe="")
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?range=6mo&interval=1d"
+            raw = _http_get_text(url, timeout_sec=min(timeout_sec, 6.0), referer="https://finance.yahoo.com/")
+            bars = parse_yahoo_chart_kline(json.loads(raw), max_days=days)
+            if bars:
+                out[k] = bars
+        except Exception:
+            continue
+
+    return out
+
+
+def merge_live_quotes_into_history(
+    history_map: dict[str, list[dict[str, Any]]],
+    live_quotes: dict[str, dict[str, Any]],
+    max_days: int = 180,
+) -> dict[str, list[dict[str, Any]]]:
+    """Ensure each item's latest daily OHLC bar reflects its newest live quote snapshot."""
+    merged: dict[str, list[dict[str, Any]]] = {
+        k: list(v) for k, v in history_map.items() if isinstance(v, list)
+    }
+    for k, q in live_quotes.items():
+        if not isinstance(q, dict):
+            continue
+        price = _to_float(q.get("price"))
+        as_of = str(q.get("as_of") or "").strip()[:10]
+        if price is None or price <= 0 or not _ISO_DATE_RE.match(as_of):
+            continue
+        bars = merged.get(k, [])
+        if bars and bars[-1]["d"] == as_of:
+            last = dict(bars[-1])
+            last["c"] = _round_price(price)
+            last["h"] = _round_price(max(float(last["h"]), price))
+            last["l"] = _round_price(min(float(last["l"]), price))
+            bars[-1] = last
+            merged[k] = bars[-max_days:]
+        elif not bars or as_of > bars[-1]["d"]:
+            prev_c = float(bars[-1]["c"]) if bars else price
+            new_bar = {
+                "d": as_of,
+                "o": _round_price(prev_c),
+                "h": _round_price(max(prev_c, price)),
+                "l": _round_price(min(prev_c, price)),
+                "c": _round_price(price),
+            }
+            merged[k] = [*bars, new_bar][-max_days:]
+    return merged
+
+
+def write_price_history_snapshot(
+    store: JsonlArchiveStore,
+    history_map: dict[str, list[dict[str, Any]]],
+    live_quotes: dict[str, dict[str, Any]] | None = None,
+    merge_existing: bool = True,
+    max_days: int = 180,
+) -> Path:
+    """Persist derived daily OHLC history snapshot to `<data-dir>/views/price_history.json`."""
+    combined: dict[str, list[dict[str, Any]]] = {}
+    if merge_existing:
+        for k, bars in load_price_history_snapshot(store).items():
+            combined[k] = list(bars)
+    for k, bars in history_map.items():
+        if not isinstance(bars, list) or not bars:
+            continue
+        prev = combined.get(k, [])
+        combined[k] = _normalize_ohlc_bars([*prev, *bars], max_days=max_days)
+
+    if live_quotes:
+        # Only synchronize live quote tips for items already tracked in history or Price Wall catalog
+        tracked_keys = set(combined.keys()) | set(_default_price_wall_quote_keys())
+        filtered_live = {k: v for k, v in live_quotes.items() if k in tracked_keys}
+        combined = merge_live_quotes_into_history(combined, filtered_live, max_days=max_days)
+
+    payload = {
+        "updated_at": now_utc8_iso(),
+        "count": len(combined),
+        "series": combined,
+    }
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+    store.guard.assert_clean(text, context="price_history_json")
+    out_path = store.data_dir / "views" / "price_history.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(text, encoding="utf-8")
+    return out_path
+
+
+def load_price_history_snapshot(store: JsonlArchiveStore) -> dict[str, list[dict[str, Any]]]:
+    """Load derived daily OHLC history snapshot if present; gracefully returns {} if missing."""
+    path = store.data_dir / "views" / "price_history.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    raw = data.get("series")
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(k): v
+        for k, v in raw.items()
+        if isinstance(v, list)
+    }
+

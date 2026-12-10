@@ -241,9 +241,11 @@ def build_archive_views(
 
     from event_radar.dashboard import build_html_dashboard
     from event_radar.path_tracker import build_path_tracker
+    from event_radar.price_wall import build_price_wall
 
     dashboard_info = build_html_dashboard(store=store, sector_map=smap)
     tracker_info = build_path_tracker(store=store)
+    price_wall_info = build_price_wall(store=store, sector_map=smap)
 
     # 5. Generate master navigation README under views/README.md
     from event_radar.chain_pages import _CATEGORY_ORDER, _CHAIN_DISPLAY_ORDER
@@ -266,7 +268,8 @@ def build_archive_views(
         "> 本目录全部由纯本地规则从不可篡改底稿 `data/l0 + data/l1` 自动派生，**0 大模型调用、随时可重生成**。",
         "> 行业分类采用 **申万 2021 版 31 个一级行业（SW L1）** 标准，重宏观/行业催化、轻个股杂讯。",
         "> 🧭 交互式宏观与行业节点星图（GitHub Pages 首页 `docs/index.html` / 兼容 `docs/tracker.html`）：本地打开 [`views/tracker.html`](tracker.html)。",
-        "> 📊 交互式宏观定调与分行业多空情绪看板（`docs/dashboard.html`）：本地打开 [`views/dashboard.html`](dashboard.html)。",
+        "> 📊 交互式宏观风向与各行业好坏消息冷暖榜（`docs/dashboard.html`）：本地打开 [`views/dashboard.html`](dashboard.html)。",
+        "> 💰 全物品价格海报墙与历史走势/参考区间详情页（`docs/prices.html` & `docs/prices/<id>.html`）：本地打开 [`views/prices.html`](prices.html)。",
         "> 🧬 特定行业产业链深度介绍专题库（如英伟达 AI 算力链、原油化工链、有色黄金链、新能源智驾链）：本地打开 [`views/chains.html`](chains.html) 或访问 `docs/chains.html`。",
         "",
         "## 1. 按特定行业产业链专题浏览（独立深度介绍专页）",
@@ -349,4 +352,5 @@ def build_archive_views(
         "valid_events": valid_total,
         "dashboard": dashboard_info,
         "tracker": tracker_info,
+        "price_wall": price_wall_info,
     }

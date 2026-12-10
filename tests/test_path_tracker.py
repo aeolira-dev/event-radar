@@ -386,10 +386,13 @@ class TestPathTracker(unittest.TestCase):
             # Verify dashboard (docs/dashboard.html) & README link cleanly and NOT retired chain.html
             dash_html = (data_dir / "docs" / "dashboard.html").read_text(encoding="utf-8")
             self.assertIn("./index.html", dash_html)
-            self.assertIn("宏观环境定调", dash_html)
+            self.assertIn("./prices.html", dash_html)
+            self.assertIn("宏观大环境风向", dash_html)
+            self.assertIn("各行业好坏消息冷暖榜", dash_html)
             self.assertNotIn("./chain.html", dash_html)
             readme_txt = (data_dir / "views" / "README.md").read_text(encoding="utf-8")
             self.assertIn("views/tracker.html", readme_txt)
+            self.assertIn("views/prices.html", readme_txt)
             self.assertNotIn("views/chain.html", readme_txt)
 
             # Extract embedded JSON payload and ensure it parses cleanly

@@ -6,13 +6,21 @@ import html
 import re
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from event_radar.config import SectorMap, load_toml, project_root
 from event_radar.models import L0Event, L1Fact, now_utc8_iso, parse_iso_utc8
+from event_radar.provenance import (
+    classify_source_tier,
+    compute_publish_lag_minutes,
+    extract_origin_publisher,
+    is_non_financial_local_incident,
+    source_tier_label,
+    source_tier_rank,
+)
 from event_radar.sessions import (
     build_session_window_spec,
     count_completed_closes,
@@ -88,6 +96,10 @@ class SectorEventContribution:
     superseded_by: str = ""
     entities: list[str] = field(default_factory=list)
     topics: list[str] = field(default_factory=list)
+    source_tier: str = "tier2_wire"
+    source_tier_label: str = "财经专线"
+    origin_publisher: str = ""
+    publish_lag_min: int = 0
 
     @property
     def is_fresh(self) -> bool:
@@ -100,6 +112,10 @@ class SectorEventContribution:
             "summary": self.summary,
             "url": self.url,
             "source": self.source,
+            "source_tier": self.source_tier,
+            "source_tier_label": self.source_tier_label,
+            "origin_publisher": self.origin_publisher,
+            "publish_lag_min": self.publish_lag_min,
             "published_at": self.published_at,
             "captured_at": self.captured_at,
             "event_type": self.event_type,
@@ -328,9 +344,13 @@ def _macro_headline_priority(c: SectorEventContribution) -> tuple[int, float, st
         score *= 0.40
     if has_zh:
         score *= 1.12
+    if c.source_tier == "tier1_official":
+        score *= 1.15
+    elif c.source_tier == "tier3_aggregator":
+        score *= 0.88
     if c.is_fresh:
         score *= 1.15
-    return (1 if c.superseded else 0, -round(score, 2), c.captured_at)
+    return (1 if c.superseded else 0, -round(score, 2), c.published_at)
 
 
 def _build_macro_overview(
@@ -401,10 +421,11 @@ def _build_macro_overview(
                 "regime": preg,
                 "lead_summary": lead.summary if lead else "",
                 "lead_url": lead.url if lead else "",
+                "lead_published_at": lead.published_at if lead else "",
                 "lead_captured_at": lead.captured_at if lead else "",
                 "lead_confirmation": lead.confirmation_level if lead else "",
                 "lead_polarity": lead.fact_polarity if lead else "neutral",
-                "events": [x.to_dict() for x in items[:10]],
+                "events": [x.to_dict() for x in items[:20]],
             }
         )
 
@@ -529,6 +550,7 @@ def _cluster_pairs_cross_source(
     ordered = sorted(
         pairs,
         key=lambda p: (
+            source_tier_rank(p[0].source),
             conf_order.get(p[1].confirmation_level, 9),
             0 if p[1].key_numbers else 1,
             -len(p[1].fact_summary or p[0].title),
@@ -536,7 +558,7 @@ def _cluster_pairs_cross_source(
         ),
     )
 
-    clusters: list[tuple[L0Event, L1Fact, set[str], set[str], set[str], set[str]]] = []
+    clusters: list[list[Any]] = []
     merged_count = 0
 
     for ev, fact in ordered:
@@ -545,9 +567,15 @@ def _cluster_pairs_cross_source(
         pol = _effective_polarity(fact)
         entities_lc = {e.strip().lower() for e in fact.entities if e.strip()}
         nums_lc = {n.strip().lower() for n in fact.key_numbers if n.strip()}
+        ev_pub_dt = parse_iso_utc8(ev.published_at)
+        ev_cap_dt = parse_iso_utc8(ev.captured_at)
 
         matched_idx: int | None = None
-        for idx, (_c_ev, c_fact, c_shingles, c_entities, c_nums, _c_sources) in enumerate(clusters):
+        for idx, cl in enumerate(clusters):
+            c_fact = cl[1]
+            c_shingles = cl[2]
+            c_entities = cl[3]
+            c_nums = cl[4]
             if _effective_polarity(c_fact) != pol:
                 continue
             sim = _jaccard(shingles, c_shingles)
@@ -559,14 +587,20 @@ def _cluster_pairs_cross_source(
                 break
 
         if matched_idx is not None:
-            _c_ev, _c_fact, _c_shingles, _c_entities, _c_nums, c_sources = clusters[matched_idx]
-            # Preserve earliest PIT captured_at on cluster representative so delayed reposts never reset decay
-            c_sources.add(ev.source)
+            cl = clusters[matched_idx]
+            cl[5].add(ev.source)
+            # Preserve earliest origin published_at and earliest PIT captured_at across duplicates
+            if ev_pub_dt < cl[6]:
+                cl[6] = ev_pub_dt
+                cl[0] = replace(cl[0], published_at=ev.published_at)
+            if ev_cap_dt < cl[7]:
+                cl[7] = ev_cap_dt
+                cl[0] = replace(cl[0], captured_at=ev.captured_at)
             merged_count += 1
         else:
-            clusters.append((ev, fact, shingles, entities_lc, nums_lc, {ev.source}))
+            clusters.append([ev, fact, shingles, entities_lc, nums_lc, {ev.source}, ev_pub_dt, ev_cap_dt])
 
-    result = [(ev, fact, max(1, len(sources))) for ev, fact, _, _, _, sources in clusters]
+    result = [(cl[0], cl[1], max(1, len(cl[5]))) for cl in clusters]
     return result, merged_count
 
 
@@ -879,7 +913,11 @@ def compute_market_sentiment(
         n_mul = float(unexp_cfg.get("has_key_numbers_bonus", 1.1)) if fact.key_numbers else 1.0
         corrob_mul = 1.0 + min(corrob_max, corrob_step * max(0, source_count - 1))
 
-        magnitude = base * c_mul * l_mul * sc_mul * u_mul * n_mul * corrob_mul * decay_factor
+        headline = fact.fact_summary.strip() or ev.title
+        local_incident_mul = 0.28 if is_non_financial_local_incident(f"{ev.title} {headline}") else 1.0
+        magnitude = (
+            base * c_mul * l_mul * sc_mul * u_mul * n_mul * corrob_mul * decay_factor * local_incident_mul
+        )
         split_pair = pol_split.get(pol, [0.0, 0.0])
         raw_bull = magnitude * float(split_pair[0]) * bull_bias
         raw_bear = magnitude * float(split_pair[1]) * bear_bias
@@ -888,10 +926,13 @@ def compute_market_sentiment(
         if not sectors:
             continue
 
-        headline = fact.fact_summary.strip() or ev.title
         topics = _match_topic_anchors(f"{headline} {ev.title} {ev.snippet}", rev_anchors)
         cap_iso_utc8 = cap_utc8.replace(microsecond=0).isoformat()
         pub_iso_utc8 = pub_utc8.replace(microsecond=0).isoformat()
+        src_tier = classify_source_tier(ev.source)
+        src_tier_lbl = source_tier_label(ev.source)
+        orig_pub = extract_origin_publisher(ev.source, ev.title)
+        lag_min = compute_publish_lag_minutes(pub_iso_utc8, cap_iso_utc8)
 
         base_contrib = SectorEventContribution(
             event_id=ev.event_id,
@@ -916,6 +957,10 @@ def compute_market_sentiment(
             decay_factor=decay_factor,
             entities=list(fact.entities),
             topics=topics,
+            source_tier=src_tier,
+            source_tier_label=src_tier_lbl,
+            origin_publisher=orig_pub,
+            publish_lag_min=lag_min,
         )
         base_entries.append((base_contrib, sectors))
 
@@ -959,6 +1004,10 @@ def compute_market_sentiment(
                     superseded_by=base_c.superseded_by,
                     entities=list(base_c.entities),
                     topics=list(base_c.topics),
+                    source_tier=base_c.source_tier,
+                    source_tier_label=base_c.source_tier_label,
+                    origin_publisher=base_c.origin_publisher,
+                    publish_lag_min=base_c.publish_lag_min,
                 )
             )
 

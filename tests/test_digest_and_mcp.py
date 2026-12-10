@@ -263,9 +263,15 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertEqual(meta_obj["latest_date"], dates[0])
             self.assertIn("+08:00", meta_obj["generated_at"])
             self.assertNotIn("__EVENT_RADAR_DATA__", html_text)
-            self.assertIn("宏观环境定调", html_text)
-            self.assertIn("申万一级行业", html_text)
+            self.assertIn("宏观大环境风向", html_text)
+            self.assertIn("各行业好坏消息冷暖榜", html_text)
+            self.assertIn("sort-published", html_text)
+            self.assertIn("tier-direct", html_text)
+            self.assertIn("./prices.html", html_text)
             self.assertIn("er_tracker_theme", html_text)
+            # Standalone Price Wall & detail pages generated alongside dashboard & star-map
+            self.assertTrue((data_dir / "docs" / "prices.html").is_file())
+            self.assertTrue((data_dir / "docs" / "prices" / "brent.html").is_file())
             # Homepage docs/index.html is now the star-map
             self.assertIn("node-map", pages_index.read_text(encoding="utf-8"))
             self.assertIn("flt-macro_ind", html_text)

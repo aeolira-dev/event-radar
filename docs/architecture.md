@@ -183,18 +183,22 @@ flowchart LR
   - **同主题政策/宏观反转覆盖**：在同主题锚点（如美关税贸易、美联储利率、芯片出口管制、国内货币财政、地缘冲突能源、加密监管 ETF）或同实体叙事内，若后续出现极性反转或含辟谣/豁免/暂缓/澄清信号且权威度不低于旧消息（传闻绝不覆盖官宣），自动将旧事件折减（权威覆盖 `0.10` / 同级口径分歧 `0.50`）并标记 `superseded`。
 - **零大模型派生视图与实时 HTML 面板**：`event-radar build-views` 纯本地读 `data/l0 + data/l1`（**0 次大模型 API 调用**），在数据仓派生：
   - Markdown 分类导航：`views/README.md`、`views/daily/YYYY/YYYY-MM-DD.md`（含分行业多空催化表）、`views/by_sector/<申万一级行业>.md`、`views/by_type/<类型>.md`（自动清理旧自定义行业残留及已下线的历史视图文件）；
-  - 零外部 CDN 依赖的单文件交互式情绪看板：`views/dashboard.html` 与 GitHub Pages 页面 `docs/dashboard.html`（配套轻量 `docs/meta.json` 与 `docs/.nojekyll`），采用与星图完全统一的暖纸/暖炭编辑风设计系统，顶置「宏观环境定调 × 全球市场脉搏」（六大宏观定调支柱 + 8 路全球宏观实时行情 + 宏观×行业综合研判文案），再下钻 31 个申万一级行业双向柱状图与明细拆解；提供实时跳动北京时间（UTC+8）、4 个交易对齐窗口、可折叠 7×24 采集推送时间表与 180 秒无闪烁智能自动刷新；绝不改动 `data/` 不可篡改底稿；
+  - 零外部 CDN 依赖的单文件交互式情绪看板：`views/dashboard.html` 与 GitHub Pages 页面 `docs/dashboard.html`（配套轻量 `docs/meta.json` 与 `docs/.nojekyll`），采用与星图完全统一的暖纸/暖炭编辑风设计系统，顶置「宏观大环境风向 × 全球核心行情」（六大宏观板块 + 8 路可点击直达价格详情的全球实时行情），再下钻通俗易懂的「各行业好坏消息冷暖榜」（31 个主要行业均附括号通俗说明）与默认按源头发布时间倒序的新闻明细流（支持一键切换 `按发布时间` / `按捕获时间` / `按影响权重` 与 `全部信源` / `一手+专线`，并显式标注信源层级与 `发布→捕获` 延迟分钟数）；提供实时跳动北京时间（UTC+8）、4 个交易对齐窗口、可折叠 7×24 采集推送时间表与 180 秒无闪烁智能自动刷新；绝不改动 `data/` 不可篡改底稿；
 - **Telegram 双形态高清简报**：
   - 存在可选 `Pillow` 环境时（如 Actions 简报任务），`event_radar/chart_card.py` 在**纯内存中渲染 2x 高清深色双向柱状图卡片 PNG（零落盘、零入 Git）**，由纯标准库 `multipart/form-data` 通过 `sendPhoto` 推送并附 `📊 打开交互情绪面板` 按钮，紧随一条静音（`disable_notification=true`）无代码框精选简报 + 日报/行业按钮；
   - 无 `Pillow` 依赖时自动优雅降级为单条原生 `<blockquote>` 清爽文字卡片简报（≤ 3800 字符），保持核心零强制第三方依赖。
 
-### 3.7 官方政策与大宗商品数据源扩展（`sources/gov_cn.py`）
-- **中外权威政策与能化源扩展**：纯标准库 `GovCnPolicyAdapter`（直连中国政府网官方 `ZUIXINZHENGCE.json` 与经济要闻 JSON），并覆盖美联储（含官方声明首段内存轻量摘取 `enrich_stub_snippet` 且跨月重复标题不再被去重误杀）、欧洲央行（ECB）、日本央行（BOJ）、美国能源信息署（EIA）、东方财富全球宏观/商品专线、华尔街见闻大宗商品专线及中文政策/能化定向聚合，直接服务申万 `石油石化`、`基础化工`、`煤炭`、`有色金属` 及 `宏观与全市场` 研究。
+### 3.7 官方政策、一手财经直连与信源分层治理（`sources/gov_cn.py`、`sources/rss.py`、`provenance.py`）
+- **中外权威政策与一手直连扩展**：纯标准库 `GovCnPolicyAdapter`（直连中国政府网官方 `ZUIXINZHENGCE.json` 与经济要闻 JSON），并覆盖美联储（`<div id="article">` 精准正文摘句 `enrich_stub_snippet` 且跨月重复标题不再被去重误杀）、欧洲央行（ECB）、日本央行（BOJ）、英国央行（BoE）、国际清算银行（BIS）、美国能源信息署（EIA）、WSJ Markets、FT Markets、Bloomberg、CNBC、东方财富与华尔街见闻 7×24 专线；同时对 Google News 等第三方聚合源配置 `max_age_hours` 强制时效截断，显著减少陈旧二手转载延迟。
+- **信源三级分类、时差透明与非金融杂讯降权（`event_radar/provenance.py`）**：
+  - 将所有来源确定性分为 `tier1_official`（🏛️ 一手官方）、`tier2_wire`（📡 财经专线）、`tier3_aggregator`（🔗 第三方聚合，并自动提取原文媒体的 `origin_publisher`）；
+  - 跨源聚类去重时严格优先保留 `tier1_official > tier2_wire > tier3_aggregator`，并同时保留最早源头 `published_at` 与最早 PIT `captured_at`；当 `captured_at - published_at >= 30 分钟` 时在 UI 显式显示 `⏱ 延迟 XhYm` 徽章；
+  - 对缺乏任何金融/宏观/大宗锚点的纯地方治安或政务网站故障新闻（`is_non_financial_local_incident`）施加 `0.28×` 降权，杜绝无关事件排在央行决议之前。
 - （注：早期试验性静态 Canvas 全景页面已正式下线移除，产业链追踪能力统一升级并收敛至下方 `3.8` 节的时间线 + 节点星图引擎。）
 
 ### 3.8 宏观全景首页、行业节点星图与特定产业链深度介绍专页引擎（`path_tracker.py`、`chain_pages.py`、`quotes.py`、`rules/macro_map.toml`、`rules/tracker_*.toml`）
 - **首页默认星图 + 两级分类产业链架构（`tracker-bundle-v3` + `chains-catalog-v1` + `chain-subpage-v1`）**：
-  1. **GitHub Pages 首页 · `docs/index.html`（并保留 `docs/tracker.html` 完全兼容别名）**：顶部提供可折叠「⚡ 隔夜与今日核心宏观焦点」导读条（优先置顶央行决议与重磅政策落地），主体默认进入 `🌐 宏观全景`（`rules/macro_map.toml` 16 个宏观枢纽），画布采用通用极细编辑风点阵 + 双层同心参考轨（**零硬编码特定行业背景块**）；宏观边显式标注精准金融关系类型 `relation_type`（如 `外部制约`、`利率定价`、`政策驱动`、`供给冲击`、`资金联动`、`估值映射`），右侧抽屉按视图类型精准展示「外部制约/驱动输入」与「传导影响/映射领域」，绝不将跨国宏观约束误称为“上下游”；
+  1. **GitHub Pages 首页 · `docs/index.html`（并保留 `docs/tracker.html` 完全兼容别名）**：顶部提供可折叠「⚡ 隔夜与今日核心宏观焦点」导读条（优先置顶央行决议与重磅政策落地），主体默认进入 `🌐 宏观全景`（`rules/macro_map.toml` 16 个宏观枢纽），画布采用通用极细编辑风点阵 + 双层同心参考轨（**零硬编码特定行业背景块**）；宏观边显式标注精准金融关系类型 `relation_type`（如 `外部制约`、`利率定价`、`政策驱动`、`供给冲击`、`资金联动`、`估值映射`），右侧抽屉按视图类型精准展示「外部制约/驱动输入」与「传导影响/映射领域」，绝不将跨国宏观约束误称为“上下游”；底部流水默认按源头 `published_at` 倒序并支持切换排序与信源层级过滤；
   2. **可扩展两级底部 Dock（`宏观全景` | `行业版图` | `产业链图谱 ▾`）**：彻底告别平铺按钮，所有细分产业链在底部弹出层中按行业大类（`💻 科技与 AI 算力`、`🛢️ 能源与大宗周期`、`⚡ 新能源与高端制造`）分组折叠并支持大类筛选与关键词检索，选中某链后 Dock 自动以面包屑展示（如 `💻 科技与 AI 算力 › 🟢 英伟达 AI 算力链 ▾` + `📖 百科专页 ↗`），支持无限扩展至数十条产业链；
   3. **切换视图 · `🏭 行业版图`（31 个一级行业 · 与情绪看板 1:1 同步）**：以 `宏观与全市场` 为中心向全市场 31 个一级行业辐射，实时挂载 31 个基准行业 ETF 行情，直接复用 `event_radar/sentiment.py` 的行业解析与 `compute_market_sentiment(..., window="rolling")` 情绪快照，同时每个关联行业节点一键直达对应特定产业链深度介绍专页；
   4. **特定行业产业链专题库与独立深度介绍子页面（`views/chains.html` & `docs/chains.html` + `views/chains/<chain_id>.html` & `docs/chains/<chain_id>.html`）**：按行业大类自动组织全部声明式 `rules/tracker_*.toml`：
@@ -204,18 +208,27 @@ flowchart LR
      - `🥇 黄金与有色金属资源链`（`rules/tracker_metals_gold.toml`）；
      - `🔋 新能源与智能汽车链`（`rules/tracker_new_energy_ev.toml`）。
      每条专页包含：同大类子链切换面包屑、产业链简介与价值链路流向、全链实时行情条、核心卡脖子瓶颈与四大跟踪驱动卡、交互式 PIT 传导星图、分阶段上中下游百科手册（定位、壁垒、价值量、全球/国内代表环节与追踪指标，纯客观百科非荐股）、汇总大表与催化流水；
-  5. **全站统一顶栏与双向联动**：`docs/index.html`（星图首页）、`docs/dashboard.html`（宏观定调×情绪看板）、`docs/chains.html`（产业链专题库）及全部子页共用同一套暖纸/暖炭主题（`er_tracker_theme`）与导航栏，`views/README.md` 同步维护 Markdown 产业链目录表。
+  5. **全站统一顶栏与双向联动**：`docs/index.html`（星图首页）、`docs/dashboard.html`（宏观风向×行业冷暖榜）、`docs/prices.html`（全物品价格墙）、`docs/chains.html`（产业链专题库）及全部子页共用同一套暖纸/暖炭主题（`er_tracker_theme`）与导航栏，`views/README.md` 同步维护 Markdown 目录表。
 - **与情绪看板共享同一套确定性打分标准（`rules/sentiment_v1.toml`）与知识诚实约束**：
   - 节点圆点与胶囊展示由 `rules/sentiment_v1.toml` 统一参数确定的归一化 **影响权重（`0..99`，附 `+`/`-`/`±` 方向符号）**，宏观官宣政策不受个股级 `theme_only=0.40` 惩罚，**绝不使用大模型输出主观涨跌预测分**；
   - 节点连线仅在悬停/选中时展示真实的**客观机制标签与关系类型**，**严禁在边上硬编码虚构的“几天传导”静态猜测数字**；
-  - **多源零依赖全景行情引擎（`event_radar/quotes.py`）**：纯标准库 `urllib` 组合 **Sina Finance 批量接口**（单次抓取全球大宗期货、国内能化/金属/航运期货连续合约、外汇汇率、美股科技链风向标及全部 31 个申万行业 ETF）+ **Yahoo Finance v8**（10Y 美债收益率 `^TNX`、VIX 及全球指数备份）+ **Eastmoney 最终兜底**，写入派生 `views/quotes.json` 并采用**合并保活策略**（绝不触碰不可篡改 `data/l0|l1|l2`），任意接口异常静默降级；无实时行情时自动依次回退至有效新闻 `price_hints` 与 L0 快讯现货参考价。
+  - **多源零依赖全景实时 + 历史行情引擎（`event_radar/quotes.py`）**：纯标准库 `urllib` 组合 **Sina Finance 实时批量接口**（覆盖全球大宗期货、国内能化/金属/建材/航运期货连续合约、外汇汇率、美股科技链风向标及全部 31 个申万行业 ETF）+ **Sina 180 日日线 OHLC 历史 K 线接口**（GlobalFutures / InnerFutures / US_MinK / NewForex / CN_MarketData）+ **Yahoo Finance v8**（`^TNX` 10Y 美债、`^VIX` 及全球备份）+ **Eastmoney 兜底**，分别写入派生 `views/quotes.json` 与 `views/price_history.json` 并采用**合并保活 + 当日实时报价同步写入最新 K 线**策略（绝不触碰不可篡改 `data/l0|l1|l2`），任意接口异常静默降级。
 - **精准匹配 + 重宏观轻个股自动折叠 + 跨源去重 + 严格 PIT 回放**：
-  - 支持短英文词边界保护、`context_keywords + context_required` 上下文消歧与 `exclude_keywords` 排噪；自动识别个股常规杂讯公告（`is_company_routine`）并默认折叠；36 小时窗多源转载自动合并且严格保留最早 PIT `captured_at`；若存在 `data/l2` 则自动挂载 `T+1/T+3/T+5` 脉冲收益。
-- **零 CDN 单文件交互式页面群**：由 `event-radar build-views [--refresh-quotes]` 或 `event-radar build-tracker [--refresh-quotes]` 统一派生 `index.html`（星图首页）、`tracker.html`（兼容别名）、`dashboard.html`（宏观×行业情绪看板）、`chains.html` 及 `chains/<chain_id>.html` 至 `views/` 与 `docs/`。
+  - 支持短英文词边界保护、`context_keywords + context_required` 上下文消歧与 `exclude_keywords` 排噪；自动识别个股常规杂讯公告（`is_company_routine`）并默认折叠；36 小时窗多源转载自动合并且严格保留最早 `published_at` 与最早 PIT `captured_at`；若存在 `data/l2` 则自动挂载 `T+1/T+3/T+5` 脉冲收益。
+- **零 CDN 单文件交互式页面群**：由 `event-radar build-views [--refresh-quotes]` 或 `event-radar build-tracker [--refresh-quotes]` 统一派生 `index.html`（星图首页）、`tracker.html`（兼容别名）、`dashboard.html`（宏观风向×行业冷暖榜）、`prices.html` + `prices/<id>.html`（全物品价格墙与详情页）、`chains.html` + `chains/<chain_id>.html` 至 `views/` 与 `docs/`。
 
 ### 3.9 零成本 Cloudflare Workers 精准定时调度器（`scripts/cf_worker_cron.js` & `workers/cron-dispatcher/wrangler.toml`）
 - **职责定位**：为规避 GitHub Actions 免费仓库原生 `schedule:` 延迟/丢包，提供零第三方依赖的 Cloudflare Workers 定时调度器，以 `*/15 * * * *` Cron Trigger 精准调用代码仓 `POST /repos/{owner}/{repo}/dispatches`（`repository_dispatch`）。
 - **智能时段节拍（`CADENCE_MODE = "smart"`，默认）**：在 Worker 内部按 `UTC+08:00` 判定：每日 `08:25–08:35` 与 `20:25–20:35` 固定触发 `both`（`morning`/`evening` 简报）；工作日 A 股盘中与晚间/美股半价时段每 15 分钟触发 `collect`；工作日 `16:00–17:59` 错峰每小时 1 次；周末每 30 分钟 1 次；可随时通过变量 `CADENCE_MODE = "every15m"` 切换为全天 15 分钟。
 - **零密钥泄漏与安全联调**：`wrangler.toml` 严禁硬编码个人仓库或密钥；Worker 暴露只读 `GET /health`（仅返回布尔配置状态与当前时段判定，绝不回显 `GITHUB_REPO`/`GITHUB_PAT`）及可选鉴权 `POST /trigger`（需设置 `TRIGGER_SECRET` 并使用常量时间比对，支持传 `dry_run: true` 联动 `collect.yml` 的 `client_payload.dry_run` 做静默端到端验证）。
+
+### 3.10 全物品价格墙与单品历史走势详情页（`price_wall.py` & `rules/price_wall.toml`）
+- **声明式全物品目录（`rules/price_wall.toml`）**：覆盖 6 大类 38 个核心物品与市场锚点（`能源与油气航运`、`化工塑胶与建材`、`贵金属与有色金属`、`新能源核心材料`、`宏观利率与汇率`、`AI 算力锚点与全球指数`），每个条目声明交易所/计价单位、定价驱动因子、客观观察框架、关联产业链、上下游相关物品与精准资讯匹配词表；海报墙底部附可折叠「申万 31 行业 ETF 实时参考墙」。
+- **海报墙总览（`views/prices.html` & `docs/prices.html`）**：按大类平铺（并支持按涨跌幅、90 日分位高低、资讯热度重排及搜索），每张海报卡展示实时报价与涨跌幅、60 日内联 SVG 迷你走势图、**客观 90 日参考价格区间仪表条（低/中/高 + 精确分位%）** 以及最新关联资讯预览，点击直达对应详情子页。
+- **单品价格详情子页（`views/prices/<item_id>.html` & `docs/prices/<item_id>.html`）**：
+  - **零 CDN 交互式 SVG 历史价格走势图**：支持 `近30日` / `近90日` / `近180日` 切换、`MA20` 均线开关、区间高低参考线、悬停十字准星（展示每日 OHLC、单日涨跌与当日命中资讯）以及在 K 线对应交易日叠加的资讯事件圆点标记；
+  - **客观价格位置与基本面校验（四卡区）**：30/90/180 日多周期参考区间对比、价格结构×资讯催化客观校验、核心定价驱动因子，以及一键跳转关联产业链百科与上下游相关物品对比卡；
+  - **专属关联资讯流**：默认按源头发布时间倒序，支持切换捕获时间/影响权重、信源层级筛选（一手+专线）及利好/利空极性筛选。严格坚持**零主观价格预测、零荐股**原则。
+
 
 
