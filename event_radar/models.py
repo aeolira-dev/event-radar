@@ -26,6 +26,10 @@ VALID_EVENT_TYPES = frozenset(
         "policy_macro",
         "risk_negative",
         "industry_supply",
+        # Structured-source-only types (deterministic struct-v1 L1; never guessed by LLM)
+        "capital_action",
+        "fund_flow",
+        "expectation_shift",
         "other",
     }
 )

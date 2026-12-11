@@ -21,6 +21,7 @@ from event_radar.models import (
     now_utc8_iso,
     truncate_snippet,
 )
+from event_radar.sources.structured import STRUCT_METADATA_KEY, build_structured_l1
 from event_radar.supply_chain import analyze_supply_chain_context
 
 logger = logging.getLogger(__name__)
@@ -477,6 +478,15 @@ class L1Extractor:
         metadata: dict[str, Any] | None = None,
         origin_market_hint: str | None = None,
     ) -> L1Fact:
+        # Structured numeric sources: deterministic struct-v1 L1, zero LLM spend, exact numbers
+        if metadata and isinstance(metadata.get(STRUCT_METADATA_KEY), dict):
+            return build_structured_l1(
+                event=event,
+                payload=metadata[STRUCT_METADATA_KEY],
+                sector_map=self.fallback.sector_map,
+                schema_version=self.fallback.schema_version,
+            )
+
         # Fast deterministic pre-check first; skip LLM spend on obvious noise
         rule_fact = self.fallback.extract(
             event=event,

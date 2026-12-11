@@ -103,7 +103,11 @@ class BaseSourceAdapter(ABC):
 
 
 def load_source_configs(path: Path | None = None) -> list[SourceConfig]:
-    """Load source registry from config/sources.toml."""
+    """Load source registry from config/sources.toml plus optional config/sources.d/*.toml fragments.
+
+    Fragments are only auto-included for the default registry (or when a sibling ``sources.d/``
+    directory exists next to an explicitly passed file). Duplicate ids: the first definition wins.
+    """
     target = path or (project_root() / "config" / "sources.toml")
     data = load_toml(target)
     defaults = data.get("defaults", {})
@@ -111,13 +115,25 @@ def load_source_configs(path: Path | None = None) -> list[SourceConfig]:
     default_max = int(defaults.get("max_items_per_source", 30))
     default_ua = str(defaults.get("user_agent", "event-radar/0.1"))
 
+    raw_sources: list[dict[str, Any]] = list(data.get("sources", []))
+    fragment_dir = target.parent / "sources.d"
+    if fragment_dir.is_dir():
+        for frag in sorted(fragment_dir.glob("*.toml")):
+            raw_sources.extend(load_toml(frag).get("sources", []))
+
     known_keys = {"id", "type", "enabled", "url", "origin_market", "lang", "timeout_sec", "max_items", "user_agent"}
     configs: list[SourceConfig] = []
-    for raw in data.get("sources", []):
+    seen_ids: set[str] = set()
+    for raw in raw_sources:
+        sid = str(raw["id"])
+        if sid in seen_ids:
+            logger.warning("Duplicate source id %s ignored", sid)
+            continue
+        seen_ids.add(sid)
         extra = {k: v for k, v in raw.items() if k not in known_keys}
         configs.append(
             SourceConfig(
-                id=str(raw["id"]),
+                id=sid,
                 type=str(raw["type"]),
                 enabled=bool(raw.get("enabled", True)),
                 url=str(raw["url"]),
@@ -132,44 +148,62 @@ def load_source_configs(path: Path | None = None) -> list[SourceConfig]:
     return configs
 
 
+# Lazily imported adapter registry: type -> "module:ClassName" (module under event_radar.sources).
+ADAPTER_REGISTRY: dict[str, str] = {
+    "rss": "rss:RssSourceAdapter",
+    "cninfo": "cninfo:CninfoAnnouncementAdapter",
+    "gov_cn_json": "gov_cn:GovCnPolicyAdapter",
+    "html_list": "html_list:HtmlListAdapter",
+    "miit_search": "miit_search:MiitSearchAdapter",
+    "flash_eastmoney": "flash_news:EastmoneyFlashAdapter",
+    "flash_sina": "flash_news:SinaFlashAdapter",
+    "flash_cls": "flash_news:ClsFlashAdapter",
+    "flash_wallstreetcn": "flash_news:WallstreetcnFlashAdapter",
+    "sec_edgar": "sec_edgar:SecEdgarAdapter",
+    "deepseek_search": "deepseek_search:DeepSeekSearchAdapter",
+    "tushare_news": "tushare_news:TushareNewsAdapter",
+}
+
+
+def register_adapter(type_name: str, target: str) -> None:
+    """Register an adapter type as ``module:ClassName`` relative to ``event_radar.sources``."""
+    ADAPTER_REGISTRY[type_name] = target
+
+
 def build_source_adapter(
     config: SourceConfig,
     http_fetch: HttpFetchFn | None = None,
 ) -> BaseSourceAdapter:
-    """Factory mapping source config type to concrete adapter class."""
-    from event_radar.sources.cninfo import CninfoAnnouncementAdapter
-    from event_radar.sources.deepseek_search import DeepSeekSearchAdapter
-    from event_radar.sources.flash_news import (
-        ClsFlashAdapter,
-        EastmoneyFlashAdapter,
-        SinaFlashAdapter,
-        WallstreetcnFlashAdapter,
-    )
-    from event_radar.sources.gov_cn import GovCnPolicyAdapter
-    from event_radar.sources.html_list import HtmlListAdapter
-    from event_radar.sources.miit_search import MiitSearchAdapter
-    from event_radar.sources.rss import RssSourceAdapter
-    from event_radar.sources.sec_edgar import SecEdgarAdapter
-    from event_radar.sources.tushare_news import TushareNewsAdapter
+    """Factory mapping source config type to concrete adapter class (lazy import)."""
+    import importlib
 
-    mapping: dict[str, type[BaseSourceAdapter]] = {
-        "rss": RssSourceAdapter,
-        "cninfo": CninfoAnnouncementAdapter,
-        "gov_cn_json": GovCnPolicyAdapter,
-        "html_list": HtmlListAdapter,
-        "miit_search": MiitSearchAdapter,
-        "flash_eastmoney": EastmoneyFlashAdapter,
-        "flash_sina": SinaFlashAdapter,
-        "flash_cls": ClsFlashAdapter,
-        "flash_wallstreetcn": WallstreetcnFlashAdapter,
-        "sec_edgar": SecEdgarAdapter,
-        "deepseek_search": DeepSeekSearchAdapter,
-        "tushare_news": TushareNewsAdapter,
-    }
-    adapter_cls = mapping.get(config.type)
-    if adapter_cls is None:
+    target = ADAPTER_REGISTRY.get(config.type) or str(config.extra.get("adapter") or "")
+    if not target:
         raise ValueError(f"Unknown source adapter type: {config.type!r}")
+    module_name, _, class_name = target.partition(":")
+    module = importlib.import_module(f"event_radar.sources.{module_name}")
+    adapter_cls: type[BaseSourceAdapter] = getattr(module, class_name)
     return adapter_cls(config=config, http_fetch=http_fetch)
+
+
+def outside_active_window(config: SourceConfig, now_dt: Any = None) -> str:
+    """Return a skip reason if the source declares an active window and we are outside it.
+
+    Supported optional keys (UTC+8): ``active_hours_utc8 = [16, 17, 18]`` and
+    ``active_weekdays = [1, 2, 3, 4, 5]`` (ISO weekday, Monday = 1).
+    """
+    hours = config.extra.get("active_hours_utc8")
+    weekdays = config.extra.get("active_weekdays")
+    if not hours and not weekdays:
+        return ""
+    from event_radar.models import now_utc8
+
+    now_v = now_dt or now_utc8()
+    if weekdays and now_v.isoweekday() not in {int(d) for d in weekdays}:
+        return f"outside active_weekdays (today={now_v.isoweekday()})"
+    if hours and now_v.hour not in {int(h) for h in hours}:
+        return f"outside active_hours_utc8 ({now_v.strftime('%H:%M')})"
+    return ""
 
 
 def collect_all_sources(
@@ -188,6 +222,18 @@ def collect_all_sources(
                     source_type=cfg.type,
                     status="skipped",
                     message="disabled in config",
+                )
+            )
+            continue
+
+        window_reason = outside_active_window(cfg)
+        if window_reason:
+            diagnostics.append(
+                SourceDiagnostics(
+                    source_id=cfg.id,
+                    source_type=cfg.type,
+                    status="skipped",
+                    message=window_reason,
                 )
             )
             continue
