@@ -355,26 +355,17 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         <span>Event Radar · 全球宏观与双市场投研终端</span>
       </div>
       <div class="grp">
-        <a class="nav-btn primary" href="./index.html" title="首页：时间锚 + 全球宏观条 + A股/美股左右分栏总览">🧭 双市场总览</a>
+        <a class="nav-btn primary" href="./index.html" title="首页：全球宏观条 + A股/美股左右分栏总览">🧭 双市场总览</a>
         <a class="nav-btn" href="./tracker.html" title="深度研究：世界宏观全景星图 & 可扩展宏观专题子图">🌍 世界宏观星图</a>
-        <a class="nav-btn" href="./chains.html" title="深度研究：跨市场产业链图谱与百科手册库">🧬 深度产业链库</a>
+        <a class="nav-btn" href="./tracker.html?view=sw_industries" title="公用工具：全行业景气与关联星图">🏭 行业星图</a>
+        <a class="nav-btn" href="./chains.html" title="公用工具：跨市场产业链图谱与百科手册库">🧬 产业链专题</a>
         <button id="theme-toggle" class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色/深色主题">🌙</button>
       </div>
     </div>
 
-    <!-- Step 1: Dual-Timezone & Session Anchor Bar (Time First!) -->
+    <!-- Step 1: Global Snapshot Time & Window Controls -->
     <div class="time-bar">
       <div class="clock-group">
-        <div class="clock-pill">
-          <span>🇨🇳 北京</span>
-          <strong id="clock-cn">--:--:--</strong>
-          <span id="sess-cn" class="sess-tag">--</span>
-        </div>
-        <div class="clock-pill">
-          <span>🇺🇸 美东</span>
-          <strong id="clock-us">--:--:--</strong>
-          <span id="sess-us" class="sess-tag">--</span>
-        </div>
         <div class="clock-pill">
           <span class="muted">📡 数据快照</span>
           <strong id="snap-ts">--</strong>
@@ -417,9 +408,10 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       <section class="market-col cn">
         <div class="col-head">
           <h2 class="col-title">🇨🇳 A 股 &amp; 中资市场</h2>
-          <div class="grp">
-            <a class="nav-btn sm accent" href="./tracker.html?view=macro_topic_cn_policy">🇨🇳 中国宏观专题 ↗</a>
-            <a class="nav-btn sm" href="./tracker.html?view=sw_industries">🏭 31行业星图 ↗</a>
+          <div class="clock-pill">
+            <span>🇨🇳 北京</span>
+            <strong id="clock-cn">--:--:--</strong>
+            <span id="sess-cn" class="sess-tag">--</span>
           </div>
         </div>
 
@@ -440,9 +432,10 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       <section class="market-col us">
         <div class="col-head">
           <h2 class="col-title">🇺🇸 美股 &amp; 全球科技/大宗</h2>
-          <div class="grp">
-            <a class="nav-btn sm blue" href="./tracker.html?view=macro_topic_us_liquidity">🇺🇸 美国宏观专题 ↗</a>
-            <a class="nav-btn sm" href="./chains.html">🧬 跨市场产业链 ↗</a>
+          <div class="clock-pill">
+            <span>🇺🇸 美东</span>
+            <strong id="clock-us">--:--:--</strong>
+            <span id="sess-us" class="sess-tag">--</span>
           </div>
         </div>
 
