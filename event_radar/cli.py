@@ -41,8 +41,6 @@ def _source_llm_priority(source_id: str) -> int:
             "rss:apple",
             "rss:hkex_",
             "rss:bloomberg_",
-            "rss:odaily",
-            "rss:panews",
         )
     ):
         return 2

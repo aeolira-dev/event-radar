@@ -438,13 +438,13 @@ lang = "en"
 timeout_sec = 12
 max_items = 15
 
-# ==================== 6. 币圈 / 加密与全球美元流动性风向标 ====================
+# ==================== 6. 币圈 / 加密（默认停用：本项目不覆盖加密交易，L1 关联 A 股/美股率低；如需启用改 enabled = true）====================
 
 # Odaily 星球日报官方中文 7x24 快讯 RSS（BTC/ETH/ETF流入/稳定币/宏观）
 [[sources]]
 id = "rss:odaily"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://rss.odaily.news/rss/newsflash"
 origin_market = "Global_macro"
 lang = "zh"
@@ -455,7 +455,7 @@ max_items = 25
 [[sources]]
 id = "rss:panews"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://www.panewslab.com/rss.xml?lang=zh&featured=true"
 origin_market = "Global_macro"
 lang = "zh"
@@ -466,7 +466,7 @@ max_items = 20
 [[sources]]
 id = "rss:coindesk"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml"
 origin_market = "Global_macro"
 lang = "en"
@@ -477,7 +477,7 @@ max_items = 20
 [[sources]]
 id = "rss:cointelegraph"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://cointelegraph.com/rss"
 origin_market = "Global_macro"
 lang = "en"
@@ -488,7 +488,7 @@ max_items = 20
 [[sources]]
 id = "rss:theblock"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://www.theblock.co/rss.xml"
 origin_market = "Global_macro"
 lang = "en"
@@ -499,7 +499,7 @@ max_items = 15
 [[sources]]
 id = "rss:decrypt"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://decrypt.co/feed"
 origin_market = "Global_macro"
 lang = "en"

@@ -139,7 +139,7 @@ flowchart LR
 - `collect_all_sources()` 对每个数据源独立 `try/except`，单源超时、403/500、网络受限或格式变化仅记录诊断摘要，绝不阻断其余数据源；
 - **全市场与跨资产源覆盖**：
   - A 股核心：`cninfo`（沪/深/北三市公告 + 内存 PDF 轻量摘句）、`flash_cls`（财联社 v1 官方接口 + 纯本地 `md5(sha1(sorted_query))` 零密钥签名）、`flash_wallstreetcn`（华尔街见闻 A 股/全球 7×24 频道）、`flash_eastmoney`、`flash_sina`；
-  - 全球央行/监管/科技/加密：`rss`（美联储、SEC 声明、港交所、NVIDIA/OpenAI/Google DeepMind/Apple、Bloomberg、CNBC、Google News 定向搜索、Odaily/PANews/CoinDesk/Cointelegraph/The Block/Decrypt）与 `sec_edgar`（美股核心科技与加密龙头 8-K/6-K 官方 Atom，使用符合 SEC 规范的联系邮箱 `User-Agent`）；
+  - 全球央行/监管/科技/加密：`rss`（美联储、SEC 声明、港交所、NVIDIA/OpenAI/Google DeepMind/Apple、Bloomberg、CNBC、Google News 定向搜索；Odaily/PANews/CoinDesk/Cointelegraph/The Block/Decrypt 加密源保留配置但默认 `enabled = false`，本项目不覆盖加密交易）与 `sec_edgar`（美股核心科技与加密龙头 8-K/6-K 官方 Atom，使用符合 SEC 规范的联系邮箱 `User-Agent`）；
   - 定向补盲：`deepseek_search`（支持 `schedule_hours_utc8` 按北京时间关键整点窗口门控触发，窗外自动 `SourceSkippedError` 跳过以严控搜索成本）。
 - **巨潮 PDF 内存轻量摘句**：`cninfo.py` 在可选启用 `fetch_pdf_preview = true` 时，仅在内存中下载小体积公告 PDF 并提取前 1~2 页纯文本关键句（优先 `pypdf`，无该可选包时使用纯标准库流解析并静默降级），抽取客观数字/摘要片段供 L1 使用后立刻丢弃字节流，绝不写磁盘、绝不入 Git。
 
