@@ -1619,6 +1619,32 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .zoom-btn:hover { background: var(--paper); color: var(--text); }
 
     /* Collapsible Overnight & Today Macro Briefing Strip */
+    .tmood-wrap { display: flex; align-items: center; gap: 9px; width: 100%; }
+    .tmood-track {
+      flex: 1; height: 12px; border-radius: 999px; background: var(--paper);
+      border: 1px solid var(--border-strong); display: flex; position: relative; overflow: visible;
+    }
+    .tmood-track::after {
+      content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px;
+      width: 2.5px; margin-left: -1.25px; border-radius: 2px;
+      background: var(--text); box-shadow: 0 0 0 1.5px var(--card);
+      z-index: 3; pointer-events: none;
+    }
+    .tmood-half { width: 50%; height: 100%; display: flex; overflow: hidden; }
+    .tmood-half.left { justify-content: flex-end; border-radius: 999px 0 0 999px; padding-right: 1px; }
+    .tmood-half.right { justify-content: flex-start; border-radius: 0 999px 999px 0; padding-left: 1px; }
+    .tmood-bear { height: 100%; background: var(--bear); border-radius: 999px 0 0 999px; transition: width 0.25s ease, opacity 0.2s ease; }
+    .tmood-bull { height: 100%; background: var(--bull); border-radius: 0 999px 999px 0; transition: width 0.25s ease, opacity 0.2s ease; }
+    .tmood-bear.trailing, .tmood-bull.trailing { opacity: 0.48; }
+    .tmood-badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px;
+      border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      background: var(--paper); color: var(--text-2); border: 1px solid var(--border);
+    }
+    .tmood-badge.bull { background: rgba(21,128,61,0.12); color: var(--bull); border-color: rgba(21,128,61,0.28); }
+    .tmood-badge.bear { background: rgba(194,57,45,0.12); color: var(--bear); border-color: rgba(194,57,45,0.28); }
+    .tmood-badge.warn { background: rgba(180,105,14,0.12); color: var(--warn); border-color: rgba(180,105,14,0.28); }
+
     .brief-card {
       background: var(--card); border: 1px solid var(--border); border-radius: 16px;
       padding: 11px 15px; box-shadow: var(--shadow-sm);
@@ -1980,6 +2006,9 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       </div>
       <div id="brief-grid" class="brief-grid"></div>
     </section>
+
+    <!-- Per-Market Dedicated Macro Mood Bar (Global / CN A-Share / US Market) -->
+    <section class="brief-card" id="view-mood-bar" style="display:none;"></section>
 
     <!-- Universal Editorial Dot-Grid Interactive Node Map -->
     <section class="map-shell" id="map-shell">
@@ -2604,9 +2633,68 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     }
 
+    function renderViewMoodBar() {
+      const box = document.getElementById("view-mood-bar");
+      if (!box) return;
+      const view = curView();
+      const moods = BUNDLE.market_moods || {};
+      const m = moods[view.id];
+      if (!m) {
+        box.style.display = "none";
+        box.innerHTML = "";
+        return;
+      }
+      const bull = Number(m.bull_score || 0);
+      const bear = Number(m.bear_score || 0);
+      const idx = Number(m.sentiment_index || 0);
+      const denom = Math.max(120, bull + bear);
+      const bullPct = Math.min(98, Math.round((bull / denom) * 100));
+      const bearPct = Math.min(98, Math.round((bear / denom) * 100));
+      const diff = bull - bear;
+      const bearTrail = diff >= 12 ? " trailing" : "";
+      const bullTrail = diff <= -12 ? " trailing" : "";
+      const rStr = String(m.regime || "中性观望");
+      const rCls = (rStr.includes("分歧") || rStr.includes("拉锯"))
+        ? "warn"
+        : ((rStr.includes("顺") || rStr.includes("暖") || rStr.includes("多头") || rStr.includes("偏多"))
+          ? "bull"
+          : ((rStr.includes("逆") || rStr.includes("空") || rStr.includes("险") || rStr.includes("压")) ? "bear" : ""));
+      const idxTxt = (idx > 0 ? "+" : "") + idx.toFixed(0);
+      const idxColor = idx > 8 ? "var(--bull)" : (idx < -8 ? "var(--bear)" : "var(--muted)");
+      const switchBtns = [
+        { id: "macro_global", lbl: "🌍 全球宏观" },
+        { id: "macro_topic_cn_policy", lbl: "🇨🇳 A股宏观" },
+        { id: "macro_topic_us_liquidity", lbl: "🇺🇸 美股宏观" },
+        { id: "macro_topic_geopolitics", lbl: "🌐 地缘大宗" },
+      ].map(it => {
+        const act = view.id === it.id;
+        return `<button type="button" class="nav-btn" onclick="switchView('${it.id}')" style="padding:3px 9px;font-size:11.5px;${act ? "background:var(--text);color:var(--bg);border-color:var(--text);" : ""}">${it.lbl}</button>`;
+      }).join("");
+      box.style.display = "flex";
+      box.innerHTML = `
+        <div class="row">
+          <div class="grp" style="gap:7px;">
+            <strong style="font-size:13.5px;">${esc(m.title || "专属宏观情绪条")}</strong>
+            <span class="tmood-badge ${rCls}">${esc(rStr)}</span>
+            <span class="muted" style="font-size:11.5px;">共 ${m.total_count || 0} 条事实（利多 ${m.pos_count || 0} / 利空 ${m.neg_count || 0} · 突发 ${m.unexpected_count || 0}）</span>
+          </div>
+          <div class="grp" style="gap:5px;">${switchBtns}</div>
+        </div>
+        <div class="tmood-wrap" title="空头权重 ${bear.toFixed(1)} vs 多头权重 ${bull.toFixed(1)}（中间竖线为 0 轴，条长按多空占比等比缩放）">
+          <span class="mono" style="font-size:11.5px;color:var(--bear);min-width:42px;font-weight:700;">空 ${bear.toFixed(0)}</span>
+          <div class="tmood-track">
+            <div class="tmood-half left"><div class="tmood-bear${bearTrail}" style="width:${bearPct}%"></div></div>
+            <div class="tmood-half right"><div class="tmood-bull${bullTrail}" style="width:${bullPct}%"></div></div>
+          </div>
+          <span class="mono" style="font-size:11.5px;color:var(--bull);min-width:42px;text-align:right;font-weight:700;">多 ${bull.toFixed(0)}</span>
+          <span class="mono" style="font-size:13px;font-weight:800;min-width:42px;text-align:right;color:${idxColor};">${idxTxt}</span>
+        </div>`;
+    }
+
     function renderGraph() {
       const { view, byNode } = state.comp;
 
+      renderViewMoodBar();
       renderMacroLensBar();
 
       // Render 4 soft editorial zone frames for World Macro & Macro Topics, or concentric field rings for 31-industry view
@@ -3614,6 +3702,93 @@ _TRACKER_HTML_TEMPLATE = r"""<!DOCTYPE html>
 """
 
 
+def _build_tracker_market_moods(store: JsonlArchiveStore) -> dict[str, dict[str, Any]]:
+    """Compute per-market (Global / CN A-share / US) macro mood bars synced 1:1 with index.html."""
+    from event_radar.dual_market import (
+        _aggregate_gauge,
+        _event_card_dict,
+        _is_cn_macro_event,
+        _is_global_macro_event,
+        _is_us_macro_event,
+        _score_single_event,
+    )
+    from event_radar.provenance import (
+        is_non_financial_local_incident,
+        is_non_market_entertainment_noise,
+    )
+    from event_radar.sentiment import load_sentiment_rules
+    from event_radar.sessions import build_session_window_spec, filter_pairs_for_window
+
+    dates = store.list_dates("l0")
+    if not dates:
+        return {}
+    latest_date = sorted(dates)[-1]
+    lookback = sorted(dates)[-7:]
+    l0_by_id: dict[str, L0Event] = {}
+    for d in lookback:
+        for ev in store.iter_l0(d):
+            l0_by_id[ev.event_id] = ev
+    l1_by_id: dict[str, L1Fact] = {}
+    for d in lookback:
+        for fact in store.iter_l1(d):
+            l1_by_id[fact.event_id] = fact
+
+    all_pairs = [(ev, l1_by_id.get(eid)) for eid, ev in l0_by_id.items()]
+    spec = build_session_window_spec(latest_date, "rolling")
+    win_pairs = filter_pairs_for_window(all_pairs, spec)
+
+    rules = load_sentiment_rules()
+    sat_cfg = rules.get("saturation") or {}
+    macro_slope = float(sat_cfg.get("macro_rank_slope", 0.30))
+    index_scale = float(sat_cfg.get("index_scale", 85.0))
+
+    global_items: list[dict[str, Any]] = []
+    cn_items: list[dict[str, Any]] = []
+    us_items: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for ev, fact in win_pairs:
+        if fact is None or fact.is_noise or ev.event_id in seen_ids:
+            continue
+        seen_ids.add(ev.event_id)
+        blob = f"{fact.fact_summary} {ev.title} {ev.snippet}"
+        if is_non_market_entertainment_noise(blob) or is_non_financial_local_incident(blob):
+            continue
+        blob_lower = blob.lower()
+        bull_d, bear_d, sess_el, dec = _score_single_event(ev, fact, rules, spec.as_of_utc8, True)
+        card = _event_card_dict(ev, fact, bull_d, bear_d, sess_el, dec)
+        if _is_global_macro_event(ev, fact, blob_lower):
+            global_items.append(card)
+        if _is_cn_macro_event(ev, fact, blob_lower):
+            cn_items.append(card)
+        if _is_us_macro_event(ev, fact, blob_lower):
+            us_items.append(card)
+
+    def _strip(g: dict[str, Any], title: str) -> dict[str, Any]:
+        return {
+            "title": title,
+            "sentiment_index": g["sentiment_index"],
+            "bull_score": g["bull_score"],
+            "bear_score": g["bear_score"],
+            "net_score": g["net_score"],
+            "regime": g["regime"],
+            "pos_count": g["pos_count"],
+            "neg_count": g["neg_count"],
+            "total_count": g["total_count"],
+            "unexpected_count": g["unexpected_count"],
+        }
+
+    gm = _aggregate_gauge(global_items, macro_slope, index_scale=index_scale * 1.35, is_macro=True)
+    cm = _aggregate_gauge(cn_items, macro_slope * 0.85, index_scale=index_scale * 1.15, is_macro=True)
+    um = _aggregate_gauge(us_items, macro_slope * 0.85, index_scale=index_scale * 1.15, is_macro=True)
+    return {
+        "macro_global": _strip(gm, "🌍 全球宏观总情绪条（跨市场实时冷暖）"),
+        "macro_topic_cn_policy": _strip(cm, "🇨🇳 A 股专属宏观情绪条（中国货币 · 财政 · 信用 · 汇率）"),
+        "macro_topic_us_liquidity": _strip(um, "🇺🇸 美股专属宏观情绪条（美联储 · 美债 · 美元 · 通胀）"),
+        "macro_topic_geopolitics": _strip(gm, "🌐 全球地缘与大宗宏观情绪条（航道 · 关税 · 油气黄金）"),
+        "sw_industries": _strip(cm, "🇨🇳 A 股全市场宏观情绪条（31 申万行业底座）"),
+    }
+
+
 def build_path_tracker(
     store: JsonlArchiveStore,
     rules_path: Path | None = None,
@@ -3784,10 +3959,12 @@ def build_path_tracker(
         *[_slim_view_for_bundle(c, max_non_routine=100, max_routine=15) for c in chains_payload],
     ]
     generated_at = now_utc8_iso()
+    market_moods = _build_tracker_market_moods(store=store)
     bundle = {
         "schema_version": "tracker-bundle-v5",
         "generated_at": generated_at,
         "default_view": "macro_global",
+        "market_moods": market_moods,
         "views": slim_views_payload,
     }
 

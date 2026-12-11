@@ -171,8 +171,8 @@ class TestDualMarketAndMacroTopics(unittest.TestCase):
         elec_row = next(s for s in all_cn_secs if s["sector"] == "电子")
         self.assertTrue(any(c["id"] == "nvidia_ai_chain" for c in elec_row["chains"]))
 
-        # Right column US market has 6 core sectors with auto-wired plugin chains
-        self.assertEqual(len(dm["us_market"]["sectors"]), 6)
+        # Right column US market has 8 core sectors with auto-wired plugin chains
+        self.assertEqual(len(dm["us_market"]["sectors"]), 8)
         us_ai = next(s for s in dm["us_market"]["sectors"] if s["id"] == "us_ai_semi")
         self.assertGreater(us_ai["total_count"], 0)
         self.assertEqual(us_ai["etf_change_1d_pct"], 2.4)

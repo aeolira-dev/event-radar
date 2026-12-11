@@ -173,14 +173,22 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     .mood-bar-wrap { display: flex; align-items: center; gap: 8px; width: 100%; }
     .mood-track {
-      flex: 1; height: 9px; border-radius: 999px; background: var(--paper);
-      border: 1px solid var(--border); overflow: hidden; display: flex; position: relative;
+      flex: 1; height: 12px; border-radius: 999px; background: var(--paper);
+      border: 1px solid var(--border-strong); display: flex; position: relative;
+      overflow: visible;
     }
-    .mood-half { width: 50%; height: 100%; display: flex; }
-    .mood-half.left { justify-content: flex-end; border-right: 1px solid var(--border-strong); }
-    .mood-half.right { justify-content: flex-start; }
-    .mood-fill-bear { height: 100%; background: var(--bear); border-radius: 999px 0 0 999px; transition: width 0.25s ease; }
-    .mood-fill-bull { height: 100%; background: var(--bull); border-radius: 0 999px 999px 0; transition: width 0.25s ease; }
+    .mood-track::after {
+      content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px;
+      width: 2.5px; margin-left: -1.25px; border-radius: 2px;
+      background: var(--text); box-shadow: 0 0 0 1.5px var(--card);
+      z-index: 3; pointer-events: none;
+    }
+    .mood-half { width: 50%; height: 100%; display: flex; overflow: hidden; }
+    .mood-half.left { justify-content: flex-end; border-radius: 999px 0 0 999px; padding-right: 1px; }
+    .mood-half.right { justify-content: flex-start; border-radius: 0 999px 999px 0; padding-left: 1px; }
+    .mood-fill-bear { height: 100%; background: var(--bear); border-radius: 999px 0 0 999px; transition: width 0.25s ease, opacity 0.2s ease; }
+    .mood-fill-bull { height: 100%; background: var(--bull); border-radius: 0 999px 999px 0; transition: width 0.25s ease, opacity 0.2s ease; }
+    .mood-fill-bear.trailing, .mood-fill-bull.trailing { opacity: 0.48; }
     .mood-idx { font-family: var(--mono); font-size: 12.5px; font-weight: 800; min-width: 48px; text-align: right; }
 
     /* Top Full-Width Global Macro Pulse Strip */
@@ -483,6 +491,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       date: (DATA.dates && DATA.dates[0]) || "",
       win: "rolling",
       cnGroup: "all",
+      cnExpanded: false,
       openDrawers: new Set(),
     };
 
@@ -594,19 +603,23 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const bull = Number(gauge.bull_score || 0);
       const bear = Number(gauge.bear_score || 0);
       const idx = Number(gauge.sentiment_index || 0);
-      const peak = Math.max(100, bull, bear);
-      const bullPct = Math.min(100, Math.round((bull / peak) * 100));
-      const bearPct = Math.min(100, Math.round((bear / peak) * 100));
+      const total = bull + bear;
+      const denom = Math.max(120, total);
+      const bullPct = Math.min(98, Math.round((bull / denom) * 100));
+      const bearPct = Math.min(98, Math.round((bear / denom) * 100));
+      const diff = bull - bear;
+      const bearTrail = diff >= 12 ? " trailing" : "";
+      const bullTrail = diff <= -12 ? " trailing" : "";
       const idxTxt = (idx > 0 ? "+" : "") + idx.toFixed(0);
       const idxCls = idx > 8 ? "pos" : (idx < -8 ? "neg" : "muted");
       return `
-        <div class="mood-bar-wrap" title="多头权重 ${bull.toFixed(1)} vs 空头权重 ${bear.toFixed(1)}（纯规则 L1 客观统计）">
-          <span class="mono neg" style="font-size:11px;min-width:34px;">空 ${bear.toFixed(0)}</span>
+        <div class="mood-bar-wrap" title="空头权重 ${bear.toFixed(1)} vs 多头权重 ${bull.toFixed(1)}（中间竖线为 0 轴，条长按多空占比等比缩放）">
+          <span class="mono neg" style="font-size:11px;min-width:38px;">空 ${bear.toFixed(0)}</span>
           <div class="mood-track">
-            <div class="mood-half left"><div class="mood-fill-bear" style="width:${bearPct}%"></div></div>
-            <div class="mood-half right"><div class="mood-fill-bull" style="width:${bullPct}%"></div></div>
+            <div class="mood-half left"><div class="mood-fill-bear${bearTrail}" style="width:${bearPct}%"></div></div>
+            <div class="mood-half right"><div class="mood-fill-bull${bullTrail}" style="width:${bullPct}%"></div></div>
           </div>
-          <span class="mono pos" style="font-size:11px;min-width:34px;text-align:right;">多 ${bull.toFixed(0)}</span>
+          <span class="mono pos" style="font-size:11px;min-width:38px;text-align:right;">多 ${bull.toFixed(0)}</span>
           <span class="mood-idx ${idxCls}">${idxTxt}</span>
         </div>`;
     }
@@ -673,6 +686,11 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     function onCnGroup(gid) {
       STATE.cnGroup = gid;
+      STATE.cnExpanded = false;
+      renderDualColumns();
+    }
+    function toggleCnExpand() {
+      STATE.cnExpanded = !STATE.cnExpanded;
       renderDualColumns();
     }
 
@@ -761,10 +779,13 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       cnSectors.sort((a, b) => Math.abs(b.net_score || 0) - Math.abs(a.net_score || 0) || (b.total_count || 0) - (a.total_count || 0));
 
       const cnListEl = document.getElementById("cn-sector-list");
-      if (!cnSectors.length) {
+      const defaultLimit = 8;
+      const shouldSlice = STATE.cnGroup === "all" && !STATE.cnExpanded && cnSectors.length > defaultLimit;
+      const visibleCn = shouldSlice ? cnSectors.slice(0, defaultLimit) : cnSectors;
+      if (!visibleCn.length) {
         cnListEl.innerHTML = `<div class="empty">当前筛选暂无活跃行业，可勾选「显示静默行业」查看全部 31 个申万行业。</div>`;
       } else {
-        cnListEl.innerHTML = cnSectors.map(s => {
+        const cardsHtml = visibleCn.map(s => {
           const dKey = "cn_sec_" + s.sector;
           const open = STATE.openDrawers.has(dKey);
           const chains = (s.chains || []).map(c =>
@@ -801,6 +822,14 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
                 </div>` : ""}
             </div>`;
         }).join("");
+        const moreBtn = (STATE.cnGroup === "all" && cnSectors.length > defaultLimit)
+          ? `<button type="button" class="nav-btn" style="width:100%;justify-content:center;margin-top:4px;" onclick="toggleCnExpand()">${
+              STATE.cnExpanded
+                ? "收起至前 8 个最活跃申万行业（与右栏美股对称） ▴"
+                : `展开全部 ${cnSectors.length} 个申万行业（还有 ${cnSectors.length - defaultLimit} 个） ▾`
+            }</button>`
+          : "";
+        cnListEl.innerHTML = cardsHtml + moreBtn;
       }
 
       // Right Column: US Macro + Benchmarks + 6 Core US Sectors
