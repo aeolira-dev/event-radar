@@ -1016,7 +1016,7 @@ max_items = 15
 link_pattern = '/goutongjiaoliu/113456/113469/\d+/index'
 author = "中国人民银行"
 max_age_days = 30
-exclude_keywords = ["宪法宣誓", "任职", "任命", "干部"]
+exclude_keywords = ["宪法宣誓", "任职", "任命", "干部", "会见", "宣讲报告会"]
 
 # 国家发改委 · 政策发布·通知（官方一手 HTML）
 [[sources]]
@@ -1077,3 +1077,75 @@ link_pattern = '/content\.shtml'
 author = "证监会"
 max_age_days = 180
 exclude_keywords = ["宪法宣誓", "任职", "任命", "干部"]
+
+# 工信部 · 文件发布（官方一手；列表页为 JS 渲染，直连其公开 JSON 检索接口）
+[[sources]]
+id = "gov_cn:miit"
+type = "miit_search"
+enabled = true
+url = "https://www.miit.gov.cn/search-front-server/api/search/info"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+cateid = 51
+page_size = 20
+author = "工业和信息化部"
+max_age_days = 30
+exclude_keywords = ["任命", "任职", "干部", "宪法宣誓"]
+
+# 国家外汇管理局 · 政策法规（官方一手 HTML）
+[[sources]]
+id = "gov_cn:safe"
+type = "html_list"
+enabled = true
+url = "https://www.safe.gov.cn/safe/zcfg/index.html"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = '/safe/\d{4}/\d{4}/\d+\.html'
+author = "国家外汇管理局"
+max_age_days = 180
+
+# 国家医保局 · 政策文件（集采/医保目录/医疗服务价格，官方一手 HTML）
+[[sources]]
+id = "gov_cn:nhsa"
+type = "html_list"
+enabled = true
+url = "https://www.nhsa.gov.cn/col/col104/index.html"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = '/art/\d{4}/\d{1,2}/\d{1,2}/'
+author = "国家医保局"
+max_age_days = 120
+
+# 科技部 · 规范性文件（官方一手 HTML）
+[[sources]]
+id = "gov_cn:most"
+type = "html_list"
+enabled = true
+url = "https://www.most.gov.cn/xxgk/xinxifenlei/fdzdgknr/fgzc/gfxwj/gfxwj2026/index.html"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = 't\d{8}_'
+author = "科技部"
+max_age_days = 120
+
+# 国家发改委 · 规划与规范性文件（官方一手 HTML；含能源局联合发文）
+[[sources]]
+id = "gov_cn:ndrc_gh"
+type = "html_list"
+enabled = true
+url = "https://www.ndrc.gov.cn/xxgk/zcfb/ghxwj/"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = 't\d{8}_'
+author = "国家发改委"
+max_age_days = 60

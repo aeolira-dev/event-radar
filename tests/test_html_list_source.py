@@ -33,5 +33,17 @@ class HtmlListTests(unittest.TestCase):
         self.assertFalse(any("t20200101" in i.url for i in items))
 
 
+
+class UrlDateTests(unittest.TestCase):
+    def test_url_embedded_dates(self):
+        page = (
+            '<a href="/safe/2026/0929/27935.html" title="外汇领域行刑反向衔接工作指引">x</a>'
+            '<a href="/art/2026/11/14/art_104_1.html" title="国家医保局关于印发药品目录的通知">y</a>'
+        )
+        cfg = SourceConfig(id="gov_cn:u", type="html_list", enabled=True, url="https://a.gov.cn/", extra={"max_age_days": 36500})
+        items = HtmlListAdapter(cfg, http_fetch=lambda *a: page.encode()).fetch()
+        self.assertEqual([i.published_at[:10] for i in items], ["2026-09-29", "2026-11-14"])
+
+
 if __name__ == "__main__":
     unittest.main()

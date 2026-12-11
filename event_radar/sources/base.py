@@ -147,6 +147,7 @@ def build_source_adapter(
     )
     from event_radar.sources.gov_cn import GovCnPolicyAdapter
     from event_radar.sources.html_list import HtmlListAdapter
+    from event_radar.sources.miit_search import MiitSearchAdapter
     from event_radar.sources.rss import RssSourceAdapter
     from event_radar.sources.sec_edgar import SecEdgarAdapter
     from event_radar.sources.tushare_news import TushareNewsAdapter
@@ -156,6 +157,7 @@ def build_source_adapter(
         "cninfo": CninfoAnnouncementAdapter,
         "gov_cn_json": GovCnPolicyAdapter,
         "html_list": HtmlListAdapter,
+        "miit_search": MiitSearchAdapter,
         "flash_eastmoney": EastmoneyFlashAdapter,
         "flash_sina": SinaFlashAdapter,
         "flash_cls": ClsFlashAdapter,

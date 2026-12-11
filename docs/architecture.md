@@ -192,6 +192,7 @@ flowchart LR
 ### 3.7 官方政策、一手财经直连与信源分层治理（`sources/gov_cn.py`、`sources/rss.py`、`provenance.py`）
 - **中外权威政策与一手直连扩展**：纯标准库 `GovCnPolicyAdapter`（直连中国政府网官方 `ZUIXINZHENGCE.json` 与经济要闻 JSON），并覆盖美联储（`<div id="article">` 精准正文摘句 `enrich_stub_snippet` 且跨月重复标题不再被去重误杀）、欧洲央行（ECB）、日本央行（BOJ）、英国央行（BoE）、国际清算银行（BIS）、美国能源信息署（EIA）、WSJ Markets、FT Markets、Bloomberg、CNBC、东方财富与华尔街见闻 7×24 专线；同时对 Google News 等第三方聚合源配置 `max_age_hours` 强制时效截断，显著减少陈旧二手转载延迟。
 - **部委官网 HTML 列表直连（`sources/html_list.py`，`type = "html_list"`）**：对无 RSS/JSON 的官方站（央行、发改委、财政部、商务部、证监会，source id 统一 `gov_cn:*` 归入 `tier1_official`）通用解析列表页 `<a>` 行；可配 `link_pattern`、`include/exclude_keywords`、`max_age_days`。日期严格取自同一行（含 URL 内 `tYYYYMMDD_`），设置 `max_age_days` 时无日期行一律丢弃以守 PIT；单站改版仅该源失败，不影响其余源。
+- **工信部检索接口直连（`sources/miit_search.py`，`type = "miit_search"`）**：工信部文件发布页由 JS 渲染，适配器直连其公开 JSON 检索接口（`search-front-server/api/search/info`，`cateid`/`page_size` 可配），时间戳取 `publishtime` 毫秒转 UTC+8；接口返回 `success=false` 时抛错，由单源隔离机制记录为 error，不影响其余源。`html_list` 另支持从 URL 提取日期（`tYYYYMMDD_`、`/YYYY/M/D/`、`/YYYY/MMDD/`），已接入外汇局、国家医保局、科技部、发改委规划文件栏目。
 - **信源三级分类、时差透明与非金融杂讯降权（`event_radar/provenance.py`）**：
   - 将所有来源确定性分为 `tier1_official`（🏛️ 一手官方）、`tier2_wire`（📡 财经专线）、`tier3_aggregator`（🔗 第三方聚合，并自动提取原文媒体的 `origin_publisher`）；
   - 跨源聚类去重时严格优先保留 `tier1_official > tier2_wire > tier3_aggregator`，并同时保留最早源头 `published_at` 与最早 PIT `captured_at`；当 `captured_at - published_at >= 30 分钟` 时在 UI 显式显示 `⏱ 延迟 XhYm` 徽章；

@@ -15,7 +15,11 @@ _HREF_RE = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.I)
 _TITLE_ATTR_RE = re.compile(r"""title\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.I)
 _TAG_RE = re.compile(r"<[^>]+>")
 _DATE_RE = re.compile(r"(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})")
-_URL_DATE_RE = re.compile(r"t(20\d{2})(\d{2})(\d{2})_")
+_URL_DATE_RES = (
+    re.compile(r"t(20\d{2})(\d{2})(\d{2})_"),  # ndrc / mof / mee style: t20261201_123.html
+    re.compile(r"/(20\d{2})/(\d{1,2})/(\d{1,2})/"),  # nhsa style: /art/2026/11/14/
+    re.compile(r"/(20\d{2})/(\d{2})(\d{2})/"),  # safe style: /safe/2026/0929/
+)
 _BJT = timezone(timedelta(hours=8))
 
 
@@ -71,7 +75,11 @@ class HtmlListAdapter(BaseSourceAdapter):
             if include_kws and not any(k in title for k in include_kws):
                 continue
 
-            dm = _DATE_RE.search(_clean(tail)) or _URL_DATE_RE.search(url)
+            dm = _DATE_RE.search(_clean(tail))
+            for url_re in _URL_DATE_RES:
+                if dm:
+                    break
+                dm = url_re.search(url)
             pub: str | None = None
             if dm:
                 y, mo, d = (int(x) for x in dm.groups())
