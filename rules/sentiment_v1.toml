@@ -109,7 +109,21 @@ negative = [0.0, 1.0]
 mixed = [0.45, 0.45]
 neutral = [0.0, 0.0]
 
-# 12. 申万一级行业校准系数（未显式列出者默认 1.0，可按需针对单行业微调）
+# 12. 政策套话稀释 & 边际递减饱和缩放（防止大量空泛套话或高频快讯把行业/宏观分数无限堆高）
+[boilerplate]
+multi_sector_spray_exponent = 0.72
+routine_policy_multiplier = 0.42
+routine_policy_patterns = [
+  "行动计划", "实施方案", "合作中心.*启动", "创新联合体", "推进会", "座谈会",
+  "交流会", "白皮书", "发展报告", "进出口总值", "直播连线", "地下数据中心"
+]
+
+[saturation]
+sector_rank_slope = 0.14
+macro_rank_slope = 0.30
+index_scale = 85.0
+
+# 13. 申万一级行业校准系数（未显式列出者默认 1.0，可按需针对单行业微调）
 [sector_multipliers]
 "宏观与全市场" = { bull = 1.0, bear = 1.0 }
 "石油石化" = { bull = 1.0, bear = 1.0 }

@@ -8,21 +8,26 @@ from pathlib import Path
 from typing import Any
 
 from event_radar.config import SectorMap
+from event_radar.impact import build_market_impact_report
 from event_radar.models import L0Event, L1Fact, now_utc8_iso
-from event_radar.quotes import load_macro_quotes_snapshot
+from event_radar.quotes import load_macro_quotes_snapshot, load_price_history_snapshot
 from event_radar.sentiment import compute_market_sentiment, load_sentiment_rules
 from event_radar.sessions import build_session_window_spec, filter_pairs_for_window
 from event_radar.storage import JsonlArchiveStore
 
 _MACRO_PULSE_KEYS: tuple[tuple[str, str], ...] = (
-    ("US10Y", "10Y 美债"),
+    ("CSI300", "沪深 300"),
+    ("SHCOMP", "上证指数"),
+    ("HSTECH", "恒生科技 ETF"),
+    ("NDX", "纳指综合"),
+    ("SOX", "费城半导体"),
+    ("NVDA", "英伟达 NVDA"),
+    ("TSM", "台积电 TSM"),
     ("VIX", "恐慌 VIX"),
-    ("DXY", "美元指数"),
+    ("US10Y", "10Y 美债"),
     ("USDCNH", "离岸人民币"),
     ("BRENT", "布伦特原油"),
     ("XAU", "COMEX 黄金"),
-    ("NDX", "纳指 100"),
-    ("CSI300", "沪深 300"),
 )
 
 _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
@@ -180,12 +185,12 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     .verdict-text { font-size: 13.5px; color: var(--text); line-height: 1.6; font-weight: 500; }
 
-    /* 8-Tile Live Global Macro Quote Strip */
+    /* 12-Tile Live Global & A-Share Benchmark Tape */
     .pulse-grid {
-      display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin-top: 12px;
+      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 12px;
     }
     @media (max-width: 1120px) { .pulse-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-    @media (max-width: 560px) { .pulse-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .pulse-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .pulse-tile {
       background: var(--paper); border: 1px solid var(--border); border-radius: 12px;
       padding: 9px 11px; display: flex; flex-direction: column; gap: 3px;
@@ -194,7 +199,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .pulse-tile:hover { border-color: var(--accent); transform: translateY(-1px); }
     .pulse-lbl { font-size: 11.5px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pulse-val { font-family: var(--mono); font-size: 15px; font-weight: 800; color: var(--text); }
-    .pulse-chg { font-family: var(--mono); font-size: 11.5px; font-weight: 700; }
+    .pulse-chg { font-family: var(--mono); font-size: 11.5px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 
     /* 6-Pillar Macro Drivers */
     .pillars-grid {
@@ -229,6 +234,43 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .kpi-val { font-size: 21px; font-weight: 800; font-family: var(--mono); font-variant-numeric: tabular-nums; margin-top: 3px; }
     .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 
+    /* Shock Radar & Supply-Chain Role Penetration */
+    .shock-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px;
+    }
+    @media (max-width: 880px) { .shock-grid { grid-template-columns: 1fr; } }
+    .shock-card {
+      background: var(--paper); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+      border-left: 3.5px solid var(--accent); transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .shock-card.neg { border-left-color: var(--bear); }
+    .shock-card.pos { border-left-color: var(--bull); }
+    .shock-card:hover { box-shadow: var(--shadow-sm); border-color: var(--border-strong); }
+    .shock-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+    .shock-title { font-weight: 700; font-size: 13.5px; color: var(--text); text-decoration: none; line-height: 1.45; }
+    .shock-title:hover { color: var(--accent); text-decoration: underline; }
+    .role-banner {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 7px 10px; font-size: 12px; color: var(--text-2);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    }
+    .role-banner strong { color: var(--text); }
+    .stk-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 8px; background: var(--card);
+      border: 1px solid var(--border-strong); font-size: 11.5px; font-weight: 600;
+      font-family: var(--mono); color: var(--text);
+    }
+    .mat-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .mat-pill.halt { background: var(--bear-soft); color: var(--bear); }
+    .mat-pill.contained { background: var(--bull-soft); color: var(--bull); }
+    .attr-line {
+      margin-top: 4px; padding: 6px 10px; border-radius: 10px;
+      background: var(--card); border: 1px solid var(--border);
+      font-size: 12px; color: var(--text-2); font-family: var(--sans);
+    }
+
     /* Schedule Collapsible Panel */
     .sched-panel { display: none; padding-top: 10px; border-top: 1px solid var(--border); }
     .sched-panel.open { display: block; }
@@ -242,12 +284,16 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .sched-time { font-family: var(--mono); font-weight: 700; color: var(--text); }
     .sched-desc { color: var(--muted); margin-top: 2px; }
 
-    /* Dual Bar & Donut Chart */
+    /* Dual Bar & ETF Alignment Matrix */
     .bar-head, .bar-row {
-      display: grid; grid-template-columns: 250px 1fr 72px 88px; align-items: center; gap: 12px;
+      display: grid; grid-template-columns: 235px 1fr 78px 108px 118px; align-items: center; gap: 10px;
     }
-    @media (max-width: 620px) {
-      .bar-head, .bar-row { grid-template-columns: 122px 1fr 56px; gap: 6px; }
+    @media (max-width: 820px) {
+      .bar-head, .bar-row { grid-template-columns: 145px 1fr 62px 84px; gap: 6px; }
+      .hide-md { display: none !important; }
+    }
+    @media (max-width: 580px) {
+      .bar-head, .bar-row { grid-template-columns: 120px 1fr 54px; gap: 6px; }
       .hide-sm { display: none !important; }
     }
     .bar-head { font-size: 12px; color: var(--muted); padding: 0 10px 8px; font-weight: 600; }
@@ -269,6 +315,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .macro-divider { height: 1px; background: var(--border); margin: 8px 10px 10px; }
     .sec-name { font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sec-etf { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+    .etf-cell { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; line-height: 1.25; }
+    .etf-5d { font-size: 10.5px; color: var(--muted); }
     .dual-track { display: grid; grid-template-columns: 1fr 1px 1fr; align-items: center; gap: 2px; }
     .track-left, .track-right {
       height: 18px; background: var(--paper); border: 1px solid var(--border); overflow: hidden; display: flex;
@@ -287,6 +335,27 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     @media (max-width: 680px) { .donut-grid { grid-template-columns: 1fr; } }
     .donut-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 8px; }
     .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; font-size: 12px; color: var(--muted); }
+
+    /* Zero-LLM PIT Verification Lab */
+    .pit-summary-grid {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 10px;
+    }
+    @media (max-width: 920px) { .pit-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .pit-kpi {
+      background: var(--paper); border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px;
+    }
+    .pit-kpi-lbl { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .pit-kpi-val { font-family: var(--mono); font-size: 17px; font-weight: 800; margin-top: 2px; }
+    .pit-table-wrap { overflow-x: auto; margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; }
+    .pit-table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 640px; }
+    .pit-table th {
+      background: var(--paper); color: var(--muted); font-weight: 700; text-align: left;
+      padding: 8px 11px; border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    .pit-table th.r, .pit-table td.r { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .pit-table td { padding: 8px 11px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .pit-table tr:last-child td { border-bottom: 0; }
+    .pit-table tr:hover td { background: var(--paper); }
 
     /* Event Stream */
     .search-box {
@@ -314,6 +383,7 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     .pill.t2 { background: var(--bull-soft); color: var(--bull); border-color: transparent; }
     .pill.t3 { background: transparent; color: var(--muted); border-style: dashed; border-color: var(--border-strong); }
     .pill.lag { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+    .pill.sc { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
     .empty { padding: 28px 14px; text-align: center; color: var(--muted); font-size: 13px; }
     .footer { text-align: center; font-size: 12px; color: var(--muted); padding: 6px 0; }
   </style>
@@ -406,9 +476,10 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
           <span id="macro-pillar-hint" class="muted" style="font-size:12px;">不做主观涨跌预测 · 纯按已落地客观新闻统计</span>
         </div>
         <div id="macro-summary-text" class="verdict-text">加载宏观环境研判中…</div>
+        <div id="market-attribution-line" class="attr-line" style="display:none;"></div>
       </div>
 
-      <!-- 8-Tile Live Global Macro Benchmark Quotes -->
+      <!-- 12-Tile Live Global & A-Share Benchmark Tape -->
       <div id="macro-pulse-grid" class="pulse-grid"></div>
 
       <!-- 6-Pillar Macro Drivers -->
@@ -428,33 +499,80 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div id="kpi-pol-sub" class="kpi-sub">-</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">全市场消息综合净分</div>
+        <div class="kpi-label">全市场情绪指数 (-100~+100)</div>
         <div id="kpi-net" class="kpi-val">-</div>
         <div id="kpi-net-sub" class="kpi-sub">-</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">利好最多行业 / 利空承压行业</div>
+        <div class="kpi-label">最强情绪主线 / 承压方向</div>
         <div id="kpi-leaders" class="kpi-val" style="font-size:15.5px; margin-top:6px;">-</div>
         <div id="kpi-leaders-sub" class="kpi-sub">-</div>
       </div>
     </section>
 
-    <!-- Section 2: Industry Sentiment Cold/Warm Ranking -->
-    <section class="section-card">
+    <!-- Flagship Section 2: Unexpected Shock Radar & Supply-Chain Role Penetration -->
+    <section class="section-card" id="shock-radar-section">
+      <div class="row" style="margin-bottom:8px;">
+        <div>
+          <h2>⚡ 突发冲击雷达 &amp; 产业链角色穿透（为什么一条消息砸盘/拉升某个板块）</h2>
+          <div class="sub">自动穿透海外核心枢纽（如 鸿海精密=英伟达最大AI服务器代工厂 → 601138.SH 工业富联），标明实质停摆 vs 局部可控与反向对冲受益方向</div>
+        </div>
+        <div class="seg" title="按冲击属性过滤突发信号">
+          <button id="shk-all" type="button" onclick="setShockFilter('all')">全部重磅</button>
+          <button id="shk-supply" type="button" onclick="setShockFilter('supply')">🧩 链上枢纽</button>
+          <button id="shk-disrupt" type="button" onclick="setShockFilter('disrupt')">🛡️ 网安/停产/管制</button>
+        </div>
+      </div>
+      <div id="shock-radar-grid" class="shock-grid"></div>
+    </section>
+
+    <!-- Section 3: Industry Sentiment Cold/Warm Ranking x Live ETF Alignment -->
+    <section class="section-card" id="sector-alignment-section">
       <div class="row" style="margin-bottom:12px;">
         <div>
-          <h2>📊 各行业好坏消息冷暖榜（大盘宏观置顶 · 自动淡化单家公司杂讯）</h2>
-          <div class="sub">采用 A 股通用申万分类（如「电力设备」主权重为电池/光伏/风电/电网，对应新能源ETF 516160.SH）；每行均标注交易所真实 ETF 简称与 6 位代码（「(代理)」表示 A 股尚无该细分单一 ETF），可直接在同花顺/券商 App 查证</div>
+          <h2>📊 各行业好坏消息冷暖榜（31 申万行业情绪指数 × 真实 ETF 涨跌对照）</h2>
+          <div class="sub">左侧采用平滑非线性指数 (-100~+100) 避免低质通稿刷量失真；右侧实时对照交易所 ETF 当日/5日实盘涨跌与「共振 / 背离」状态，一眼识别情绪背离或无消息异动</div>
         </div>
-        <div class="seg">
-          <button id="chart-bar" type="button" onclick="setChartMode('bar')">左右对比图</button>
-          <button id="chart-donut" type="button" onclick="setChartMode('donut')">占比环形图</button>
+        <div class="grp">
+          <div class="seg" title="按情绪与实盘ETF共振状态过滤">
+            <button id="align-active" type="button" onclick="setAlignFilter('active')">活跃行业</button>
+            <button id="align-all31" type="button" onclick="setAlignFilter('all31')">全部31行业</button>
+            <button id="align-div" type="button" onclick="setAlignFilter('div')">⚠️ 仅看背离</button>
+            <button id="align-res" type="button" onclick="setAlignFilter('res')">🔥 共振兑现</button>
+          </div>
+          <div class="seg">
+            <button id="chart-bar" type="button" onclick="setChartMode('bar')">左右对比图</button>
+            <button id="chart-donut" type="button" onclick="setChartMode('donut')">占比环形图</button>
+          </div>
         </div>
       </div>
       <div id="chart-stage"></div>
     </section>
 
-    <!-- Section 3: Synchronized Event Detail Stream -->
+    <!-- Section 4: Zero-LLM Strict PIT Empirical Shock Verification Lab -->
+    <section class="section-card" id="pit-lab-section">
+      <div class="row" style="margin-bottom:8px;">
+        <div>
+          <h2>🧪 零大模型 PIT 资讯冲击实证验证台（消息落地后 A 股 ETF 次日到底怎么走）</h2>
+          <div class="sub">严格以 <code>L0.captured_at</code> 捕获时间为准，绝不读源站发布时间（09:25 前对应当日开盘，09:25 后对应次一交易日），客观统计跳空、盘中承接、T+1 收盘兑现率</div>
+        </div>
+        <span class="badge info">🔒 Strict PIT · Zero-LLM</span>
+      </div>
+      <div id="pit-summary-grid" class="pit-summary-grid"></div>
+      <div class="row" style="margin-top:12px;">
+        <div class="seg" title="切换实证聚合维度">
+          <button id="pit-tab-shock" type="button" onclick="setPitTab('shock')">按冲击类别</button>
+          <button id="pit-tab-confirm" type="button" onclick="setPitTab('confirm')">按信息确定度</button>
+          <button id="pit-tab-type" type="button" onclick="setPitTab('type')">按事件类型</button>
+          <button id="pit-tab-sector" type="button" onclick="setPitTab('sector')">按申万行业</button>
+          <button id="pit-tab-cases" type="button" onclick="setPitTab('cases')">📌 实盘对照个案</button>
+        </div>
+        <span id="pit-meta-note" class="muted" style="font-size:12px;"></span>
+      </div>
+      <div id="pit-stage"></div>
+    </section>
+
+    <!-- Section 5: Synchronized Event Detail Stream -->
     <section class="section-card" id="detail-section">
       <div class="row" style="margin-bottom:10px;">
         <div>
@@ -510,6 +628,14 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       US10Y: "us10y", VIX: "vix", DXY: "dxy", USDCNH: "usdcnh",
       BRENT: "brent", XAU: "xau", NDX: "ndx", CSI300: "csi300"
     };
+    const PULSE_CHAIN_HREF = {
+      SOX: "./chains/nvidia_ai_chain.html",
+      NVDA: "./chains/nvidia_ai_chain.html",
+      TSM: "./chains/nvidia_ai_chain.html",
+      NDX: "./chains/ai_tech.html",
+      BRENT: "./chains/crude_oil.html",
+      XAU: "./chains/metals_gold.html"
+    };
     const LEGACY_WIN_MAP = { full: "rolling", morning: "pre_open", evening: "post_close" };
     const VALID_WINDOWS = ["rolling", "pre_open", "session_day", "post_close"];
     const VALID_SORTS = ["published", "captured", "weight"];
@@ -548,6 +674,9 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       followLatest: !explicitParamDate && (initialDate === latestDate),
       window: VALID_WINDOWS.includes(normWin) ? normWin : "rolling",
       chartMode: savedState.chartMode === "donut" ? "donut" : "bar",
+      alignFilter: savedState.alignFilter || "active",
+      shockFilter: savedState.shockFilter || "all",
+      pitTab: savedState.pitTab || "shock",
       selectedSector: savedState.selectedSector || null,
       selectedMacroPillar: savedState.selectedMacroPillar || null,
       polFilter: savedState.polFilter || "macro_ind",
@@ -576,6 +705,9 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
           followLatest: state.date === (DATA.dates[0] || ""),
           window: state.window,
           chartMode: state.chartMode,
+          alignFilter: state.alignFilter,
+          shockFilter: state.shockFilter,
+          pitTab: state.pitTab,
           selectedSector: state.selectedSector,
           selectedMacroPillar: state.selectedMacroPillar,
           polFilter: state.polFilter,
@@ -770,6 +902,40 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       renderEvents();
     }
 
+    function setShockFilter(f) {
+      state.shockFilter = f;
+      saveState();
+      renderShockRadar(currentSnapshot());
+      updateSegActive();
+    }
+
+    function setAlignFilter(f) {
+      state.alignFilter = f;
+      saveState();
+      renderChart();
+      updateSegActive();
+    }
+
+    function setPitTab(t) {
+      state.pitTab = t;
+      saveState();
+      renderPitLab();
+      updateSegActive();
+    }
+
+    function jumpToSectorFromShock(secName) {
+      state.selectedMacroPillar = null;
+      state.selectedSector = secName || null;
+      state.polFilter = "all";
+      saveState();
+      renderMacroWeather(currentSnapshot());
+      renderChart();
+      renderEvents();
+      updateSegActive();
+      const el = document.getElementById("detail-section");
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
     function selectMacroPillar(pid) {
       state.selectedSector = null;
       state.selectedMacroPillar = (state.selectedMacroPillar === pid) ? null : pid;
@@ -789,7 +955,20 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (el) el.classList.toggle("active", state.window === w);
       });
       ["bar", "donut"].forEach(m => {
-        document.getElementById("chart-" + m).classList.toggle("active", state.chartMode === m);
+        const el = document.getElementById("chart-" + m);
+        if (el) el.classList.toggle("active", state.chartMode === m);
+      });
+      ["active", "all31", "div", "res"].forEach(a => {
+        const el = document.getElementById("align-" + a);
+        if (el) el.classList.toggle("active", state.alignFilter === a);
+      });
+      ["all", "supply", "disrupt"].forEach(s => {
+        const el = document.getElementById("shk-" + s);
+        if (el) el.classList.toggle("active", state.shockFilter === s);
+      });
+      ["shock", "confirm", "type", "sector", "cases"].forEach(p => {
+        const el = document.getElementById("pit-tab-" + p);
+        if (el) el.classList.toggle("active", state.pitTab === p);
       });
       [
         ["macro_ind", "flt-macro_ind"],
@@ -841,9 +1020,37 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       return "";
     }
 
+    function fmtPct(v) {
+      if (v == null || Number.isNaN(Number(v))) return "-";
+      const n = Number(v);
+      return `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
+    }
+
+    function pctCls(v) {
+      if (v == null || Number.isNaN(Number(v))) return "muted";
+      const n = Number(v);
+      return n > 0 ? "c-bull" : (n < 0 ? "c-bear" : "muted");
+    }
+
+    function classifyAlignJs(sentIdx, netScore, ret1d) {
+      if (ret1d == null) return { status: "no_quote", label: "⚪ 暂无行情", cls: "" };
+      const bullSig = sentIdx >= 12 || netScore >= 18;
+      const bearSig = sentIdx <= -12 || netScore <= -18;
+      if (bullSig && ret1d >= 0.45) return { status: "bull_resonance", label: "🔥 利好共振", cls: "bull" };
+      if (bearSig && ret1d <= -0.45) return { status: "bear_confirm", label: "⚡ 利空兑现", cls: "bear" };
+      if (bullSig && ret1d <= -0.80) return { status: "div_bull_drop", label: "⚠️ 情绪背离·承压", cls: "warn" };
+      if (bearSig && ret1d >= 0.80) return { status: "div_bear_rally", label: "🛡️ 利空抗跌", cls: "info" };
+      if (!bullSig && !bearSig) {
+        if (ret1d >= 1.50) return { status: "quiet_surge", label: "📈 无消息异动", cls: "warn" };
+        if (ret1d <= -1.50) return { status: "quiet_drop", label: "📉 无消息下挫", cls: "warn" };
+      }
+      return { status: "neutral_chop", label: "⚖️ 震荡定价", cls: "" };
+    }
+
     function renderMacroPulseQuotes() {
       const box = document.getElementById("macro-pulse-grid");
       const items = DATA.macro_quotes || [];
+      const pulse5d = (DATA.impact && DATA.impact.pulse_5d) ? DATA.impact.pulse_5d : {};
       if (!items.length) {
         box.style.display = "none";
         return;
@@ -852,13 +1059,15 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       box.innerHTML = items.map(q => {
         const chg = q.change_pct;
         const chgStr = chg == null ? "-" : `${chg >= 0 ? "+" : ""}${chg}%`;
-        const cls = chg == null ? "muted" : (chg > 0 ? "c-bull" : (chg < 0 ? "c-bear" : "muted"));
+        const cls = pctCls(chg);
+        const c5d = pulse5d[q.key];
+        const c5dStr = c5d != null ? `5日 ${c5d >= 0 ? "+" : ""}${c5d}%` : (q.unit && q.unit !== "%" ? esc(q.unit) : "");
         const pid = PULSE_PRICE_ID[q.key];
-        const href = pid ? `./prices/${pid}.html` : "./prices.html";
-        return `<a class="pulse-tile" href="${href}" title="${esc(q.label)} · 点击查看历史走势与参考区间 · 更新 ${esc(q.as_of || '')}">
+        const href = PULSE_CHAIN_HREF[q.key] || (pid ? `./prices/${pid}.html` : "./prices.html");
+        return `<a class="pulse-tile" href="${href}" title="${esc(q.label)} · 点击深入查看价格或产业链 · 更新 ${esc(q.as_of || '')}">
           <div class="pulse-lbl">${esc(q.short_label || q.label)}</div>
           <div class="pulse-val">${esc(q.price)}${q.unit === "%" ? "%" : ""}</div>
-          <div class="pulse-chg ${cls}">${chgStr} ${q.unit && q.unit !== "%" ? `<span class="muted" style="font-weight:500;">${esc(q.unit)}</span>` : ""}</div>
+          <div class="pulse-chg"><span class="${cls}">${chgStr}</span><span class="muted" style="font-weight:500;font-size:10.5px;">${esc(c5dStr)}</span></div>
         </a>`;
       }).join("");
     }
@@ -867,8 +1076,17 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       const badge = document.getElementById("macro-regime-badge");
       const scorePill = document.getElementById("macro-score-pill");
       const summaryEl = document.getElementById("macro-summary-text");
+      const attrEl = document.getElementById("market-attribution-line");
       const grid = document.getElementById("macro-pillars-grid");
       const mo = (snap && snap.macro_overview) ? snap.macro_overview : null;
+
+      const pulse = DATA.impact && DATA.impact.market_pulse;
+      if (attrEl && pulse && pulse.attribution_summary_zh) {
+        attrEl.style.display = "block";
+        attrEl.innerHTML = `<strong>📈 实盘归因速览：</strong>${esc(pulse.attribution_summary_zh)}`;
+      } else if (attrEl) {
+        attrEl.style.display = "none";
+      }
 
       if (!mo) {
         badge.textContent = "暂无宏观数据";
@@ -930,26 +1148,135 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.getElementById("kpi-pol-sub").textContent = `多空参半 🟡${snap.mixed_total} · 中性 ⚪${snap.neu_total}`;
 
       const netEl = document.getElementById("kpi-net");
-      const sign = snap.net_total > 0 ? "+" : "";
-      netEl.textContent = `${sign}${Math.round(snap.net_total)}`;
-      netEl.className = "kpi-val " + (snap.net_total > 10 ? "c-bull" : (snap.net_total < -10 ? "c-bear" : "c-warn"));
-      document.getElementById("kpi-net-sub").textContent = `利好 +${Math.round(snap.bull_total)} ｜ 利空 -${Math.round(snap.bear_total)}`;
+      const mIdx = (snap.market_sentiment_index != null) ? Number(snap.market_sentiment_index) : Number(snap.net_total || 0);
+      const sign = mIdx > 0 ? "+" : "";
+      netEl.textContent = `${sign}${mIdx.toFixed(1)}`;
+      netEl.className = "kpi-val " + (mIdx >= 12 ? "c-bull" : (mIdx <= -12 ? "c-bear" : "c-warn"));
+      const rawNet = Math.round(snap.net_total || 0);
+      document.getElementById("kpi-net-sub").textContent =
+        `校准净分 ${rawNet >= 0 ? "+" : ""}${rawNet} ｜ 多 +${Math.round(snap.bull_total)} / 空 -${Math.round(snap.bear_total)}`;
 
       const active = snap.sectors.filter(s => s.bull_score > 0 || s.bear_score > 0);
       const industryActive = active.filter(s => s.sector !== "宏观与全市场");
       const leaderPool = industryActive.length ? industryActive : active;
       if (leaderPool.length) {
-        const topBull = [...leaderPool].sort((a, b) => b.net_score - a.net_score)[0];
-        const topBear = [...leaderPool].sort((a, b) => a.net_score - b.net_score)[0];
+        const topBull = [...leaderPool].sort((a, b) => (b.sentiment_index ?? b.net_score) - (a.sentiment_index ?? a.net_score))[0];
+        const topBear = [...leaderPool].sort((a, b) => (a.sentiment_index ?? a.net_score) - (b.sentiment_index ?? b.net_score))[0];
+        const bVal = topBull.sentiment_index ?? topBull.net_score;
+        const rVal = topBear.sentiment_index ?? topBear.net_score;
         document.getElementById("kpi-leaders").innerHTML =
           `<span class="c-bull">${esc(topBull.sector)}</span>` +
           (topBear.sector !== topBull.sector ? ` / <span class="c-bear">${esc(topBear.sector)}</span>` : "");
         document.getElementById("kpi-leaders-sub").textContent =
-          `${topBull.net_score >= 0 ? "+" : ""}${Math.round(topBull.net_score)} vs ${topBear.net_score >= 0 ? "+" : ""}${Math.round(topBear.net_score)}`;
+          `情绪指数 ${bVal >= 0 ? "+" : ""}${bVal.toFixed(0)} vs ${rVal >= 0 ? "+" : ""}${rVal.toFixed(0)}`;
       } else {
         document.getElementById("kpi-leaders").textContent = "暂无明显分歧";
         document.getElementById("kpi-leaders-sub").textContent = "当前窗口暂无有效行业消息";
       }
+    }
+
+    function renderShockRadar(snap) {
+      const box = document.getElementById("shock-radar-grid");
+      const impact = DATA.impact || {};
+      const stkMap = impact.stock_lookup || {};
+      const etfMap = impact.etf_lookup || {};
+      let shocks = [];
+
+      const isLatestRolling = state.date === (DATA.dates[0] || "") && state.window === "rolling";
+      if (isLatestRolling && Array.isArray(impact.top_shocks) && impact.top_shocks.length) {
+        shocks = impact.top_shocks;
+      } else if (snap && Array.isArray(snap.sectors)) {
+        const seen = new Set();
+        const raw = [];
+        for (const row of snap.sectors) {
+          for (const ev of (row.events || [])) {
+            if (ev.superseded || seen.has(ev.event_id)) continue;
+            const hasSc = !!ev.supply_chain_entity;
+            const hasShk = !!ev.shock_category;
+            if (!hasSc && !hasShk && !(ev.is_unexpected && (ev.bull_delta + ev.bear_delta) >= 16)) continue;
+            seen.add(ev.event_id);
+            const eq = etfMap[row.sector] || {};
+            const stks = (ev.a_share_stocks || []).map(lbl => {
+              const code = String(lbl).split(" ")[0];
+              const name = String(lbl).split(" ").slice(1).join(" ") || code;
+              const sq = stkMap[code] || {};
+              return { code, name, price: sq.price ?? null, change_pct: sq.change_pct ?? null };
+            });
+            const revSecs = (ev.reverse_sectors || []).map(rs => {
+              const req = etfMap[rs] || {};
+              return { sector: rs, etf_symbol: req.symbol || "", etf_name: req.name || "", etf_change_1d_pct: req.change_1d_pct ?? null };
+            });
+            raw.push({
+              event_id: ev.event_id,
+              title: ev.title,
+              summary: ev.summary,
+              url: ev.url,
+              origin_publisher: ev.origin_publisher || ev.source_tier_label || ev.source,
+              captured_at: ev.captured_at,
+              sector: row.sector,
+              sector_etf: eq.symbol || row.etf_symbol || "",
+              sector_etf_1d_pct: eq.change_1d_pct ?? null,
+              fact_polarity: ev.fact_polarity,
+              confirmation_level: ev.confirmation_level,
+              shock_score: (ev.bull_delta + ev.bear_delta) * (hasSc ? 1.35 : 1) * (hasShk ? 1.25 : 1),
+              shock_category: ev.shock_category || "",
+              shock_label: ev.shock_label || "",
+              supply_chain_entity: ev.supply_chain_entity || "",
+              supply_chain_role: ev.supply_chain_role || "",
+              materiality_label: ev.materiality_label || "",
+              a_share_stocks: stks,
+              reverse_sectors: revSecs
+            });
+          }
+        }
+        shocks = raw.sort((a, b) => b.shock_score - a.shock_score).slice(0, 14);
+      }
+
+      if (state.shockFilter === "supply") {
+        shocks = shocks.filter(s => !!s.supply_chain_entity);
+      } else if (state.shockFilter === "disrupt") {
+        shocks = shocks.filter(s => ["cyberattack", "supply_disruption", "export_compliance", "price_hike_tight"].includes(s.shock_category));
+      }
+
+      if (!shocks.length) {
+        box.innerHTML = `<div class="empty" style="grid-column:1 / -1;">当前筛选窗口暂无核心产业链突发冲击事件（可切至「近5日综合」或「全部重磅」查看）。</div>`;
+        return;
+      }
+
+      box.innerHTML = shocks.slice(0, 8).map(sh => {
+        const polCls = sh.fact_polarity === "positive" ? "pos" : (sh.fact_polarity === "negative" ? "neg" : "");
+        const icon = POL_ICON[sh.fact_polarity] || "⚡";
+        const etfChg = sh.sector_etf_1d_pct;
+        const etfBadge = sh.sector
+          ? `<button type="button" class="badge ${etfChg != null && etfChg < 0 ? "bear" : (etfChg > 0 ? "bull" : "")}" style="cursor:pointer;" onclick="jumpToSectorFromShock(${esc(JSON.stringify(sh.sector))})">${esc(sh.sector)} ${etfChg != null ? fmtPct(etfChg) : (sh.sector_etf || "明细")} →</button>`
+          : "";
+        const shkBadge = sh.shock_label ? `<span class="badge warn">${esc(sh.shock_label)}</span>` : `<span class="badge info">突发重磅</span>`;
+        const matCls = (sh.materiality_label || "").includes("局部") ? "contained" : "halt";
+        const matBadge = sh.materiality_label ? `<span class="mat-pill ${matCls}">${esc(sh.materiality_label)}</span>` : "";
+        const roleHtml = sh.supply_chain_entity
+          ? `<div class="role-banner"><span>🧩</span><strong>${esc(sh.supply_chain_entity)}</strong><span>· ${esc(sh.supply_chain_role || "核心供应链枢纽")}</span></div>`
+          : "";
+        const stksHtml = (sh.a_share_stocks || []).slice(0, 4).map(st => {
+          const chg = st.change_pct;
+          return `<span class="stk-chip">${esc(st.name)} <span class="muted">${esc(st.code)}</span> ${chg != null ? `<span class="${pctCls(chg)}">${fmtPct(chg)}</span>` : ""}</span>`;
+        }).join("");
+        const revHtml = (sh.reverse_sectors || []).map(rv =>
+          `<span class="pill rev">🔄 对冲/关联：${esc(rv.sector)} ${rv.etf_change_1d_pct != null ? fmtPct(rv.etf_change_1d_pct) : ""}</span>`
+        ).join("");
+        return `<div class="shock-card ${polCls}">
+          <div class="shock-head">
+            <div class="grp" style="gap:5px;">${shkBadge}${matBadge}</div>
+            <div class="grp" style="gap:5px;">${etfBadge}</div>
+          </div>
+          <a class="shock-title" href="${esc(safeUrl(sh.url))}" target="_blank" rel="noopener noreferrer">${icon} ${esc(sh.summary || sh.title)}</a>
+          ${roleHtml}
+          <div class="ev-meta" style="gap:5px;">
+            ${stksHtml}
+            ${revHtml}
+            <span class="muted mono" style="margin-left:auto;font-size:11px;">${esc(fmtUtc8Short(sh.captured_at))} · ${esc(CONFIRM_ZH[sh.confirmation_level] || "")}</span>
+          </div>
+        </div>`;
+      }).join("");
     }
 
     const SECTOR_HINT = {
@@ -990,11 +1317,61 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         return;
       }
 
-      const active = snap.sectors.filter(s => s.bull_score > 0 || s.bear_score > 0);
-      const baseRows = active.length ? active : snap.sectors;
-      const macroRow = baseRows.find(s => s.sector === "宏观与全市场") || null;
-      const industryRows = baseRows.filter(s => s.sector !== "宏观与全市场");
+      const etfLookup = (DATA.impact && DATA.impact.etf_lookup) ? DATA.impact.etf_lookup : {};
+      const rowBySec = {};
+      snap.sectors.forEach(r => { rowBySec[r.sector] = r; });
+
+      // Merge 31 SW sectors when alignment filter requests full coverage or divergence scanning
+      let pool = snap.sectors.filter(s => s.bull_score > 0 || s.bear_score > 0);
+      if (["all31", "div", "res"].includes(state.alignFilter)) {
+        const merged = [...pool];
+        Object.keys(etfLookup).forEach(secName => {
+          if (!rowBySec[secName] && secName !== "宏观与全市场") {
+            const eq = etfLookup[secName];
+            merged.push({
+              sector: secName,
+              etf_symbol: eq.symbol || "-",
+              etf_name: eq.name || "",
+              etf_is_proxy: !!eq.is_proxy,
+              bull_score: 0, bear_score: 0, net_score: 0, sentiment_index: 0,
+              pos_count: 0, neg_count: 0, mixed_count: 0, neu_count: 0, total_count: 0,
+              regime: "中性观望", events: []
+            });
+          }
+        });
+        pool = merged;
+      }
+
+      const enrichRow = s => {
+        const eq = etfLookup[s.sector] || {};
+        const sIdx = (s.sentiment_index != null) ? Number(s.sentiment_index) : (100 * Math.tanh((s.net_score || 0) / 85));
+        const ret1d = eq.change_1d_pct ?? null;
+        const ret5d = eq.change_5d_pct ?? null;
+        const align = s.sector === "宏观与全市场"
+          ? { status: "macro", label: s.regime, cls: regimeClass(s.net_score, s.bull_score, s.bear_score) }
+          : classifyAlignJs(sIdx, s.net_score || 0, ret1d);
+        return { ...s, _sIdx: sIdx, _ret1d: ret1d, _ret5d: ret5d, _align: align, _refSemi: eq.ref_etf || null };
+      };
+
+      let enriched = pool.map(enrichRow);
+      if (state.alignFilter === "div") {
+        enriched = enriched.filter(s => s.sector === "宏观与全市场" || s._align.status.startsWith("div_") || s._align.status.startsWith("quiet_"));
+      } else if (state.alignFilter === "res") {
+        enriched = enriched.filter(s => s.sector === "宏观与全市场" || s._align.status === "bull_resonance" || s._align.status === "bear_confirm");
+      }
+
+      const macroRow = enriched.find(s => s.sector === "宏观与全市场") || null;
+      const industryRows = enriched.filter(s => s.sector !== "宏观与全市场").sort((a, b) => {
+        const aMove = Math.abs(a._ret1d ?? 0) * 14 + Math.abs(a._sIdx) * 0.45 + (a._align.status.startsWith("div_") ? 20 : 0);
+        const bMove = Math.abs(b._ret1d ?? 0) * 14 + Math.abs(b._sIdx) * 0.45 + (b._align.status.startsWith("div_") ? 20 : 0);
+        return bMove - aMove;
+      });
       const rowsData = macroRow ? [macroRow, ...industryRows] : industryRows;
+
+      if (!rowsData.length) {
+        stage.innerHTML = `<div class="empty">当前过滤模式下暂无符合条件的行业（可切回「活跃行业」或「全部31行业」）。</div>`;
+        return;
+      }
 
       if (state.chartMode === "donut") {
         const total = Math.max(1, snap.pos_total + snap.neg_total + snap.mixed_total + snap.neu_total);
@@ -1008,25 +1385,20 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         const lMix = (mixPct / 100) * c;
         const lNeu = Math.max(0, c - lPos - lNeg - lMix);
 
-        const fmtEtfLabel = s => {
-          if (!s.etf_symbol || s.etf_symbol === "-") return "";
-          const nm = s.etf_name ? `${s.etf_name}${s.etf_is_proxy ? "(代理)" : ""} ` : "";
-          return `${nm}${s.etf_symbol}`;
-        };
-
         const listHtml = rowsData.map((s, idx) => {
           const isMacro = s.sector === "宏观与全市场";
           const isSel = state.selectedSector === s.sector;
-          const sign = s.net_score > 0 ? "+" : "";
-          const cls = s.net_score > 10 ? "c-bull" : (s.net_score < -10 ? "c-bear" : "c-warn");
+          const sign = s._sIdx > 0 ? "+" : "";
+          const cls = s._sIdx >= 12 ? "c-bull" : (s._sIdx <= -12 ? "c-bear" : "c-warn");
           const pinBadge = isMacro ? `<span class="pin-tag">置顶</span>` : "";
           const hint = SECTOR_HINT[s.sector] ? `（${SECTOR_HINT[s.sector]}）` : "";
-          const etfTxt = isMacro ? "" : fmtEtfLabel(s);
+          const etfTxt = isMacro ? "" : `${s.etf_name ? s.etf_name + " " : ""}${s.etf_symbol || ""}`;
           const divider = (isMacro && idx === 0 && industryRows.length) ? `<div class="macro-divider"></div>` : "";
-          return `<button type="button" class="bar-row ${isMacro ? "pinned" : ""} ${isSel ? "selected" : ""}" style="grid-template-columns:1fr auto auto;" onclick="selectSector(${esc(JSON.stringify(s.sector))})">
+          return `<button type="button" class="bar-row ${isMacro ? "pinned" : ""} ${isSel ? "selected" : ""}" style="grid-template-columns:1fr auto auto auto;" onclick="selectSector(${esc(JSON.stringify(s.sector))})">
             <span class="sec-name">${pinBadge}${esc(s.sector)}<span class="muted" style="font-weight:500;font-size:12px;">${esc(hint)}</span> ${etfTxt ? `<span class="sec-etf">· ${esc(etfTxt)}</span>` : ""}</span>
-            <span class="badge ${regimeClass(s.net_score, s.bull_score, s.bear_score)}">${esc(s.regime)}</span>
-            <span class="num ${cls}">${sign}${Math.round(s.net_score)}</span>
+            <span class="badge ${s._align.cls}">${esc(s._align.label)}</span>
+            <span class="num ${pctCls(s._ret1d)}" style="font-size:12.5px;">${s._ret1d != null ? fmtPct(s._ret1d) : "-"}</span>
+            <span class="num ${cls}">${sign}${s._sIdx.toFixed(0)}</span>
           </button>${divider}`;
         }).join("");
 
@@ -1055,18 +1427,32 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const scalePool = industryRows.length ? industryRows : rowsData;
       const industryMaxScale = Math.max(40, ...scalePool.map(s => Math.max(s.bull_score, s.bear_score)));
+      const csi300 = (DATA.macro_quotes || []).find(q => q.key === "CSI300");
+
       const rowsHtml = rowsData.map((s, idx) => {
         const isMacro = s.sector === "宏观与全市场";
         const isSel = state.selectedSector === s.sector;
         const rowScale = isMacro ? Math.max(40, s.bull_score, s.bear_score) : industryMaxScale;
         const leftPct = Math.min(100, Math.round((s.bear_score / rowScale) * 100));
         const rightPct = Math.min(100, Math.round((s.bull_score / rowScale) * 100));
-        const sign = s.net_score > 0 ? "+" : "";
-        const cls = s.net_score > 10 ? "c-bull" : (s.net_score < -10 ? "c-bear" : "c-warn");
+        const sign = s._sIdx > 0 ? "+" : "";
+        const cls = s._sIdx >= 12 ? "c-bull" : (s._sIdx <= -12 ? "c-bear" : "c-warn");
         const pinBadge = isMacro ? `<span class="pin-tag">置顶</span>` : "";
         const hint = SECTOR_HINT[s.sector] ? `（${SECTOR_HINT[s.sector]}）` : "";
         const etfDisp = s.etf_name ? `${s.etf_name}${s.etf_is_proxy ? "(代理)" : ""} ${s.etf_symbol}` : s.etf_symbol;
-        const subMeta = isMacro ? `大盘宏观全览 · ${s.pos_count}好/${s.neg_count}坏` : `${esc(etfDisp)} · ${s.pos_count}好/${s.neg_count}坏`;
+        const refSemiTxt = s._refSemi && s._refSemi.change_1d_pct != null ? ` · 半导体ETF ${fmtPct(s._refSemi.change_1d_pct)}` : "";
+        const subMeta = isMacro
+          ? `大盘宏观全览 · ${s.pos_count}好/${s.neg_count}坏`
+          : `${esc(etfDisp)} · ${s.pos_count}好/${s.neg_count}坏${esc(refSemiTxt)}`;
+
+        const live1d = isMacro ? (csi300 ? csi300.change_pct : null) : s._ret1d;
+        const live5d = isMacro ? null : s._ret5d;
+        const etfCellHtml = live1d != null
+          ? `<div class="${pctCls(live1d)}" style="font-weight:800;font-size:13px;">${fmtPct(live1d)}</div>` +
+            (live5d != null ? `<div class="etf-5d">5日 ${fmtPct(live5d)}</div>` : `<div class="etf-5d">${isMacro ? "沪深300" : "实盘ETF"}</div>`)
+          : `<span class="muted">-</span>`;
+
+        const rawSign = s.net_score > 0 ? "+" : "";
         const divider = (isMacro && idx === 0 && industryRows.length) ? `<div class="macro-divider"></div>` : "";
         return `<button type="button" class="bar-row ${isMacro ? "pinned" : ""} ${isSel ? "selected" : ""}" onclick="selectSector(${esc(JSON.stringify(s.sector))})">
           <div>
@@ -1078,20 +1464,103 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="axis-mid"></div>
             <div class="track-right"><div class="fill-bull" style="width:${rightPct}%"></div></div>
           </div>
-          <div class="num ${cls}">${sign}${Math.round(s.net_score)}</div>
-          <div class="hide-sm" style="text-align:right;"><span class="badge ${regimeClass(s.net_score, s.bull_score, s.bear_score)}">${esc(s.regime)}</span></div>
+          <div class="num ${cls}" title="非线性指数 ${sign}${s._sIdx.toFixed(1)} ｜ 饱和净分 ${rawSign}${Math.round(s.net_score)}">
+            <div>${sign}${s._sIdx.toFixed(0)}</div>
+            <div class="etf-5d">净${rawSign}${Math.round(s.net_score)}</div>
+          </div>
+          <div class="etf-cell hide-sm">${etfCellHtml}</div>
+          <div class="hide-md" style="text-align:right;"><span class="badge ${s._align.cls}">${esc(s._align.label)}</span></div>
         </button>${divider}`;
       }).join("");
 
       stage.innerHTML = `
         <div class="bar-head">
-          <span>行业（通俗说明 / 对应场内 ETF）</span>
+          <span>申万一级行业（对应场内 ETF）</span>
           <div class="bar-head-mid"><span>◀ 利空 / 风险</span><span>利好 / 催化 ▶</span></div>
-          <span style="text-align:right;">净分</span>
-          <span class="hide-sm" style="text-align:right;">冷暖状态</span>
+          <span style="text-align:right;">情绪指数</span>
+          <span class="hide-sm" style="text-align:right;">ETF 实盘</span>
+          <span class="hide-md" style="text-align:right;">共振/背离</span>
         </div>
         ${rowsHtml}
       `;
+    }
+
+    function renderPitLab() {
+      const pit = (DATA.impact && DATA.impact.pit_impact_stats) ? DATA.impact.pit_impact_stats : null;
+      const sumEl = document.getElementById("pit-summary-grid");
+      const stageEl = document.getElementById("pit-stage");
+      const noteEl = document.getElementById("pit-meta-note");
+      if (!pit || !pit.aligned_count) {
+        sumEl.innerHTML = `<div class="pit-kpi" style="grid-column:1/-1;"><div class="pit-kpi-lbl">PIT 实证验证状态</div><div class="pit-kpi-val" style="font-size:14px;">待累积更多跨越交易日开盘的实盘 K 线后自动计算（需运行含 --refresh-quotes 的采集/视图生成）</div></div>`;
+        stageEl.innerHTML = "";
+        if (noteEl) noteEl.textContent = "";
+        return;
+      }
+
+      const ov = pit.overall || {};
+      sumEl.innerHTML = `
+        <div class="pit-kpi"><div class="pit-kpi-lbl">已对齐 PIT 有效样本</div><div class="pit-kpi-val">${pit.aligned_count}</div></div>
+        <div class="pit-kpi"><div class="pit-kpi-lbl">T+1 方向命中率</div><div class="pit-kpi-val ${ov.hit_rate_pct >= 55 ? "c-bull" : ""}">${ov.hit_rate_pct != null ? ov.hit_rate_pct + "%" : "-"}</div></div>
+        <div class="pit-kpi"><div class="pit-kpi-lbl">利好新闻 T+1 均值</div><div class="pit-kpi-val ${pctCls(ov.mean_pos_t1_pct)}">${fmtPct(ov.mean_pos_t1_pct)}</div></div>
+        <div class="pit-kpi"><div class="pit-kpi-lbl">利空新闻 T+1 均值</div><div class="pit-kpi-val ${pctCls(ov.mean_neg_t1_pct)}">${fmtPct(ov.mean_neg_t1_pct)}</div></div>
+        <div class="pit-kpi"><div class="pit-kpi-lbl">利好高开低走陷阱率</div><div class="pit-kpi-val c-warn">${ov.high_open_fade_rate_pct != null ? ov.high_open_fade_rate_pct + "%" : "-"}</div></div>
+      `;
+      if (noteEl) {
+        noteEl.textContent = `未对齐/待开盘：${pit.pending_or_unaligned_count || 0} 条 · 去重按 (T+1, 基准ETF) 自动折叠多源转载`;
+      }
+
+      if (state.pitTab === "cases") {
+        const cases = pit.verified_cases || [];
+        if (!cases.length) {
+          stageEl.innerHTML = `<div class="empty">暂无可对照个案。</div>`;
+          return;
+        }
+        stageEl.innerHTML = `<div class="pit-table-wrap"><table class="pit-table">
+          <thead><tr>
+            <th>捕获时间(PIT) → 验证日</th><th>客观事件摘要</th><th>基准 ETF / 链上股</th><th class="r">开盘跳空</th><th class="r">T+1 收盘</th><th class="r">实证结果</th>
+          </tr></thead>
+          <tbody>${cases.map(c => {
+            const stk = c.stock_bench ? `<div class="etf-5d">${esc(c.stock_bench.label)} <span class="${pctCls(c.stock_bench.t1_close_pct)}">${fmtPct(c.stock_bench.t1_close_pct)}</span></div>` : "";
+            const polTag = c.polarity === "positive" ? `<span class="c-bull">🟢利好</span>` : `<span class="c-bear">🔴利空</span>`;
+            const hitPill = c.hit ? `<span class="badge bull">✅ 兑现</span>` : `<span class="badge bear">❌ 反向</span>`;
+            return `<tr>
+              <td class="mono" style="font-size:11.5px;white-space:nowrap;">${esc(fmtUtc8Short(c.captured_at))}<br/><span class="muted">→ ${esc(c.t1_date)}</span></td>
+              <td><div>${polTag} <a class="ev-title" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener noreferrer">${esc(c.summary)}</a></div>${c.supply_chain_entity ? `<div class="etf-5d">🧩 ${esc(c.supply_chain_entity)} · ${esc(c.shock_label || c.sector)}</div>` : ""}</td>
+              <td><div style="font-weight:600;">${esc(c.benchmark_label)}</div>${stk}</td>
+              <td class="r ${pctCls(c.gap_pct)}">${fmtPct(c.gap_pct)}</td>
+              <td class="r ${pctCls(c.t1_close_pct)}" style="font-weight:800;">${fmtPct(c.t1_close_pct)}</td>
+              <td class="r">${hitPill}</td>
+            </tr>`;
+          }).join("")}</tbody>
+        </table></div>`;
+        return;
+      }
+
+      const groupMap = {
+        shock: { rows: pit.by_shock_category || [], col: "突发冲击类别", nameFn: r => r.label || r.key },
+        confirm: { rows: pit.by_confirmation || [], col: "信息确定度", nameFn: r => CONFIRM_ZH[r.key] || r.key },
+        type: { rows: pit.by_event_type || [], col: "事件分类", nameFn: r => TYPE_ZH[r.key] || r.key },
+        sector: { rows: pit.by_sector || [], col: "申万一级行业", nameFn: r => r.key }
+      };
+      const cfg = groupMap[state.pitTab] || groupMap.shock;
+      if (!cfg.rows.length) {
+        stageEl.innerHTML = `<div class="empty">当前分类下暂无足够样本（可切换至「按信息确定度」或「📌 实盘对照个案」查看）。</div>`;
+        return;
+      }
+      stageEl.innerHTML = `<div class="pit-table-wrap"><table class="pit-table">
+        <thead><tr>
+          <th>${cfg.col}</th><th class="r">样本(多/空)</th><th class="r">方向命中率</th><th class="r">T+1跳空均值</th><th class="r">利好T+1均值</th><th class="r">利空T+1均值</th><th class="r">T+3均值</th>
+        </tr></thead>
+        <tbody>${cfg.rows.map(r => `<tr>
+          <td><strong>${esc(cfg.nameFn(r))}</strong></td>
+          <td class="r">${r.sample_count} <span class="muted">(${r.pos_count}/${r.neg_count})</span></td>
+          <td class="r ${r.hit_rate_pct >= 55 ? "c-bull" : (r.hit_rate_pct < 45 ? "c-bear" : "")}" style="font-weight:800;">${r.hit_rate_pct != null ? r.hit_rate_pct + "%" : "-"}</td>
+          <td class="r ${pctCls(r.mean_gap_pct)}">${fmtPct(r.mean_gap_pct)}</td>
+          <td class="r ${pctCls(r.mean_pos_t1_pct)}">${fmtPct(r.mean_pos_t1_pct)}</td>
+          <td class="r ${pctCls(r.mean_neg_t1_pct)}">${fmtPct(r.mean_neg_t1_pct)}</td>
+          <td class="r ${pctCls(r.mean_t3_pct)}">${fmtPct(r.mean_t3_pct)}</td>
+        </tr>`).join("")}</tbody>
+      </table></div>`;
     }
 
     function fmtUtc8Short(iso) {
@@ -1221,6 +1690,8 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         return;
       }
 
+      const scImpact = DATA.impact || {};
+      const scStkMap = scImpact.stock_lookup || {};
       stage.innerHTML = events.slice(0, 80).map(ev => {
         const icon = POL_ICON[ev.fact_polarity] || "⚪";
         const delta = ev.bull_delta - ev.bear_delta;
@@ -1243,6 +1714,18 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         const revBadge = ev.superseded
           ? `<span class="pill rev">🔄 已覆盖${ev.superseded_by ? "：" + esc(ev.superseded_by) : ""}</span>`
           : "";
+        const scBadge = ev.supply_chain_entity
+          ? `<span class="pill sc" title="${esc(ev.supply_chain_role || '')}">🧩 ${esc(ev.supply_chain_entity)}</span>`
+          : "";
+        const shkPill = ev.shock_label
+          ? `<span class="pill rev">${esc(ev.shock_label)}${ev.materiality_label ? "·" + esc(ev.materiality_label) : ""}</span>`
+          : "";
+        const scStkBadge = (ev.a_share_stocks || []).slice(0, 2).map(s => {
+          const code = String(s).split(" ")[0];
+          const sq = scStkMap[code] || {};
+          const chg = sq.change_pct;
+          return `<span class="pill mono">${esc(s)}${chg != null ? ` <span class="${pctCls(chg)}">${fmtPct(chg)}</span>` : ""}</span>`;
+        }).join("");
         const unexp = ev.is_unexpected ? `<span class="badge warn">🔥突发</span>` : "";
         const pubDisp = fmtUtc8Short(ev.published_at);
         const capDisp = fmtUtc8Short(ev.captured_at);
@@ -1261,6 +1744,9 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
             ${scopeBadge}
             <span class="pill">${esc(TYPE_ZH[ev.event_type] || ev.event_type)}</span>
             <span class="pill">${esc(CONFIRM_ZH[ev.confirmation_level] || ev.confirmation_level)}</span>
+            ${scBadge}
+            ${shkPill}
+            ${scStkBadge}
             ${decayBadge}
             ${revBadge}
             ${srcBadge}
@@ -1286,10 +1772,12 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
         rb.textContent = "暂无数据";
         rb.className = "badge";
       }
+      renderShockRadar(snap);
       renderChart();
+      renderPitLab();
       renderEvents();
       document.getElementById("footer-meta").textContent =
-        `Event Radar · 零外部 CDN · 宏观定调 × 分行业确定性聚合（${DATA.rules_version}）· 全部时间戳统一 UTC+08:00 · 生成于 ${DATA.generated_at} · 仅供客观事实复盘，非投资建议`;
+        `Event Radar · 零外部 CDN · 宏观定调 × 产业链渗透 × PIT实证（${DATA.rules_version}）· 全部时间戳统一 UTC+08:00 · 生成于 ${DATA.generated_at} · 仅供客观事实复盘，非投资建议`;
     }
 
     initDateSelect();
@@ -1317,17 +1805,20 @@ def build_html_dashboard(
     all_dates = sorted(store.list_dates("l0"), reverse=True)[:max_days]
 
     all_pairs: list[tuple[L0Event, L1Fact | None]] = []
+    l0_all: list[L0Event] = []
+    l1_by_id: dict[str, L1Fact] = {}
     if all_dates:
         earliest = (date.fromisoformat(all_dates[-1]) - timedelta(days=lookback_days + 2)).isoformat()
         latest = all_dates[0]
         l0_all = list(store.iter_l0(date_from=earliest, date_to=latest))
-        l1_by_id: dict[str, L1Fact] = {
+        l1_by_id = {
             f.event_id: f for f in store.iter_l1(date_from=earliest, date_to=latest)
         }
         all_pairs = [(ev, l1_by_id.get(ev.event_id)) for ev in l0_all]
 
     snapshots_by_date: dict[str, dict[str, Any]] = {}
     rules_version = str(rules.get("version", "sentiment-v2"))
+    latest_rolling_snap = None
 
     for date_idx, date_str in enumerate(all_dates):
         win_map: dict[str, Any] = {}
@@ -1349,12 +1840,15 @@ def build_html_dashboard(
                 apply_decay=spec.apply_decay,
                 target_session_label=spec.target_session_label,
             )
+            if date_idx == 0 and win == "rolling":
+                latest_rolling_snap = snap
             rules_version = snap.rules_version
             win_map[win] = snap.to_dict(max_events_per_sector=ev_cap)
         snapshots_by_date[date_str] = win_map
 
     # Embed live global macro benchmark quotes so the macro weather panel pairs news with live pricing
     raw_quotes = load_macro_quotes_snapshot(store)
+    price_history = load_price_history_snapshot(store)
     macro_quotes: list[dict[str, Any]] = []
     for qkey, short_lbl in _MACRO_PULSE_KEYS:
         q = raw_quotes.get(qkey)
@@ -1370,6 +1864,58 @@ def build_html_dashboard(
                     "as_of": str(q.get("as_of") or ""),
                 }
             )
+
+    impact_full: dict[str, Any] = {}
+    impact_payload: dict[str, Any] = {}
+    if latest_rolling_snap is not None:
+        impact_full = build_market_impact_report(
+            store=store,
+            snapshot=latest_rolling_snap,
+            quotes=raw_quotes,
+            price_history=price_history,
+            sector_map=smap,
+            l0_events=l0_all,
+            l1_facts=l1_by_id,
+            max_shocks=16,
+            max_cases=20,
+        )
+        etf_lookup: dict[str, dict[str, Any]] = {}
+        for r in impact_full.get("sector_alignment", []):
+            row_item: dict[str, Any] = {
+                "symbol": r.get("etf_symbol", ""),
+                "name": r.get("etf_name", ""),
+                "is_proxy": bool(r.get("etf_is_proxy", False)),
+                "price": r.get("etf_price"),
+                "change_1d_pct": r.get("etf_change_1d_pct"),
+                "change_5d_pct": r.get("etf_change_5d_pct"),
+            }
+            if r.get("ref_etf"):
+                row_item["ref_etf"] = r["ref_etf"]
+            etf_lookup[str(r["sector"])] = row_item
+
+        stock_lookup = {
+            k[4:]: {
+                "code": k[4:],
+                "label": str(v.get("label") or k[4:]),
+                "price": v.get("price"),
+                "change_pct": v.get("change_pct"),
+            }
+            for k, v in raw_quotes.items()
+            if k.startswith("STK_") and isinstance(v, dict)
+        }
+        pulse_5d = {
+            t["key"]: t["change_5d_pct"]
+            for t in (impact_full.get("market_pulse", {}).get("tickers") or [])
+            if t.get("change_5d_pct") is not None
+        }
+        impact_payload = {
+            "market_pulse": impact_full.get("market_pulse", {}),
+            "pulse_5d": pulse_5d,
+            "etf_lookup": etf_lookup,
+            "stock_lookup": stock_lookup,
+            "top_shocks": impact_full.get("top_shocks", []),
+            "pit_impact_stats": impact_full.get("pit_impact_stats", {}),
+        }
 
     sector_chains: dict[str, list[dict[str, str]]] = {}
     featured_chains: list[dict[str, str]] = []
@@ -1409,6 +1955,7 @@ def build_html_dashboard(
         "dates": all_dates,
         "snapshots": snapshots_by_date,
         "macro_quotes": macro_quotes,
+        "impact": impact_payload,
         "sector_chains": sector_chains,
         "featured_chains": featured_chains,
     }
@@ -1430,6 +1977,7 @@ def build_html_dashboard(
 
     views_html_path = store.data_dir / "views" / "dashboard.html"
     views_meta_path = store.data_dir / "views" / "meta.json"
+    views_impact_path = store.data_dir / "views" / "impact.json"
     docs_html_path = store.data_dir / "docs" / "dashboard.html"
     docs_meta_path = store.data_dir / "docs" / "meta.json"
     nojekyll_path = store.data_dir / "docs" / ".nojekyll"
@@ -1440,6 +1988,11 @@ def build_html_dashboard(
     for target in (views_meta_path, docs_meta_path):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(meta_content, encoding="utf-8")
+    if impact_full:
+        impact_content = json.dumps(impact_full, ensure_ascii=False, separators=(",", ":")) + "\n"
+        store.guard.assert_clean(impact_content, context="impact_json")
+        views_impact_path.parent.mkdir(parents=True, exist_ok=True)
+        views_impact_path.write_text(impact_content, encoding="utf-8")
     nojekyll_path.write_text("", encoding="utf-8")
 
     return {
@@ -1447,6 +2000,8 @@ def build_html_dashboard(
         "views_dashboard": str(views_html_path),
         "pages_dashboard": str(docs_html_path),
         "pages_meta": str(docs_meta_path),
+        "impact_json": str(views_impact_path) if impact_full else "",
         "macro_quotes_count": len(macro_quotes),
+        "pit_aligned_count": impact_full.get("pit_impact_stats", {}).get("aligned_count", 0) if impact_full else 0,
         "bytes": len(html_content.encode("utf-8")),
     }

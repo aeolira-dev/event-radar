@@ -21,6 +21,7 @@ from event_radar.models import (
     now_utc8_iso,
     truncate_snippet,
 )
+from event_radar.supply_chain import analyze_supply_chain_context
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +139,7 @@ class RuleFallbackExtractor:
             stock_codes=stock_codes,
             sectors=sectors,
             a_share_link_level=a_share_link_level,
+            combined=combined,
         )
         tags = self._extract_tags(combined, sectors, event_type)
         fact_summary = truncate_snippet(event.title, FACT_SUMMARY_MAX_LEN)
@@ -230,9 +232,17 @@ class RuleFallbackExtractor:
         stock_codes: list[str],
         sectors: list[str],
         a_share_link_level: str,
+        combined: str = "",
     ) -> str:
         if event_type == "policy_macro" or (origin_market == "Global_macro" and not stock_codes):
             return "macro"
+        if combined and not stock_codes:
+            sc_ctx = analyze_supply_chain_context(combined, event_type=event_type)
+            if sc_ctx.matched_entities and (
+                sc_ctx.shock_category in ("cyberattack", "supply_disruption", "export_compliance", "price_hike_tight")
+                or a_share_link_level == "core_supply_chain"
+            ):
+                return "industry"
         if (a_share_link_level == "core_supply_chain" or event_type == "industry_supply" or sectors) and not stock_codes:
             return "industry"
         return "company"
@@ -346,9 +356,21 @@ class RuleFallbackExtractor:
         if theme_override or (sector_excluded and not matched_sectors):
             return "theme_only", [], []
 
+        # 2.5 Global / Taiwan supply-chain entity penetration (e.g. Hon Hai/Foxconn -> 601138.SH + 电子/计算机)
+        sc_ctx = analyze_supply_chain_context(combined)
+        extra_codes: list[str] = []
+        if sc_ctx.matched_entities:
+            for sec in sc_ctx.inferred_sectors:
+                if sec not in matched_sectors:
+                    matched_sectors.append(sec)
+            # Parent-subsidiary direct equity link for Foxconn/Hon Hai -> 601138.SH
+            if any(e.id == "foxconn" for e in sc_ctx.matched_entities):
+                extra_codes.append("601138.SH")
+
         # 3. Matched curated domestic sector or global core supply chain anchors
         if matched_sectors:
-            return "core_supply_chain", matched_sectors, matched_sectors
+            targets = _dedupe_list([*extra_codes, *matched_sectors])
+            return "core_supply_chain", targets, matched_sectors
 
         if origin_market == "A_share":
             return "theme_only", [], []
@@ -490,21 +512,22 @@ class L1Extractor:
             "HARD RULES:\n"
             "1. NEVER output subjective stock price predictions, buy/sell ratings, or bullish/bearish scores.\n"
             "2. Return ONLY a valid JSON object with EXACTLY these 14 keys:\n"
-            "   - is_noise (boolean: true for ads, daily/morning/evening wraps, pure price-ticker chatter)\n"
+            "   - is_noise (boolean: true for ads, daily/morning/evening wraps, pure price-ticker chatter, or non-financial local crime/entertainment bans like GTA bans)\n"
             "   - event_type (one of: earnings_surprise, major_order, product_launch, exec_change, "
             "policy_macro, risk_negative, industry_supply, other)\n"
             "   - is_unexpected (boolean: true ONLY if sudden/unscheduled; false for scheduled/pre-announced)\n"
             "   - origin_market (one of: A_share, US_tech, Global_macro)\n"
             "   - fact_summary (string in concise Chinese, <= 80 chars, purely objective 1-sentence factual summary; translate English news accurately)\n"
-            f"   - sectors (array of official Shenwan 2021 Level-1 industries strictly chosen from [{sectors}]; empty [] for pure global macro/crypto or if none directly relevant)\n"
-            "   - tags (array of 2 to 5 concise Chinese objective catalyst/theme tags, e.g. AI算力, 人形机器人, 订单落地, 光模块, 出口管制, 原油石化链, 涨价)\n"
-            "   - fact_polarity (one of: positive, negative, mixed, neutral — objective business/industry direction of the fact itself, NOT a stock price prediction)\n"
+            f"   - sectors (array of official Shenwan 2021 Level-1 industries strictly chosen from [{sectors}]; empty [] for pure global macro/crypto/local military skirmishes without industry revenue/supply link)\n"
+            "   - tags (array of 2 to 5 concise Chinese objective catalyst/theme tags, e.g. AI算力, 服务器代工, 网络安全, 订单落地, 光模块, 出口管制, 原油石化链, 涨价)\n"
+            "   - fact_polarity (one of: positive, negative, mixed, neutral — objective business/industry direction of the fact itself; routine regional meetings/action plans without concrete capital/supply changes MUST be neutral)\n"
             "   - confirmation_level (one of: official, media_reported, rumor_or_commentary — e.g. 'reportedly'/传闻 MUST be rumor_or_commentary)\n"
-            "   - impact_scope (one of: company, industry, macro — routine single-company board/buyback/wealth-management/related-party filings MUST be company; sector-wide supply/price/policy MUST be industry; central-bank/tariff/geopolitical/national policy MUST be macro)\n"
+            "   - impact_scope (one of: company, industry, macro — routine single-company board/buyback/wealth-management/related-party filings MUST be company; sector-wide supply/price/policy or major ODM/foundry shocks MUST be industry; central-bank/tariff/geopolitical/national policy MUST be macro)\n"
             "   - entities (array of company, executive, or product names explicitly mentioned)\n"
             "   - a_share_link_level (one of: direct_company, core_supply_chain, theme_only; "
-            "pure overseas entertainment/consumer events without direct A-share revenue link MUST be theme_only)\n"
-            "   - linked_targets (array of explicit A-share stock codes like 688981.SH plus matched sectors; leave [] if uncertain, NEVER fabricate)\n"
+            "global/Taiwan core supply-chain hubs like Hon Hai/Foxconn(鸿海/富士康->601138.SH), Quanta, Wiwynn, TSMC, ASML, SK Hynix, Micron, Vertiv, Amphenol MUST be core_supply_chain; "
+            "pure overseas entertainment/consumer/local civic events without direct A-share supply link MUST be theme_only)\n"
+            "   - linked_targets (array of explicit A-share stock codes like 688981.SH, 601138.SH plus matched sectors; leave [] if uncertain, NEVER fabricate)\n"
             "   - key_numbers (array of exact factual numbers with units from the text; NEVER fabricate)\n"
         )
         user_prompt = (
@@ -544,10 +567,35 @@ class L1Extractor:
         content = parsed["choices"][0]["message"]["content"]
         extracted_json = _extract_json_object(content)
 
-        # Merge sectors into linked_targets cleanly if LLM populated sectors separately
+        # Deterministic post-enrichment: preserve zero-subjective-score schema while fixing
+        # global supply-chain hubs (e.g. Hon Hai/Foxconn -> 601138.SH + core_supply_chain)
         payload = dict(extracted_json)
         sectors = [s for s in (payload.get("sectors") or []) if str(s).strip()]
         targets = [t for t in (payload.get("linked_targets") or []) if str(t).strip()]
+        combined_hint = " ".join(part for part in (event.title, event.snippet, extra_text, str(payload.get("fact_summary") or "")) if part)
+        theme_override = any(pat.search(combined_hint) for pat in self.fallback.theme_only_res)
+        if not bool(payload.get("is_noise")) and not theme_override:
+            sc_ctx = analyze_supply_chain_context(
+                combined_hint,
+                is_unexpected=bool(payload.get("is_unexpected")),
+                event_type=str(payload.get("event_type") or ""),
+            )
+            if sc_ctx.matched_entities:
+                has_foxconn = any(e.id == "foxconn" for e in sc_ctx.matched_entities)
+                if payload.get("a_share_link_level") == "theme_only":
+                    payload["a_share_link_level"] = "core_supply_chain"
+                if not sectors or sc_ctx.is_major_supply_chain_shock or has_foxconn:
+                    for sec in sc_ctx.inferred_sectors:
+                        if sec not in sectors:
+                            sectors.append(sec)
+                    payload["sectors"] = sectors
+                if has_foxconn and "601138.SH" not in targets:
+                    targets.append("601138.SH")
+                if payload.get("impact_scope") == "company" and sc_ctx.shock_category in (
+                    "cyberattack", "supply_disruption", "export_compliance", "price_hike_tight"
+                ):
+                    payload["impact_scope"] = "industry"
+
         if sectors:
             payload["linked_targets"] = _dedupe_list([*targets, *sectors])
 

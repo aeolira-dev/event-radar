@@ -452,6 +452,62 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_impact_report(args: argparse.Namespace) -> int:
+    from event_radar.impact import build_market_impact_report
+    from event_radar.models import now_utc8_iso
+    from event_radar.sentiment import compute_market_sentiment
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    sector_map = SectorMap.load(Path(args.sector_map) if args.sector_map else None)
+    if bool(getattr(args, "refresh_quotes", False)):
+        _maybe_refresh_quotes(store=store, sector_map=sector_map)
+
+    dates = store.list_dates("l0")
+    target_date = args.date or (dates[-1] if dates else now_utc8_iso()[:10])
+    l0_events = list(store.iter_l0())
+    l1_facts = {f.event_id: f for f in store.iter_l1()}
+    pairs = [(ev, l1_facts.get(ev.event_id)) for ev in l0_events]
+    snap = compute_market_sentiment(
+        pairs=pairs,
+        date_str=target_date,
+        window=str(args.window or "rolling"),
+        sector_map=sector_map,
+    )
+    report = build_market_impact_report(
+        store=store,
+        snapshot=snap,
+        sector_map=sector_map,
+        l0_events=l0_events,
+        l1_facts=l1_facts,
+    )
+    if args.format == "json":
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        pulse = report.get("market_pulse", {})
+        pit = report.get("pit_impact_stats", {})
+        ov = pit.get("overall", {})
+        lines = [
+            f"# Event Radar 市场冲击归因与实证报告 ({target_date} · {args.window})",
+            "",
+            f"- 市场综合情绪指数: **{report['market_sentiment_index']:+.1f}** (`{report['market_regime']}`)",
+            f"- 盘面速览: {pulse.get('attribution_summary_zh', '-')}",
+            f"- PIT 实证样本 (strict `L0.captured_at`): **{pit.get('aligned_count', 0)}** 条"
+            f"（命中率 **{ov.get('hit_rate_pct') or '-'}%**, 利好T+1均值 **{ov.get('mean_pos_t1_pct') or '-'}%**, "
+            f"利空T+1均值 **{ov.get('mean_neg_t1_pct') or '-'}%**）",
+            "",
+            "## ⚡ 突发冲击 & 产业链穿透 (Top 5)",
+        ]
+        for sh in report.get("top_shocks", [])[:5]:
+            stocks = ", ".join(s["code"] for s in sh.get("a_share_stocks", [])[:3]) or "-"
+            role = sh.get("supply_chain_role") or sh.get("shock_label") or sh.get("sector")
+            lines.append(
+                f"- [{sh['sector']} {sh.get('sector_etf_1d_pct', '-')}%] {sh['summary']} "
+                f"| 角色: `{role}` | A股: `{stocks}`"
+            )
+        print("\n".join(lines))
+    return 0
+
+
 def _cmd_doctor(_args: argparse.Namespace) -> int:
     from event_radar.product_prices import compute_staleness_status
 
@@ -468,6 +524,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
     for rel in (
         "config/sources.toml",
         "rules/sector_etf_map.toml",
+        "rules/supply_chain_entities.toml",
         "rules/l1_fallback_rules.toml",
         "rules/scoring_v1.toml",
         "rules/sentiment_v1.toml",
@@ -645,6 +702,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Best-effort refresh of derived public macro/ETF/futures quotes snapshot (views/quotes.json)",
     )
     p_tracker.set_defaults(func=_cmd_build_tracker)
+
+    # impact-report
+    p_impact = sub.add_parser(
+        "impact-report",
+        help="Generate 31-sector ETF alignment, supply-chain shock radar, and strict PIT empirical verification.",
+    )
+    p_impact.add_argument("--data-dir", default=default_data_dir)
+    p_impact.add_argument("--date", default=None, help="Target date YYYY-MM-DD (UTC+8, default latest)")
+    p_impact.add_argument(
+        "--window",
+        choices=["rolling", "pre_open", "session_day", "post_close", "full", "morning", "evening"],
+        default="rolling",
+    )
+    p_impact.add_argument("--sector-map", default=None)
+    p_impact.add_argument("--format", choices=["md", "json"], default="md")
+    p_impact.add_argument("--refresh-quotes", action="store_true")
+    p_impact.set_defaults(func=_cmd_impact_report)
 
     # mcp
     p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server.")

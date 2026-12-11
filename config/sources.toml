@@ -517,17 +517,95 @@ lang = "zh"
 timeout_sec = 12
 max_items = 15
 
-# Google News 中文英伟达与 AI 算力供应链定向聚合（英伟达/CoWoS/HBM/光模块/CPO/高速铜缆/液冷/服务器PCB）
+# Google News 中文英伟达与 AI 算力供应链定向聚合（英伟达/CoWoS/HBM/光模块/CPO/高速铜缆/液冷/服务器代工ODM）
 [[sources]]
 id = "rss:gnews_nvidia_ai_chain"
 type = "rss"
 enabled = true
-url = "https://news.google.com/rss/search?q=(%E8%8B%B1%E4%BC%9F%E8%BE%BE+OR+CoWoS+OR+HBM+OR+%E5%85%89%E6%A8%A1%E5%9D%97+OR+CPO+OR+%E9%AB%98%E9%80%9F%E9%93%9C%E7%BC%86+OR+%E6%B6%B2%E5%86%B7+OR+AI%E6%9C%8D%E5%8A%A1%E5%99%A8+OR+%E6%9C%8D%E5%8A%A1%E5%99%A8%E7%94%B5%E6%BA%90)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+url = "https://news.google.com/rss/search?q=(%E8%8B%B1%E4%BC%9F%E8%BE%BE+OR+CoWoS+OR+HBM+OR+%E5%85%89%E6%A8%A1%E5%9D%97+OR+CPO+OR+%E9%AB%98%E9%80%9F%E9%93%9C%E7%BC%86+OR+%E6%B6%B2%E5%86%B7+OR+AI%E6%9C%8D%E5%8A%A1%E5%99%A8+OR+%E6%9C%8D%E5%8A%A1%E5%99%A8%E7%94%B5%E6%BA%90+OR+%E9%B8%BF%E6%B5%B7+OR+%E5%B7%A5%E4%B8%9A%E5%AF%8C%E8%81%94)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "US_tech"
 lang = "zh"
 timeout_sec = 12
 max_items = 18
 max_age_hours = 24
+
+# Google News 中文科技供应链与 ODM/晶圆代工专搜（鸿海/富士康/广达/纬颖/台积电/日月光/封测）
+[[sources]]
+id = "rss:gnews_supply_odm"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E9%B8%BF%E6%B5%B7+OR+%E5%B7%A5%E4%B8%9A%E5%AF%8C%E8%81%94+OR+%E5%AF%8C%E5%A3%AB%E5%BA%B7+OR+%E5%B9%BF%E8%BE%BE+OR+%E7%BA%AC%E9%A2%96+OR+%E7%BA%AC%E5%88%9B+OR+%E6%97%A5%E6%9C%88%E5%85%89+OR+%E6%9C%8D%E5%8A%A1%E5%99%A8%E4%BB%A3%E5%B7%A5+OR+%E6%99%B6%E5%9C%86%E4%BB%A3%E5%B7%A5)+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "US_tech"
+lang = "zh"
+timeout_sec = 12
+max_items = 15
+max_age_hours = 24
+
+# Google News 中文突发运营风险 / 网络攻击 / 停产断供冲击专搜（严过滤 SEO 杂讯）
+[[sources]]
+id = "rss:gnews_supply_shock"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%22%E7%BD%91%E7%BB%9C%E6%94%BB%E5%87%BB%22+OR+%22%E5%8B%92%E7%B4%A2%E8%BD%AF%E4%BB%B6%22+OR+%22%E6%95%B0%E6%8D%AE%E6%B3%84%E9%9C%B2%22+OR+%22%E5%81%9C%E4%BA%A7%22+OR+%22%E6%96%AD%E4%BE%9B%22)+(%E9%B8%BF%E6%B5%B7+OR+%E5%8F%B0%E7%A7%AF%E7%94%B5+OR+%E8%8A%AF%E7%89%87+OR+%E6%9C%8D%E5%8A%A1%E5%99%A8+OR+%E5%8D%8A%E5%AF%BC%E4%BD%93+OR+%E9%93%B6%E8%A1%8C+OR+%E6%B1%BD%E8%BD%A6+OR+%E8%83%BD%E6%BA%90)+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "Global_macro"
+lang = "zh"
+timeout_sec = 12
+max_items = 15
+max_age_hours = 24
+exclude_keywords = ["采购参考", "CSDN", "实战", "教程", "面试", "毕业设计", "博客园"]
+
+# Google News 英文全球核心供应链与运营冲击专搜（Foxconn / Quanta / Wiwynn / TSMC / ASML / Micron / Vertiv）
+[[sources]]
+id = "rss:gnews_en_supply_shock"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(Foxconn+OR+%22Hon+Hai%22+OR+Quanta+OR+Wiwynn+OR+TSMC+OR+ASML+OR+%22SK+Hynix%22+OR+Micron+OR+Vertiv+OR+Amphenol)+(cyberattack+OR+ransomware+OR+breach+OR+outage+OR+halt+OR+tariff+OR+order+OR+shortage)+when:1d&hl=en-US&gl=US&ceid=US:en"
+origin_market = "US_tech"
+lang = "en"
+timeout_sec = 12
+max_items = 15
+max_age_hours = 24
+
+# IT之家科技与硬科技供应链快讯（严格按供应链/芯片/代工/网安/巨头关键词过滤，排除数码优惠与游戏测评）
+[[sources]]
+id = "rss:ithome_supply"
+type = "rss"
+enabled = true
+url = "https://www.ithome.com/rss/"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 25
+max_age_hours = 24
+include_keywords = [
+  "鸿海", "富士康", "工业富联", "广达", "纬颖", "纬创", "台积电", "日月光", "中芯国际",
+  "英伟达", "NVIDIA", "ASML", "海力士", "美光", "三星", "博通", "AMD", "Intel",
+  "芯片", "晶圆", "存储", "DRAM", "NAND", "HBM", "光模块", "服务器", "代工", "算力", "液冷",
+  "涨价", "缺货", "断供", "停产", "网络攻击", "黑客", "勒索", "数据泄露",
+  "苹果", "华为", "小米", "特斯拉", "比亚迪", "宁德时代", "DeepSeek", "OpenAI", "Anthropic"
+]
+exclude_keywords = [
+  "优惠", "补贴券", "立减", "到手价", "跑分", "壁纸", "剧透", "预告片", "TGA",
+  "攻略", "测评", "开箱", "图赏", "联名款", "手游", "端游"
+]
+
+# 36氪创投与硬科技供应链快讯（严格按硬科技/算力/半导体/投融资/停摆关键词过滤）
+[[sources]]
+id = "rss:36kr_tech"
+type = "rss"
+enabled = true
+url = "https://36kr.com/feed"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 20
+max_age_hours = 24
+include_keywords = [
+  "鸿海", "富士康", "工业富联", "台积电", "中芯", "英伟达", "NVIDIA", "AMD", "ASML",
+  "芯片", "半导体", "存储", "算力", "服务器", "大模型", "IPO", "融资", "扩产", "涨价",
+  "订单", "人形机器人", "自动驾驶", "固态电池", "光伏", "网络攻击", "停产"
+]
+exclude_keywords = ["打赏", "美食", "穿搭", "旅游攻略", "综艺"]
 
 # Google News 中文黄金与有色金属资源定向聚合（黄金/白银/铜价/电解铝/碳酸锂/稀土）
 [[sources]]
@@ -638,6 +716,7 @@ queries = [
   "原油 OR OPEC OR 炼化 OR 煤化工 OR 聚丙烯 OR 塑胶 涨价 检修 报价 lang:zh after:{today}",
   "半导体 晶圆 存储 涨价 订单 lang:zh after:{today}",
   "AI算力 光模块 CPO 液冷 订单 发布 lang:zh after:{today}",
+  "鸿海 OR 工业富联 OR 广达 OR 台积电 服务器代工 网络攻击 OR 停产 OR 订单 lang:zh after:{today}",
   "Anthropic Claude OR Google Gemini release OR launch lang:en after:{today}",
   "比特币 现货ETF 稳定币 SEC 监管 美联储 lang:zh after:{today}"
 ]

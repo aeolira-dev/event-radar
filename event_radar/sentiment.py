@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 import re
 from collections import defaultdict
 from collections.abc import Iterable
@@ -18,6 +19,7 @@ from event_radar.provenance import (
     compute_publish_lag_minutes,
     extract_origin_publisher,
     is_non_financial_local_incident,
+    is_non_market_entertainment_noise,
     source_tier_label,
     source_tier_rank,
 )
@@ -26,6 +28,7 @@ from event_radar.sessions import (
     count_completed_closes,
     publish_lag_hours,
 )
+from event_radar.supply_chain import analyze_supply_chain_context
 
 MACRO_FALLBACK_SECTOR = "宏观与全市场"
 
@@ -100,13 +103,20 @@ class SectorEventContribution:
     source_tier_label: str = "财经专线"
     origin_publisher: str = ""
     publish_lag_min: int = 0
+    shock_category: str = ""
+    shock_label: str = ""
+    supply_chain_entity: str = ""
+    supply_chain_role: str = ""
+    a_share_stocks: list[str] = field(default_factory=list)
+    reverse_sectors: list[str] = field(default_factory=list)
+    materiality_label: str = ""
 
     @property
     def is_fresh(self) -> bool:
         return self.sessions_elapsed == 0
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "event_id": self.event_id,
             "title": self.title,
             "summary": self.summary,
@@ -135,6 +145,19 @@ class SectorEventContribution:
             "superseded": self.superseded,
             "superseded_by": self.superseded_by,
         }
+        if self.shock_category:
+            payload["shock_category"] = self.shock_category
+            payload["shock_label"] = self.shock_label
+        if self.supply_chain_entity:
+            payload["supply_chain_entity"] = self.supply_chain_entity
+            payload["supply_chain_role"] = self.supply_chain_role
+        if self.a_share_stocks:
+            payload["a_share_stocks"] = self.a_share_stocks
+        if self.reverse_sectors:
+            payload["reverse_sectors"] = self.reverse_sectors
+        if self.materiality_label:
+            payload["materiality_label"] = self.materiality_label
+        return payload
 
 
 @dataclass(slots=True)
@@ -153,6 +176,7 @@ class SectorSentimentRow:
     events: list[SectorEventContribution] = field(default_factory=list)
     etf_name: str = ""
     etf_is_proxy: bool = False
+    sentiment_index: float = 0.0
 
     def to_dict(self, max_events: int = 35) -> dict[str, Any]:
         return {
@@ -163,6 +187,7 @@ class SectorSentimentRow:
             "bull_score": round(self.bull_score, 1),
             "bear_score": round(self.bear_score, 1),
             "net_score": round(self.net_score, 1),
+            "sentiment_index": round(self.sentiment_index, 1),
             "pos_count": self.pos_count,
             "neg_count": self.neg_count,
             "mixed_count": self.mixed_count,
@@ -199,6 +224,7 @@ class MarketSentimentSnapshot:
     stale_skipped: int = 0
     superseded_count: int = 0
     macro_overview: dict[str, Any] = field(default_factory=dict)
+    market_sentiment_index: float = 0.0
 
     def to_dict(self, max_events_per_sector: int = 35) -> dict[str, Any]:
         return {
@@ -223,6 +249,7 @@ class MarketSentimentSnapshot:
             "bull_total": round(self.bull_total, 1),
             "bear_total": round(self.bear_total, 1),
             "net_total": round(self.net_total, 1),
+            "market_sentiment_index": round(self.market_sentiment_index, 1),
             "market_regime": self.market_regime,
             "macro_overview": self.macro_overview,
             "sectors": [s.to_dict(max_events=max_events_per_sector) for s in self.sectors],
@@ -237,7 +264,7 @@ _MACRO_PILLAR_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
         (
             "美联储", "fomc", "加息", "降息", "点阵图", "沃什", "鲍威尔", "美债",
             "联邦基金利率", "利率决议", "欧央行", "欧洲央行", "日央行", "日本央行",
-            "加拿大央行", "韩国央行", "federal reserve", "rate hike", "rate cut",
+            "加拿大央行", "韩国央行", "新西兰央行", "federal reserve", "rate hike", "rate cut",
             "treasury yield", "warsh", "powell", "central bank",
         ),
     ),
@@ -246,9 +273,9 @@ _MACRO_PILLAR_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
         "🇨🇳",
         "国内政策与流动性",
         (
-            "国常会", "政治局", "人民银行", "央行", "降准", "lpr", "mlf", "dr007",
-            "发改委", "财政部", "能源局", "工信部", "证监会", "自然资源部", "商务部",
-            "稳股市", "国补", "以旧换新", "特别国债", "社融", "十五五",
+            "中央经济工作会议", "国常会", "政治局会议", "人民银行", "中国央行", "降准", "lpr", "mlf", "dr007",
+            "发改委", "中国财政部", "能源局", "工信部", "证监会", "自然资源部", "商务部",
+            "稳股市", "国补", "以旧换新", "特别国债", "社融", "十五五", "国内货币政策", "国内财政",
         ),
     ),
     (
@@ -258,7 +285,7 @@ _MACRO_PILLAR_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
         (
             "原油", "布伦特", "wti", "opec", "eia", "霍尔木兹", "油轮", "油价",
             "黄金", "白银", "贵金属", "伦铜", "沪铜", "铜价", "铝价", "碳酸锂",
-            "美国cpi", "核心pce", "通胀", "天然气", "动力煤", "crude oil", "gold",
+            "美国cpi", "核心cpi", "核心pce", "通胀", "天然气", "动力煤", "crude oil", "gold",
         ),
     ),
     (
@@ -266,9 +293,9 @@ _MACRO_PILLAR_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
         "💱",
         "汇率与跨境风险",
         (
-            "美元指数", "人民币", "离岸人民币", "cnh", "日元", "套息", "外资",
-            "美股", "纳斯达克", "标普500", "港股", "vix", "沪深300", "dxy",
-            "nasdaq", "s&p 500", "wall street", "yen",
+            "美元指数", "人民币汇率", "离岸人民币", "在岸人民币", "人民币中间价", "美元兑人民币",
+            "cnh", "日元", "套息", "外资净", "美股", "纳斯达克", "标普500", "港股", "vix",
+            "沪深300", "dxy", "nasdaq", "s&p 500", "wall street", "yen",
         ),
     ),
     (
@@ -276,9 +303,9 @@ _MACRO_PILLAR_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
         "🌐",
         "地缘与关税贸易",
         (
-            "关税", "制裁", "出口管制", "实体清单", "贸易战", "贸易摩擦", "中东",
-            "伊朗", "以色列", "胡塞", "红海", "俄乌", "停火", "tariff", "sanction",
-            "export control", "hormuz",
+            "关税", "制裁", "出口管制", "实体清单", "贸易战", "贸易摩擦", "霍尔木兹",
+            "红海", "停火", "芯片禁令", "反制措施", "tariff", "sanction",
+            "export control", "hormuz", "ceasefire",
         ),
     ),
     (
@@ -288,9 +315,19 @@ _MACRO_PILLAR_SPECS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
         (
             "英伟达", "nvidia", "ai算力", "算力", "半导体", "台积电", "cowos",
             "hbm", "大模型", "资本开支", "capex", "光伏", "新能源车", "机器人",
-            "semiconductor", "openai", "blackwell",
+            "鸿海", "富士康", "工业富联", "semiconductor", "openai", "blackwell",
         ),
     ),
+)
+
+_FOREIGN_FIN_EXCLUSIONS = (
+    "荷兰", "新西兰", "澳大利亚", "澳洲", "法国", "德国", "英国财政部", "美国财政部",
+    "日本财务省", "伊拉克", "美联储", "fomc", "欧央行", "日央行", "加拿大央行",
+    "federal reserve", "ecb", "boj",
+)
+_CN_EXPLICIT_ANCHORS = (
+    "中国", "人民银行", "国务院", "国常会", "政治局", "中央经济工作会议",
+    "发改委", "工信部", "证监会", "能源局", "社融", "以旧换新", "特别国债", "a股",
 )
 
 _PREVIEW_DEMOTE_KWS = (
@@ -300,13 +337,15 @@ _PREVIEW_DEMOTE_KWS = (
 )
 _TIER1_MACRO_KWS = (
     "12-0", "fomc", "点阵图", "美联储如期", "美联储宣布", "美联储主席", "联邦基金利率",
-    "政治局会议", "国常会", "全面降准", "央行降息", "lpr",
+    "中央经济工作会议", "政治局会议", "国常会", "全面降准", "央行降息", "lpr",
+    "核心cpi", "核心pce", "出口管制", "加征关税",
     "raises interest rates", "cuts interest rates", "fomc statement",
 )
 _DECISION_BOOST_KWS = (
     "12-0", "点阵图", "宣布加息", "宣布降息", "如期加息", "如期降息", "加息25",
     "降息25", "维持利率", "政策利率升至", "政策利率降至", "新闻发布会要点",
-    "国常会", "政治局", "正式批复", "印发通知", "一揽子政策",
+    "中央经济工作会议", "国常会", "政治局", "正式批复", "印发通知", "一揽子政策",
+    "反制措施", "加码ai风险审查",
     "raises interest rates", "cuts interest rates", "fomc statement", "target range",
 )
 
@@ -338,14 +377,17 @@ def _macro_headline_priority(c: SectorEventContribution) -> tuple[int, float, st
     is_tier1 = any(k in text for k in _TIER1_MACRO_KWS)
     is_decision = any(k in text for k in _DECISION_BOOST_KWS)
     is_preview = any(k in text for k in _PREVIEW_DEMOTE_KWS)
+    is_local_or_trivia = is_non_financial_local_incident(text) or is_non_market_entertainment_noise(text)
     has_zh = any("\u4e00" <= ch <= "\u9fff" for ch in (c.summary or ""))
     score = (c.bull_delta + c.bear_delta + 12.0) * conf_bonus
     if is_tier1:
-        score *= 1.45
+        score *= 1.65
     elif is_decision:
-        score *= 1.25
+        score *= 1.35
     if is_preview and not is_decision:
         score *= 0.40
+    if is_local_or_trivia:
+        score *= 0.08
     if has_zh:
         score *= 1.12
     if c.source_tier == "tier1_official":
@@ -357,11 +399,22 @@ def _macro_headline_priority(c: SectorEventContribution) -> tuple[int, float, st
     return (1 if c.superseded else 0, -round(score, 2), c.published_at)
 
 
+def _saturate_side_sum(deltas: list[float], slope: float) -> float:
+    """Apply diminishing marginal weights so high-volume low-grade chatter never explodes total score."""
+    if not deltas:
+        return 0.0
+    active = sorted((d for d in deltas if d > 0.0), reverse=True)
+    if slope <= 0.0:
+        return sum(active)
+    return sum(val / (1.0 + slope * idx) for idx, val in enumerate(active))
+
+
 def _build_macro_overview(
     base_entries: list[tuple[SectorEventContribution, list[str]]],
     sector_rows: list[SectorSentimentRow],
+    macro_slope: float = 0.30,
 ) -> dict[str, Any]:
-    """Synthesize a deterministic 6-pillar macro weather report from all macro-scope events (even if sector-tagged)."""
+    """Synthesize a deterministic 6-pillar macro weather report from market-relevant macro-scope events."""
     seen_ids: set[str] = set()
     macro_contribs: list[SectorEventContribution] = []
     for contrib, sectors in base_entries:
@@ -374,11 +427,14 @@ def _build_macro_overview(
         )
         if not is_macro:
             continue
+        blob = f"{contrib.summary} {contrib.title}"
+        if is_non_market_entertainment_noise(blob) or is_non_financial_local_incident(blob):
+            continue
         seen_ids.add(contrib.event_id)
         macro_contribs.append(contrib)
 
-    macro_bull = round(sum(c.bull_delta for c in macro_contribs), 1)
-    macro_bear = round(sum(c.bear_delta for c in macro_contribs), 1)
+    macro_bull = round(_saturate_side_sum([c.bull_delta for c in macro_contribs], macro_slope), 1)
+    macro_bear = round(_saturate_side_sum([c.bear_delta for c in macro_contribs], macro_slope), 1)
     macro_net = round(macro_bull - macro_bear, 1)
     macro_regime = _classify_macro_regime(macro_bull, macro_bear, macro_net)
 
@@ -387,8 +443,11 @@ def _build_macro_overview(
         blob = f"{c.summary} {c.title}".lower()
         scores: list[tuple[int, str]] = []
         for pid, _icon, _name, kws in _MACRO_PILLAR_SPECS:
-            if pid == "cn_policy" and any(k in blob for k in ("美联储", "fomc", "欧央行", "日央行", "加拿大央行", "federal reserve")):
-                if not any(ck in blob for ck in ("中国", "人民银行", "国常会", "发改委", "财政部", "政治局", "工信部", "证监会", "能源局")):
+            if pid == "cn_policy":
+                if any(fk in blob for fk in _FOREIGN_FIN_EXCLUSIONS) and not any(ck in blob for ck in _CN_EXPLICIT_ANCHORS):
+                    continue
+                # Avoid generic "财政部"/"央行" matching foreign ministries when Chinese anchor is absent
+                if "财政部" in blob and not any(ck in blob for ck in _CN_EXPLICIT_ANCHORS):
                     continue
             hits = sum(1 for k in kws if k in blob)
             if hits > 0:
@@ -406,8 +465,8 @@ def _build_macro_overview(
     used_leads: set[str] = set()
     for pid, icon, pname, _kws in _MACRO_PILLAR_SPECS:
         items = sorted(pillar_buckets[pid], key=_macro_headline_priority)
-        pbull = round(sum(x.bull_delta for x in items), 1)
-        pbear = round(sum(x.bear_delta for x in items), 1)
+        pbull = round(_saturate_side_sum([x.bull_delta for x in items], macro_slope * 0.65), 1)
+        pbear = round(_saturate_side_sum([x.bear_delta for x in items], macro_slope * 0.65), 1)
         pnet = round(pbull - pbear, 1)
         preg = _classify_macro_regime(pbull, pbear, pnet) if items else "静默"
         lead = next((x for x in items if x.event_id not in used_leads), items[0] if items else None)
@@ -450,7 +509,7 @@ def _build_macro_overview(
         lead_txt = ranked_macro[0].summary[:68] if ranked_macro else ""
         net_sign = f"+{macro_net:.1f}" if macro_net > 0 else f"{macro_net:.1f}"
         summary_parts.append(
-            f"宏观层面【{macro_regime} · 净 {net_sign}】：共 {len(macro_contribs)} 条宏观催化，核心焦点为 {top_p_names}"
+            f"宏观层面【{macro_regime} · 净 {net_sign}】：共 {len(macro_contribs)} 条市场宏观催化，核心焦点为 {top_p_names}"
             + (f"；首要事实「{lead_txt}」" if lead_txt else "")
             + "。"
         )
@@ -549,7 +608,7 @@ def _cluster_pairs_cross_source(
     pairs: list[tuple[L0Event, L1Fact]],
     jaccard_threshold: float = 0.38,
 ) -> tuple[list[tuple[L0Event, L1Fact, int]], int]:
-    """Merge multi-source re-posts of the exact same news story so sentiment is never double-counted."""
+    """Merge multi-source re-posts via inverted token/entity index (O(N) scalable across months)."""
     conf_order = {"official": 0, "media_reported": 1, "rumor_or_commentary": 2}
     ordered = sorted(
         pairs,
@@ -563,6 +622,9 @@ def _cluster_pairs_cross_source(
     )
 
     clusters: list[list[Any]] = []
+    # Inverted posting lists keyed by (polarity, token) for fast candidate retrieval
+    shingle_index: dict[tuple[str, str], list[int]] = defaultdict(list)
+    entity_index: dict[tuple[str, str], list[int]] = defaultdict(list)
     merged_count = 0
 
     for ev, fact in ordered:
@@ -574,14 +636,25 @@ def _cluster_pairs_cross_source(
         ev_pub_dt = parse_iso_utc8(ev.published_at)
         ev_cap_dt = parse_iso_utc8(ev.captured_at)
 
+        # Gather candidate clusters sharing >=2 shingles (or >=1 when short text) or shared entity
+        cand_hits: dict[int, int] = defaultdict(int)
+        for sh in shingles:
+            for cidx in shingle_index.get((pol, sh), ()):
+                cand_hits[cidx] += 1
+        min_overlap = 1 if len(shingles) <= 5 else 2
+        candidate_ids = [cidx for cidx, cnt in cand_hits.items() if cnt >= min_overlap]
+        if entities_lc and nums_lc:
+            for ent in entities_lc:
+                for cidx in entity_index.get((pol, ent), ()):
+                    if cand_hits.get(cidx, 0) < min_overlap:
+                        candidate_ids.append(cidx)
+
         matched_idx: int | None = None
-        for idx, cl in enumerate(clusters):
-            c_fact = cl[1]
+        for idx in sorted(set(candidate_ids)):
+            cl = clusters[idx]
             c_shingles = cl[2]
             c_entities = cl[3]
             c_nums = cl[4]
-            if _effective_polarity(c_fact) != pol:
-                continue
             sim = _jaccard(shingles, c_shingles)
             if sim >= jaccard_threshold:
                 matched_idx = idx
@@ -602,7 +675,17 @@ def _cluster_pairs_cross_source(
                 cl[0] = replace(cl[0], captured_at=ev.captured_at)
             merged_count += 1
         else:
+            new_idx = len(clusters)
             clusters.append([ev, fact, shingles, entities_lc, nums_lc, {ev.source}, ev_pub_dt, ev_cap_dt])
+            for sh in shingles:
+                posting = shingle_index[(pol, sh)]
+                # Cap ultra-common boilerplate shingle postings to keep O(1) lookup bounded
+                if len(posting) < 120:
+                    posting.append(new_idx)
+            for ent in entities_lc:
+                ent_posting = entity_index[(pol, ent)]
+                if len(ent_posting) < 120:
+                    ent_posting.append(new_idx)
 
     result = [(cl[0], cl[1], max(1, len(cl[5]))) for cl in clusters]
     return result, merged_count
@@ -616,6 +699,12 @@ def _resolve_sentiment_sectors(
     sectors: list[str] = []
     seen: set[str] = set()
     text_hint = f"{ev.title} {fact.fact_summary} {ev.snippet}"
+
+    # Hard guard: keep non-market entertainment trivia & non-financial military/civic skirmishes out of SW sectors
+    if is_non_market_entertainment_noise(text_hint):
+        return []
+    if is_non_financial_local_incident(text_hint):
+        return [MACRO_FALLBACK_SECTOR] if fact.impact_scope == "macro" else []
 
     def _add(name: str) -> None:
         cleaned = name.strip()
@@ -648,6 +737,12 @@ def _resolve_sentiment_sectors(
             else:
                 for norm in sector_map.normalize_sector_name(tgt, text_hint=text_hint):
                     _add(norm)
+
+    # 2.5 Read-only supply-chain entity resolution for historical L1 records (e.g. Hon Hai/Foxconn -> 电子/计算机)
+    sc_ctx = analyze_supply_chain_context(text_hint)
+    if sc_ctx.matched_entities and not sectors:
+        for sec in sc_ctx.inferred_sectors:
+            _add(sec)
 
     if not sectors:
         direct, supply, excluded = sector_map.match_text(text_hint)
@@ -720,63 +815,84 @@ def _apply_topic_reversals(
     topic_cache = {c.event_id: set(c.topics) for c in chrono}
 
     superseded_ids: set[str] = set()
+    by_topic: dict[str, list[int]] = defaultdict(list)
+    by_entity: dict[str, list[int]] = defaultdict(list)
+    _topic_eligible = {"policy_macro", "risk_negative", "industry_supply"}
 
-    for j in range(1, len(chrono)):
+    for j in range(len(chrono)):
         newer = chrono[j]
-        newer_text = f"{newer.summary} {newer.title}".lower()
-        newer_has_rev_kw = any(kw in newer_text for kw in reversal_keywords)
-        newer_conf = _CONF_RANK.get(newer.confirmation_level, 1)
-        newer_topics = topic_cache[newer.event_id]
-        newer_entities = entity_cache[newer.event_id]
-        newer_shingles = shingle_cache[newer.event_id]
+        if j > 0:
+            newer_text = f"{newer.summary} {newer.title}".lower()
+            newer_has_rev_kw = any(kw in newer_text for kw in reversal_keywords)
+            newer_conf = _CONF_RANK.get(newer.confirmation_level, 1)
+            newer_topics = topic_cache[newer.event_id]
+            newer_entities = entity_cache[newer.event_id]
+            newer_shingles = shingle_cache[newer.event_id]
 
-        for i in range(j):
-            older = chrono[i]
-            if older.event_id in superseded_ids:
-                continue
-            if older.bull_delta <= 0.0 and older.bear_delta <= 0.0:
-                continue
-            if older.captured_at >= newer.captured_at:
-                continue
+            topic_cands: set[int] = set()
+            for t in newer_topics:
+                topic_cands.update(by_topic.get(t, ()))
+            entity_cands: set[int] = set()
+            for ent in newer_entities:
+                entity_cands.update(by_entity.get(ent, ()))
 
-            # Must belong to the same policy/macro topic (for macro/policy/supply/risk) or same entity story
-            shared_topic = bool(newer_topics & topic_cache[older.event_id]) and (
-                older.event_type in ("policy_macro", "risk_negative", "industry_supply")
-            )
-            shared_entity_story = False
-            if not shared_topic and newer_entities and entity_cache[older.event_id]:
-                if newer_entities & entity_cache[older.event_id]:
-                    if _jaccard(newer_shingles, shingle_cache[older.event_id]) >= 0.22:
-                        shared_entity_story = True
-            if not (shared_topic or shared_entity_story):
-                continue
+            if topic_cands or entity_cands:
+                for i in sorted(topic_cands | entity_cands):
+                    older = chrono[i]
+                    if older.event_id in superseded_ids:
+                        continue
+                    if older.bull_delta <= 0.0 and older.bear_delta <= 0.0:
+                        continue
+                    if older.captured_at >= newer.captured_at:
+                        continue
 
-            # Check reversal or clarification trigger (never falsely supersede same-direction updates)
-            opposite_pol = (
-                (older.fact_polarity == "negative" and newer.fact_polarity == "positive")
-                or (older.fact_polarity == "positive" and newer.fact_polarity == "negative")
-            )
-            clarifying_shift = newer_has_rev_kw and (newer.fact_polarity != older.fact_polarity)
-            if not (opposite_pol or clarifying_shift):
-                continue
+                    shared_topic = (i in topic_cands) and (older.event_type in _topic_eligible)
+                    shared_entity_story = False
+                    if not shared_topic and (i in entity_cands):
+                        if _jaccard(newer_shingles, shingle_cache[older.event_id]) >= 0.22:
+                            shared_entity_story = True
+                    if not (shared_topic or shared_entity_story):
+                        continue
 
-            older_conf = _CONF_RANK.get(older.confirmation_level, 1)
-            # Never allow an unverified rumor to override an official announcement
-            if newer_conf < older_conf:
-                continue
+                    # Check reversal or clarification trigger (never falsely supersede same-direction updates)
+                    opposite_pol = (
+                        (older.fact_polarity == "negative" and newer.fact_polarity == "positive")
+                        or (older.fact_polarity == "positive" and newer.fact_polarity == "negative")
+                    )
+                    clarifying_shift = newer_has_rev_kw and (newer.fact_polarity != older.fact_polarity)
+                    if not (opposite_pol or clarifying_shift):
+                        continue
 
-            if newer_conf > older_conf or newer_has_rev_kw or newer_conf == 2:
-                older.bull_delta *= auth_factor
-                older.bear_delta *= auth_factor
-                older.superseded = True
-                older.superseded_by = newer.summary[:36]
-                superseded_ids.add(older.event_id)
-            else:
-                older.bull_delta *= contested_factor
-                older.bear_delta *= contested_factor
-                older.superseded = True
-                older.superseded_by = f"口径分歧: {newer.summary[:28]}"
-                superseded_ids.add(older.event_id)
+                    older_conf = _CONF_RANK.get(older.confirmation_level, 1)
+                    # Never allow an unverified rumor to override an official announcement
+                    if newer_conf < older_conf:
+                        continue
+
+                    if newer_conf > older_conf or newer_has_rev_kw or newer_conf == 2:
+                        older.bull_delta *= auth_factor
+                        older.bear_delta *= auth_factor
+                        older.superseded = True
+                        older.superseded_by = newer.summary[:36]
+                        superseded_ids.add(older.event_id)
+                    else:
+                        older.bull_delta *= contested_factor
+                        older.bear_delta *= contested_factor
+                        older.superseded = True
+                        older.superseded_by = f"口径分歧: {newer.summary[:28]}"
+                        superseded_ids.add(older.event_id)
+
+        if newer.bull_delta > 0.0 or newer.bear_delta > 0.0:
+            if newer.event_type in _topic_eligible:
+                for t in topic_cache[newer.event_id]:
+                    bucket = by_topic[t]
+                    if len(bucket) >= 180:
+                        del bucket[:60]
+                    bucket.append(j)
+            for ent in entity_cache[newer.event_id]:
+                bucket = by_entity[ent]
+                if len(bucket) >= 180:
+                    del bucket[:60]
+                bucket.append(j)
 
     return len(superseded_ids)
 
@@ -821,6 +937,8 @@ def compute_market_sentiment(
     rev_cfg = rules.get("reversal", {})
     pol_split = rules.get("polarity_split", {})
     sec_mults = rules.get("sector_multipliers", {})
+    boiler_cfg = rules.get("boilerplate", {})
+    sat_cfg = rules.get("saturation", {})
 
     bull_bias = float(asym_cfg.get("bull_bias", 1.0))
     bear_bias = float(asym_cfg.get("bear_bias", 1.25))
@@ -828,6 +946,17 @@ def compute_market_sentiment(
     corrob_step = float(dedup_cfg.get("corroboration_step", 0.08))
     corrob_max = float(dedup_cfg.get("corroboration_max_extra", 0.24))
     min_eff_weight = float(retention_cfg.get("min_effective_weight", 0.10))
+
+    routine_policy_mult = float(boiler_cfg.get("routine_policy_multiplier", 0.42))
+    spray_exp = float(boiler_cfg.get("multi_sector_spray_exponent", 0.72))
+    routine_policy_res = [
+        re.compile(str(pat), re.IGNORECASE)
+        for pat in boiler_cfg.get("routine_policy_patterns", [])
+        if str(pat).strip()
+    ]
+    sector_slope = float(sat_cfg.get("sector_rank_slope", 0.14))
+    macro_slope = float(sat_cfg.get("macro_rank_slope", 0.30))
+    index_scale = float(sat_cfg.get("index_scale", 85.0))
 
     rev_keywords = [str(k).strip().lower() for k in rev_cfg.get("keywords", []) if str(k).strip()]
     rev_anchors: list[tuple[str, list[str]]] = [
@@ -881,6 +1010,15 @@ def compute_market_sentiment(
         if resolved_apply_decay and sessions_elapsed > 0 and decay_factor < min_eff_weight:
             continue
 
+        headline = fact.fact_summary.strip() or ev.title
+        text_for_sc = f"{ev.title} {headline} {ev.snippet}"
+        if is_non_market_entertainment_noise(text_for_sc):
+            continue
+
+        sectors = _resolve_sentiment_sectors(ev, fact, smap)
+        if not sectors:
+            continue
+
         if sessions_elapsed == 0:
             fresh_events += 1
         else:
@@ -896,9 +1034,17 @@ def compute_market_sentiment(
         else:
             neu_total += 1
 
+        sc_ctx = analyze_supply_chain_context(
+            text_for_sc,
+            is_unexpected=fact.is_unexpected,
+            event_type=fact.event_type,
+        )
+        primary_sc = sc_ctx.primary_entity
+
         base = float(et_weights.get(fact.event_type, 10.0))
         c_mul = float(conf_mults.get(fact.confirmation_level, 1.0))
-        l_mul = float(link_mults.get(fact.a_share_link_level, 1.0))
+        eff_link_level = fact.a_share_link_level
+        l_mul = float(link_mults.get(eff_link_level, 1.0))
         if fact.impact_scope == "macro":
             # Global/domestic macro decisions (FOMC, PBOC, CPI, tariffs) are market-wide pricing anchors
             # and must never be crushed by the A-share stock-level `theme_only=0.40` penalty.
@@ -906,9 +1052,19 @@ def compute_market_sentiment(
                 l_mul = max(l_mul, 1.0)
             elif fact.confirmation_level == "media_reported":
                 l_mul = max(l_mul, 0.85)
-        sc_mul = float(scope_mults.get(fact.impact_scope, 1.0))
-        if fact.event_type == "risk_negative" and fact.impact_scope == "company":
+        elif eff_link_level == "theme_only" and sc_ctx.matched_entities:
+            # Read-only supply-chain fixup for historical frozen L1 rows (e.g. Foxconn -> 601138.SH)
+            eff_link_level = "core_supply_chain" if sc_ctx.inferred_stocks else eff_link_level
+            l_mul = max(l_mul, float(link_mults.get("core_supply_chain", 1.15)))
+
+        eff_impact_scope = fact.impact_scope
+        sc_mul = float(scope_mults.get(eff_impact_scope, 1.0))
+        if sc_ctx.matched_entities and sc_ctx.is_major_supply_chain_shock and eff_impact_scope == "company":
+            eff_impact_scope = "industry"
+            sc_mul = max(sc_mul, float(scope_mults.get("industry", 1.0)))
+        elif fact.event_type == "risk_negative" and eff_impact_scope == "company":
             sc_mul = max(sc_mul, 0.45)
+
         u_mul = float(
             unexp_cfg.get("unexpected_true", 1.35)
             if fact.is_unexpected
@@ -917,18 +1073,33 @@ def compute_market_sentiment(
         n_mul = float(unexp_cfg.get("has_key_numbers_bonus", 1.1)) if fact.key_numbers else 1.0
         corrob_mul = 1.0 + min(corrob_max, corrob_step * max(0, source_count - 1))
 
-        headline = fact.fact_summary.strip() or ev.title
         local_incident_mul = 0.28 if is_non_financial_local_incident(f"{ev.title} {headline}") else 1.0
+        policy_boiler_mul = 1.0
+        if (
+            fact.event_type in ("policy_macro", "other")
+            and not fact.key_numbers
+            and routine_policy_res
+            and any(rx.search(text_for_sc) for rx in routine_policy_res)
+        ):
+            policy_boiler_mul = routine_policy_mult
+        shock_mul = sc_ctx.shock_severity_mult if sc_ctx.shock_category else 1.0
+
         magnitude = (
-            base * c_mul * l_mul * sc_mul * u_mul * n_mul * corrob_mul * decay_factor * local_incident_mul
+            base
+            * c_mul
+            * l_mul
+            * sc_mul
+            * u_mul
+            * n_mul
+            * corrob_mul
+            * decay_factor
+            * local_incident_mul
+            * policy_boiler_mul
+            * shock_mul
         )
         split_pair = pol_split.get(pol, [0.0, 0.0])
         raw_bull = magnitude * float(split_pair[0]) * bull_bias
         raw_bear = magnitude * float(split_pair[1]) * bear_bias
-
-        sectors = _resolve_sentiment_sectors(ev, fact, smap)
-        if not sectors:
-            continue
 
         topics = _match_topic_anchors(f"{headline} {ev.title} {ev.snippet}", rev_anchors)
         cap_iso_utc8 = cap_utc8.replace(microsecond=0).isoformat()
@@ -950,12 +1121,12 @@ def compute_market_sentiment(
             fact_polarity=pol,
             confirmation_level=fact.confirmation_level,
             is_unexpected=fact.is_unexpected,
-            a_share_link_level=fact.a_share_link_level,
+            a_share_link_level=eff_link_level,
             key_numbers=list(fact.key_numbers),
             tags=list(fact.tags),
             bull_delta=raw_bull,
             bear_delta=raw_bear,
-            impact_scope=fact.impact_scope,
+            impact_scope=eff_impact_scope,
             source_count=source_count,
             sessions_elapsed=sessions_elapsed,
             decay_factor=decay_factor,
@@ -965,6 +1136,13 @@ def compute_market_sentiment(
             source_tier_label=src_tier_lbl,
             origin_publisher=orig_pub,
             publish_lag_min=lag_min,
+            shock_category=sc_ctx.shock_category,
+            shock_label=sc_ctx.shock_label,
+            supply_chain_entity=primary_sc.name if primary_sc else "",
+            supply_chain_role=primary_sc.role_zh if primary_sc else "",
+            a_share_stocks=list(sc_ctx.inferred_stocks),
+            reverse_sectors=list(sc_ctx.reverse_sectors),
+            materiality_label=sc_ctx.materiality_label,
         )
         base_entries.append((base_contrib, sectors))
 
@@ -978,10 +1156,20 @@ def compute_market_sentiment(
 
     buckets: dict[str, list[SectorEventContribution]] = defaultdict(list)
     for base_c, sectors in base_entries:
+        ind_sector_cnt = sum(1 for s in sectors if s != MACRO_FALLBACK_SECTOR)
+        spray_mul = 1.0
+        if (
+            ind_sector_cnt >= 3
+            and base_c.event_type in ("policy_macro", "other")
+            and not base_c.key_numbers
+            and spray_exp > 0
+        ):
+            spray_mul = 1.0 / (ind_sector_cnt**spray_exp)
         for sec in sectors:
             sec_cfg = sec_mults.get(sec, {})
-            s_bull = base_c.bull_delta * float(sec_cfg.get("bull", 1.0))
-            s_bear = base_c.bear_delta * float(sec_cfg.get("bear", 1.0))
+            eff_spray = spray_mul if sec != MACRO_FALLBACK_SECTOR else 1.0
+            s_bull = base_c.bull_delta * float(sec_cfg.get("bull", 1.0)) * eff_spray
+            s_bear = base_c.bear_delta * float(sec_cfg.get("bear", 1.0)) * eff_spray
             buckets[sec].append(
                 SectorEventContribution(
                     event_id=base_c.event_id,
@@ -1012,6 +1200,13 @@ def compute_market_sentiment(
                     source_tier_label=base_c.source_tier_label,
                     origin_publisher=base_c.origin_publisher,
                     publish_lag_min=base_c.publish_lag_min,
+                    shock_category=base_c.shock_category,
+                    shock_label=base_c.shock_label,
+                    supply_chain_entity=base_c.supply_chain_entity,
+                    supply_chain_role=base_c.supply_chain_role,
+                    a_share_stocks=list(base_c.a_share_stocks),
+                    reverse_sectors=list(base_c.reverse_sectors),
+                    materiality_label=base_c.materiality_label,
                 )
             )
 
@@ -1026,9 +1221,11 @@ def compute_market_sentiment(
                 c.captured_at,
             )
         )
-        bull = sum(c.bull_delta for c in contribs)
-        bear = sum(c.bear_delta for c in contribs)
+        slope = macro_slope if sec == MACRO_FALLBACK_SECTOR else sector_slope
+        bull = _saturate_side_sum([c.bull_delta for c in contribs], slope)
+        bear = _saturate_side_sum([c.bear_delta for c in contribs], slope)
         net = bull - bear
+        s_index = 100.0 * math.tanh(net / max(1.0, index_scale))
         pos_c = sum(1 for c in contribs if c.fact_polarity == "positive" and not c.superseded)
         neg_c = sum(1 for c in contribs if c.fact_polarity == "negative" and not c.superseded)
         mix_c = sum(1 for c in contribs if c.fact_polarity == "mixed" and not c.superseded)
@@ -1046,6 +1243,7 @@ def compute_market_sentiment(
                 bull_score=round(bull, 1),
                 bear_score=round(bear, 1),
                 net_score=round(net, 1),
+                sentiment_index=round(s_index, 1),
                 pos_count=pos_c,
                 neg_count=neg_c,
                 mixed_count=mix_c,
@@ -1070,7 +1268,12 @@ def compute_market_sentiment(
     bull_total = round(sum(r.bull_score for r in sector_rows), 1)
     bear_total = round(sum(r.bear_score for r in sector_rows), 1)
     net_total = round(bull_total - bear_total, 1)
-    macro_overview = _build_macro_overview(base_entries=base_entries, sector_rows=sector_rows)
+    market_s_index = 100.0 * math.tanh(net_total / max(1.0, index_scale * 2.5))
+    macro_overview = _build_macro_overview(
+        base_entries=base_entries,
+        sector_rows=sector_rows,
+        macro_slope=macro_slope,
+    )
 
     return MarketSentimentSnapshot(
         date=date_str,
@@ -1087,6 +1290,7 @@ def compute_market_sentiment(
         bull_total=bull_total,
         bear_total=bear_total,
         net_total=net_total,
+        market_sentiment_index=round(market_s_index, 1),
         market_regime=_classify_market_regime(bull_total, bear_total, net_total),
         sectors=sector_rows,
         dedup_merged=dedup_merged,
@@ -1116,6 +1320,7 @@ def render_telegram_sentiment_bar_html(
     snapshot: MarketSentimentSnapshot,
     max_sectors: int = 6,
     half_slots: int = 4,
+    quotes: dict[str, dict[str, Any]] | None = None,
 ) -> str:
     """Render a sleek, native Telegram <blockquote> sector sentiment card (zero ugly <pre> code chrome)."""
     _ = half_slots
@@ -1146,6 +1351,8 @@ def render_telegram_sentiment_bar_html(
     else:
         chosen_industries = industry_active
 
+    q_map = quotes or {}
+
     def _fmt_line(row: SectorSentimentRow) -> str:
         icon = _row_direction_icon(row)
         label = html.escape(_COMPACT_SECTOR_LABELS.get(row.sector, row.sector))
@@ -1153,9 +1360,14 @@ def render_telegram_sentiment_bar_html(
         net_str = f"{net_int:+d}" if net_int != 0 else "0"
         bull_i = int(round(row.bull_score))
         bear_i = int(round(row.bear_score))
+        etf_note = ""
+        if row.etf_symbol and row.etf_symbol != "-" and (eq := q_map.get(f"ETF_{row.etf_symbol}")):
+            chg = eq.get("change_pct")
+            if chg is not None:
+                etf_note = f" · 实盘<code>{float(chg):+.1f}%</code>"
         return (
             f"{icon} <b>{label}</b> · <code>{html.escape(row.regime)}</code> · "
-            f"<b>{net_str}</b>（+{bull_i} / -{bear_i}）"
+            f"<b>{net_str}</b>（+{bull_i}/-{bear_i}）{etf_note}"
         )
 
     lines: list[str] = [
@@ -1174,7 +1386,10 @@ def render_telegram_sentiment_bar_html(
     return "<blockquote>" + "\n".join(lines) + "</blockquote>"
 
 
-def render_sentiment_markdown_table(snapshot: MarketSentimentSnapshot) -> str:
+def render_sentiment_markdown_table(
+    snapshot: MarketSentimentSnapshot,
+    quotes: dict[str, dict[str, Any]] | None = None,
+) -> str:
     """Render a deterministic sector sentiment table for Markdown daily digests."""
     active = [s for s in snapshot.sectors if s.bull_score > 0 or s.bear_score > 0]
     if not active:
@@ -1190,24 +1405,33 @@ def render_sentiment_markdown_table(snapshot: MarketSentimentSnapshot) -> str:
     if snapshot.superseded_count:
         meta_bits.append(f"政策反转覆盖 **{snapshot.superseded_count}**")
 
+    q_map = quotes or {}
     target_note = f" | 🎯 {snapshot.target_session_label}" if snapshot.target_session_label else ""
     lines = [
-        f"## 0. 分行业多空催化温度（{snapshot.market_regime} · `{snapshot.rules_version}`）",
+        f"## 0. 分行业多空催化温度（{snapshot.market_regime} · 情绪指数 `{snapshot.market_sentiment_index:+.1f}` · `{snapshot.rules_version}`）",
         "",
         f"> 去重后极性：🟢 **{snapshot.pos_total}** | 🔴 **{snapshot.neg_total}** | 🟡 **{snapshot.mixed_total}** | ⚪ **{snapshot.neu_total}**（{' · '.join(meta_bits)}）{target_note}",
         "",
-        "| 行业 | 基准ETF | 利多催化 | 利空风险 | 净值 | 有效样本(多/空/混/中) | 状态 |",
-        "|---|---|---:|---:|---:|---|---|",
+        "| 行业 | 基准ETF | ETF当日 | 情绪指数 | 利多/利空 | 净分 | 有效样本(多/空/混/中) | 状态 |",
+        "|---|---|---:|---:|---:|---:|---|---|",
     ]
     for r in active:
         net_int = int(round(r.net_score))
         net_str = f"{net_int:+d}" if net_int != 0 else "0"
+        idx_str = f"{r.sentiment_index:+.1f}"
         if r.etf_name and r.etf_symbol and r.etf_symbol != "-":
             etf_cell = f"{r.etf_name}{'(代理)' if r.etf_is_proxy else ''} `{r.etf_symbol}`"
         else:
             etf_cell = f"`{r.etf_symbol}`"
+        etf_chg = "-"
+        if r.etf_symbol and r.etf_symbol != "-" and (eq := q_map.get(f"ETF_{r.etf_symbol}")):
+            if eq.get("change_pct") is not None:
+                etf_chg = f"`{float(eq['change_pct']):+.2f}%`"
+        elif r.sector == MACRO_FALLBACK_SECTOR and (cq := q_map.get("CSI300")):
+            if cq.get("change_pct") is not None:
+                etf_chg = f"沪深300 `{float(cq['change_pct']):+.2f}%`"
         lines.append(
-            f"| {r.sector} | {etf_cell} | +{r.bull_score:.0f} | -{r.bear_score:.0f} | "
+            f"| {r.sector} | {etf_cell} | {etf_chg} | `{idx_str}` | +{r.bull_score:.0f}/-{r.bear_score:.0f} | "
             f"**{net_str}** | {r.pos_count}/{r.neg_count}/{r.mixed_count}/{r.neu_count} | {r.regime} |"
         )
     lines.append("")

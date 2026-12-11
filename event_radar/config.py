@@ -314,6 +314,8 @@ class SectorMap:
 
 def _keyword_match(lower_text: str, keyword: str) -> bool:
     kw = keyword.lower()
-    if all(ord(ch) < 128 for ch in kw) and kw.replace("-", "").replace(" ", "").isalnum():
+    if kw not in lower_text:
+        return False
+    if kw.isascii() and kw.replace("-", "").replace(" ", "").isalnum():
         return re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])", lower_text) is not None
-    return kw in lower_text
+    return True

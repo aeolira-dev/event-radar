@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from event_radar.models import L0Event, L1Fact, now_utc8, parse_iso_utc8
+from event_radar.quotes import load_macro_quotes_snapshot
 from event_radar.sentiment import (
     compute_market_sentiment,
     load_sentiment_rules,
@@ -22,6 +23,7 @@ from event_radar.sessions import (
     publish_lag_hours,
 )
 from event_radar.storage import JsonlArchiveStore
+from event_radar.supply_chain import analyze_supply_chain_context
 
 _POLARITY_ICON = {
     "positive": "🟢",
@@ -176,6 +178,7 @@ def render_daily_digest(
     high_signal.sort(key=_rank_pair)
     risk_items.sort(key=_rank_pair)
 
+    raw_quotes = load_macro_quotes_snapshot(store)
     sentiment = compute_market_sentiment(
         filtered_pairs,
         date_str=target_date,
@@ -184,7 +187,7 @@ def render_daily_digest(
         apply_decay=spec.apply_decay,
         target_session_label=spec.target_session_label,
     )
-    sentiment_table = render_sentiment_markdown_table(sentiment)
+    sentiment_table = render_sentiment_markdown_table(sentiment, quotes=raw_quotes)
 
     lines: list[str] = [
         f"# Event Radar · {target_date}（{spec.display_label}）",
@@ -208,9 +211,22 @@ def render_daily_digest(
             nums = f" | 数值: {', '.join(fact.key_numbers)}" if fact.key_numbers else ""
             headline = _headline_for_display(ev, fact)
             cap_hm = parse_iso_utc8(ev.captured_at).strftime("%H:%M:%S")
+            sc_ctx = analyze_supply_chain_context(
+                f"{ev.title} {headline} {ev.snippet}",
+                is_unexpected=fact.is_unexpected,
+                event_type=fact.event_type,
+            )
+            sc_note = ""
+            if sc_ctx.primary_entity:
+                stks = "/".join(sc_ctx.inferred_stocks[:2])
+                sc_note = f" | 链路角色: `{sc_ctx.primary_entity.name}({sc_ctx.primary_entity.role_zh})`"
+                if stks:
+                    sc_note += f" -> `{stks}`"
+                if sc_ctx.shock_label:
+                    sc_note += f" [{sc_ctx.shock_label}]"
             lines.append(
                 f"- {icon} **[{fact.event_type} · {conf}]** [{headline}]({ev.url}) "
-                f"（行业/标的: {targets}{nums} {tags} · `{cap_hm}`）"
+                f"（行业/标的: {targets}{sc_note}{nums} {tags} · `{cap_hm}`）"
             )
     lines.append("")
 
@@ -411,6 +427,7 @@ def render_telegram_digest_html(
     high_signal.sort(key=_rank_pair)
     risk_items.sort(key=_rank_pair)
 
+    raw_quotes = load_macro_quotes_snapshot(store)
     sentiment = compute_market_sentiment(
         filtered_pairs,
         date_str=target_date,
@@ -438,7 +455,11 @@ def render_telegram_digest_html(
         ]
 
         if include_sentiment_block and lim_sent_bars > 0:
-            bar_block = render_telegram_sentiment_bar_html(sentiment, max_sectors=lim_sent_bars)
+            bar_block = render_telegram_sentiment_bar_html(
+                sentiment,
+                max_sectors=lim_sent_bars,
+                quotes=raw_quotes,
+            )
             if bar_block:
                 blocks.append(bar_block)
 
@@ -449,7 +470,8 @@ def render_telegram_digest_html(
             for ev, fact in high_signal[:lim_high]:
                 icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
                 conf = _CONFIRM_ZH.get(fact.confirmation_level, "媒体")
-                summary = html.escape(_headline_for_display(ev, fact)[:68])
+                headline = _headline_for_display(ev, fact)
+                summary = html.escape(headline[:68])
                 url_esc = html.escape(ev.url, quote=True)
                 sec_str = html.escape(" / ".join(fact.sectors or fact.linked_targets[:2]) or "综合")
                 tag_str = " ".join(f"#{html.escape(t)}" for t in fact.tags[:2])
@@ -458,8 +480,19 @@ def render_telegram_digest_html(
                     if fact.key_numbers
                     else ""
                 )
+                sc_ctx = analyze_supply_chain_context(
+                    f"{ev.title} {headline} {ev.snippet}",
+                    is_unexpected=fact.is_unexpected,
+                    event_type=fact.event_type,
+                )
+                sc_str = ""
+                if sc_ctx.primary_entity:
+                    stk0 = sc_ctx.inferred_stocks[0].split()[0] if sc_ctx.inferred_stocks else ""
+                    sc_str = f" · 🧩{html.escape(sc_ctx.primary_entity.name)}" + (
+                        f"→<code>{html.escape(stk0)}</code>" if stk0 else ""
+                    )
                 cap_hm = parse_iso_utc8(ev.captured_at).strftime("%H:%M")
-                meta = f"└ [{sec_str}·{conf}·{cap_hm}]{num_str} {tag_str} · <a href=\"{url_esc}\">原文</a>"
+                meta = f"└ [{sec_str}·{conf}·{cap_hm}]{sc_str}{num_str} {tag_str} · <a href=\"{url_esc}\">原文</a>"
                 lead_lines.append(f"{icon} <b>{summary}</b>\n{meta.strip()}")
             blocks.append("\n".join(lead_lines))
         else:

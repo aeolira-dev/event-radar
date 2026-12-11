@@ -39,9 +39,12 @@ risk_negative = [
   "减持计划", "拟减持", "大额减持", "清仓式减持", "实控人.*留置", "董事长.*留置",
   "被留置", "被采取强制措施", "被采取刑事", "债务违约", "未能清偿到期债务",
   "重大诉讼", "银行账户被冻结", "停产整顿", "安全事故", "火灾事故", "产品召回",
+  "网络攻击", "黑客组织", "黑客入侵", "遭黑客", "勒索软件", "勒索攻击", "数据泄露",
+  "窃取.*数据", "暂停发货", "暂停.*项目",
   "\\bsec investigation\\b", "\\bsubpoena\\b", "\\bantitrust lawsuit\\b",
   "\\bbankruptcy\\b", "\\bdebt default\\b", "\\bproduct recall\\b",
   "\\bguidance cut\\b", "\\bprofit warning\\b", "\\bmisses estimates\\b", "\\bfraud\\b",
+  "\\bcyberattack\\b", "\\bcyber-attack\\b", "\\bransomware\\b", "\\bdata breach\\b", "\\bhacked\\b",
   "\\bcharges\\b.*\\b(diversion|smuggl|export)\\b"
 ]
 
@@ -107,12 +110,14 @@ scheduled_patterns = [
 sudden_patterns = [
   "突发", "紧急", "意外", "突然", "首次披露", "深夜", "闪辞", "立即生效",
   "立案调查", "被留置", "采取强制措施", "停产", "暴雷", "违约", "事故", "召回",
+  "网络攻击", "黑客入侵", "遭黑客", "数据泄露", "勒索软件", "暂停发货", "暂停.*项目",
   "超预期", "大幅预增", "扭亏为盈", "重大合同", "大额订单", "中标", "定点通知",
   "重磅发布", "正式开源", "加征关税", "出口管制", "降准", "降息",
   "\\bbreaking\\b", "\\bunexpected(ly)?\\b", "\\bsudden(ly)?\\b",
   "\\beffective immediately\\b", "\\bsurprise\\b", "\\bemergency\\b",
   "\\bshock\\b", "\\bousted\\b", "\\bsubpoena\\b", "\\bunveils?\\b",
-  "\\blaunches? today\\b", "\\bopen-sourc(es|ed)\\b"
+  "\\blaunches? today\\b", "\\bopen-sourc(es|ed)\\b",
+  "\\bcyberattack\\b", "\\bransomware\\b", "\\bdata breach\\b", "\\bhacked\\b"
 ]
 
 default_sudden_event_types = [
@@ -134,9 +139,11 @@ negative_patterns = [
   "立案", "处罚", "警示函", "退市", "预亏", "首亏", "下滑", "下降", "减值", "减持",
   "留置", "违约", "诉讼", "停产", "事故", "召回", "加征关税", "出口管制", "实体清单",
   "制裁", "反倾销", "跌价", "过剩", "减资",
+  "网络攻击", "黑客", "勒索", "数据泄露", "停摆", "暂停发货", "暂停.*项目",
   "\\binvestigation\\b", "\\bsubpoena\\b", "\\blawsuit\\b", "\\btariffs?\\b",
   "\\bexport controls?\\b", "\\bsanctions?\\b", "\\brecall\\b", "\\bcut\\b.*\\bguidance\\b",
-  "\\bcharges\\b", "\\bmisses estimates\\b", "\\bshortage\\b.*\\bhalt\\b"
+  "\\bcharges\\b", "\\bmisses estimates\\b", "\\bshortage\\b.*\\bhalt\\b",
+  "\\bcyberattack\\b", "\\bransomware\\b", "\\bdata breach\\b", "\\bhacked\\b"
 ]
 
 [confirmation]
@@ -167,6 +174,8 @@ catalog = [
   { tag = "原油石化链", patterns = ["原油", "布伦特", "OPEC", "EIA", "炼化", "煤化工", "聚丙烯", "聚乙烯", "塑胶", "PTA", "霍尔木兹", "\\bcrude oil\\b", "\\bbrent\\b", "\\bnaphtha\\b"] },
   { tag = "大模型发布", patterns = ["大模型", "开源发布", "GPT-", "Claude", "DeepSeek", "Gemini"] },
   { tag = "AI算力硬件", patterns = ["Blackwell", "GB200", "GB300", "光模块", "CPO", "液冷", "1\\.6T", "800G", "HBM"] },
+  { tag = "服务器代工", patterns = ["鸿海", "富士康", "工业富联", "广达", "纬颖", "纬创", "服务器代工", "\\bfoxconn\\b", "\\bhon hai\\b", "\\bquanta\\b", "\\bwiwynn\\b"] },
+  { tag = "网络安全", patterns = ["网络攻击", "黑客", "勒索软件", "数据泄露", "网络安全", "\\bcyberattack\\b", "\\bransomware\\b", "\\bdata breach\\b"] },
   { tag = "国产替代", patterns = ["国产替代", "光刻机", "先进制程", "中芯国际", "北方华创"] },
   { tag = "产能扩张", patterns = ["扩产", "投产", "满产", "\\bcapacity expansion\\b"] },
   { tag = "人形机器人", patterns = ["人形机器人", "具身智能", "Optimus", "宇树", "减速器"] },
@@ -190,10 +199,12 @@ patterns = [
 [entities]
 known = [
   "NVIDIA", "英伟达", "OpenAI", "Anthropic", "Apple", "苹果", "TSMC", "台积电",
+  "鸿海精密", "鸿海", "富士康", "Foxconn", "Hon Hai", "广达", "纬颖", "纬创", "日月光", "台光电子", "台达电子", "安费诺", "White Armor",
   "ASML", "Microsoft", "微软", "Google", "DeepMind", "Meta", "Amazon", "Tesla", "特斯拉",
   "AMD", "Intel", "Broadcom", "博通", "Micron", "美光", "SK Hynix", "海力士",
   "DeepSeek", "华为", "腾讯", "阿里巴巴", "字节跳动", "小米", "比亚迪", "宁德时代",
-  "中芯国际", "北方华创", "寒武纪", "中际旭创", "新易盛", "工业富联", "立讯精密",
+  "中芯国际", "北方华创", "寒武纪", "中际旭创", "新易盛", "工业富联", "立讯精密", "浪潮信息",
+  "奇安信", "启明星辰", "深信服",
   "三花智控", "恒瑞医药", "药明康德", "阳光电源", "隆基绿能", "贵州茅台",
   "中国海油", "中国石油", "中国石化", "荣盛石化", "恒力石化", "宝丰能源", "卫星化学",
   "万华化学", "金发科技", "桐昆股份", "华鲁恒升", "东华能源", "中远海能", "福斯特", "美的集团",

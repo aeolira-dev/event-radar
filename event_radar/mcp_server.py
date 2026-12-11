@@ -81,6 +81,24 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "impact_report",
+        "description": (
+            "Zero-LLM investment impact report: 31-sector sentiment vs live ETF returns, "
+            "supply-chain shock radar, and strict L0.captured_at PIT empirical verification."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "Target date YYYY-MM-DD (UTC+8, defaults to latest)"},
+                "window": {
+                    "type": "string",
+                    "enum": ["rolling", "pre_open", "session_day", "post_close", "full", "morning", "evening"],
+                    "default": "rolling",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -195,6 +213,30 @@ class EventRadarMcpServer:
                 offline_fixture=bool(args.get("offline_fixture", False)),
             )
             return json.dumps(summary, ensure_ascii=False, indent=2)
+
+        if name == "impact_report":
+            from event_radar.impact import build_market_impact_report
+            from event_radar.models import now_utc8_iso
+            from event_radar.sentiment import compute_market_sentiment
+
+            store = JsonlArchiveStore(data_dir=self.data_dir)
+            dates = store.list_dates("l0")
+            target_date = args.get("date") or (dates[-1] if dates else now_utc8_iso()[:10])
+            l0_events = list(store.iter_l0())
+            l1_facts = {f.event_id: f for f in store.iter_l1()}
+            pairs = [(ev, l1_facts.get(ev.event_id)) for ev in l0_events]
+            snap = compute_market_sentiment(
+                pairs=pairs,
+                date_str=str(target_date),
+                window=str(args.get("window", "rolling")),
+            )
+            report = build_market_impact_report(
+                store=store,
+                snapshot=snap,
+                l0_events=l0_events,
+                l1_facts=l1_facts,
+            )
+            return json.dumps(report, ensure_ascii=False, indent=2)
 
         raise ValueError(f"Unknown MCP tool: {name!r}")
 

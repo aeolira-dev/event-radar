@@ -245,6 +245,31 @@ def parse_sina_quote_fields(
     return None, None
 
 
+def parse_sina_quote_ohlc(raw_val: str, kind: str) -> dict[str, float]:
+    """Extract optional intraday open/high/low values from a Sina `hq_str_*` string."""
+    parts = [p.strip() for p in raw_val.split(",")]
+    o = h = lo = None
+    if kind == "ashare" and len(parts) >= 6:
+        o, h, lo = _to_float(parts[1]), _to_float(parts[4]), _to_float(parts[5])
+    elif kind == "hk" and len(parts) >= 6:
+        o, h, lo = _to_float(parts[2]), _to_float(parts[4]), _to_float(parts[5])
+    elif kind == "gb" and len(parts) >= 8:
+        o, h, lo = _to_float(parts[5]), _to_float(parts[6]), _to_float(parts[7])
+    elif kind == "nf" and len(parts) >= 5:
+        o, h, lo = _to_float(parts[2]), _to_float(parts[3]), _to_float(parts[4])
+    elif kind == "fx" and len(parts) >= 8:
+        o, h, lo = _to_float(parts[5]), _to_float(parts[6]), _to_float(parts[7])
+
+    out: dict[str, float] = {}
+    if o is not None and o > 0:
+        out["open"] = o
+    if h is not None and h > 0:
+        out["high"] = h
+    if lo is not None and lo > 0:
+        out["low"] = lo
+    return out
+
+
 def _fetch_sina_batch(
     codes: list[str],
     timeout_sec: float = 8.0,
@@ -358,6 +383,37 @@ _EXTRA_THEMATIC_ETF_SPECS: tuple[tuple[str, str, str], ...] = (
 
 _EXTRA_ETF_NAME_MAP: dict[str, str] = {sym: name for sym, name, _ in _EXTRA_THEMATIC_ETF_SPECS}
 
+# Core A-share supply-chain leader benchmarks paired with rules/supply_chain_entities.toml
+_A_SHARE_CHAIN_STOCK_SPECS: list[tuple[str, str, str, str, str]] = [
+    ("STK_601138.SH", "工业富联 (601138.SH)", "sh601138", "ashare", "元"),
+    ("STK_688981.SH", "中芯国际 (688981.SH)", "sh688981", "ashare", "元"),
+    ("STK_300308.SZ", "中际旭创 (300308.SZ)", "sz300308", "ashare", "元"),
+    ("STK_300502.SZ", "新易盛 (300502.SZ)", "sz300502", "ashare", "元"),
+    ("STK_300394.SZ", "天孚通信 (300394.SZ)", "sz300394", "ashare", "元"),
+    ("STK_002463.SZ", "沪电股份 (002463.SZ)", "sz002463", "ashare", "元"),
+    ("STK_300476.SZ", "胜宏科技 (300476.SZ)", "sz300476", "ashare", "元"),
+    ("STK_600183.SH", "生益科技 (600183.SH)", "sh600183", "ashare", "元"),
+    ("STK_002837.SZ", "英维克 (002837.SZ)", "sz002837", "ashare", "元"),
+    ("STK_002475.SZ", "立讯精密 (002475.SZ)", "sz002475", "ashare", "元"),
+    ("STK_002371.SZ", "北方华创 (002371.SZ)", "sz002371", "ashare", "元"),
+    ("STK_688012.SH", "中微公司 (688012.SH)", "sh688012", "ashare", "元"),
+    ("STK_000977.SZ", "浪潮信息 (000977.SZ)", "sz000977", "ashare", "元"),
+    ("STK_002130.SZ", "沃尔核材 (002130.SZ)", "sz002130", "ashare", "元"),
+    ("STK_600584.SH", "长电科技 (600584.SH)", "sh600584", "ashare", "元"),
+    ("STK_002156.SZ", "通富微电 (002156.SZ)", "sz002156", "ashare", "元"),
+    ("STK_688256.SH", "寒武纪 (688256.SH)", "sh688256", "ashare", "元"),
+    ("STK_688041.SH", "海光信息 (688041.SH)", "sh688041", "ashare", "元"),
+    ("STK_603986.SH", "兆易创新 (603986.SH)", "sh603986", "ashare", "元"),
+    ("STK_688008.SH", "澜起科技 (688008.SH)", "sh688008", "ashare", "元"),
+    ("STK_300750.SZ", "宁德时代 (300750.SZ)", "sz300750", "ashare", "元"),
+    ("STK_600938.SH", "中国海油 (600938.SH)", "sh600938", "ashare", "元"),
+    ("STK_601899.SH", "紫金矿业 (601899.SH)", "sh601899", "ashare", "元"),
+    ("STK_601919.SH", "中远海控 (601919.SH)", "sh601919", "ashare", "元"),
+    ("STK_300454.SZ", "深信服 (300454.SZ)", "sz300454", "ashare", "元"),
+    ("STK_688561.SH", "奇安信 (688561.SH)", "sh688561", "ashare", "元"),
+    ("STK_002439.SZ", "启明星辰 (002439.SZ)", "sz002439", "ashare", "元"),
+]
+
 
 def resolve_etf_info(
     etf_symbol: str,
@@ -416,9 +472,10 @@ def _format_quote_entry(
     unit: str,
     captured: str,
     source: str,
+    ohlc: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     decimals = 4 if price < 10 else (2 if price < 10000 else 1)
-    return {
+    entry: dict[str, Any] = {
         "key": key,
         "label": label,
         "price": round(price, decimals),
@@ -427,6 +484,12 @@ def _format_quote_entry(
         "as_of": captured,
         "source": source,
     }
+    if ohlc:
+        for k in ("open", "high", "low"):
+            v = ohlc.get(k)
+            if v is not None and v > 0:
+                entry[k] = round(v, decimals)
+    return entry
 
 
 def fetch_macro_quotes(
@@ -438,7 +501,7 @@ def fetch_macro_quotes(
     quotes: dict[str, dict[str, Any]] = {}
 
     etf_specs = _build_etf_specs(sector_map=sector_map)
-    all_sina_specs = [*_SINA_CORE_SPECS, *etf_specs]
+    all_sina_specs = [*_SINA_CORE_SPECS, *etf_specs, *_A_SHARE_CHAIN_STOCK_SPECS]
 
     # 1. Primary fast batch via Sina Finance (covers global futures, CN futures, FX, US tech, 31 A-share ETFs)
     sina_payloads = _fetch_sina_batch(
@@ -460,6 +523,7 @@ def fetch_macro_quotes(
             unit=unit,
             captured=captured,
             source="public_quote",
+            ohlc=parse_sina_quote_ohlc(raw_val, kind),
         )
 
     # 2. Primary Yahoo Finance rates/volatility (^TNX 10Y US Treasury yield, ^VIX)
@@ -769,10 +833,15 @@ def _http_get_text(url: str, timeout_sec: float = 8.0, referer: str = "https://f
         return resp.read().decode("utf-8", errors="replace")
 
 
-def _sina_history_spec_map() -> dict[str, tuple[str, str]]:
-    """Derive daily K-line provider + symbol mapping from `_SINA_CORE_SPECS`."""
+def _sina_history_spec_map(sector_map: SectorMap | None = None) -> dict[str, tuple[str, str]]:
+    """Derive daily K-line provider + symbol mapping from core, sector ETF, and chain stock specs."""
     mapping: dict[str, tuple[str, str]] = {}
-    for key, _label, scode, kind, _unit in _SINA_CORE_SPECS:
+    all_specs = [
+        *_SINA_CORE_SPECS,
+        *_build_etf_specs(sector_map=sector_map),
+        *_A_SHARE_CHAIN_STOCK_SPECS,
+    ]
+    for key, _label, scode, kind, _unit in all_specs:
         if kind == "hf" and scode.startswith("hf_"):
             mapping[key] = ("sina_hf", scode[3:])
         elif kind == "nf" and scode.startswith("nf_"):
@@ -802,6 +871,40 @@ def _default_price_wall_quote_keys() -> list[str]:
         except Exception:
             pass
     return list(dict.fromkeys([spec[0] for spec in _SINA_CORE_SPECS] + list(_YAHOO_HISTORY_SPECS.keys())))
+
+
+def _default_history_quote_keys(sector_map: SectorMap | None = None) -> list[str]:
+    """Return all quote keys tracked for Price Wall + 31 SW Sector ETFs + supply-chain leaders."""
+    base_keys = _default_price_wall_quote_keys()
+    etf_keys = [spec[0] for spec in _build_etf_specs(sector_map=sector_map)]
+    stock_keys = [spec[0] for spec in _A_SHARE_CHAIN_STOCK_SPECS]
+    core_macro_tech = [
+        "CSI300",
+        "SHCOMP",
+        "HSI",
+        "HSTECH",
+        "NDX",
+        "SPX",
+        "SOX",
+        "VIX",
+        "US10Y",
+        "USDCNH",
+        "DXY",
+        "NVDA",
+        "TSM",
+        "ASML",
+        "AVGO",
+        "AMD",
+        "MU",
+        "VRT",
+        "SMCI",
+        "MSFT",
+        "META",
+        "GOOGL",
+        "AAPL",
+        "TSLA",
+    ]
+    return list(dict.fromkeys([*base_keys, *core_macro_tech, *etf_keys, *stock_keys]))
 
 
 def _fetch_one_sina_history(
@@ -852,8 +955,8 @@ def fetch_price_history(
     days: int = 180,
     timeout_sec: float = 8.0,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Fetch up to `days` trading days of daily OHLC history for flagship Price Wall items."""
-    target_keys = list(dict.fromkeys(keys)) if keys is not None else _default_price_wall_quote_keys()
+    """Fetch up to `days` trading days of daily OHLC history for Price Wall, sector ETFs, and chain benchmarks."""
+    target_keys = list(dict.fromkeys(keys)) if keys is not None else _default_history_quote_keys()
     sina_specs = _sina_history_spec_map()
     out: dict[str, list[dict[str, Any]]] = {}
 
@@ -915,20 +1018,30 @@ def merge_live_quotes_into_history(
         if price is None or price <= 0 or not _ISO_DATE_RE.match(as_of):
             continue
         bars = merged.get(k, [])
+        q_open = _to_float(q.get("open"))
+        q_high = _to_float(q.get("high"))
+        q_low = _to_float(q.get("low"))
         if bars and bars[-1]["d"] == as_of:
             last = dict(bars[-1])
+            if q_open is not None and q_open > 0:
+                last["o"] = _round_price(q_open)
+            high_val = max(float(last["h"]), price, float(last["o"]), q_high or price)
+            low_val = min(float(last["l"]), price, float(last["o"]), q_low or price)
             last["c"] = _round_price(price)
-            last["h"] = _round_price(max(float(last["h"]), price))
-            last["l"] = _round_price(min(float(last["l"]), price))
+            last["h"] = _round_price(high_val)
+            last["l"] = _round_price(low_val)
             bars[-1] = last
             merged[k] = bars[-max_days:]
         elif not bars or as_of > bars[-1]["d"]:
             prev_c = float(bars[-1]["c"]) if bars else price
+            bar_open = q_open if (q_open is not None and q_open > 0) else prev_c
+            high_val = max(bar_open, price, q_high or price)
+            low_val = min(bar_open, price, q_low or price)
             new_bar = {
                 "d": as_of,
-                "o": _round_price(prev_c),
-                "h": _round_price(max(prev_c, price)),
-                "l": _round_price(min(prev_c, price)),
+                "o": _round_price(bar_open),
+                "h": _round_price(high_val),
+                "l": _round_price(low_val),
                 "c": _round_price(price),
             }
             merged[k] = [*bars, new_bar][-max_days:]
@@ -954,8 +1067,8 @@ def write_price_history_snapshot(
         combined[k] = _normalize_ohlc_bars([*prev, *bars], max_days=max_days)
 
     if live_quotes:
-        # Only synchronize live quote tips for items already tracked in history or Price Wall catalog
-        tracked_keys = set(combined.keys()) | set(_default_price_wall_quote_keys())
+        # Synchronize live quote tips for Price Wall, 31 SW Sector ETFs, and supply-chain stocks
+        tracked_keys = set(combined.keys()) | set(_default_history_quote_keys())
         filtered_live = {k: v for k, v in live_quotes.items() if k in tracked_keys}
         combined = merge_live_quotes_into_history(combined, filtered_live, max_days=max_days)
 

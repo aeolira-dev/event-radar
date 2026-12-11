@@ -258,6 +258,29 @@ class RssSourceAdapter(BaseSourceAdapter):
                 kept.append(item)
         return kept
 
+    def _filter_keywords(self, items: list[RawFeedItem]) -> list[RawFeedItem]:
+        include_kws = [
+            str(k).strip().lower()
+            for k in self.config.extra.get("include_keywords", [])
+            if str(k).strip()
+        ]
+        exclude_kws = [
+            str(k).strip().lower()
+            for k in self.config.extra.get("exclude_keywords", [])
+            if str(k).strip()
+        ]
+        if not include_kws and not exclude_kws:
+            return items
+        kept: list[RawFeedItem] = []
+        for item in items:
+            hay = f"{item.title} {item.snippet}".lower()
+            if exclude_kws and any(kw in hay for kw in exclude_kws):
+                continue
+            if include_kws and not any(kw in hay for kw in include_kws):
+                continue
+            kept.append(item)
+        return kept
+
     def fetch(self) -> list[RawFeedItem]:
         extra_headers: dict[str, str] = {
             "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"
@@ -280,5 +303,6 @@ class RssSourceAdapter(BaseSourceAdapter):
             lang=self.config.lang,
         )
         items = self._filter_max_age_hours(items)
+        items = self._filter_keywords(items)
         self._maybe_enrich_official_stubs(items)
         return items

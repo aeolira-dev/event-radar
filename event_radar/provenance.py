@@ -57,14 +57,19 @@ _TIER2_PREFIXES = ("flash:",)
 
 _PUBLISHER_SUFFIX_RE = re.compile(r"\s+[-–—]\s+([^\-–—]{2,36})$")
 
-# Non-financial local security/IT/crime incidents that occasionally appear on general news wires
+# Non-financial local security/IT/crime/skirmish incidents that occasionally appear on general news wires
 # and should never outrank central-bank or financial market macro catalysts.
 _LOCAL_NON_FIN_RE = re.compile(
-    r"警察|绑架|枪击|谋杀|武装分子袭击|检查站|主网站|电子报税|国税厅|政府部门.{0,8}黑客|服务下线|车祸|火灾致|地震致|暴雨致|洪水致|刑事|警方通报",
+    r"警察|绑架|枪击|谋杀|武装分子袭击|检查站|主网站|电子报税|国税厅|政府部门.{0,8}黑客|服务下线|车祸|火灾致|地震致|暴雨致|洪水致|刑事|警方通报"
+    r"|袭击.{0,24}(?:人死亡|人受伤|寻求医疗救助)|发射拦截弹|捕获.{0,12}(?:无人水下航行器|无人机)|打掉犯罪团伙|个人信息保护|净网行动",
     re.IGNORECASE,
 )
 _FIN_MARKET_ANCHOR_RE = re.compile(
-    r"美联储|央行|利率|美债|国债|股票|股市|A股|港股|美股|ETF|期货|原油|布伦特|黄金|铜|铝|锂|芯片|半导体|英伟达|算力|关税|制裁|霍尔木兹|油轮|航运|港口|炼厂|通胀|CPI|PCE|GDP|外汇|汇率|人民币|美元|银行|券商|基金|上市公司|财报|营收|利润|订单|产能|涨价|停产",
+    r"美联储|央行|利率|美债|国债|股票|股市|A股|港股|美股|ETF|期货|原油|布伦特|黄金|铜|铝|锂|芯片|半导体|英伟达|算力|关税|制裁|霍尔木兹|油轮|航运|港口|炼厂|通胀|CPI|PCE|GDP|外汇|汇率|人民币汇率|离岸人民币|美元|银行|券商|基金|上市公司|财报|营收|利润|订单|产能|涨价|停产",
+    re.IGNORECASE,
+)
+_NON_MARKET_ENTERTAINMENT_RE = re.compile(
+    r"\bgta\s*(?:6|vi)\b|\bgrand theft auto\b|\brockstar games\b|游戏封禁|封禁《|电影票房|娱乐明星|影视明星|明星绯闻|娱乐八卦|体育赛事|\b英超\b|\bnba\b|\bnfl\b",
     re.IGNORECASE,
 )
 
@@ -112,8 +117,16 @@ def compute_publish_lag_minutes(published_at: str, captured_at: str) -> int:
 
 
 def is_non_financial_local_incident(text: str) -> bool:
-    """Detect local non-financial security/IT/civic incidents lacking any financial/commodity anchor."""
+    """Detect local non-financial security/IT/civic/skirmish incidents lacking any financial/commodity anchor."""
     raw = str(text or "")
     if not raw:
         return False
     return bool(_LOCAL_NON_FIN_RE.search(raw)) and not bool(_FIN_MARKET_ANCHOR_RE.search(raw))
+
+
+def is_non_market_entertainment_noise(text: str) -> bool:
+    """Detect pure overseas gaming/entertainment/sports trivia without capital-market relevance."""
+    raw = str(text or "")
+    if not raw:
+        return False
+    return bool(_NON_MARKET_ENTERTAINMENT_RE.search(raw))

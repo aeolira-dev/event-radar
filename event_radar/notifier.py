@@ -17,8 +17,10 @@ from typing import Any
 
 from event_radar.config import WatchlistConfig
 from event_radar.models import L0Event, L1Fact, compute_title_fingerprint
+from event_radar.provenance import is_non_financial_local_incident
 from event_radar.security import SecretLeakGuard
 from event_radar.storage import NotificationStateStore
+from event_radar.supply_chain import SupplyChainContext, analyze_supply_chain_context
 
 logger = logging.getLogger(__name__)
 
@@ -47,8 +49,9 @@ def _default_notify_post(url: str, headers: dict[str, str], body: bytes, timeout
 @dataclass(slots=True)
 class AlertDecision:
     should_notify: bool
-    reason: str  # "impulse" | "watchlist_risk" | "blocked"
+    reason: str  # "impulse" | "watchlist_risk" | "supply_chain_shock" | "blocked"
     watchlist_hits: list[str] = field(default_factory=list)
+    supply_chain_context: SupplyChainContext | None = None
 
 
 def evaluate_alert_gate(
@@ -59,21 +62,50 @@ def evaluate_alert_gate(
     """Apply strict orthogonal notification gates to avoid alert spam.
 
     1. Watchlist hard risk: not is_noise AND event_type == 'risk_negative' AND hits runtime watchlist
-    2. Unexpected high-signal impulse: not is_noise AND event_type != 'risk_negative'
+    2. Supply-chain core node shock: not is_noise AND unexpected core_supply_chain shock
+       (e.g. Hon Hai/Foxconn cyberattack, TSMC/ASML disruption, chip export controls)
+    3. Unexpected high-signal impulse: not is_noise AND event_type != 'risk_negative'
        AND is_unexpected AND a_share_link_level != 'theme_only'
     """
     if fact.is_noise:
         return AlertDecision(should_notify=False, reason="blocked")
 
+    full_text = f"{event.title} {fact.fact_summary} {event.snippet}"
+    sc_ctx = analyze_supply_chain_context(
+        full_text,
+        is_unexpected=fact.is_unexpected,
+        event_type=fact.event_type,
+    )
+
     if fact.event_type == "risk_negative":
         if watchlist is not None and watchlist.is_configured:
             hits = watchlist.matches(fact.linked_targets, fact.entities, event.title)
             if hits:
-                return AlertDecision(should_notify=True, reason="watchlist_risk", watchlist_hits=hits)
+                return AlertDecision(
+                    should_notify=True,
+                    reason="watchlist_risk",
+                    watchlist_hits=hits,
+                    supply_chain_context=sc_ctx,
+                )
+        if (
+            fact.is_unexpected
+            and fact.a_share_link_level == "core_supply_chain"
+            and sc_ctx.is_major_supply_chain_shock
+            and not is_non_financial_local_incident(full_text)
+        ):
+            return AlertDecision(
+                should_notify=True,
+                reason="supply_chain_shock",
+                supply_chain_context=sc_ctx,
+            )
         return AlertDecision(should_notify=False, reason="blocked")
 
     if fact.is_unexpected and fact.a_share_link_level != "theme_only":
-        return AlertDecision(should_notify=True, reason="impulse")
+        return AlertDecision(
+            should_notify=True,
+            reason="impulse",
+            supply_chain_context=sc_ctx,
+        )
 
     return AlertDecision(should_notify=False, reason="blocked")
 
@@ -81,8 +113,12 @@ def evaluate_alert_gate(
 def format_alert_message(event: L0Event, fact: L1Fact, decision: AlertDecision) -> str:
     """Format concise Markdown alert text (for WeCom / Feishu / CLI preview)."""
     headline = fact.fact_summary.strip() or event.title
+    sc_ctx = decision.supply_chain_context
     if decision.reason == "watchlist_risk":
         header = f"🚨 [自选硬排雷] {headline}"
+    elif decision.reason == "supply_chain_shock":
+        shock_lbl = sc_ctx.shock_label if sc_ctx and sc_ctx.shock_label else "供应链突发冲击"
+        header = f"⚠️ [供应链冲击·{shock_lbl}] {headline}"
     else:
         header = f"⚡ [突发线索·{fact.event_type}] {headline}"
 
@@ -95,10 +131,30 @@ def format_alert_message(event: L0Event, fact: L1Fact, decision: AlertDecision) 
         header,
         f"- 行业/标的: {sectors_or_targets} | 关联: `{fact.a_share_link_level}` | 性质: {pol}（{conf}）",
         f"- 标签: {tags} | 客观数值: {nums}",
-        f"- 原标题: {event.title}",
-        f"- 捕获: {event.captured_at} | 来源: {event.source}",
-        f"- 原链: {event.url}",
     ]
+    if sc_ctx and sc_ctx.primary_entity is not None:
+        ent = sc_ctx.primary_entity
+        lines.append(f"- 链上角色: {ent.name}（{ent.role_zh}）")
+        if sc_ctx.inferred_stocks or sc_ctx.us_anchors:
+            mapped_bits: list[str] = []
+            if sc_ctx.inferred_stocks:
+                mapped_bits.append("A股: " + "、".join(sc_ctx.inferred_stocks[:4]))
+            if sc_ctx.us_anchors:
+                mapped_bits.append("外盘: " + ", ".join(sc_ctx.us_anchors[:4]))
+            lines.append(f"- 映射标的: {' | '.join(mapped_bits)}")
+    if sc_ctx and sc_ctx.materiality_label:
+        lines.append(f"- 财务研判: {sc_ctx.materiality_label}")
+    if sc_ctx and sc_ctx.reverse_sectors:
+        rev_s = "、".join(sc_ctx.reverse_sectors)
+        rev_k = ("（" + "、".join(sc_ctx.reverse_stocks[:3]) + "）") if sc_ctx.reverse_stocks else ""
+        lines.append(f"- 对冲关注: {rev_s}{rev_k}")
+    lines.extend(
+        [
+            f"- 原标题: {event.title}",
+            f"- 捕获: {event.captured_at} | 来源: {event.source}",
+            f"- 原链: {event.url}",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -113,9 +169,13 @@ def format_alert_telegram_html(
     url_esc = html.escape(event.url, quote=True)
     pol = _POLARITY_ZH.get(fact.fact_polarity, fact.fact_polarity)
     conf = _CONFIRM_ZH.get(fact.confirmation_level, fact.confirmation_level)
+    sc_ctx = decision.supply_chain_context
 
     if decision.reason == "watchlist_risk":
         badge = "🚨 <b>自选硬排雷</b>"
+    elif decision.reason == "supply_chain_shock":
+        shock_lbl = html.escape(sc_ctx.shock_label if sc_ctx and sc_ctx.shock_label else "供应链冲击")
+        badge = f"⚠️ <b>供应链冲击 · {shock_lbl}</b>"
     else:
         badge = f"⚡ <b>突发线索 · {html.escape(fact.event_type)}</b>"
 
@@ -130,9 +190,25 @@ def format_alert_telegram_html(
         f"📂 行业/标的：<code>{sectors_str}</code>（<code>{html.escape(fact.a_share_link_level)}</code>）",
         f"🏷️ 标签：{tags_str}",
         f"🔢 客观数字：<code>{nums_str}</code>",
-        f"📰 原标题：<a href=\"{url_esc}\">{orig_title}</a>",
-        f"🕒 捕获：<code>{html.escape(event.captured_at)}</code> · 来源：<code>{html.escape(event.source)}</code>",
     ]
+    if sc_ctx and sc_ctx.primary_entity is not None:
+        ent = sc_ctx.primary_entity
+        lines.append(f"🏭 链上角色：<b>{html.escape(ent.name)}</b> · {html.escape(ent.role_zh)}")
+        if sc_ctx.inferred_stocks:
+            lines.append(f"📌 A股映射：<code>{html.escape(' · '.join(sc_ctx.inferred_stocks[:4]))}</code>")
+    if sc_ctx and sc_ctx.materiality_label:
+        lines.append(f"⚖️ 财务实质：<code>{html.escape(sc_ctx.materiality_label)}</code>")
+    if sc_ctx and sc_ctx.reverse_sectors:
+        rev_txt = "、".join(sc_ctx.reverse_sectors)
+        if sc_ctx.reverse_stocks:
+            rev_txt += "（" + "、".join(sc_ctx.reverse_stocks[:3]) + "）"
+        lines.append(f"🔄 对冲方向：{html.escape(rev_txt)}")
+    lines.extend(
+        [
+            f"📰 原标题：<a href=\"{url_esc}\">{orig_title}</a>",
+            f"🕒 捕获：<code>{html.escape(event.captured_at)}</code> · 来源：<code>{html.escape(event.source)}</code>",
+        ]
+    )
     reply_markup = {
         "inline_keyboard": [[{"text": "🔗 打开原文链接", "url": event.url}]]
     }

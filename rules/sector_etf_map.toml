@@ -121,7 +121,8 @@ supply_chain_anchors = [
   "sk hynix", "海力士", "micron", "美光", "hbm", "hbm3e", "hbm4", "dram", "nand", "wafer",
   "semiconductor", "chip export", "出口管制", "芯片禁令", "先进制程", "国产替代",
   "nvidia", "英伟达", "blackwell", "gb200", "gb300", "rubin", "h100", "h200", "b200",
-  "apple", "苹果", "iphone", "macbook", "vision pro", "foxconn", "富士康", "华为mate", "broadcom", "博通", "asic"
+  "apple", "苹果", "iphone", "macbook", "vision pro", "foxconn", "hon hai", "富士康", "鸿海", "鸿海精密",
+  "quanta", "广达", "wiwynn", "纬颖", "wistron", "纬创", "日月光", "台光电子", "broadcom", "博通", "asic"
 ]
 theme_only_exclusions = ["apple tv+", "apple music", "apple arcade"]
 
@@ -149,12 +150,13 @@ etf_name = "计算机ETF"
 index_symbol = "801750.SI"
 direct_keywords = [
   "大模型", "人工智能", "AI应用", "AI Agent", "智能体", "云计算", "信创", "国产软件",
-  "操作系统", "数据库", "网络安全", "算力租赁", "智算中心", "AI服务器", "数据要素", "鸿蒙生态",
-  "金山办公", "科大讯飞", "浪潮信息", "中科曙光", "恒生电子", "用友网络", "海康威视"
+  "操作系统", "数据库", "网络安全", "算力租赁", "智算中心", "AI服务器", "服务器代工", "数据要素", "鸿蒙生态",
+  "金山办公", "科大讯飞", "浪潮信息", "中科曙光", "恒生电子", "用友网络", "海康威视", "奇安信", "启明星辰", "深信服"
 ]
 supply_chain_anchors = [
   "openai", "anthropic", "deepseek", "claude", "gpt-5", "gpt-4", "gemini",
-  "ai capex", "data center capex", "hyperscaler", "cuda", "cloud computing", "saas"
+  "ai capex", "data center capex", "hyperscaler", "cuda", "cloud computing", "saas",
+  "服务器机柜", "super micro", "smci", "广达", "纬颖"
 ]
 theme_only_exclusions = []
 

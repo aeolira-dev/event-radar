@@ -165,11 +165,12 @@ flowchart LR
 - **零重算重放**：`score-replay` 读取外部 `rules/scoring_*.toml` 权重表与 `fade_gap_threshold_pct`（默认 `2.0%`），支持按 `event_type`、`sector`、`a_share_link_level`、`origin_market`、`score_bucket` 分组输出样本数、胜率、收益均值/中位数及高开见光死率。
 
 ### 3.5 薄层 STDIO MCP 服务（`mcp_server.py`）
-- 纯标准库实现的 JSON-RPC 2.0 STDIO 服务（逐行 JSON 通信，支持 Content-Length 帧与换行帧双兼容），暴露 4 个工具：
+- 纯标准库实现的 JSON-RPC 2.0 STDIO 服务（逐行 JSON 通信，支持 Content-Length 帧与换行帧双兼容），暴露 5 个工具：
   - `list_events`：按日期/行业/事件类型/关联级别查询 L0+L1 归档；
   - `render_digest`：渲染指定日期 Markdown 日报；
   - `score_replay`：传入任意 `rules/scoring_*.toml` 路径即时重放 L1+L2 统计；
-  - `collect_now`：触发单次采集（支持 `dry_run=true`）。
+  - `collect_now`：触发单次采集（支持 `dry_run=true`）；
+  - `impact_report`：输出 31 申万行业情绪 × 实盘 ETF 涨跌对照、突发供应链冲击雷达及严格 PIT 实证统计。
 
 ### 3.6 零大模型分类视图、重宏观轻个股的 Sentiment v2 与交互式实时面板（`sessions.py`、`sentiment.py`、`chart_card.py`、`dashboard.py`、`views.py`、`digest.py`）
 - **统一 `UTC+08:00` 与 A 股交易时段对齐（`event_radar/sessions.py`）**：
@@ -230,6 +231,20 @@ flowchart LR
     3. **独立微观供应链交互图（一路往回找）**：每个品牌/部位拥有各自不同的真实上下游节点图，点击节点查看大白话角色、成本占比估算与近期真实新闻，最上游节点无缝跳转上游原料实时价格页或宏观产业链手册。
 - **上游原料与农副锚点专区（`rules/price_wall.toml`）**：
   - 覆盖 7 大类 **49 个**公开实时基准（含 `🌾 吃穿住行农副源头` 11 个国内民生期货）；每张卡片与详情页均附大白话「💡 跟普通人生活的关系」说明并双向挂接下游生活商品单品页。
+
+### 3.11 投研主线指挥台：海外供应链角色穿透、31 行业 ETF 共振对照与零大模型 PIT 实证台（`supply_chain.py`、`impact.py`、`rules/supply_chain_entities.toml`）
+- **全球/台系供应链实体角色穿透（`event_radar/supply_chain.py` & `rules/supply_chain_entities.toml`）**：
+  - 外置声明式产业链枢纽图谱（覆盖鸿海精密/富士康、广达、纬颖、台积电、ASML、SK 海力士、美光、长鑫/长存、中芯国际、英伟达、立讯、维谛、安费诺、中际旭创/新易盛等 19 个关键节点）与 6 类重大冲击模式（网络攻击/数据泄露、停产断供/项目暂停、出口管制/制裁、涨价紧缺、监管合规风险、大单扩产）；
+  - 当突发新闻提及「鸿海精密系统遭网络攻击」而未写明 A 股代码或代工身份时，自动穿透标注 **`英伟达最大 AI 服务器代工厂 (ODM) -> 601138.SH 工业富联`**（`core_supply_chain`），同步评估「局部可控/未伤财务」与「实质停摆」的严重度系数，并列出反向对冲方向（如网络安全 -> 计算机 ETF 512720.SH）；
+  - 针对**历史已冻存的只读 L1 JSONL**，在 `sentiment.py` 与 `impact.py` 读取阶段无侵入地执行只读实体穿透修正，绝不覆盖历史 `.jsonl`；同时在 `notifier.py` 增加 `supply_chain_shock` 门禁，对具备全球核心供应链外溢效应的突发中断（`alert_on_shock = true`）开放被动预警，并保留单家公司常规负面必须命中自选池的严格防打扰策略；
+  - 信源覆盖层在 `sources/rss.py` 新增 `include_keywords` / `exclude_keywords` 过滤机制，并通过 `rss:ithome_supply`、`rss:36kr_tech`、`rss:gnews_supply_odm`、`rss:gnews_supply_shock`、`rss:gnews_en_supply_shock` 精准补齐 ODM 代工与运维安全盲区。
+- **情绪引擎去噪、通稿防刷榜与非线性校准（`sentiment.py`、`provenance.py`、`config.py`、`rules/sentiment_v1.toml`）**：
+  - 修复英文词边界误杀（如 `iNFLows`/`iNFLation` 误命中体育词 `nfl`），封堵海外游戏娱乐（GTA 6 等，含「人民币」金额字样）、非金融军事摩擦及不含中国锚点的海外财政/央行误匹配 `cn_policy`；
+  - 引入无关键数字常规会议/工作方案的 `[boilerplate]` 降权与跨多行业泛化通稿扩散系数（`multi_sector_spray_exponent`），叠加 `[saturation]` 单侧边际递减排序加权（`1 / (1 + slope * k)`）与双曲正切归一情绪指数 `sentiment_index ∈ (-100, +100)`；
+  - 利用主题/实体倒排索引将跨源聚类与反转覆盖优化至线性时间复杂度，并借助 `config.py` `_keyword_match` 子串短路使大规模全归档重算提速超过 10 倍。
+- **31 行业 ETF + 链上核心股 180 日行情与严格 PIT 实证台（`quotes.py`、`impact.py`、`dashboard.py`）**：
+  - `quotes.py` 扩展 `_A_SHARE_CHAIN_STOCK_SPECS`（工业富联 `601138.SH`、中芯国际 `688981.SH`、中际旭创 `300308.SZ` 等）及 `_sina_history_spec_map()` 全量 31 申万行业 ETF，同时从新浪盘口同步 `open`/`high`/`low` 实现真实开盘跳空 `gap_pct` 与 5 日累涨追踪；
+  - `impact.py` 暴露 `build_market_impact_report`、CLI `event-radar impact-report` 与 MCP `impact_report` 工具，产出 `market_pulse`（12 路中/港/美/宏观实时与 5 日脉搏）、`sector_alignment`（31 申万行业情绪指数 vs 实盘 ETF 的共振/背离矩阵）、`top_shocks`（按故事聚类去重的突发冲击雷达）及 `pit_impact_stats`（严格基于 `L0.captured_at` 对齐 T+1 跳空、盘中、T+1 收盘、命中率与个案对照表），并内嵌于 `dashboard.html` 与 `views/impact.json`。
 
 
 

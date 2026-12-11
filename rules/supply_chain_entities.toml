@@ -1,0 +1,351 @@
+# 全球与中国核心产业链角色穿透 & 突发冲击知识图谱
+# 严格定位：纯客观产业链结构、上市主体映射与财务实质研判辅助；零主观涨跌预测、零个人持仓硬编码。
+
+version = "supply-chain-v1"
+
+[materiality]
+# 运营/财务实质性评估词典：区分「实质停产停摆」与「公司澄清运营正常/可控扰动」
+contained_patterns = [
+  "未对财务", "未对.*财务状况", "未对业务造成重大影响", "运营正常", "生产正常",
+  "未影响生产", "未影响交付", "恢复发货", "替代系统已建立", "已隔离", "修补.*漏洞",
+  "影响有限", "总体可控", "no material financial impact", "no material impact",
+  "operations remain normal", "operations normal", "contained"
+]
+severe_patterns = [
+  "停摆", "停产", "停工", "暂停发货", "暂停.*项目", "市值蒸发", "重大损失",
+  "断供", "全面暂停", "线上.*停摆", "被迫关闭", "召回", "起诉", "罚款",
+  "halted", "suspended", "offline", "wiped out", "shutdown", "material breach"
+]
+
+# ==================== 1. 冲击场景与反向/对冲板块映射 ====================
+
+[[shock_patterns]]
+id = "cyberattack"
+label = "网络攻击 / 数据泄露"
+icon = "🛡️"
+severity_mult = 1.15
+patterns = [
+  "网络攻击", "黑客组织", "黑客入侵", "遭黑客", "勒索软件", "勒索攻击", "数据泄露",
+  "窃取.*数据", "暗网", "信息系统.*攻击", "网络破坏", "漏洞攻击", "White Armor",
+  "cyberattack", "cyber-attack", "cyber attack", "ransomware", "data breach", "hacked"
+]
+reverse_sectors = ["计算机"]
+reverse_stocks = ["688561.SH 奇安信", "002439.SZ 启明星辰", "300454.SZ 深信服"]
+reverse_note = "若系统攻击引发客户/供应链安全升级需求，短期情绪压制受害方，同时反向提升A股网络安全与信创板块关注度"
+
+[[shock_patterns]]
+id = "supply_disruption"
+label = "停产断供 / 项目暂停"
+icon = "⚠️"
+severity_mult = 1.30
+patterns = [
+  "停产", "停工", "停摆", "晶圆厂火灾", "厂房火灾", "断电", "断供", "良率.*下滑",
+  "良率偏低", "推迟交付", "延迟交付", "砍单", "暂停.*项目", "暂停发货", "装置检修",
+  "fab shutdown", "production halt", "power outage", "supply disruption", "pause.*project", "halts?"
+]
+reverse_sectors = []
+reverse_stocks = []
+reverse_note = "核心产线停摆或大型算力项目暂停会直接冲击交付节拍与产业链盈利预期"
+
+[[shock_patterns]]
+id = "export_compliance"
+label = "出口管制 / 关税制裁"
+icon = "🚫"
+severity_mult = 1.35
+patterns = [
+  "出口管制", "实体清单", "芯片禁令", "输华芯片", "最终用途核查", "转移.*服务器",
+  "加征关税", "关税壁垒", "反制措施", "TRACE法案", "司法部.*芯片",
+  "export control", "entity list", "chip ban", "tariff", "sanction", "diversion"
+]
+reverse_sectors = ["电子", "计算机"]
+reverse_stocks = ["688256.SH 寒武纪", "688041.SH 海光信息", "688981.SH 中芯国际"]
+reverse_note = "海外算力/芯片合规收紧短期压制出海供应链风偏，同时强化国产算力与晶圆设备替代主线"
+
+[[shock_patterns]]
+id = "monetary_liquidity"
+label = "央行利率 / 信贷流动性"
+icon = "🏛️"
+severity_mult = 1.30
+patterns = [
+  "美联储", "FOMC", "点阵图", "联邦基金利率", "核心CPI", "核心PCE", "欧央行", "日央行",
+  "人民银行", "降准", "降息", "LPR", "特别国债", "风险审查", "信贷敞口",
+  "federal reserve", "rate hike", "rate cut", "treasury yield"
+]
+reverse_sectors = []
+reverse_stocks = []
+reverse_note = "利率与流动性总闸直接重定价高估值科技成长股、黄金贵金属与大宗商品"
+
+[[shock_patterns]]
+id = "price_hike_tight"
+label = "产业链涨价 / 供需偏紧"
+icon = "📈"
+severity_mult = 1.20
+patterns = [
+  "涨价", "提价", "上调价格", "成本暴涨", "供不应求", "合约价上涨", "现货上涨",
+  "产能紧张", "满产", "price hike", "supply shortage", "tight supply"
+]
+reverse_sectors = []
+reverse_stocks = []
+reverse_note = "上游核心环节涨价提升上游盈利弹性，同时压缩下游整机或消费终端毛利率"
+
+[[shock_patterns]]
+id = "capex_order"
+label = "大额订单 / 资本开支"
+icon = "📦"
+severity_mult = 1.20
+patterns = [
+  "重大合同", "大额订单", "中标", "供货协议", "定点通知", "资本开支", "上调.*Capex",
+  "扩产", "投产", "supply agreement", "contract win", "capex"
+]
+reverse_sectors = []
+reverse_stocks = []
+reverse_note = "真实订单或Capex上修是产业链景气度最硬的先行验证"
+
+# ==================== 2. 全球与中国核心产业链节点角色图谱 ====================
+
+[[entities]]
+id = "foxconn"
+name = "鸿海精密 (富士康)"
+aliases = ["鸿海精密", "鸿海", "富士康", "Foxconn", "Hon Hai", "工业富联"]
+role_zh = "英伟达最大 AI 服务器代工厂 (ODM) · 苹果核心整机组装龙头"
+chain_stage = "AI服务器整机代工 (ODM) & 消费电子组装"
+plain_explainer = "代加工厂 (ODM/EMS) 负责把 GPU 芯片、PCB、铜缆、液冷与电源总装成整机柜或 iPhone 交付下游；鸿海是 A 股核心龙头「工业富联」控股母公司，任何系统攻击、停产或扩产动作直接映射工业富联及果链/算力整机预期。"
+sectors = ["电子", "计算机"]
+a_share_stocks = ["601138.SH 工业富联", "002475.SZ 立讯精密", "000977.SZ 浪潮信息"]
+us_anchors = ["NVDA", "AAPL"]
+etf_symbols = ["159997.SZ", "512720.SH"]
+alert_on_shock = true
+
+[[entities]]
+id = "quanta_wiwynn"
+name = "广达 / 纬创 / 纬颖"
+aliases = ["广达电脑", "广达", "纬颖", "纬创", "Quanta", "Wiwynn", "Wistron"]
+role_zh = "北美云厂 AI 服务器核心 ODM 代工厂（与鸿海并列主力整机供应商）"
+chain_stage = "AI服务器整机代工 (ODM)"
+plain_explainer = "台系服务器 ODM 承担微软、Meta、谷歌等北美云厂 AI 机柜核心组装，其月度营收与交付顺畅度直接反映全球算力装机进度。"
+sectors = ["电子", "计算机"]
+a_share_stocks = ["601138.SH 工业富联", "000977.SZ 浪潮信息"]
+us_anchors = ["NVDA", "MSFT", "META"]
+etf_symbols = ["159997.SZ", "512720.SH"]
+alert_on_shock = true
+
+[[entities]]
+id = "tsmc"
+name = "台积电 (TSMC)"
+aliases = ["台积电", "TSMC", "台积"]
+role_zh = "全球先进制程晶圆代工 & CoWoS 先进封装独家总枢纽"
+chain_stage = "上游晶圆代工与先进封装"
+plain_explainer = "英伟达、苹果、AMD、博通的尖端芯片几乎全部依赖台积电代工与 CoWoS 封装；其产能、地震/停电/停工、涨价与合规审查是全球芯片股第一总阀门。"
+sectors = ["电子"]
+a_share_stocks = ["688981.SH 中芯国际", "600584.SH 长电科技", "002156.SZ 通富微电"]
+us_anchors = ["TSM", "NVDA", "AAPL", "SOX"]
+etf_symbols = ["512480.SH", "159997.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "ase_osat"
+name = "日月光 / 安靠 (封测)"
+aliases = ["日月光", "ASE", "Amkor", "安靠"]
+role_zh = "全球芯片封装测试 (OSAT) 与 CoWoS 外溢封测龙头"
+chain_stage = "半导体封装测试"
+plain_explainer = "芯片流片后需经切割、封装与测试才能装机；封测产能紧张或涨价通常预示半导体景气外溢至 A 股封测龙头。"
+sectors = ["电子"]
+a_share_stocks = ["600584.SH 长电科技", "002156.SZ 通富微电"]
+us_anchors = ["TSM", "SOX"]
+etf_symbols = ["512480.SH", "159997.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "asml"
+name = "ASML (阿斯麦)"
+aliases = ["ASML", "阿斯麦"]
+role_zh = "全球 EUV 极紫外光刻机独家垄断设备商"
+chain_stage = "半导体最上游光刻设备"
+plain_explainer = "EUV/DUV 光刻机交付节奏与对华管制政策直接影响全球先进制程扩产速度及国产半导体设备替代逻辑。"
+sectors = ["电子"]
+a_share_stocks = ["002371.SZ 北方华创", "688012.SH 中微公司"]
+us_anchors = ["ASML", "SOX"]
+etf_symbols = ["512480.SH", "159997.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "hbm_memory"
+name = "SK海力士 / 美光 / 存储链"
+aliases = ["SK海力士", "海力士", "SK Hynix", "美光", "Micron", "三星电子", "存储芯片", "HBM", "DRAM", "NAND", "内存成本"]
+role_zh = "AI 高带宽内存 (HBM3E/HBM4) 与通用存储芯片主供寡头"
+chain_stage = "上游核心存储与 HBM 显存"
+plain_explainer = "HBM 占单颗高端 AI GPU 物料成本 30%-40%，而通用存储大幅涨价则同时推升存储厂商盈利并挤压手机/PC 终端毛利。"
+sectors = ["电子"]
+a_share_stocks = ["688008.SH 澜起科技", "603986.SH 兆易创新"]
+us_anchors = ["MU", "NVDA", "SOX"]
+etf_symbols = ["512480.SH", "159997.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "nvidia"
+name = "英伟达 (NVIDIA)"
+aliases = ["英伟达", "NVIDIA", "NVDA", "Blackwell", "GB200", "GB300", "黄仁勋"]
+role_zh = "全球 AI 算力 GPU 与数据中心集群架构定价总锚"
+chain_stage = "AI 算力核心芯片与平台"
+plain_explainer = "英伟达的产品迭代、交付节奏、渠道合规审查与季度指引直接牵动全球算力硬件六大环节（光模块/铜缆/PCB/液冷/电源/ODM整机）。"
+sectors = ["电子", "通信", "计算机"]
+a_share_stocks = ["300308.SZ 中际旭创", "300502.SZ 新易盛", "601138.SH 工业富联", "002463.SZ 沪电股份"]
+us_anchors = ["NVDA", "SOX", "NDX"]
+etf_symbols = ["512480.SH", "515880.SH", "159997.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "smci"
+name = "超微电脑 / Megaspeed (AI服务器渠道)"
+aliases = ["超微电脑", "Super Micro", "SMCI", "Megaspeed"]
+role_zh = "北美 AI 服务器整机集成与跨境芯片合规风向标"
+chain_stage = "AI 服务器系统集成与渠道"
+plain_explainer = "超微或区域渠道商涉及的算力服务器转移、审计延迟或监管调查，容易引发算力板块出口合规担忧与估值波动。"
+sectors = ["电子", "计算机"]
+a_share_stocks = ["601138.SH 工业富联", "000977.SZ 浪潮信息"]
+us_anchors = ["SMCI", "NVDA"]
+etf_symbols = ["512720.SH", "159997.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "broadcom"
+name = "博通 (Broadcom)"
+aliases = ["博通", "Broadcom", "AVGO"]
+role_zh = "AI 定制 ASIC 芯片与超大规模以太网交换芯片龙头"
+chain_stage = "AI 定制芯片与高速交换互联"
+plain_explainer = "博通反映云厂自研 TPU/ASIC 替代 GPU 的趋势以及 800G/1.6T 数据中心高速网络升级需求。"
+sectors = ["电子", "通信"]
+a_share_stocks = ["300308.SZ 中际旭创", "002463.SZ 沪电股份"]
+us_anchors = ["AVGO", "SOX"]
+etf_symbols = ["515880.SH", "512480.SH"]
+alert_on_shock = false
+
+[[entities]]
+id = "amphenol"
+name = "安费诺 (Amphenol)"
+aliases = ["安费诺", "Amphenol"]
+role_zh = "GB200/NVL72 机柜背板高速铜缆与连接器主供"
+chain_stage = "机柜内部高速铜连接"
+plain_explainer = "机柜内短距高速铜缆放量与安费诺订单增速直接映射 A 股高速线缆与精密连接器板块。"
+sectors = ["通信", "电子"]
+a_share_stocks = ["002130.SZ 沃尔核材", "002475.SZ 立讯精密"]
+us_anchors = ["NVDA"]
+etf_symbols = ["515880.SH", "159997.SZ"]
+alert_on_shock = false
+
+[[entities]]
+id = "vertiv"
+name = "维谛技术 (Vertiv)"
+aliases = ["维谛技术", "维谛", "Vertiv"]
+role_zh = "英伟达官方液冷散热与数据中心电源核心合作伙伴"
+chain_stage = "AIDC 液冷温控与供电基建"
+plain_explainer = "单机柜功耗迈向 120kW+ 后液冷从可选变必选，维谛订单与指引直接映射 A 股液冷及电源板块。"
+sectors = ["电力设备", "机械设备"]
+a_share_stocks = ["002837.SZ 英维克", "002851.SZ 麦格米特"]
+us_anchors = ["VRT", "NVDA"]
+etf_symbols = ["516160.SH", "159886.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "em_ccl_taiwan"
+name = "台光电子 / 台燿科技 (高频覆铜板)"
+aliases = ["台光电子", "台燿科技", "覆铜板", "CCL"]
+role_zh = "AI 服务器高多层板用超低损耗覆铜板 (M8/M9) 主供"
+chain_stage = "高速 PCB 与上游覆铜板材料"
+plain_explainer = "台湾高频覆铜板厂的稼动率与涨价信号直接领先映射 A 股 CCL 与 AI 服务器 PCB 核心厂商。"
+sectors = ["电子"]
+a_share_stocks = ["600183.SH 生益科技", "002463.SZ 沪电股份", "300476.SZ 胜宏科技"]
+us_anchors = ["NVDA"]
+etf_symbols = ["159997.SZ"]
+alert_on_shock = false
+
+[[entities]]
+id = "delta_power"
+name = "台达电子 / 光宝科 (服务器电源)"
+aliases = ["台达电子", "台达电", "光宝科", "Delta Electronics"]
+role_zh = "AI 服务器电源架 (PSU) 与高功率供电系统核心台厂"
+chain_stage = "AI 服务器电源与配电"
+plain_explainer = "高功率电源转换效率认证与产能紧张信号直接映射 A 股服务器电源及 HVDC 供应商。"
+sectors = ["电力设备"]
+a_share_stocks = ["002851.SZ 麦格米特", "300870.SZ 欧陆通"]
+us_anchors = ["NVDA", "VRT"]
+etf_symbols = ["516160.SH"]
+alert_on_shock = false
+
+[[entities]]
+id = "coherent_lumentum"
+name = "Coherent / Lumentum (光芯片/光通信)"
+aliases = ["Coherent", "Lumentum", "Fabrinet", "光模块", "800G", "1.6T", "CPO"]
+role_zh = "北美光通信模块与上游 EML 光芯片核心锚点"
+chain_stage = "光模块与高速光互联"
+plain_explainer = "光芯片交期紧缺与 800G/1.6T 光模块出货指引是 A 股通信光模块板块业绩兑现度最高的风向标。"
+sectors = ["通信"]
+a_share_stocks = ["300308.SZ 中际旭创", "300502.SZ 新易盛", "300394.SZ 天孚通信"]
+us_anchors = ["NVDA", "AVGO"]
+etf_symbols = ["515880.SH"]
+alert_on_shock = true
+
+[[entities]]
+id = "apple"
+name = "苹果 (Apple / iPhone 链)"
+aliases = ["苹果", "Apple", "iPhone"]
+role_zh = "全球消费电子与端侧 AI 终端最大链主"
+chain_stage = "消费电子品牌与端侧硬件"
+plain_explainer = "苹果备货节奏、存储成本压力、端侧 AI 升级与组装供应链波动直接映射 A 股「果链」核心精密制造龙头。"
+sectors = ["电子"]
+a_share_stocks = ["002475.SZ 立讯精密", "002241.SZ 歌尔股份", "300433.SZ 蓝思科技", "601138.SH 工业富联"]
+us_anchors = ["AAPL"]
+etf_symbols = ["159997.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "hyperscalers_labs"
+name = "北美云厂 / 前沿AI实验室 (Capex买单方)"
+aliases = ["微软", "Microsoft", "Meta", "谷歌", "Google", "亚马逊", "Amazon", "AWS", "Oracle", "甲骨文", "OpenAI", "Anthropic", "Nscale", "DeepSeek"]
+role_zh = "全球 AI 算力资本开支 (Capex) 与大模型集群最终买单方"
+chain_stage = "下游算力资本开支与模型需求"
+plain_explainer = "云厂商与大模型实验室的融资顺畅度、数据中心停建/暂停与 Capex 上下修，决定整条算力硬件链的景气周期与估值锚。"
+sectors = ["计算机", "电子", "通信"]
+a_share_stocks = ["300308.SZ 中际旭创", "601138.SH 工业富联", "000977.SZ 浪潮信息"]
+us_anchors = ["MSFT", "META", "GOOGL", "NDX"]
+etf_symbols = ["512720.SH", "515880.SH", "159997.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "tesla_ev"
+name = "特斯拉 / 智驾与人形机器人链"
+aliases = ["特斯拉", "Tesla", "Optimus", "FSD"]
+role_zh = "全球智能驾驶、电动车与人形机器人产业风向标"
+chain_stage = "智能汽车与具身智能终端"
+plain_explainer = "特斯拉交付、FSD 落地及 Optimus 量产节点直接映射 A 股汽车零部件与机器人精密执行器链条。"
+sectors = ["汽车", "机械设备"]
+a_share_stocks = ["002050.SZ 三花智控", "601689.SH 拓普集团"]
+us_anchors = ["TSLA"]
+etf_symbols = ["516110.SH", "159886.SZ"]
+alert_on_shock = false
+
+[[entities]]
+id = "smic_domestic_semi"
+name = "中芯国际 / 国产晶圆半导体链"
+aliases = ["中芯国际", "北方华创", "中微公司", "寒武纪", "海光信息", "688981.SH"]
+role_zh = "国内先进晶圆代工、半导体设备与国产 AI 芯片核心底座"
+chain_stage = "国产半导体自主可控主线"
+plain_explainer = "外部出口管制收紧或国内扩产招标落地时，国产晶圆代工、刻蚀沉积设备与国产算力卡呈现强独立景气逻辑。"
+sectors = ["电子"]
+a_share_stocks = ["688981.SH 中芯国际", "002371.SZ 北方华创", "688256.SH 寒武纪", "688041.SH 海光信息"]
+us_anchors = ["SOX"]
+etf_symbols = ["512480.SH", "159997.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "opec_hormuz"
+name = "OPEC+ / 霍尔木兹海峡 / EIA"
+aliases = ["OPEC", "霍尔木兹", "Hormuz", "EIA", "沙特阿美", "原油库存"]
+role_zh = "全球原油供给、海运通道与化工成本源头总闸"
+chain_stage = "上游能源资源与海运"
+plain_explainer = "原油供给波动与航道封锁不仅决定石油石化板块盈利，也通过燃料与运费传导至航运、基础化工及通胀预期。"
+sectors = ["石油石化", "交通运输", "基础化工"]
+a_share_stocks = ["600938.SH 中国海油", "601919.SH 中远海控"]
+us_anchors = ["BRENT", "WTI", "SCFI"]
+etf_symbols = ["561360.SH", "159666.SZ", "159870.SZ"]
+alert_on_shock = true
