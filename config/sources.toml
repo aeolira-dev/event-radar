@@ -745,3 +745,258 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 15
 tushare_src = "cls"
+
+# ==================== 7. 政策与行业补全层（Google News 聚合，官方一手源之外的广覆盖兜底）====================
+
+# 金融货币政策：央行/金融监管总局/证监会/外汇局
+[[sources]]
+id = "rss:gnews_cn_pol_finance"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%A4%AE%E8%A1%8C+OR+%E4%BA%BA%E6%B0%91%E9%93%B6%E8%A1%8C+OR+%E9%87%91%E8%9E%8D%E7%9B%91%E7%AE%A1%E6%80%BB%E5%B1%80+OR+%E8%AF%81%E7%9B%91%E4%BC%9A+OR+%E5%A4%96%E6%B1%87%E5%B1%80+OR+%E9%99%8D%E5%87%86+OR+%E9%99%8D%E6%81%AF+OR+LPR+OR+%E5%86%8D%E8%9E%8D%E8%B5%84+OR+%E6%B3%A8%E5%86%8C%E5%88%B6)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 财政发改政策：发改委/财政部/税务总局/国资委
+[[sources]]
+id = "rss:gnews_cn_pol_fiscal"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%8F%91%E6%94%B9%E5%A7%94+OR+%E8%B4%A2%E6%94%BF%E9%83%A8+OR+%E7%A8%8E%E5%8A%A1%E6%80%BB%E5%B1%80+OR+%E5%9B%BD%E8%B5%84%E5%A7%94+OR+%E4%B8%93%E9%A1%B9%E5%80%BA+OR+%E7%89%B9%E5%88%AB%E5%9B%BD%E5%80%BA+OR+%E5%87%8F%E7%A8%8E+OR+%E8%B4%A2%E6%94%BF%E8%B4%B4%E6%81%AF)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 产业政策：工信部/科技部/商务部/市场监管总局
+[[sources]]
+id = "rss:gnews_cn_pol_industry"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%B7%A5%E4%BF%A1%E9%83%A8+OR+%E7%A7%91%E6%8A%80%E9%83%A8+OR+%E5%95%86%E5%8A%A1%E9%83%A8+OR+%E5%B8%82%E5%9C%BA%E7%9B%91%E7%AE%A1%E6%80%BB%E5%B1%80+OR+%E6%96%B0%E8%B4%A8%E7%94%9F%E4%BA%A7%E5%8A%9B+OR+%E4%BA%A7%E4%B8%9A%E6%94%BF%E7%AD%96+OR+%E4%B8%93%E7%B2%BE%E7%89%B9%E6%96%B0+OR+%E5%87%BA%E5%8F%A3%E7%AE%A1%E5%88%B6)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 能源环保政策：能源局/生态环境部/双碳
+[[sources]]
+id = "rss:gnews_cn_pol_energy_env"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%9B%BD%E5%AE%B6%E8%83%BD%E6%BA%90%E5%B1%80+OR+%E7%94%9F%E6%80%81%E7%8E%AF%E5%A2%83%E9%83%A8+OR+%E7%A2%B3%E5%B8%82%E5%9C%BA+OR+%E5%8F%8C%E7%A2%B3+OR+%E6%96%B0%E5%9E%8B%E7%94%B5%E5%8A%9B%E7%B3%BB%E7%BB%9F+OR+%E5%85%89%E4%BC%8F+%E6%94%BF%E7%AD%96+OR+%E5%82%A8%E8%83%BD+%E6%94%BF%E7%AD%96)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 地产基建政策：住建部/自然资源部/交通运输部
+[[sources]]
+id = "rss:gnews_cn_pol_property"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E4%BD%8F%E5%BB%BA%E9%83%A8+OR+%E8%87%AA%E7%84%B6%E8%B5%84%E6%BA%90%E9%83%A8+OR+%E6%88%BF%E5%9C%B0%E4%BA%A7+%E6%94%BF%E7%AD%96+OR+%E5%9F%8E%E4%B8%AD%E6%9D%91%E6%94%B9%E9%80%A0+OR+%E4%BF%9D%E9%9A%9C%E6%88%BF+OR+%E4%BA%A4%E9%80%9A%E8%BF%90%E8%BE%93%E9%83%A8+OR+%E6%96%B0%E5%9F%BA%E5%BB%BA)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 医药医疗政策：卫健委/医保局/药监局
+[[sources]]
+id = "rss:gnews_cn_pol_health"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%9B%BD%E5%AE%B6%E5%8C%BB%E4%BF%9D%E5%B1%80+OR+%E8%8D%AF%E7%9B%91%E5%B1%80+OR+%E5%9B%BD%E5%AE%B6%E5%8D%AB%E5%81%A5%E5%A7%94+OR+%E9%9B%86%E9%87%87+OR+%E5%88%9B%E6%96%B0%E8%8D%AF+%E6%94%BF%E7%AD%96+OR+%E5%8C%BB%E4%BF%9D%E7%9B%AE%E5%BD%95)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 数字科技政策：网信办/数据局/工信部AI
+[[sources]]
+id = "rss:gnews_cn_pol_digital"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%9B%BD%E5%AE%B6%E6%95%B0%E6%8D%AE%E5%B1%80+OR+%E7%BD%91%E4%BF%A1%E5%8A%9E+OR+%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD+%E6%94%BF%E7%AD%96+OR+%E7%AE%97%E5%8A%9B+%E6%94%BF%E7%AD%96+OR+%E6%95%B0%E6%8D%AE%E8%A6%81%E7%B4%A0+OR+%E4%BD%8E%E7%A9%BA%E7%BB%8F%E6%B5%8E+%E6%94%BF%E7%AD%96+OR+%E4%BA%BA%E5%BD%A2%E6%9C%BA%E5%99%A8%E4%BA%BA+%E6%94%BF%E7%AD%96)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 农业消费政策：农业农村部/消费刺激
+[[sources]]
+id = "rss:gnews_cn_pol_agri_consume"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%86%9C%E4%B8%9A%E5%86%9C%E6%9D%91%E9%83%A8+OR+%E7%B2%AE%E9%A3%9F+%E6%94%BF%E7%AD%96+OR+%E7%94%9F%E7%8C%AA+%E4%BA%A7%E8%83%BD+OR+%E6%B6%88%E8%B4%B9%E5%88%BA%E6%BF%80+OR+%E4%BB%A5%E6%97%A7%E6%8D%A2%E6%96%B0+OR+%E6%B1%BD%E8%BD%A6+%E6%B6%88%E8%B4%B9+%E6%94%BF%E7%AD%96+OR+%E5%85%8D%E7%A8%8E)+when:7d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 科技硬件行业景气：半导体/电子/通信/计算机
+[[sources]]
+id = "rss:gnews_cn_ind_tech"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%8D%8A%E5%AF%BC%E4%BD%93+OR+%E8%8A%AF%E7%89%87+OR+%E5%85%89%E6%A8%A1%E5%9D%97+OR+%E5%AD%98%E5%82%A8+%E6%B6%A8%E4%BB%B7+OR+%E9%9D%A2%E6%9D%BF+OR+%E6%9C%8D%E5%8A%A1%E5%99%A8+OR+%E4%BF%A1%E5%88%9B)+%E8%A1%8C%E4%B8%9A+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 新能源链行业景气：光伏/锂电/储能/风电
+[[sources]]
+id = "rss:gnews_cn_ind_newenergy"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%85%89%E4%BC%8F+OR+%E9%94%82%E7%94%B5%E6%B1%A0+OR+%E5%82%A8%E8%83%BD+OR+%E9%A3%8E%E7%94%B5+OR+%E7%A2%B3%E9%85%B8%E9%94%82+OR+%E7%A1%85%E6%96%99)+%E8%A1%8C%E4%B8%9A+%E4%BB%B7%E6%A0%BC+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 汽车机械国防行业：汽车/机器人/军工/航空航天
+[[sources]]
+id = "rss:gnews_cn_ind_auto_machine"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E6%96%B0%E8%83%BD%E6%BA%90%E6%B1%BD%E8%BD%A6+%E9%94%80%E9%87%8F+OR+%E4%BA%BA%E5%BD%A2%E6%9C%BA%E5%99%A8%E4%BA%BA+OR+%E5%86%9B%E5%B7%A5+%E8%AE%A2%E5%8D%95+OR+%E5%95%86%E4%B8%9A%E8%88%AA%E5%A4%A9+OR+%E5%B7%A5%E7%A8%8B%E6%9C%BA%E6%A2%B0+OR+%E6%97%A0%E4%BA%BA%E6%9C%BA)+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 周期资源行业：煤炭/有色/钢铁/化工/石油
+[[sources]]
+id = "rss:gnews_cn_ind_resource"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E7%85%A4%E7%82%AD+%E4%BB%B7%E6%A0%BC+OR+%E6%9C%89%E8%89%B2%E9%87%91%E5%B1%9E+OR+%E9%92%A2%E9%93%81+%E9%99%90%E4%BA%A7+OR+%E5%8C%96%E5%B7%A5+%E6%B6%A8%E4%BB%B7+OR+%E7%A8%80%E5%9C%9F+OR+%E9%BB%84%E9%87%91+OR+%E5%8E%9F%E6%B2%B9)+%E8%A1%8C%E4%B8%9A+when:7d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 消费行业景气：食品饮料/家电/纺服/农林牧渔/社服
+[[sources]]
+id = "rss:gnews_cn_ind_consumer"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E7%99%BD%E9%85%92+OR+%E9%A3%9F%E5%93%81%E9%A5%AE%E6%96%99+OR+%E5%AE%B6%E7%94%B5+OR+%E6%97%85%E6%B8%B8+OR+%E5%85%8D%E7%A8%8E+OR+%E7%8C%AA%E4%BB%B7+OR+%E7%BE%8E%E5%AE%B9%E6%8A%A4%E7%90%86+OR+%E9%A4%90%E9%A5%AE)+%E8%A1%8C%E4%B8%9A+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 医药生物行业：创新药/器械/CXO
+[[sources]]
+id = "rss:gnews_cn_ind_pharma"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%88%9B%E6%96%B0%E8%8D%AF+OR+%E5%8C%BB%E7%96%97%E5%99%A8%E6%A2%B0+OR+CXO+OR+%E7%96%AB%E8%8B%97+OR+%E4%B8%AD%E8%8D%AF+OR+%E9%9B%86%E9%87%87)+%E8%A1%8C%E4%B8%9A+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 金融地产建筑建材行业：银行/券商/保险/地产/建材
+[[sources]]
+id = "rss:gnews_cn_ind_finance_prop"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E9%93%B6%E8%A1%8C+%E5%87%80%E6%81%AF%E5%B7%AE+OR+%E5%88%B8%E5%95%86+OR+%E4%BF%9D%E9%99%A9+OR+%E6%88%BF%E5%9C%B0%E4%BA%A7+%E9%94%80%E5%94%AE+OR+%E6%B0%B4%E6%B3%A5+OR+%E5%BB%BA%E7%AD%91+%E8%AE%A2%E5%8D%95+OR+REITs)+%E8%A1%8C%E4%B8%9A+when:7d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 公用事业交运传媒环保行业：电力/港口/航运/传媒/环保
+[[sources]]
+id = "rss:gnews_cn_ind_infra_util"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E7%94%B5%E5%8A%9B+OR+%E6%B0%B4%E7%94%B5+OR+%E8%88%AA%E8%BF%90+OR+%E6%B8%AF%E5%8F%A3+OR+%E8%88%AA%E7%A9%BA+OR+%E5%BF%AB%E9%80%92+OR+%E6%B8%B8%E6%88%8F+%E7%89%88%E5%8F%B7+OR+%E5%BD%B1%E8%A7%86+OR+%E7%8E%AF%E4%BF%9D)+%E8%A1%8C%E4%B8%9A+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+
+# 美国贸易政策：关税/出口管制/制裁/USTR/BIS
+[[sources]]
+id = "rss:gnews_us_pol_tariff_trade"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(tariff+OR+USTR+OR+%22export+controls%22+OR+%22Commerce+Department%22+OR+sanctions+OR+%22Section+301%22)+(China+OR+chips)+when:1d&hl=en-US&gl=US&ceid=US:en"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 12
+
+# 美国财政监管：财政部/SEC/国债发行/监管
+[[sources]]
+id = "rss:gnews_us_pol_fiscal_treasury"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(Treasury+OR+Bessent+OR+%22debt+ceiling%22+OR+%22SEC+chair%22+OR+%22CFTC%22+OR+stablecoin+regulation)+when:1d&hl=en-US&gl=US&ceid=US:en"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 12
+
+# 美国产业政策：芯片法案/IRA/能源/医药定价
+[[sources]]
+id = "rss:gnews_us_pol_industry"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(CHIPS+Act+OR+%22Inflation+Reduction+Act%22+OR+%22drug+pricing%22+OR+FDA+approval+OR+%22executive+order%22+energy+OR+AI+regulation)+when:7d&hl=en-US&gl=US&ceid=US:en"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 12
+
+# 美国白宫总统行政令/公告（一手）
+[[sources]]
+id = "rss:whitehouse_actions"
+type = "rss"
+enabled = true
+url = "https://www.whitehouse.gov/presidential-actions/feed/"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 10
+
+# 美国 FDA 新闻稿（医药监管一手）
+[[sources]]
+id = "rss:fda_press"
+type = "rss"
+enabled = true
+url = "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 10
+
+# 美国能源部（能源政策一手）
+[[sources]]
+id = "rss:doe_news"
+type = "rss"
+enabled = true
+url = "https://www.energy.gov/rss.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 10
+
+# 美联储全部新闻稿（含监管/银行压力测试）
+[[sources]]
+id = "rss:fed_press_all"
+type = "rss"
+enabled = true
+url = "https://www.federalreserve.gov/feeds/press_all.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 10
