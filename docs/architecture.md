@@ -197,40 +197,28 @@ flowchart LR
   - 对缺乏任何金融/宏观/大宗锚点的纯地方治安或政务网站故障新闻（`is_non_financial_local_incident`）施加 `0.28×` 降权，杜绝无关事件排在央行决议之前。
 - （注：早期试验性静态 Canvas 全景页面已正式下线移除，产业链追踪能力统一升级并收敛至下方 `3.8` 节的时间线 + 节点星图引擎。）
 
-### 3.8 宏观·民生全景星图首页、行业节点星图与特定产业链深度介绍专页引擎（`path_tracker.py`、`chain_pages.py`、`quotes.py`、`rules/macro_map.toml`、`rules/tracker_*.toml`）
-- **首页默认全景星图 + 四大分区 + 载荷瘦身架构（`tracker-bundle-v4` + `chains-catalog-v1` + `chain-subpage-v1`）**：
-  1. **GitHub Pages 首页 · `docs/index.html`（并保留 `docs/tracker.html` 完全兼容别名）**：顶部提供可折叠「⚡ 今日世界与民生焦点速览」导读条，主体默认进入 `🌐 宏观全景`（`rules/macro_map.toml` 26 个节点），按四大柔和底框清晰分区：**`🌍 全球与国内政策总闸` → `⛏️ 能源、矿产与粮油源头` → `🏭 科技、制造与物流动脉` → `🛒 金融与衣食住行终端`**；支持一键视角切换（`🌐 全部全景` / `🛒 衣食住行与物价` / `🏦 政策与金融大盘` / `🏭 科技与实体制造`）；节点圆球直接展示直观的事件条数与大白话状态标签（`偏暖` / `承压` / `分歧` / `动态`），并在悬停卡与侧边抽屉内直接挂接对应的「🏷️ 生活商品价格与供应链拆解页」；
-  2. **长期可运行页面瘦身机制**：`tracker-bundle-v4` 移除冗余重复的 `chains` 键（原占 1MB+），并对各视图内嵌事件采用「先保每节点前 6 条高影响动态、再按时间补齐上限」的确定性瘦身策略（`stats` 统计保持全量精准）；`dashboard.html` 同样限制默认最近 10 日与单行业上限，确保归档运行数月后移动端依然秒开；
-  3. **可扩展两级底部 Dock（`宏观全景` | `行业版图` | `产业链图谱 ▾`）**：所有细分产业链在底部弹出层中按行业大类分组折叠并支持关键词检索；
-  4. **切换视图 · `🏭 行业版图`（31 个一级行业 · 与冷暖榜 1:1 同步）**：以 `宏观与全市场` 为中心向 31 个一级行业辐射，实时挂载基准行业 ETF 行情；
-  5. **特定行业产业链手册与独立子页面（`views/chains.html` & `docs/chains.html` + `views/chains/<chain_id>.html` & `docs/chains/<chain_id>.html`）**：按行业大类自动组织全部声明式 `rules/tracker_*.toml`（英伟达 AI 算力链、科技与 AI 全景链、原油—大炼化—塑胶化工链、黄金与有色金属资源链、新能源与智能汽车链）；
-  6. **全站统一亲民导航栏与双向联动**：全站所有页面统一采用 **`🌐 全景星图` · `🏷️ 万物价格墙` · `🧬 产业链手册` · `🌡️ 每日冷暖榜`** 导航条与暖纸/暖炭主题（`er_tracker_theme`）。
+### 3.8 双市场（A股 / 美股）投研总览、世界宏观多专题星图与跨市场产业链引擎（`dual_market.py`、`dashboard.py`、`path_tracker.py`、`chain_pages.py`、`quotes.py`）
+- **统一三栏投研导航与渐进披露架构（`docs/index.html` + `docs/tracker.html` + `docs/chains.html`）**：
+  1. **GitHub Pages 默认首页 · 双市场投研总览（`docs/index.html`，兼容 `docs/dashboard.html`）**：
+     - **双时区交易状态锚栏**：实时显示北京时间（UTC+8 · A股盘前/盘中/盘后）与美东时间（ET · 美股盘前/盘中/盘后/昨夜已收）及快照时间，杜绝跨市场时差误判；
+     - **顶部全球宏观总情绪条**：零 LLM 确定性规则汇总全球跨市场宏观冷暖，并并排展示 7 大全球定价基准（10Y 美债、DXY 美元、离岸人民币、VIX、布伦特原油、COMEX 黄金、LME 伦铜），点击任意项一键钻入世界宏观星图对应节点；
+     - **左右双栏分市场架构**：左栏 **🇨🇳 A 股 & 中资市场**（中国专属宏观情绪条 + 6 核心指数 + 5 大主题分组覆盖全部 31 申万行业与场内 ETF 涨跌共振），右栏 **🇺🇸 美股 & 全球科技/大宗**（美股专属宏观情绪条 + 6 核心基准 + 6 大美股核心板块 ETF/龙头锚）；双方细分板块自动挂载关联的跨市场深度产业链入口；
+  2. **世界宏观全景星图 & 可扩展宏观专题子图（`docs/tracker.html` · `tracker-bundle-v5`）**：
+     - **世界宏观总骨架（`rules/macro_map.toml` v3）**：严格遵循 4 层 20 节点纯投资因果结构（`Layer 1 政策与地缘总闸` → `Layer 2 全球金融定价齿轮箱` → `Layer 3 全球大宗与要素` → `Layer 4 全球资产与产业入口`），内置 4 大宏观剧本透镜（`💧 美元流动性` / `🔥 地缘通胀资源` / `🇨🇳 中国政策外需` / `🤖 全球科技电气化`）；
+     - **插件化可扩展宏观专题子图（`rules/macro_topic_*.toml`）**：首批内置 **🇺🇸 美国宏观与美元流动性**、**🇨🇳 中国政策与信用周期**、**🌐 全球地缘关税与大宗供给** 3 大深度专题，支持后续按 TOML 无限扩充；
+     - **正/反向传导极性边与白话因果说明书**：每条连线显式声明 `effect`（`positive` 绿色实线 ↗ 同向推升 / `negative` 红色虚线 ↘ 反向压制 / `mixed` 琥珀色 ⇄ 结构分化）、画布简明公式 `relation_label`（如 `美债利率↗ ⇒ 纳指估值↘`）及完整白话解释 `mechanism_zh`；悬停连线或点击节点即可查看完整上下游因果机制与内嵌 60 日价格走势图（Sparkline），并支持 `?view=<id>&node=<node_id>` 精准直链；
+  3. **插件化跨市场深度产业链库（`docs/chains.html` & `docs/chains/<chain_id>.html`）**：
+     - 每份 `rules/tracker_*.toml` 声明 `markets`、`parent_sectors`、`us_sectors`、`parent_macro_nodes` 与 `macro_topics`，新增产业链 TOML 即可自动挂接首页左右分栏、星图底部 Dock 与产业链百科库，零硬编码改动。
 - **多源零依赖全景实时 + 历史行情引擎（`event_radar/quotes.py`）**：
-  - 纯标准库 `urllib` 组合 **Sina Finance 实时批量 + 180 日日线 OHLC 接口**（覆盖全球大宗期货、**11 个国内民生农副与建材期货**（生猪/鸡蛋/玉米/豆粕/豆油/棕榈油/白糖/棉花/苹果/天然橡胶/螺纹钢）、能化/金属/航运连续合约、外汇汇率、科技锚点及 31 个行业 ETF）+ **Yahoo Finance v8**（`^TNX`、`^VIX` 及全球备份）+ **Eastmoney 兜底**，写入派生 `views/quotes.json` 与 `views/price_history.json`，绝不触碰不可篡改 `data/l0|l1|l2`。
-- **精准匹配 + 重宏观轻个股自动折叠 + 跨源去重 + 严格 PIT 回放**：
-  - 支持短英文词边界保护、`context_keywords + context_required` 上下文消歧与 `exclude_keywords` 排噪；36 小时窗多源转载合并且保留最早 `published_at` 与最早 PIT `captured_at`。
+  - 纯标准库 `urllib` 组合 **Sina Finance + Yahoo Finance v8 + Eastmoney 兜底**，覆盖全球宏观指标（美债/美元/VIX/汇率）、国际与国内能源/金属/化工/航运期货、美股核心行业 ETF（`QQQ`/`SMH`/`XLK`/`XLE`/`XLF`/`XLI`/`XLV`/`XLY`/`TLT`/`XBI`）与科技龙头、A股宽基（沪深300/上证/创业板/科创50/恒生科技）及全部 31 个申万行业 ETF，写入派生 `views/quotes.json` 与 `views/price_history.json`。
 
 ### 3.9 零成本 Cloudflare Workers 精准定时调度器（`scripts/cf_worker_cron.js` & `workers/cron-dispatcher/wrangler.toml`）
 - **职责定位**：为规避 GitHub Actions 免费仓库原生 `schedule:` 延迟/丢包，提供零第三方依赖的 Cloudflare Workers 定时调度器，以 `*/15 * * * *` Cron Trigger 精准调用代码仓 `POST /repos/{owner}/{repo}/dispatches`（`repository_dispatch`）。
 - **智能时段节拍（`CADENCE_MODE = "smart"`，默认）**：在 Worker 内部按 `UTC+08:00` 判定：每日 `08:25–08:35` 与 `20:25–20:35` 固定触发 `both`（`morning`/`evening` 简报）；工作日 A 股盘中与晚间/美股时段每 15 分钟触发 `collect`；工作日 `16:00–17:59` 错峰每小时 1 次；周末每 30 分钟 1 次；可随时切换为全天 15 分钟。
 - **零密钥泄漏与安全联调**：`wrangler.toml` 严禁硬编码个人仓库或密钥；Worker 暴露只读 `GET /health` 及可选鉴权 `POST /trigger`（常量时间比对）。
 
-### 3.10 全物品价格墙、生活单品三层钻取、实时商品价自动同步与「一路往回找」微观供应链（`price_wall.py`、`product_pages.py`、`product_prices.py`、`rules/price_wall.toml`、`rules/products/*.toml`）
-- **零过时 · 实时生活商品价自动同步引擎（`event_radar/product_prices.py`）**：
-  - 每次 `collect` 与 `build-views --refresh-quotes` 自动执行单源隔离实采，将实时快照写入 `views/product_prices.json` 并按日累积历史曲线至 `views/product_price_history.json`（不触碰不可篡改 `data/`）：
-    1. **AI 大模型 API 实时价**：直连 DeepSeek 官方定价文档（自动解析最新模型 ID、峰谷/缓存命中 RMB 价格）+ OpenRouter 公开模型目录（自动发现 OpenAI / Google Gemini 最新主力与普惠型号及 USD 价格，结合实时 `USDCNH` 自动折算人民币）；
-    2. **全国 31 省每日油价 + 国际原油裸成本**：直连全国 31 省市实时 92#/95#/0# 油价与下次调价窗口，并用实时 `BRENT × USDCNH ÷ 159` 自动测算当日每升原油原料成本；
-    3. **国内黄金原料金 / 水贝批发 / 品牌金店实时价**：直连上金所 Au9999、深圳水贝实时批发与回收价、周大福/老凤祥/周生生/菜百/中国黄金当日零售与金条挂牌价，自动测算品牌实时溢价；
-    4. **农业农村部每日 14:00 猪肉 & 牛肉全国批发均价**：零外部脆弱性，直接从本系统 7×24 `data/l0` 快讯底稿中确定性提取每日 14:00 监测公报（元/公斤折元/斤），叠加实时生猪期货 `LH_FUT` 折合活猪斤价；
-    5. **Apple 中国官网在售全系实时直连**：动态发现 `apple.com.cn/iphone/` 当前在售机型并拉取官方 RMB 全配置售价；华为/小米同步官网核验日并自动置顶 7×24 最新调价/发布快讯；
-  - **强透明防过时守门机制**：每份 `rules/products/*.toml` 强制声明 `data_verified_at`、`max_stale_days`、`live_feed_key` 与 `official_source_url`；页面清晰区分 `🟢 实时同步（含时间与官网外链）` 与 `📅 官网核验日`，静态基准超期自动展示 `⚠️ 过期预警`，且由 `event-radar doctor` 与离线单测持续巡检（完整硬规范与新增商品 Checklist 见 [`docs/freshness_and_live_data.md`](freshness_and_live_data.md)）。
-- **生活日常与常见商品三层钻取专区（`rules/products/*.toml` & `event_radar/product_pages.py`）**：
-  - 面向普通消费者的**三层渐进钻取架构**：
-    1. **总览页海报卡（`docs/prices.html` 上半区）**：卡片只展示**产品总名称 + 实时参考价格区间 + 实采状态角标 + 一句话定位 + 可直达的品牌/部位子标签**；支持全站统一搜索；
-    2. **单品详情页分类导航（`docs/prices/<product_id>.html`）**：内置「全部横向对比」与各品牌/厂商/部位独立切换栏（同步 `?item=<variant_id>` URL 参数可直链分享），首批覆盖 6 大标杆生活单品：**AI 大模型定价**、**智能手机**、**牛肉**、**猪肉**、**汽油与出行能源**、**黄金与金饰**；
-    3. **独立微观供应链交互图（一路往回找）**：每个品牌/部位拥有各自不同的真实上下游节点图，点击节点查看大白话角色、成本占比估算与近期真实新闻，最上游节点无缝跳转上游原料实时价格页或宏观产业链手册。
-- **上游原料与农副锚点专区（`rules/price_wall.toml`）**：
-  - 覆盖 7 大类 **49 个**公开实时基准（含 `🌾 吃穿住行农副源头` 11 个国内民生期货）；每张卡片与详情页均附大白话「💡 跟普通人生活的关系」说明并双向挂接下游生活商品单品页。
+### 3.10 历史归档说明：万物价格墙与生活单品专题
+- 早期面向消费者的“万物价格墙与生活单品（猪肉/牛肉/汽油/金饰/手机/AI 订阅）”已完整打标归档于 Git Tag **`archive/price-wall-v1`**，以便未来随时独立拆出新项目；当前主仓与数据仓构建流已自动清理旧 `prices.html` / `prices/` 派生文件，100% 聚焦全球宏观与跨市场投资研究（原价格墙中有投资价值的大宗与宏观期货基准已保留在 `quotes.py` 并直接嵌入宏观星图节点走势图）。
 
 ### 3.11 投研主线指挥台：海外供应链角色穿透、31 行业 ETF 共振对照与零大模型 PIT 实证台（`supply_chain.py`、`impact.py`、`rules/supply_chain_entities.toml`）
 - **全球/台系供应链实体角色穿透（`event_radar/supply_chain.py` & `rules/supply_chain_entities.toml`）**：

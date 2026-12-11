@@ -1,0 +1,369 @@
+# 宏观深度专题子图 2：中国政策与信用周期传导链
+# 入口：首页左栏「🇨🇳 A股专属宏观情绪条」或世界宏观总览图下钻
+# 定位：拆解中国「顶层定调 → 央行货币与财政化债 → 社融/中债/人民币汇率 → 地产基建、外贸出口与物价 → A股与港股定价」的完整内循环与外循环机制。
+
+[meta]
+id = "macro_topic_cn_policy"
+icon = "🇨🇳"
+name = "中国政策与信用周期深度专题"
+short_name = "中国政策与信用"
+version = "macro-topic-v1"
+market = "CN"
+description = "看清国内央行降准降息、特别国债与化债、社融 M1/M2、中债利率、人民币汇率如何一步步传导到地产基建、制造出口与 A股/港股风格。"
+reference_market = "人民银行 LPR/DR007 · 社融 · 10Y 中债 · 离岸人民币 · 沪深300 · 恒生科技"
+
+[[routes]]
+id = "all"
+name = "🇨🇳 全部中国宏观节点"
+short_name = "全部节点"
+desc = "展示中国货币、财政、信用、外贸与 A 股传导全景"
+
+[[routes]]
+id = "cn_credit_loop"
+name = "🏦 宽货币 → 宽信用传导"
+short_name = "货币与信用"
+desc = "顶层定调 → 央行/财政 → 社融 M1/M2 与中债 → 地产基建与 A 股"
+
+[[routes]]
+id = "cn_trade_fx"
+name = "🚢 汇率、外贸与物价循环"
+short_name = "汇率与出口"
+desc = "人民币汇率 + 制造业 PMI 出口 → PPI/CPI 与顺周期盈利"
+
+[[zones]]
+id = "cn_top"
+title = "🏛️ 1. 政策定调与工具箱"
+subtitle = "顶层定调 + 央行货币 + 财政发力"
+x = 32
+y = 0
+w = 300
+h = 660
+tint = "rgba(201, 86, 40, 0.05)"
+
+[[zones]]
+id = "cn_credit"
+title = "⚖️ 2. 信用、利率与汇率枢纽"
+subtitle = "检验政策是否真正转化为资金活力"
+x = 356
+y = 0
+w = 310
+h = 660
+tint = "rgba(180, 105, 14, 0.05)"
+
+[[zones]]
+id = "cn_real"
+title = "🏭 3. 实体三驾马车与物价"
+subtitle = "出口制造、地产基建与内需消费"
+x = 690
+y = 0
+w = 306
+h = 660
+tint = "rgba(29, 91, 150, 0.05)"
+
+[[zones]]
+id = "cn_market"
+title = "📈 4. 港A权益与风格定价"
+subtitle = "最终映射到红利债市、顺周期与科技成长"
+x = 1020
+y = 0
+w = 316
+h = 660
+tint = "rgba(21, 128, 61, 0.05)"
+
+[[nodes]]
+id = "cn_top_meeting"
+name = "顶层定调 (政治局 / 国常会)"
+short_name = "顶层政策定调"
+tier = "core"
+zone = "cn_top"
+lenses = ["cn_credit_loop"]
+x = 180
+y = 115
+quote_key = "CSI300"
+quote_label = "政策定调总风向"
+role = "A 股最强政策预期锚：政治局会议、中央经济工作会议与国常会定调全年财政赤字率、货币基调与产业主攻方向（如新质生产力、扩内需）。"
+keywords = ["政治局会议", "中央经济工作会议", "国常会", "国务院常务会议", "两会", "十五五", "政府工作报告", "稳增长", "新质生产力", "中国政府网"]
+context_keywords = ["会议", "部署", "定调"]
+context_required = ["国务院", "政治局", "政策", "经济", "发改委", "财政"]
+exclude_keywords = []
+
+[[nodes]]
+id = "cn_pboc"
+name = "人民银行货币工具 (降准 / LPR)"
+short_name = "央行降准降息"
+tier = "core"
+zone = "cn_top"
+lenses = ["cn_credit_loop", "cn_trade_fx"]
+x = 180
+y = 325
+quote_key = "CN10Y_ETF"
+quote_label = "LPR / DR007 / MLF"
+role = "国内资金面总开关：降准释放银行长期低成本资金，降息（LPR/逆回购）降低企业与居民融资成本，结构性工具定向支持科技与资本市场。"
+keywords = ["人民银行", "中国央行", "降准", "lpr", "mlf", "dr007", "逆回购", "买断式逆回购", "货币政策", "结构性货币政策"]
+context_keywords = ["央行", "降息", "流动性"]
+context_required = ["中国", "人民币", "逆回购", "lpr", "降准", "银行间"]
+exclude_keywords = ["美联储", "欧洲央行", "日本央行"]
+
+[[nodes]]
+id = "cn_fiscal"
+name = "财政发债、化债与产业国补"
+short_name = "财政与特别国债"
+tier = "core"
+zone = "cn_top"
+lenses = ["cn_credit_loop"]
+x = 180
+y = 535
+quote_key = "INFRA"
+quote_label = "特别国债 / 化债 / 国补"
+role = "解决实体需求不足的核心抓手：超长期特别国债、地方化债置换减轻城投包袱，以旧换新国补直接拉动消费与设备更新。"
+keywords = ["财政部", "特别国债", "超长期国债", "地方债", "专项债", "化债", "财政赤字", "以旧换新", "国补", "设备更新", "发改委"]
+context_keywords = ["财政", "国债", "补贴", "专项债"]
+context_required = ["中国", "财政部", "发行", "亿元", "万亿", "地方", "稳增长"]
+exclude_keywords = ["美国财政", "美债"]
+
+[[nodes]]
+id = "cn_social_fin"
+name = "社融与 M1 / M2 信用周期"
+short_name = "社融与 M1/M2"
+tier = "bridge"
+zone = "cn_credit"
+lenses = ["cn_credit_loop"]
+x = 510
+y = 140
+quote_key = "BANK_ETF"
+quote_label = "社融增速 / M1-M2剪刀差"
+role = "验证「宽货币」有没有变成「宽信用」的试金石：M1 回升代表企业活期存款激活、准备投资扩产，历史上是 A 股大级别行情最强领先指标之一。"
+keywords = ["社融", "社会融资", "新增人民币贷款", "m1", "m2", "信贷投放", "企业中长期贷款", "住户贷款", "信用扩张"]
+context_keywords = ["社融", "信贷", "贷款"]
+context_required = ["亿元", "万亿", "同比", "增速", "央行", "居民", "企业"]
+exclude_keywords = []
+
+[[nodes]]
+id = "cn_bond_yield"
+name = "中国十年国债与无风险利率"
+short_name = "10Y 中债利率"
+tier = "bridge"
+zone = "cn_credit"
+lenses = ["cn_credit_loop"]
+x = 510
+y = 345
+quote_key = "CN10Y_ETF"
+quote_label = "十年国债 ETF (511260)"
+role = "国内资产定价锚：中债利率下行期凸显银行/电力等高股息红利资产的股息率优势；若中债利率因经济复苏企稳回升，往往对应资金「股债跷跷板」转向顺周期股市。"
+keywords = ["十年国债", "10年期国债", "中债", "国债期货", "国债收益率", "债券牛市", "股债跷跷板"]
+context_keywords = ["国债", "债市"]
+context_required = ["中国", "10年", "十年", "收益率", "银行间", "央行"]
+exclude_keywords = ["美债", "日债"]
+
+[[nodes]]
+id = "cn_fx_cnh"
+name = "人民币汇率与跨境结汇"
+short_name = "人民币汇率"
+tier = "bridge"
+zone = "cn_credit"
+lenses = ["cn_trade_fx"]
+x = 510
+y = 545
+quote_key = "USDCNH"
+quote_label = "离岸人民币 USD/CNH"
+role = "连接国内外宏观的关键阀门：人民币大幅贬值会制约国内降息节奏并压制外资风险偏好；人民币企稳升值则打开货币宽松空间、加速外资回流。"
+keywords = ["离岸人民币", "在岸人民币", "人民币汇率", "人民币中间价", "结汇", "外汇局", "usdcnh", "cnh"]
+context_keywords = ["人民币", "汇率"]
+context_required = ["升值", "贬值", "基点", "中间价", "离岸", "外汇"]
+exclude_keywords = []
+
+[[nodes]]
+id = "cn_property_infra"
+name = "地产止跌回稳与重大基建"
+short_name = "地产与基建"
+tier = "sector"
+zone = "cn_real"
+lenses = ["cn_credit_loop"]
+x = 842
+y = 135
+quote_key = "INFRA"
+quote_label = "基建 / 地产景气"
+role = "信用周期的传统大容器：一二手房成交回暖、收储与城中村改造稳住居民资产负债表，重大水利/电网/城市更新基建托底建材与钢铁需求。"
+keywords = ["房地产", "楼市", "商品房", "二手房", "保交房", "城中村", "收储", "止跌回稳", "基建投资", "重大工程", "城市更新"]
+context_keywords = ["地产", "楼市", "基建"]
+context_required = ["成交", "政策", "投资", "销售", "下降", "回暖", "万亿"]
+exclude_keywords = ["租房诈骗"]
+
+[[nodes]]
+id = "cn_pmi_export"
+name = "制造业 PMI 与外贸出口"
+short_name = "PMI 与外贸出口"
+tier = "sector"
+zone = "cn_real"
+lenses = ["cn_trade_fx"]
+x = 842
+y = 340
+quote_key = "MECH_ETF"
+quote_label = "PMI / 海关进出口"
+role = "当前中国经济韧性最强的发动机：制造业 PMI 新订单与海关机电/新能源/船舶出口增速直接验证制造出海链的真实盈利兑现度。"
+keywords = ["制造业pmi", "财新pmi", "海关总署", "进出口", "外贸出口", "贸易顺差", "机电产品出口", "出海订单", "工业增加值"]
+context_keywords = ["出口", "pmi", "外贸", "制造业"]
+context_required = ["同比", "增长", "海关", "统计局", "荣枯线", "订单"]
+exclude_keywords = []
+
+[[nodes]]
+id = "cn_ppi_cpi"
+name = "国内物价 (PPI / CPI) 与内需"
+short_name = "PPI/CPI 与内需"
+tier = "sector"
+zone = "cn_real"
+lenses = ["cn_credit_loop", "cn_trade_fx"]
+x = 842
+y = 545
+quote_key = "CPI"
+quote_label = "PPI / CPI / 社零"
+role = "决定上市公司盈利斜率的核心坐标：PPI 同比回升直接意味着工业企业出厂价改善、毛利率修复，社零与国补验证内需消费接力力度。"
+keywords = ["ppi", "cpi", "居民消费价格", "工业生产者出厂价格", "社零", "社会消费品零售", "反内卷", "促消费", "消费券"]
+context_keywords = ["物价", "通缩", "通胀", "社零"]
+context_required = ["统计局", "同比", "环比", "国内", "全国", "消费"]
+exclude_keywords = ["美国cpi", "欧元区cpi"]
+
+[[nodes]]
+id = "cn_a_share_blue"
+name = "A 股大盘与顺周期/红利风格"
+short_name = "A股大盘与风格"
+tier = "asset"
+zone = "cn_market"
+lenses = ["cn_credit_loop", "cn_trade_fx"]
+x = 1178
+y = 200
+quote_key = "CSI300"
+quote_label = "沪深300 / 上证 / 银行ETF"
+role = "政策底 → 流动性底 → 盈利底的最终定价：低利率弱复苏期偏好高股息红利；强财政宽信用 + PPI 修复期则切换向顺周期与核心资产。"
+keywords = ["沪深300", "上证指数", "a股", "证监会", "资本市场", "分红回购", "中长期资金", "红利", "券商", "两融"]
+context_keywords = ["a股", "大盘", "指数"]
+context_required = ["成交", "净流入", "上涨", "下跌", "估值", "政策"]
+exclude_keywords = []
+
+[[nodes]]
+id = "cn_hk_tech_growth"
+name = "科创成长与恒生科技"
+short_name = "科创与恒生科技"
+tier = "asset"
+zone = "cn_market"
+lenses = ["cn_credit_loop", "cn_trade_fx"]
+chain_ids = ["ai_tech_chain", "new_energy_ev_chain"]
+x = 1178
+y = 465
+quote_key = "HSTECH"
+quote_label = "恒生科技 / 科创50 / 创业板"
+role = "高弹性成长资产：受「国内新质生产力产业政策 + 充裕流动性」与「人民币企稳/美债回落」双因素共振驱动。"
+keywords = ["恒生科技", "科创50", "创业板", "科技成长", "国产算力", "人工智能", "新质生产力", "港股科技"]
+context_keywords = ["科创", "创业板", "恒科"]
+context_required = ["大涨", "上涨", "下跌", "资金", "政策", "突破"]
+exclude_keywords = []
+
+# ==================== 正/反向传导极性边 ====================
+
+[[edges]]
+source = "cn_top_meeting"
+target = "cn_pboc"
+effect = "positive"
+relation_type = "政策指引 ↗"
+relation_label = "稳增长加码↗ ⇒ 货币偏松↗"
+mechanism_zh = "顶层会议定调适度宽松或强化逆周期调节后，央行通常跟进降准、降息或创设结构性流动性工具。"
+coupling = 0.92
+
+[[edges]]
+source = "cn_top_meeting"
+target = "cn_fiscal"
+effect = "positive"
+relation_type = "财政落地 ↗"
+relation_label = "扩内需定调↗ ⇒ 财政发力↗"
+mechanism_zh = "顶层定调提高赤字率、增发特别国债与扩围以旧换新国补，直接转化为财政部与发改委的真金白银投放。"
+coupling = 0.94
+
+[[edges]]
+source = "cn_pboc"
+target = "cn_bond_yield"
+effect = "negative"
+relation_type = "利率下压 ↘"
+relation_label = "降准降息↗ ⇒ 中债利率↘"
+mechanism_zh = "央行下调政策利率与释放流动性直接拉低 10Y 国债收益率，利好债市与高股息红利股相对性价比。"
+coupling = 0.90
+
+[[edges]]
+source = "cn_pboc"
+target = "cn_social_fin"
+effect = "positive"
+relation_type = "流动性传导 ↗"
+relation_label = "降息降准↗ ⇒ 融资成本↘/信贷↗"
+mechanism_zh = "降低 LPR 与银行负债成本有助于改善企业借贷意愿，但是否真正推高社融还需财政需求配合。"
+coupling = 0.86
+
+[[edges]]
+source = "cn_fiscal"
+target = "cn_social_fin"
+effect = "positive"
+relation_type = "信用引擎 ↗"
+relation_label = "特别国债/化债↗ ⇒ 社融扩张↗"
+mechanism_zh = "政府债加速发行与化债资金拨付直接计入社融增量，并盘活地方基建与企业现金流，是宽信用最硬的抓手。"
+coupling = 0.94
+
+[[edges]]
+source = "cn_fiscal"
+target = "cn_property_infra"
+effect = "positive"
+relation_type = "需求托底 ↗"
+relation_label = "专项债/收储↗ ⇒ 基建地产企稳↗"
+mechanism_zh = "专项债用于土地收储、城中村改造与重大基建工程，直接对冲房地产下行拖累。"
+coupling = 0.88
+
+[[edges]]
+source = "cn_social_fin"
+target = "cn_ppi_cpi"
+effect = "positive"
+relation_type = "滞后拉动 ↗"
+relation_label = "社融/M1回升↗ ⇒ PPI修复↗"
+mechanism_zh = "信用扩张领先工业品价格（PPI）约 1~2 个季度，社融与 M1 见底回升后，工业通缩压力逐步缓解。"
+coupling = 0.86
+
+[[edges]]
+source = "cn_bond_yield"
+target = "cn_a_share_blue"
+effect = "mixed"
+relation_type = "风格切换 ⇄"
+relation_label = "利率↘利好红利 / 利率↗对应顺周期"
+mechanism_zh = "中债利率持续走低时高股息红利占优；当强政策带来经济复苏预期、中债利率企稳回升时，资金往往从债市流向顺周期股票。"
+coupling = 0.84
+
+[[edges]]
+source = "cn_fx_cnh"
+target = "cn_hk_tech_growth"
+effect = "negative"
+relation_type = "汇率锚定 ↘"
+relation_label = "USD/CNH上行(贬值) ⇒ 港A承压↘"
+mechanism_zh = "离岸人民币走弱（USD/CNH 数值升高）压制外资风偏，港股与科创成长承压；人民币升值（数值下行）显著提振港A外资买盘。"
+coupling = 0.88
+
+[[edges]]
+source = "cn_property_infra"
+target = "cn_a_share_blue"
+effect = "positive"
+relation_type = "预期修复 ↗"
+relation_label = "楼市企稳↗ ⇒ 大盘风险溢价修复↗"
+mechanism_zh = "房地产止跌回稳缓解银行资产质量担忧与居民财富缩水预期，直接打开沪深 300 估值上修空间。"
+coupling = 0.86
+
+[[edges]]
+source = "cn_pmi_export"
+target = "cn_hk_tech_growth"
+effect = "positive"
+relation_type = "出海盈利 ↗"
+relation_label = "高端制造出口↗ ⇒ 成长盈利↗"
+mechanism_zh = "制造业 PMI 扩张叠加新能源、电子、装备出海高增，为创业板与科创板块提供扎实业绩支撑。"
+coupling = 0.84
+
+[[edges]]
+source = "cn_ppi_cpi"
+target = "cn_a_share_blue"
+effect = "positive"
+relation_type = "盈利驱动 ↗"
+relation_label = "PPI转正↗ ⇒ 企业利润↗"
+mechanism_zh = "PPI 与核心 CPI 回暖直接改善 A 股非金融企业毛利率与 ROE，是行情从估值反弹走向业绩牛的关键信号。"
+coupling = 0.90

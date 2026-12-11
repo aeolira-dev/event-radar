@@ -235,52 +235,51 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertEqual(store.layer_path("l1", dates[0]).read_bytes(), l1_before)
 
             readme = (data_dir / "views" / "README.md").read_text(encoding="utf-8")
-            self.assertIn("Event Radar 分类浏览总导航", readme)
-            self.assertIn("views/dashboard.html", readme)
+            self.assertIn("Event Radar 全球宏观与双市场投研导航", readme)
+            self.assertIn("views/index.html", readme)
+            self.assertIn("macro_topic_us_liquidity", readme)
             self.assertIn("by_sector/", readme)
             self.assertIn(f"daily/{dates[0][:4]}/{dates[0]}.md", readme)
             self.assertTrue((data_dir / "views" / "by_sector" / "电子.md").is_file())
             self.assertTrue((data_dir / "views" / "by_sector" / "通信.md").is_file())
             self.assertTrue((data_dir / "views" / "daily" / dates[0][:4] / f"{dates[0]}.md").is_file())
 
-            # Zero-CDN standalone HTML dashboard (`docs/dashboard.html`) + Star-Map homepage (`docs/index.html`) + meta.json + .nojekyll
+            # Zero-CDN standalone Dual-Market Cockpit homepage (`docs/index.html` + compat `docs/dashboard.html`) + Star-Map (`docs/tracker.html`)
             views_html = data_dir / "views" / "dashboard.html"
             views_meta = data_dir / "views" / "meta.json"
             pages_dash = data_dir / "docs" / "dashboard.html"
             pages_index = data_dir / "docs" / "index.html"
+            pages_tracker = data_dir / "docs" / "tracker.html"
             pages_meta = data_dir / "docs" / "meta.json"
             nojekyll = data_dir / "docs" / ".nojekyll"
             self.assertTrue(views_html.is_file())
             self.assertTrue(views_meta.is_file())
             self.assertTrue(pages_dash.is_file())
             self.assertTrue(pages_index.is_file())
+            self.assertTrue(pages_tracker.is_file())
             self.assertTrue(pages_meta.is_file())
             self.assertTrue(nojekyll.is_file())
-            html_text = pages_dash.read_text(encoding="utf-8")
+            html_text = pages_index.read_text(encoding="utf-8")
             self.assertEqual(views_html.read_text(encoding="utf-8"), html_text)
+            self.assertEqual(pages_dash.read_text(encoding="utf-8"), html_text)
             meta_obj = json.loads(pages_meta.read_text(encoding="utf-8"))
             self.assertEqual(meta_obj["rules_version"], "sentiment-v2")
             self.assertEqual(meta_obj["latest_date"], dates[0])
             self.assertIn("+08:00", meta_obj["generated_at"])
             self.assertNotIn("__EVENT_RADAR_DATA__", html_text)
-            self.assertIn("宏观大环境风向", html_text)
-            self.assertIn("各行业好坏消息冷暖榜", html_text)
-            self.assertIn("sort-published", html_text)
-            self.assertIn("tier-direct", html_text)
-            self.assertIn("./prices.html", html_text)
-            self.assertIn("er_tracker_theme", html_text)
-            # Standalone Price Wall & detail pages generated alongside dashboard & star-map
-            self.assertTrue((data_dir / "docs" / "prices.html").is_file())
-            self.assertTrue((data_dir / "docs" / "prices" / "brent.html").is_file())
-            # Homepage docs/index.html is now the star-map
-            self.assertIn("node-map", pages_index.read_text(encoding="utf-8"))
-            self.assertIn("flt-macro_ind", html_text)
+            self.assertIn("clock-cn", html_text)
+            self.assertIn("clock-us", html_text)
+            self.assertIn("global-macro-section", html_text)
+            self.assertIn("cn-macro-box", html_text)
+            self.assertIn("us-macro-box", html_text)
+            self.assertIn("cn-sector-list", html_text)
+            self.assertIn("us-sector-list", html_text)
+            self.assertNotIn("./prices.html", html_text)
+            self.assertFalse((data_dir / "docs" / "prices.html").exists())
+            self.assertIn("node-map", pages_tracker.read_text(encoding="utf-8"))
             self.assertNotIn("./chain.html", html_text)
-            self.assertIn("live-clock", html_text)
-            self.assertIn("sched-panel", html_text)
-            for tab_id in ("win-rolling", "win-pre_open", "win-session_day", "win-post_close"):
-                self.assertIn(tab_id, html_text)
-            self.assertIn("meta.json", html_text)
+            for win_key in ('data-win="rolling"', 'data-win="pre_open"', 'data-win="session_day"', 'data-win="post_close"'):
+                self.assertIn(win_key, html_text)
             self.assertIn(dates[0], html_text)
             self.assertNotIn("https://cdn.", html_text)
 

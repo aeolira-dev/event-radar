@@ -35,18 +35,17 @@
 6. **零密钥泄漏守门**：
    - 任何落盘 JSONL 与任何对外推送文本必须经过 `SecretLeakGuard` 检查，拦截环境变量敏感值及常见凭据模式（`ghp_`、`github_pat_`、`sk-`、Bearer Token、Webhook Key 等）。
 7. **强时效信息零写死拍脑袋（Live-First & Anti-Staleness）**：
-   - `event-radar` 是强时效项目。**严禁**凭记忆往 `rules/products/*.toml` 或页面模板里写死过时的产品型号、AI API 单价、油价、金价或肉菜价格。
-   - 凡是存在公开实时数据源或 7×24 快讯公报的价格/型号（AI 官方定价文档与 OpenRouter、全国 31 省每日油价、金店/水贝/上金所金价、农业农村部每日 14 时农批均价、品牌官网标价等），必须接入 `event_radar/product_prices.py` 自动实采并写入 `views/product_prices.json` 与 `views/product_price_history.json`。
-   - 每份 `rules/products/*.toml` 必须声明 `data_verified_at`、`max_stale_days`、`live_feed_key` 与 `official_source_url`；UI 必须透明区分「🟢 实时同步（含时间与来源外链）」与「📅 官网核验日」，并在静态基准超期时自动展示「⚠️ 过期预警」，同时由 `event-radar doctor` 与离线单测持续巡检。完整分级接入标准与 PR 必过验收清单见 **`docs/freshness_and_live_data.md`**。
+   - `event-radar` 是强时效投研项目。**严禁**凭记忆往规则表或页面模板里写死过时的行情价格、利率数值或未经核验的静态指标；所有全球宏观/股指/ETF/期货报价与历史 K 线必须通过 `event_radar/quotes.py` 实时采集至 `views/quotes.json` 与 `views/price_history.json`。
+   - 早期“万物价格墙与生活单品”已完整归档于 Git Tag `archive/price-wall-v1`，主仓库 100% 聚焦全球宏观星图（总览 + 多专题子图）、双市场（A股/美股）投研总览与可扩展跨市场产业链。
 
 ---
 
 ## 3. 仓库目录结构
 
-- `docs/`：`requirements.md`（需求与场景）、`architecture.md`（架构与数据契约）、`freshness_and_live_data.md`（强时效数据接入与防过时开发硬规范）、`setup_guide.md`（公开仓 0 元启用与 VPS Cron 迁移指南）
-- `event_radar/`：纯标准库核心包（`models.py`、`security.py`、`config.py`、`storage.py`、`sources/`、`extractor.py`、`notifier.py`、`digest.py`、`labeling.py`、`scoring.py`、`quotes.py`、`product_prices.py`、`product_pages.py`、`price_wall.py`、`path_tracker.py`、`cli.py`、`mcp_server.py`）
+- `docs/`：`requirements.md`（需求与场景）、`architecture.md`（架构与数据契约）、`freshness_and_live_data.md`（强时效数据规范）、`setup_guide.md`（公开仓 0 元启用与 VPS Cron 迁移指南）
+- `event_radar/`：纯标准库核心包（`models.py`、`security.py`、`config.py`、`storage.py`、`sources/`、`extractor.py`、`notifier.py`、`digest.py`、`labeling.py`、`scoring.py`、`quotes.py`、`dual_market.py`、`dashboard.py`、`impact.py`、`supply_chain.py`、`path_tracker.py`、`chain_pages.py`、`cli.py`、`mcp_server.py`）
 - `config/`：`sources.toml`（数据源注册表）、`watchlist.example.toml`（脱敏示例模板）
-- `rules/`：`sector_etf_map.toml`（行业优先 ETF 映射与供应链锚点）、`l1_fallback_rules.toml`（外置确定性 L1 规则引擎）、`scoring_v1.toml`（可随时克隆迭代的确定性打分表）、`macro_map.toml`（26 节点宏观·民生全景星图）、`price_wall.toml`（49 个上游大宗与民生农副锚点）、`products/*.toml`（生活单品价格与微观供应链声明式配置）
+- `rules/`：`sector_etf_map.toml`（31 申万行业 ETF 映射）、`supply_chain_entities.toml`（产业链角色穿透与冲击图谱）、`l1_fallback_rules.toml`（外置确定性 L1 规则引擎）、`scoring_v1.toml`（确定性打分表）、`macro_map.toml`（4 层 20 节点世界宏观全景总览骨架）、`macro_topic_*.toml`（可扩展宏观深度专题子图：美国流动性 / 中国政策信用 / 地缘关税大宗）、`tracker_*.toml`（插件化可扩展跨市场深度产业链）
 - `scripts/`：`vps_cron.sh`（个人低配云服务器 Cron 一键运行脚本）
 - `.github/workflows/`：`collect.yml`（每 15 分钟采集 + 早晚简报同步至 `DATA_REPO`）、`ci.yml`（PR/Push 离线测试与 Lint）
 - `tests/`：全量离线单元测试（不依赖外网）

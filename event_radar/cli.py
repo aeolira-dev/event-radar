@@ -153,7 +153,6 @@ def run_collect_pipeline(
 
     macro_quotes_updated = 0
     price_history_updated = 0
-    product_prices_updated = 0
     if not offline_fixture:
         quotes: dict[str, Any] = {}
         try:
@@ -180,20 +179,6 @@ def run_collect_pipeline(
         except Exception:  # noqa: BLE001
             macro_quotes_updated = 0
 
-        try:
-            from event_radar.product_prices import (
-                fetch_all_live_product_prices,
-                write_product_prices_snapshot,
-            )
-            from event_radar.quotes import load_macro_quotes_snapshot
-
-            q_for_prod = quotes or load_macro_quotes_snapshot(store)
-            prod_snap = fetch_all_live_product_prices(store=store, quotes=q_for_prod)
-            prod_res = write_product_prices_snapshot(store=store, snapshot=prod_snap, merge_existing=True)
-            product_prices_updated = int(prod_res.get("products_synced", 0))
-        except Exception:  # noqa: BLE001
-            product_prices_updated = 0
-
     return {
         "captured_at": captured_at,
         "sources": diagnostics,
@@ -207,7 +192,6 @@ def run_collect_pipeline(
         "watchlist_configured": watchlist.is_configured,
         "macro_quotes_updated": macro_quotes_updated,
         "price_history_updated": price_history_updated,
-        "product_prices_updated": product_prices_updated,
         "notifications": notify_summary,
     }
 
@@ -389,19 +373,6 @@ def _maybe_refresh_quotes(store: JsonlArchiveStore, sector_map: SectorMap | None
     except Exception:  # noqa: BLE001
         quotes = {}
 
-    try:
-        from event_radar.product_prices import (
-            fetch_all_live_product_prices,
-            write_product_prices_snapshot,
-        )
-        from event_radar.quotes import load_macro_quotes_snapshot
-
-        q_for_prod = quotes or load_macro_quotes_snapshot(store)
-        prod_snap = fetch_all_live_product_prices(store=store, quotes=q_for_prod)
-        write_product_prices_snapshot(store=store, snapshot=prod_snap, merge_existing=True)
-    except Exception:  # noqa: BLE001
-        pass
-
     return len(quotes)
 
 
@@ -509,19 +480,16 @@ def _cmd_impact_report(args: argparse.Namespace) -> int:
 
 
 def _cmd_doctor(_args: argparse.Namespace) -> int:
-    from event_radar.product_prices import compute_staleness_status
-
     root = project_root()
     checks: dict[str, Any] = {
         "version": __version__,
         "python": sys.version.split()[0],
         "project_root": str(root),
         "configs": {},
-        "product_freshness_audit": {},
         "env_status": {},
     }
 
-    for rel in (
+    static_configs = [
         "config/sources.toml",
         "rules/sector_etf_map.toml",
         "rules/supply_chain_entities.toml",
@@ -529,13 +497,15 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/scoring_v1.toml",
         "rules/sentiment_v1.toml",
         "rules/macro_map.toml",
-        "rules/price_wall.toml",
-        "rules/tracker_ai_tech.toml",
-        "rules/tracker_nvidia_ai.toml",
-        "rules/tracker_crude_oil.toml",
-        "rules/tracker_metals_gold.toml",
-        "rules/tracker_new_energy_ev.toml",
-    ):
+    ]
+    rules_dir = root / "rules"
+    if rules_dir.is_dir():
+        for extra in sorted(rules_dir.glob("macro_topic_*.toml")):
+            static_configs.append(f"rules/{extra.name}")
+        for extra in sorted(rules_dir.glob("tracker_*.toml")):
+            static_configs.append(f"rules/{extra.name}")
+
+    for rel in static_configs:
         fpath = root / rel
         if fpath.is_file():
             try:
@@ -545,27 +515,6 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
                 checks["configs"][rel] = f"invalid: {exc}"
         else:
             checks["configs"][rel] = "missing"
-
-    products_dir = root / "rules" / "products"
-    if products_dir.is_dir():
-        for pfile in sorted(products_dir.glob("*.toml")):
-            rel_p = f"rules/products/{pfile.name}"
-            try:
-                pcfg = load_toml(pfile)
-                checks["configs"][rel_p] = "ok"
-                ver_at = str(pcfg.get("data_verified_at") or "")
-                max_days = int(pcfg.get("max_stale_days") or 30)
-                live_key = str(pcfg.get("live_feed_key") or "")
-                st = compute_staleness_status(verified_at=ver_at, max_stale_days=max_days)
-                checks["product_freshness_audit"][str(pcfg.get("id") or pfile.stem)] = {
-                    "live_feed_key": live_key or "MISSING",
-                    "data_verified_at": ver_at or "MISSING",
-                    "max_stale_days": max_days,
-                    "baseline_age_days": st["age_days"],
-                    "baseline_stale": bool(st["is_stale"]) or (not ver_at),
-                }
-            except Exception as exc:  # noqa: BLE001
-                checks["configs"][rel_p] = f"invalid: {exc}"
 
     sw_map_path = root / "rules" / "sw_l1_stock_map.json"
     if sw_map_path.is_file():

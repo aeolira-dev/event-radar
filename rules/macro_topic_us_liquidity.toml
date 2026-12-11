@@ -1,0 +1,370 @@
+# 宏观深度专题子图 1：美国宏观与美元流动性传导链
+# 入口：首页右栏「🇺🇸 美股专属宏观情绪条」或世界宏观总览图下钻
+# 定位：彻底拆透“美国通胀就业 → 美联储利率 → 美债收益率曲线与美元指数 → 全球套息/VIX → 美股估值、黄金与港A外资”的完整因果链。
+
+[meta]
+id = "macro_topic_us_liquidity"
+icon = "🇺🇸"
+name = "美国宏观与美元流动性深度专题"
+short_name = "美国宏观与美元"
+version = "macro-topic-v1"
+market = "US"
+description = "拆解美联储政策双目标（通胀与就业）、美国财政发债、2Y/10Y 美债曲线、美元指数与日元套息如何一步步定价美股科技、黄金与全球外资。"
+reference_market = "美联储 FOMC · 10Y 美债 · DXY 美元 · VIX · 纳斯达克 · COMEX 黄金"
+
+[[routes]]
+id = "all"
+name = "🇺🇸 全部美元宏观节点"
+short_name = "全部节点"
+desc = "展示美国宏观与美元流动性完整传导网络"
+
+[[routes]]
+id = "fed_rates"
+name = "🏦 利率与美债贴现主线"
+short_name = "利率贴现"
+desc = "通胀/就业/财政 → 美联储 → 美债收益率 → 美股估值与黄金"
+
+[[routes]]
+id = "fx_carry"
+name = "💱 美元汇率与全球套息主线"
+short_name = "汇率与套息"
+desc = "美债利差 + 日元套息 → 美元指数 DXY / VIX → 港A外资与全球风险资产"
+
+[[zones]]
+id = "us_drivers"
+title = "📊 1. 美国经济与财政原动力"
+subtitle = "决定美联储踩油门还是踩刹车"
+x = 32
+y = 0
+w = 300
+h = 660
+tint = "rgba(29, 91, 150, 0.05)"
+
+[[zones]]
+id = "us_fed"
+title = "🏛️ 2. 美联储与美债定价中枢"
+subtitle = "全球资金价格与期限结构总锚"
+x = 356
+y = 0
+w = 310
+h = 660
+tint = "rgba(180, 105, 14, 0.05)"
+
+[[zones]]
+id = "us_liquidity"
+title = "💱 3. 美元汇率、套息与波动率"
+subtitle = "跨境热钱流向与全球去杠杆阀门"
+x = 690
+y = 0
+w = 306
+h = 660
+tint = "rgba(201, 86, 40, 0.045)"
+
+[[zones]]
+id = "us_assets"
+title = "📈 4. 全球核心大类资产重定价"
+subtitle = "最终落在股市、黄金与新兴市场外资"
+x = 1020
+y = 0
+w = 316
+h = 660
+tint = "rgba(21, 128, 61, 0.05)"
+
+[[nodes]]
+id = "us_inflation"
+name = "美国通胀 (CPI / 核心 PCE)"
+short_name = "美国通胀 CPI/PCE"
+tier = "core"
+zone = "us_drivers"
+lenses = ["fed_rates"]
+x = 180
+y = 115
+quote_key = "US10Y"
+quote_label = "CPI / 核心 PCE"
+role = "美联储首要盯防指标（2%目标）：核心 PCE/CPI 超预期反弹会立刻浇灭降息预期，引发美债利率飙升；通胀回落则打开降息大门。"
+keywords = ["美国cpi", "核心pce", "pce物价", "美国通胀", "薪资通胀", "us cpi", "core pce", "us inflation"]
+context_keywords = ["通胀", "cpi", "pce"]
+context_required = ["美国", "美联储", "同比", "环比", "反弹", "降温", "超预期"]
+exclude_keywords = ["中国cpi", "国内cpi"]
+
+[[nodes]]
+id = "us_labor"
+name = "美国就业与消费 (非农 / 失业率)"
+short_name = "非农就业与消费"
+tier = "core"
+zone = "us_drivers"
+lenses = ["fed_rates"]
+x = 180
+y = 325
+quote_key = "SPX"
+quote_label = "非农 / 失业率 / 零售"
+role = "决定美国经济是「软着陆」「不着陆」还是「衰退」：就业过热推迟降息，但就业骤冷触发衰退交易（降息预期升但盈利预期杀跌）。"
+keywords = ["非农就业", "非农", "初请失业金", "美国失业率", "美国零售", "adp就业", "nonfarm", "payroll", "jobless claims"]
+context_keywords = ["就业", "失业率", "零售"]
+context_required = ["美国", "非农", "美联储", "万人", "预期", "衰退"]
+exclude_keywords = ["城镇调查失业率"]
+
+[[nodes]]
+id = "us_fiscal_debt"
+name = "美国财政赤字与国债发行"
+short_name = "美财政赤字发债"
+tier = "core"
+zone = "us_drivers"
+lenses = ["fed_rates", "fx_carry"]
+x = 180
+y = 535
+quote_key = "US_TLT"
+quote_label = "美债发行 / TLT 长债"
+role = "长端美债的供给总阀：美国财政赤字扩张与大规模国债拍卖会推升期限溢价（压跌长债 TLT、推高美债收益率），同时动摇美元信用利好黄金。"
+keywords = ["美国财政", "美财政部", "财政赤字", "美债上限", "国债拍卖", "美债发行", "政府停摆", "拨款法案", "treasury auction", "fiscal deficit", "us debt"]
+context_keywords = ["赤字", "发债", "拍卖", "停摆"]
+context_required = ["美国", "美债", "国会", "白宫", "财政"]
+exclude_keywords = []
+
+[[nodes]]
+id = "fed_fomc"
+name = "美联储利率决议与点阵图"
+short_name = "美联储 FOMC"
+tier = "core"
+zone = "us_fed"
+lenses = ["fed_rates", "fx_carry"]
+x = 510
+y = 200
+quote_key = "US10Y"
+quote_label = "联邦基金利率 / 点阵图"
+role = "全球央行之锚：通过利率点阵图、鲍威尔发布会措辞与缩表/扩表（QT/QE）直接引导全球市场对未来 12 个月资金成本的预期。"
+keywords = ["美联储", "fomc", "点阵图", "鲍威尔", "沃什", "联邦基金利率", "缩表", "降息预期", "federal reserve", "powell", "fed rate", "rate cut", "rate hike"]
+context_keywords = ["降息", "加息", "鸽派", "鹰派"]
+context_required = ["联储", "鲍威尔", "fomc", "基点", "美国"]
+exclude_keywords = []
+
+[[nodes]]
+id = "us_treasury_curve"
+name = "2Y / 10Y 美债收益率曲线"
+short_name = "美债收益率曲线"
+tier = "bridge"
+zone = "us_fed"
+lenses = ["fed_rates", "fx_carry"]
+x = 510
+y = 460
+quote_key = "US10Y"
+quote_label = "10Y 美债 / TLT"
+role = "2Y 反映美联储近端政策预期，10Y 反映长期增长、通胀与财政溢价；10Y 美债收益率突破关键整数位往往引发全球跨资产剧烈波动。"
+keywords = ["10年期美债", "十年期美债", "2年期美债", "美债收益率", "收益率曲线", "倒挂", "长债收益率", "tlt", "treasury yield", "10-year"]
+context_keywords = ["美债", "收益率"]
+context_required = ["基点", "bp", "走高", "下行", "突破", "曲线", "实际利率"]
+exclude_keywords = []
+
+[[nodes]]
+id = "usd_dxy"
+name = "美元指数 (DXY)"
+short_name = "美元指数 DXY"
+tier = "bridge"
+zone = "us_liquidity"
+lenses = ["fx_carry"]
+x = 842
+y = 130
+quote_key = "DXY"
+quote_label = "美元指数 DXY"
+role = "衡量美元兑欧/日/英等一篮子货币强弱：强美元相当于给全球抽水（压制非美股市和大宗商品），弱美元则给全球风险资产松绑。"
+keywords = ["美元指数", "强势美元", "弱势美元", "美元走强", "美元走弱", "dxy", "dollar index"]
+context_keywords = ["美元"]
+context_required = ["指数", "走强", "走弱", "突破", "回落", "利差"]
+exclude_keywords = []
+
+[[nodes]]
+id = "boj_yen_carry"
+name = "日元套息与全球跨境流动"
+short_name = "日元套息流动"
+tier = "bridge"
+zone = "us_liquidity"
+lenses = ["fx_carry"]
+x = 842
+y = 335
+quote_key = "USDCNH"
+quote_label = "套息交易 / 离岸流动"
+role = "全球隐形杠杆总闸：过去大量机构借入低息日元买入美股科技与高息资产；一旦日本央行加息触发日元暴涨，套息平仓会瞬间引发全球股市闪崩。"
+keywords = ["日元套息", "套息交易", "日本央行", "日央行", "日元汇率", "carry trade", "boj", "yen"]
+context_keywords = ["日元", "套息", "平仓"]
+context_required = ["日本", "央行", "加息", "美股", "流动性", "汇率"]
+exclude_keywords = []
+
+[[nodes]]
+id = "vix_credit_spread"
+name = "恐慌指数 VIX 与信用利差"
+short_name = "VIX 与信用利差"
+tier = "bridge"
+zone = "us_liquidity"
+lenses = ["fed_rates", "fx_carry"]
+x = 842
+y = 540
+quote_key = "VIX"
+quote_label = "恐慌指数 VIX"
+role = "华尔街压力测试表：VIX 低于 15 代表市场平稳 Risk-On；飙升至 25+ 代表机构恐慌抛售与去杠杆，往往触发无差别回调。"
+keywords = ["vix", "恐慌指数", "信用利差", "高收益债", "私募信贷", "去杠杆", "流动性紧缩", "volatility", "credit spread"]
+context_keywords = ["恐慌", "波动率", "利差"]
+context_required = ["美股", "市场", "华尔街", "暴跌", "风险"]
+exclude_keywords = []
+
+[[nodes]]
+id = "us_growth_tech"
+name = "美股科技与成长股估值"
+short_name = "美股纳指与科技"
+tier = "asset"
+zone = "us_assets"
+lenses = ["fed_rates", "fx_carry"]
+chain_ids = ["nvidia_ai_chain", "ai_tech_chain"]
+x = 1178
+y = 130
+quote_key = "NDX"
+quote_label = "纳斯达克 / QQQ / XLK"
+role = "对无风险利率最敏感的长久期资产：盈利来自 AI Capex 增速，估值分母来自 10Y 美债利率；美债下行 + 业绩超预期是最佳戴维斯双击组合。"
+keywords = ["纳斯达克", "标普500", "美股科技", "七巨头", "qqq", "xlk", "美股估值", "nasdaq", "s&p 500", "big tech"]
+context_keywords = ["美股", "纳指", "科技股"]
+context_required = ["估值", "美债", "财报", "上涨", "下跌", "龙头"]
+exclude_keywords = []
+
+[[nodes]]
+id = "us_gold_anchor"
+name = "COMEX 黄金与去美元化"
+short_name = "COMEX 黄金"
+tier = "asset"
+zone = "us_assets"
+lenses = ["fed_rates", "fx_carry"]
+chain_ids = ["metals_gold_chain"]
+x = 1178
+y = 335
+quote_key = "XAU"
+quote_label = "COMEX 黄金 (美元/盎司)"
+role = "同时对冲「美债实际利率下行」与「美国财政赤字失控/美元信用受损」的核心配置资产。"
+keywords = ["comex黄金", "现货黄金", "金价", "央行购金", "实际利率", "去美元化", "gold price", "bullion", "spot gold"]
+context_keywords = ["黄金", "金价"]
+context_required = ["美元", "盎司", "美债", "降息", "避险", "央行"]
+exclude_keywords = ["黄金周", "黄金时段"]
+
+[[nodes]]
+id = "em_cn_flows"
+name = "新兴市场与港A外资配置"
+short_name = "港A外资流向"
+tier = "asset"
+zone = "us_assets"
+lenses = ["fx_carry"]
+x = 1178
+y = 540
+quote_key = "HSTECH"
+quote_label = "恒生科技 / 离岸中国资产"
+role = "美元流动性外溢的直接受益者：当美联储转松、美元指数 DXY 回落时，全球主动与被动外资显著回流港股（恒生科技）与 A 股核心蓝筹。"
+keywords = ["恒生科技", "港股外资", "外资净流入", "新兴市场", "中国资产", "离岸人民币", "中概股", "emerging markets"]
+context_keywords = ["外资", "港股", "中概股"]
+context_required = ["回流", "流出", "美元", "美联储", "配置", "资产"]
+exclude_keywords = []
+
+# ==================== 正/反向传导极性边 ====================
+
+[[edges]]
+source = "us_inflation"
+target = "fed_fomc"
+effect = "positive"
+relation_type = "紧缩推力 ↗"
+relation_label = "通胀反弹↗ ⇒ 维持高息↗"
+mechanism_zh = "美国核心 PCE 或 CPI 超预期粘性，会迫使美联储推迟降息甚至维持高利率更久；通胀持续回落则支持开启降息周期。"
+coupling = 0.95
+
+[[edges]]
+source = "us_labor"
+target = "fed_fomc"
+effect = "positive"
+relation_type = "过热约束 ↗"
+relation_label = "就业过热↗ ⇒ 降息推迟↗"
+mechanism_zh = "非农就业与薪资增速过强会推高通胀粘性、抑制降息；若失业率快速攀升，美联储则被迫加快降息托底经济。"
+coupling = 0.90
+
+[[edges]]
+source = "us_fiscal_debt"
+target = "us_treasury_curve"
+effect = "positive"
+relation_type = "供给推升 ↗"
+relation_label = "发债扩容↗ ⇒ 长债利率↗"
+mechanism_zh = "美国财政赤字高企导致美债供给激增、拍卖需求走弱时，会直接推高 10Y/30Y 长端美债收益率（长债 ETF TLT 下跌）。"
+coupling = 0.88
+
+[[edges]]
+source = "us_fiscal_debt"
+target = "us_gold_anchor"
+effect = "positive"
+relation_type = "信用溢价 ↗"
+relation_label = "赤字扩张↗ ⇒ 黄金避险↗"
+mechanism_zh = "美国主权债务规模与利息支出失控引发长期美元信用担忧，成为近年来黄金无视高利率独立走牛的底层逻辑。"
+coupling = 0.82
+
+[[edges]]
+source = "fed_fomc"
+target = "us_treasury_curve"
+effect = "positive"
+relation_type = "直接锚定 ↗"
+relation_label = "点阵图偏鹰↗ ⇒ 美债利率↗"
+mechanism_zh = "美联储利率指引直接决定 2Y 美债并传导至 10Y 美债；转鹰推升收益率，转鸽压低收益率。"
+coupling = 0.96
+
+[[edges]]
+source = "us_treasury_curve"
+target = "usd_dxy"
+effect = "positive"
+relation_type = "利差驱动 ↗"
+relation_label = "美债利率↗ ⇒ 美元走强↗"
+mechanism_zh = "美债收益率走高扩大美国与欧日利差，吸引全球套利资金买入美元，推升美元指数 DXY。"
+coupling = 0.90
+
+[[edges]]
+source = "us_treasury_curve"
+target = "us_growth_tech"
+effect = "negative"
+relation_type = "估值压制 ↘"
+relation_label = "美债利率↗ ⇒ 纳指估值↘"
+mechanism_zh = "10Y 美债利率是科技成长股现金流贴现分母，利率急升压低估值倍数；利率温和下行显著利好纳指估值扩张。"
+coupling = 0.92
+
+[[edges]]
+source = "us_treasury_curve"
+target = "us_gold_anchor"
+effect = "negative"
+relation_type = "反向约束 ↘"
+relation_label = "实际利率↗ ⇒ 金价承压↘"
+mechanism_zh = "无息资产黄金与美债实际利率呈经典负相关：实际利率上行压制黄金短期走势，实际利率回落助推黄金主升。"
+coupling = 0.88
+
+[[edges]]
+source = "boj_yen_carry"
+target = "vix_credit_spread"
+effect = "positive"
+relation_type = "平仓冲击 ↗"
+relation_label = "套息平仓↗ ⇒ VIX跳升↗"
+mechanism_zh = "日元急速升值迫使全球杠杆资金紧急平仓美股与风险资产还日元，导致 VIX 瞬间飙升。"
+coupling = 0.86
+
+[[edges]]
+source = "usd_dxy"
+target = "em_cn_flows"
+effect = "negative"
+relation_type = "外资抽水 ↘"
+relation_label = "强美元↗ ⇒ 港A外资流出↘"
+mechanism_zh = "美元指数走强往往引发全球新兴市场基金赎回与汇率压力，港股和 A 股外资承压；弱美元周期则显著利好外资回流。"
+coupling = 0.90
+
+[[edges]]
+source = "vix_credit_spread"
+target = "us_growth_tech"
+effect = "negative"
+relation_type = "去杠杆压制 ↘"
+relation_label = "VIX飙升↗ ⇒ 美股回调↘"
+mechanism_zh = "恐慌指数大幅跃升会触发风控资金被动降仓，高波动科技板块首当其冲承压。"
+coupling = 0.88
+
+[[edges]]
+source = "vix_credit_spread"
+target = "em_cn_flows"
+effect = "negative"
+relation_type = "风险溢价 ↘"
+relation_label = "全球避险↗ ⇒ 离岸资产承压↘"
+mechanism_zh = "全球 Risk-Off 避险阶段外资普遍削减离岸风险敞口，港股与中概股同步承压。"
+coupling = 0.82

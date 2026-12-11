@@ -82,33 +82,39 @@ class TestPathTracker(unittest.TestCase):
         edges = cfg["edges"]
         zones = cfg.get("zones", [])
         self.assertEqual(len(zones), 4)
-        self.assertEqual(len(nodes), 26)
+        self.assertEqual(len(nodes), 20)
         node_ids = {str(n["id"]) for n in nodes}
-        self.assertEqual(len(node_ids), 26)
+        self.assertEqual(len(node_ids), 20)
         for required in (
-            "fed_rates",
-            "cn_macro_policy",
+            "us_fed_cycle",
+            "cn_policy_cycle",
+            "eu_jp_cb",
             "geopolitics_trade",
-            "crude_oil",
+            "global_rates_bonds",
+            "fx_usd_cnh",
+            "global_risk_vix",
+            "crude_oil_gas",
             "gold_precious",
-            "agri_food_supply",
-            "consumer_electronics",
-            "household_cpi_jobs",
-            "banking_credit",
-            "export_mfg",
+            "industrial_metals",
+            "us_global_equities",
+            "cn_hk_equities",
+            "sector_ai_semi",
         ):
             self.assertIn(required, node_ids)
         for n in nodes:
             self.assertGreater(float(n["x"]), 0)
             self.assertGreater(float(n["y"]), 0)
             self.assertTrue(str(n.get("zone", "")).strip())
+            self.assertNotIn("菜篮子", str(n["name"]))
             self.assertNotIn("东莞", str(n["name"]))
             self.assertNotIn("普拉司", str(n["name"]))
-        self.assertGreaterEqual(len(edges), 35)
+        self.assertGreaterEqual(len(edges), 28)
         for e in edges:
             self.assertIn(e["source"], node_ids)
             self.assertIn(e["target"], node_ids)
+            self.assertIn(e.get("effect"), {"positive", "negative", "mixed"})
             self.assertTrue(str(e.get("relation_label", "")).strip())
+            self.assertTrue(str(e.get("mechanism_zh", "")).strip())
             # Intellectual honesty: macro edges must NEVER contain fabricated hardcoded lag_days
             self.assertNotIn("lag_days", e)
 
@@ -379,16 +385,17 @@ class TestPathTracker(unittest.TestCase):
             self.assertTrue(docs_index_html.is_file())
             html = docs_html.read_text(encoding="utf-8")
             self.assertEqual(views_html.read_text(encoding="utf-8"), html)
-            self.assertEqual(docs_index_html.read_text(encoding="utf-8"), html)
             self.assertNotIn("__TRACKER_BUNDLE_DATA__", html)
             self.assertNotIn("https://cdn.", html)
             self.assertNotIn("./chain.html", html)
+            self.assertNotIn("./prices.html", html)
             self.assertNotIn("node-drawer", html)
             self.assertIn("node-map", html)
             self.assertIn("view-dock", html)
             self.assertIn("chain-pop", html)
             self.assertIn("macro-briefing-bar", html)
-            self.assertIn("外部制约 / 驱动输入", html)
+            self.assertIn("上游谁在推动它", html)
+            self.assertIn("edgePolarityMeta", html)
             self.assertIn("hover-card", html)
             self.assertIn("inspector-panel", html)
             self.assertIn("master-tbody", html)
@@ -397,34 +404,46 @@ class TestPathTracker(unittest.TestCase):
             self.assertNotIn("东莞注塑", html)
             self.assertIn("宝丰能源", html)
 
-            # Verify dashboard (docs/dashboard.html) & README link cleanly and NOT retired chain.html
+            # Verify Dual-Market homepage (`docs/index.html` & compat `docs/dashboard.html`) & README link cleanly
             dash_html = (data_dir / "docs" / "dashboard.html").read_text(encoding="utf-8")
-            self.assertIn("./index.html", dash_html)
-            self.assertIn("./prices.html", dash_html)
-            self.assertIn("宏观大环境风向", dash_html)
-            self.assertIn("各行业好坏消息冷暖榜", dash_html)
+            self.assertEqual(docs_index_html.read_text(encoding="utf-8"), dash_html)
+            self.assertIn("./tracker.html", dash_html)
+            self.assertIn("global-macro-section", dash_html)
+            self.assertIn("cn-macro-box", dash_html)
+            self.assertIn("us-macro-box", dash_html)
+            self.assertNotIn("./prices.html", dash_html)
             self.assertNotIn("./chain.html", dash_html)
             readme_txt = (data_dir / "views" / "README.md").read_text(encoding="utf-8")
             self.assertIn("views/tracker.html", readme_txt)
-            self.assertIn("views/prices.html", readme_txt)
+            self.assertIn("macro_topic_us_liquidity", readme_txt)
+            self.assertNotIn("views/prices.html", readme_txt)
             self.assertNotIn("views/chain.html", readme_txt)
 
             # Extract embedded JSON payload and ensure it parses cleanly
             m = re.search(r"const BUNDLE = (\{.*?\});\n", html, re.S)
             self.assertIsNotNone(m)
             bundle = json.loads(m.group(1).replace("<\\/", "</"))
-            self.assertEqual(bundle["schema_version"], "tracker-bundle-v4")
+            self.assertEqual(bundle["schema_version"], "tracker-bundle-v5")
             self.assertEqual(bundle["default_view"], "macro_global")
             self.assertNotIn("chains", bundle)
+            view_ids = [v["id"] for v in bundle["views"]]
             self.assertEqual(
-                [v["id"] for v in bundle["views"][:4]],
-                ["macro_global", "sw_industries", "crude_oil_plastics", "ai_tech_chain"],
+                view_ids[:6],
+                [
+                    "macro_global",
+                    "macro_topic_us_liquidity",
+                    "macro_topic_cn_policy",
+                    "macro_topic_geopolitics",
+                    "sw_industries",
+                    "crude_oil_plastics",
+                ],
             )
-            self.assertEqual(bundle["views"][2]["stats"]["events_count"], 5)
+            crude_view = next(v for v in bundle["views"] if v["id"] == "crude_oil_plastics")
+            self.assertEqual(crude_view["stats"]["events_count"], 5)
             macro_nodes_map = {n["id"]: n for n in bundle["views"][0]["nodes"]}
-            self.assertTrue(any(p["id"] == "beef" for p in macro_nodes_map["agri_food_supply"]["linked_products"]))
-            self.assertTrue(any(p["id"] == "smartphone" for p in macro_nodes_map["consumer_electronics"]["linked_products"]))
-            self.assertTrue(any(p["id"] == "ai_pricing" for p in macro_nodes_map["ai_tech_semi"]["linked_products"]))
+            self.assertEqual(macro_nodes_map["us_fed_cycle"]["topic_id"], "macro_topic_us_liquidity")
+            self.assertEqual(macro_nodes_map["cn_policy_cycle"]["topic_id"], "macro_topic_cn_policy")
+            self.assertEqual(macro_nodes_map["geopolitics_trade"]["topic_id"], "macro_topic_geopolitics")
 
             # Standalone CLI build-tracker & doctor
             self.assertEqual(cli_main(["build-tracker", "--data-dir", str(data_dir)]), 0)
@@ -515,11 +534,11 @@ class TestPathTracker(unittest.TestCase):
             macro_ds = collect_macro_map_dataset(store=store)
             self.assertEqual(macro_ds["id"], "macro_global")
             self.assertEqual(macro_ds["stats"]["events_count"], 4)
-            oil_node = next(n for n in macro_ds["nodes"] if n["id"] == "crude_oil")
+            oil_node = next(n for n in macro_ds["nodes"] if n["id"] == "crude_oil_gas")
             self.assertIsNotNone(oil_node["live_quote"])
             self.assertEqual(oil_node["live_quote"]["price"], 73.42)
             fed_ev = next(e for e in macro_ds["events"] if "美联储" in e["summary"])
-            self.assertIn("fed_rates", fed_ev["matched_nodes"])
+            self.assertIn("us_fed_cycle", fed_ev["matched_nodes"])
             self.assertGreater(fed_ev["impact_weight"], 50.0)
             self.assertTrue(any("4.9513%" in h or "4.00%" in h for h in fed_ev["price_hints"]))
 
@@ -606,7 +625,6 @@ class TestPathTracker(unittest.TestCase):
                 sectors=["电子", "通信"],
                 tags=["AI算力"],
             )
-            # Legacy 能源化工 copper event must resolve cleanly to 有色金属
             p_cu = _mk_pair(
                 202,
                 source="flash:cls",
@@ -620,7 +638,6 @@ class TestPathTracker(unittest.TestCase):
                 sectors=["能源化工"],
                 tags=["铜矿"],
             )
-            # Pure-price L0 flash (is_noise=True) still supplies l0_quote_hint without polluting events_count
             p_gold_flash_ev = RawFeedItem(
                 source="flash:wallstreetcn_astock",
                 url="https://example.com/gold-flash",
@@ -663,6 +680,7 @@ class TestPathTracker(unittest.TestCase):
             tracker_info = views_res["tracker"]
             self.assertEqual(tracker_info["chains_count"], 5)
             self.assertEqual(tracker_info["chain_subpages"], 5)
+            self.assertEqual(tracker_info["macro_topics_count"], 3)
             self.assertIn("nvidia_ai_chain", tracker_info["chain_subpage_ids"])
 
             # Verify chains directory and NVIDIA dedicated subpage exist in both views/ and docs/
@@ -676,19 +694,19 @@ class TestPathTracker(unittest.TestCase):
             self.assertIn("132.82", nv_subpage_html)
             self.assertNotIn("https://cdn.", nv_subpage_html)
 
-            # Verify tracker.html links AI 与半导体 and 电子 to nvidia_ai_chain subpage
+            # Verify tracker.html links sector_ai_semi and 电子 to nvidia_ai_chain subpage
             tracker_html = (data_dir / "docs" / "tracker.html").read_text(encoding="utf-8")
             m = re.search(r"const BUNDLE = (\{.*?\});\n", tracker_html, re.S)
             self.assertIsNotNone(m)
             bundle = json.loads(m.group(1).replace("<\\/", "</"))
             macro_view = bundle["views"][0]
-            ai_hub = next(n for n in macro_view["nodes"] if n["id"] == "ai_tech_semi")
+            ai_hub = next(n for n in macro_view["nodes"] if n["id"] == "sector_ai_semi")
             self.assertTrue(any(c["id"] == "nvidia_ai_chain" for c in ai_hub["linked_chains"]))
             gold_hub = next(n for n in macro_view["nodes"] if n["id"] == "gold_precious")
             self.assertIn("3815.59", gold_hub["l0_quote_hint"])
             self.assertEqual(gold_hub["live_quote"]["price"], 3816.4)
 
-            sw_view = bundle["views"][1]
+            sw_view = next(v for v in bundle["views"] if v["id"] == "sw_industries")
             elec_sw = next(n for n in sw_view["nodes"] if n["name"] == "电子")
             self.assertEqual(elec_sw["etf_symbol"], "159997.SZ")
             self.assertEqual(elec_sw["etf_name"], "电子ETF")
@@ -698,32 +716,34 @@ class TestPathTracker(unittest.TestCase):
             self.assertIsNotNone(metal_sw["sentiment_sync"])
             self.assertGreater(metal_sw["sentiment_sync"]["total"], 0)
 
-            # Verify macro edges carry explicit financial relation_type (e.g. 外部制约 instead of generic upstream/downstream)
-            fed_to_cn = next(
-                e for e in macro_view["edges"] if e["source"] == "fed_rates" and e["target"] == "cn_macro_policy"
+            # Verify macro edges carry explicit polarity effect & plain-Chinese causal mechanism
+            rates_to_gold = next(
+                e for e in macro_view["edges"] if e["source"] == "global_rates_bonds" and e["target"] == "gold_precious"
             )
-            self.assertEqual(fed_to_cn["relation_type"], "外部制约")
+            self.assertEqual(rates_to_gold["effect"], "negative")
+            self.assertIn("黄金", rates_to_gold["mechanism_zh"])
 
-            # Verify dashboard (docs/dashboard.html) embeds macro_overview & sector_chains links
+            # Verify Dual-Market homepage (`docs/index.html` & `docs/dashboard.html`) embeds dual_market & chain links
             dash_html = (data_dir / "docs" / "dashboard.html").read_text(encoding="utf-8")
             self.assertIn("./chains.html", dash_html)
             self.assertIn("nvidia_ai_chain", dash_html)
-            self.assertIn("macro_overview", dash_html)
-            self.assertIn("macro-pillars-grid", dash_html)
+            self.assertIn("dual_market", dash_html)
+            self.assertIn("us_ai_semi", dash_html)
 
-            # Verify README lists industry chain subpages
+            # Verify README lists macro topics & industry chain subpages
             readme_txt = (data_dir / "views" / "README.md").read_text(encoding="utf-8")
             self.assertIn("chains/nvidia_ai_chain.html", readme_txt)
+            self.assertIn("macro_topic_us_liquidity", readme_txt)
 
     def test_build_path_tracker_handles_empty_archive_gracefully(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = JsonlArchiveStore(data_dir=Path(tmp) / "empty_data")
             info = build_path_tracker(store=store)
             self.assertEqual(info["default_view"], "macro_global")
-            self.assertEqual(info["macro_nodes"], 26)
+            self.assertEqual(info["macro_nodes"], 20)
+            self.assertEqual(info["macro_topics_count"], 3)
             self.assertEqual(info["events_count"], 0)
             self.assertEqual(info["daily_frames"], 0)
-            self.assertTrue((store.data_dir / "docs" / "index.html").is_file())
             self.assertTrue((store.data_dir / "docs" / "tracker.html").is_file())
             self.assertTrue((store.data_dir / "docs" / "chains.html").is_file())
             self.assertTrue((store.data_dir / "docs" / "chains" / "nvidia_ai_chain.html").is_file())

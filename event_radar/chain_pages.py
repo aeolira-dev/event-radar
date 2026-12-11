@@ -269,10 +269,9 @@ _CHAINS_INDEX_TEMPLATE = r"""<!DOCTYPE html>
         <span>Event Radar · 产业链手册</span>
       </div>
       <div class="grp">
-        <a class="nav-btn" href="./index.html">🌐 全景星图</a>
-        <a class="nav-btn" href="./prices.html">🏷️ 万物价格墙</a>
-        <span class="nav-btn primary">🧬 产业链手册</span>
-        <a class="nav-btn" href="./dashboard.html">🌡️ 每日冷暖榜</a>
+        <a class="nav-btn" href="./index.html">🧭 双市场总览</a>
+        <a class="nav-btn" href="./tracker.html">🌍 世界宏观星图</a>
+        <span class="nav-btn primary">🧬 深度产业链库</span>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
       </div>
     </header>
@@ -407,11 +406,11 @@ _CHAINS_INDEX_TEMPLATE = r"""<!DOCTYPE html>
       const cur = document.documentElement.getAttribute("data-theme");
       const next = cur === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
-      try { localStorage.setItem("er_tracker_theme", next); } catch (_) {}
+      try { localStorage.setItem("er_tracker_theme", next); localStorage.setItem("event_radar_theme", next); } catch (_) {}
     }
 
     try {
-      const saved = localStorage.getItem("er_tracker_theme");
+      const saved = localStorage.getItem("event_radar_theme") || localStorage.getItem("er_tracker_theme");
       if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
     } catch (_) {}
 
@@ -731,10 +730,9 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
         <span>Event Radar</span>
       </div>
       <div class="grp">
-        <a class="nav-btn" href="../index.html">🌐 全景星图</a>
-        <a class="nav-btn" href="../prices.html">🏷️ 万物价格墙</a>
-        <a class="nav-btn primary" href="../chains.html">🧬 产业链手册</a>
-        <a class="nav-btn" href="../dashboard.html">🌡️ 每日冷暖榜</a>
+        <a class="nav-btn" href="../index.html">🧭 双市场总览</a>
+        <a class="nav-btn" href="../tracker.html">🌍 世界宏观星图</a>
+        <a class="nav-btn primary" href="../chains.html">🧬 深度产业链库</a>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
       </div>
     </header>
@@ -1625,7 +1623,7 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
     function zoomBy(f) { const cx = 680, cy = 340, wx = (cx - state.view.x) / state.view.k, wy = (cy - state.view.y) / state.view.k, nk = Math.max(0.55, Math.min(2.4, state.view.k * f)); state.view.x = cx - wx * nk; state.view.y = cy - wy * nk; state.view.k = nk; applyViewportTransform(); }
     function resetView() { state.view = { x: 0, y: 0, k: 1 }; applyViewportTransform(); }
     function resetPositions() { state.pos = computeDefaultPositions(); resetView(); renderGraph(); }
-    function toggleTheme() { const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", next); try { localStorage.setItem("er_tracker_theme", next); } catch (_) {} }
+    function toggleTheme() { const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"; document.documentElement.setAttribute("data-theme", next); try { localStorage.setItem("er_tracker_theme", next); localStorage.setItem("event_radar_theme", next); } catch (_) {} }
     function exportCsv() {
       const { frame, byNode } = state.comp;
       const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
@@ -1642,7 +1640,7 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     try {
-      const saved = localStorage.getItem("er_tracker_theme");
+      const saved = localStorage.getItem("event_radar_theme") || localStorage.getItem("er_tracker_theme");
       if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
     } catch (_) {}
 

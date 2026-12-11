@@ -219,10 +219,22 @@ def build_archive_views(
             if old_md.name not in written_sector_filenames:
                 old_md.unlink(missing_ok=True)
 
-    # Remove retired legacy chain panorama derived files if still present
-    for retired_path in (views_root / "chain.html", store.data_dir / "docs" / "chain.html"):
-        if retired_path.exists():
-            retired_path.unlink(missing_ok=True)
+    # Remove retired legacy derived files (old single-chain & archived everyday price wall)
+    import shutil
+
+    for retired_file in (
+        views_root / "chain.html",
+        store.data_dir / "docs" / "chain.html",
+        views_root / "prices.html",
+        store.data_dir / "docs" / "prices.html",
+        views_root / "product_prices.json",
+        views_root / "product_price_history.json",
+    ):
+        if retired_file.exists():
+            retired_file.unlink(missing_ok=True)
+    for retired_dir in (views_root / "prices", store.data_dir / "docs" / "prices"):
+        if retired_dir.is_dir():
+            shutil.rmtree(retired_dir, ignore_errors=True)
 
     # 4. Generate event-type views under views/by_type/<type_zh>.md
     type_summary: list[tuple[str, str, int]] = []
@@ -241,17 +253,20 @@ def build_archive_views(
 
     from event_radar.dashboard import build_html_dashboard
     from event_radar.path_tracker import build_path_tracker
-    from event_radar.price_wall import build_price_wall
 
     dashboard_info = build_html_dashboard(store=store, sector_map=smap)
     tracker_info = build_path_tracker(store=store)
-    price_wall_info = build_price_wall(store=store, sector_map=smap)
 
     # 5. Generate master navigation README under views/README.md
     from event_radar.chain_pages import _CATEGORY_ORDER, _CHAIN_DISPLAY_ORDER
-    from event_radar.path_tracker import discover_tracker_rule_files, load_tracker_rules
-    from event_radar.product_pages import discover_product_rule_files, load_product_rules
+    from event_radar.path_tracker import (
+        discover_macro_topic_rule_files,
+        discover_tracker_rule_files,
+        load_macro_topic_rules,
+        load_tracker_rules,
+    )
 
+    macro_topic_cfgs = [load_macro_topic_rules(p) for p in discover_macro_topic_rule_files()]
     chain_cfgs = [load_tracker_rules(p) for p in discover_tracker_rule_files()]
     chain_cfgs.sort(
         key=lambda c: (
@@ -260,39 +275,37 @@ def build_archive_views(
             str(c.get("id", "")),
         )
     )
-    prod_cfgs = [load_product_rules(p) for p in discover_product_rule_files()]
 
     updated_at = now_utc8_iso()
     nav_lines = [
-        "# Event Radar 分类浏览总导航",
+        "# Event Radar 全球宏观与双市场投研导航",
         "",
         f"> 更新时间: `{updated_at}` | 归档总天数: **{len(all_dates)}** | 有效事件总数: **{valid_total}**",
         "> 本目录全部由纯本地规则从不可篡改底稿 `data/l0 + data/l1` 自动派生，**0 大模型调用、随时可重生成**。",
-        "> 🌐 26 节点宏观·民生全景星图（GitHub Pages 首页 `docs/index.html` / 兼容 `docs/tracker.html`）：本地打开 [`views/tracker.html`](tracker.html)。",
-        "> 🏷️ 万物价格墙 & 生活单品「一路往回找」供应链拆解页（`docs/prices.html` & `docs/prices/<id>.html`）：本地打开 [`views/prices.html`](prices.html)。",
-        "> 🧬 特定行业产业链深度介绍手册（`docs/chains.html` & `docs/chains/<id>.html`）：本地打开 [`views/chains.html`](chains.html)。",
-        "> 🌡️ 宏观风向与各行业每日冷暖榜（`docs/dashboard.html`）：本地打开 [`views/dashboard.html`](dashboard.html)。",
+        "> 🧭 双市场投研总览（GitHub Pages 首页 `docs/index.html` / 兼容 `docs/dashboard.html`）：本地打开 [`views/index.html`](index.html)。",
+        "> 🌍 世界宏观全景星图 & 多专题子图（`docs/tracker.html`）：本地打开 [`views/tracker.html`](tracker.html)。",
+        "> 🧬 跨市场深度产业链手册库（`docs/chains.html` & `docs/chains/<id>.html`）：本地打开 [`views/chains.html`](chains.html)。",
         "",
-        "## 0. 生活日常商品价格拆解与微观供应链（总览区间 → 品牌/部位 → 往回找上游）",
+        "## 0. 世界宏观专题子图（总览骨架 + 可扩展专题拆解）",
         "",
-        "| 分类 | 生活单品拆解页 | 公开参考区间 | 已拆解细项（品牌/部位） |",
-        "|---|---|---|---|",
+        "| 专题 | 定位 | 星图直达 |",
+        "|---|---|---|",
+        "| 🌐 世界宏观全景总览 | 4 层全球宏观因果传导主骨架（政策地缘 → 金融定价中枢 → 大宗商品 → 全球资产产业） | [打开总览星图](tracker.html?view=macro_global) |",
     ]
-    for pcfg in prod_cfgs:
-        pid = str(pcfg.get("id", ""))
-        if not pid:
+    for mcfg in macro_topic_cfgs:
+        mmeta = mcfg.get("meta") if isinstance(mcfg.get("meta"), dict) else mcfg
+        mid = str(mmeta.get("id", ""))
+        if not mid:
             continue
-        pcat = str(pcfg.get("category", "生活日常"))
-        picon = str(pcfg.get("icon", "🏷️"))
-        pname = str(pcfg.get("name", pid))
-        prange = str(pcfg.get("price_range_label", ""))
-        vnames = " · ".join(str(v.get("short_name", v.get("id", ""))) for v in pcfg.get("variants", []))
-        nav_lines.append(f"| {pcat} | [{picon} {pname}](prices/{pid}.html) | `{prange}` | {vnames} |")
+        micon = str(mmeta.get("icon", "🧭"))
+        mname = str(mmeta.get("short_name") or mmeta.get("name") or mid)
+        mdesc = str(mmeta.get("description") or mmeta.get("subtitle") or "")
+        nav_lines.append(f"| {micon} {mname} | {mdesc} | [下钻专题星图](tracker.html?view={mid}) |")
 
     nav_lines.extend(
         [
             "",
-            "## 1. 按特定行业产业链专题浏览（独立深度介绍专页）",
+            "## 1. 跨市场深度产业链专题（独立百科专页 & 星图画布）",
             "",
             "| 所属大类 | 产业链专页 | 关联申万行业 | 核心简介 |",
             "|---|---|---|---|",
@@ -373,5 +386,4 @@ def build_archive_views(
         "valid_events": valid_total,
         "dashboard": dashboard_info,
         "tracker": tracker_info,
-        "price_wall": price_wall_info,
     }

@@ -11,7 +11,7 @@ Use `event-radar` when researching financial/tech breaking events, rendering dai
 - **Never** invent subjective bullish/bearish scores in L1; keep L1 strictly objective.
 - **Always** align L2 market reactions using `captured_at` (UTC+08:00), never `published_at`.
 - **Never** commit personal watchlists, raw fulltexts, binary databases, or secrets into public repos.
-- **Never** hardcode time-sensitive retail prices, AI API rates, or model lineups from memory; wire live sources or L0 extraction via `event_radar/product_prices.py`, declare `data_verified_at` / `max_stale_days` / `live_feed_key` / `official_source_url` in `rules/products/*.toml`, and follow `docs/freshness_and_live_data.md`.
+- **Never** hardcode time-sensitive market prices, rates, or benchmark figures from memory; pull live global macro, US/CN ETF, and futures quotes via `event_radar/quotes.py` into derived `views/quotes.json` and `views/price_history.json`.
 
 ## Quick CLI Commands
 

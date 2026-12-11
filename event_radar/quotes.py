@@ -28,7 +28,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from event_radar.config import SectorMap, load_toml, project_root
+from event_radar.config import SectorMap
 from event_radar.models import now_utc8_iso
 from event_radar.storage import JsonlArchiveStore
 
@@ -50,6 +50,8 @@ _SINA_CORE_SPECS: list[tuple[str, str, str, str, str]] = [
     ("SEMI", "费城半导体 SOX", "gb_sox", "gb", "点"),
     ("CSI300", "沪深300", "sh000300", "ashare", "点"),
     ("SHCOMP", "上证指数", "sh000001", "ashare", "点"),
+    ("CYB", "创业板指", "sz399006", "ashare", "点"),
+    ("STAR50", "科创50", "sh000688", "ashare", "点"),
     ("HSI", "恒生指数", "hkHSI", "hk", "点"),
     ("DR007", "十年国债 ETF", "sh511260", "ashare", "元"),
     ("CN10Y_ETF", "十年国债 ETF", "sh511260", "ashare", "元"),
@@ -75,26 +77,24 @@ _SINA_CORE_SPECS: list[tuple[str, str, str, str, str]] = [
     ("SI_FUT", "工业硅连续", "nf_SI0", "nf", "元/吨"),
     ("GLASS_FUT", "玻璃连续", "nf_FG0", "nf", "元/吨"),
     ("SODA_FUT", "纯碱连续", "nf_SA0", "nf", "元/吨"),
-    # ---- China Domestic Livelihood & Agri-Food Futures (吃穿住行源头价) ----
-    ("LH_FUT", "生猪期货连续", "nf_LH0", "nf", "元/吨"),
-    ("JD_FUT", "鸡蛋期货连续", "nf_JD0", "nf", "元/500千克"),
-    ("C_FUT", "玉米期货连续", "nf_C0", "nf", "元/吨"),
-    ("M_FUT", "豆粕期货连续", "nf_M0", "nf", "元/吨"),
-    ("Y_FUT", "豆油期货连续", "nf_Y0", "nf", "元/吨"),
-    ("P_FUT", "棕榈油期货连续", "nf_P0", "nf", "元/吨"),
-    ("SR_FUT", "白糖期货连续", "nf_SR0", "nf", "元/吨"),
-    ("CF_FUT", "棉花期货连续", "nf_CF0", "nf", "元/吨"),
-    ("AP_FUT", "苹果期货连续", "nf_AP0", "nf", "元/吨"),
-    ("RU_FUT", "天然橡胶连续", "nf_RU0", "nf", "元/吨"),
     ("RB_FUT", "螺纹钢连续", "nf_RB0", "nf", "元/吨"),
-    # ---- Additional Domestic Macro Hub Anchors (Banking / Agri / Healthcare / Electronics / Internet) ----
+    # ---- Additional Domestic Macro Hub Anchors ----
     ("BANK_ETF", "银行 ETF", "sh512800", "ashare", "元"),
     ("MED_ETF", "医药 ETF", "sh512010", "ashare", "元"),
     ("ELEC_ETF", "电子 ETF", "sz159997", "ashare", "元"),
-    ("TOUR_ETF", "旅游 ETF", "sz159766", "ashare", "元"),
-    ("AGRI_ETF", "农业 ETF", "sz159825", "ashare", "元"),
     ("MECH_ETF", "机械 ETF", "sz159886", "ashare", "元"),
     ("HSTECH", "恒生科技 ETF", "sh513180", "ashare", "元"),
+    # ---- US Sector ETFs & Fixed Income Benchmarks (Dual-Market Right Column) ----
+    ("US_QQQ", "纳指100 ETF (QQQ)", "gb_qqq", "gb", "美元"),
+    ("US_SMH", "美股半导体 ETF (SMH)", "gb_smh", "gb", "美元"),
+    ("US_XLK", "美股科技 ETF (XLK)", "gb_xlk", "gb", "美元"),
+    ("US_XLE", "美股能源 ETF (XLE)", "gb_xle", "gb", "美元"),
+    ("US_XLF", "美股金融 ETF (XLF)", "gb_xlf", "gb", "美元"),
+    ("US_XLI", "美股工业 ETF (XLI)", "gb_xli", "gb", "美元"),
+    ("US_XLV", "美股医疗 ETF (XLV)", "gb_xlv", "gb", "美元"),
+    ("US_XLY", "美股消费 ETF (XLY)", "gb_xly", "gb", "美元"),
+    ("US_TLT", "20Y+长债 ETF (TLT)", "gb_tlt", "gb", "美元"),
+    ("US_XBI", "生物科技 ETF (XBI)", "gb_xbi", "gb", "美元"),
     # ---- Global Tech & NVIDIA AI Compute Chain Benchmarks ----
     ("NVDA", "NVIDIA (NVDA)", "gb_nvda", "gb", "美元"),
     ("TSM", "台积电 (TSM)", "gb_tsm", "gb", "美元"),
@@ -124,8 +124,19 @@ _YAHOO_FALLBACK_SPECS: list[tuple[str, str, str, str]] = [
     ("LME_CU", "COMEX 铜", "HG=F", "美元/磅"),
     ("DXY", "美元指数 DXY", "DX-Y.NYB", "点"),
     ("NDX", "纳斯达克综合", "^IXIC", "点"),
+    ("SPX", "标普500", "^GSPC", "点"),
     ("SOX", "费城半导体 SOX", "^SOX", "点"),
     ("SEMI", "费城半导体 SOX", "^SOX", "点"),
+    ("US_QQQ", "纳指100 ETF (QQQ)", "QQQ", "美元"),
+    ("US_SMH", "美股半导体 ETF (SMH)", "SMH", "美元"),
+    ("US_XLK", "美股科技 ETF (XLK)", "XLK", "美元"),
+    ("US_XLE", "美股能源 ETF (XLE)", "XLE", "美元"),
+    ("US_XLF", "美股金融 ETF (XLF)", "XLF", "美元"),
+    ("US_XLI", "美股工业 ETF (XLI)", "XLI", "美元"),
+    ("US_XLV", "美股医疗 ETF (XLV)", "XLV", "美元"),
+    ("US_XLY", "美股消费 ETF (XLY)", "XLY", "美元"),
+    ("US_TLT", "20Y+长债 ETF (TLT)", "TLT", "美元"),
+    ("US_XBI", "生物科技 ETF (XBI)", "XBI", "美元"),
     ("NVDA", "NVIDIA (NVDA)", "NVDA", "美元"),
     ("TSM", "台积电 (TSM)", "TSM", "美元"),
     ("ASML", "ASML", "ASML", "美元"),
@@ -379,6 +390,7 @@ _EXTRA_THEMATIC_ETF_SPECS: tuple[tuple[str, str, str], ...] = (
     ("518880.SH", "黄金ETF", "sh518880"),
     ("513100.SH", "纳指ETF", "sh513100"),
     ("513500.SH", "标普500ETF", "sh513500"),
+    ("511260.SH", "十年国债ETF", "sh511260"),
 )
 
 _EXTRA_ETF_NAME_MAP: dict[str, str] = {sym: name for sym, name, _ in _EXTRA_THEMATIC_ETF_SPECS}
@@ -856,31 +868,20 @@ def _sina_history_spec_map(sector_map: SectorMap | None = None) -> dict[str, tup
     return mapping
 
 
-def _default_price_wall_quote_keys() -> list[str]:
-    cfg_path = project_root() / "rules" / "price_wall.toml"
-    if cfg_path.is_file():
-        try:
-            data = load_toml(cfg_path)
-            keys = [
-                str(item.get("quote_key") or "").strip()
-                for item in data.get("items", [])
-                if isinstance(item, dict) and item.get("quote_key")
-            ]
-            if keys:
-                return list(dict.fromkeys(keys))
-        except Exception:
-            pass
+def _default_macro_quote_keys() -> list[str]:
     return list(dict.fromkeys([spec[0] for spec in _SINA_CORE_SPECS] + list(_YAHOO_HISTORY_SPECS.keys())))
 
 
 def _default_history_quote_keys(sector_map: SectorMap | None = None) -> list[str]:
-    """Return all quote keys tracked for Price Wall + 31 SW Sector ETFs + supply-chain leaders."""
-    base_keys = _default_price_wall_quote_keys()
+    """Return all quote keys tracked for World Macro + Dual-Market ETFs + 31 SW Sector ETFs + chain leaders."""
+    base_keys = _default_macro_quote_keys()
     etf_keys = [spec[0] for spec in _build_etf_specs(sector_map=sector_map)]
     stock_keys = [spec[0] for spec in _A_SHARE_CHAIN_STOCK_SPECS]
     core_macro_tech = [
         "CSI300",
         "SHCOMP",
+        "CYB",
+        "STAR50",
         "HSI",
         "HSTECH",
         "NDX",
@@ -890,6 +891,16 @@ def _default_history_quote_keys(sector_map: SectorMap | None = None) -> list[str
         "US10Y",
         "USDCNH",
         "DXY",
+        "US_QQQ",
+        "US_SMH",
+        "US_XLK",
+        "US_XLE",
+        "US_XLF",
+        "US_XLI",
+        "US_XLV",
+        "US_XLY",
+        "US_TLT",
+        "US_XBI",
         "NVDA",
         "TSM",
         "ASML",

@@ -377,25 +377,25 @@ class TestSupplyChainAndImpactEngine(unittest.TestCase):
             self.assertIsNotNone(case["stock_bench"])
             self.assertEqual(case["stock_bench"]["code"], "601138.SH")
 
-            # Verify dashboard builds cleanly with embedded impact + contract strings intact
+            # Verify dual-market cockpit homepage builds cleanly with embedded impact + contract strings intact
             dash_info = build_html_dashboard(store=store)
             self.assertEqual(dash_info["pit_aligned_count"], 1)
             html_txt = Path(dash_info["views_dashboard"]).read_text(encoding="utf-8")
             for required in (
-                "宏观大环境风向",
-                "各行业好坏消息冷暖榜",
-                "shock-radar-section",
-                "pit-lab-section",
-                "sector-alignment-section",
-                "Strict PIT",
-                "sort-published",
-                "tier-direct",
-                "./prices.html",
+                "clock-cn",
+                "clock-us",
+                "global-macro-section",
+                "cn-macro-box",
+                "us-macro-box",
+                "shock-section",
+                "pit-details",
+                "captured_at",
+                "./tracker.html",
                 "./chains.html",
                 "./index.html",
-                "meta.json",
             ):
                 self.assertIn(required, html_txt)
+            self.assertNotIn("./prices.html", html_txt)
             self.assertNotIn("https://cdn.", html_txt)
             self.assertNotIn("__EVENT_RADAR_DATA__", html_txt)
 

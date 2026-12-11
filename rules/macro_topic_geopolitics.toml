@@ -1,0 +1,357 @@
+# 宏观深度专题子图 3：全球地缘、关税与大宗供给冲击链
+# 入口：首页顶部「🌐 地缘关税与大宗专题」或世界宏观总览图下钻
+# 定位：拆透「战局航道 + 贸易关税 + 科技与资源出口管制 → 海运/原油/黄金/铜锂稀土/化工 → 全球通胀反噬与自主可控/资源资产重定价」。
+
+[meta]
+id = "macro_topic_geopolitics"
+icon = "🌐"
+name = "全球地缘、关税与大宗供给深度专题"
+short_name = "地缘关税与大宗"
+version = "macro-topic-v1"
+market = "GLOBAL"
+description = "追踪中东俄乌航道、中美欧关税制裁、芯片与稀土出口管制如何冲击海运、原油、黄金与战略金属，并反向重塑通胀路径与全球供应链。"
+reference_market = "布伦特原油 · COMEX 黄金 · 集运 SCFI · LME 伦铜 · 化工 · 军工与国产算力"
+
+[[routes]]
+id = "all"
+name = "🌐 全部地缘与供给冲击"
+short_name = "全部节点"
+desc = "展示地缘冲突、关税管制、大宗商品与资产重定价全链路"
+
+[[routes]]
+id = "energy_shipping"
+name = "🛢️ 航道、原油与二次通胀主线"
+short_name = "航道原油通胀"
+desc = "中东/俄乌冲突 → 航运与原油飙升 → 化工成本与全球通胀反噬"
+
+[[routes]]
+id = "tariff_tech"
+name = "🚫 关税、芯片与战略资源博弈"
+short_name = "关税与资源博弈"
+desc = "关税壁垒 + 科技/稀土管制 → 全球供应链重构与国产替代主线"
+
+[[zones]]
+id = "geo_triggers"
+title = "⚡ 1. 地缘与贸易摩擦源头"
+subtitle = "战局航道 · 关税制裁 · 出口管制"
+x = 32
+y = 0
+w = 300
+h = 660
+tint = "rgba(194, 57, 45, 0.05)"
+
+[[zones]]
+id = "geo_chokepoints"
+title = "🚢 2. 航道运价与大宗定价冲击"
+subtitle = "油气、黄金、战略金属与海运咽喉"
+x = 356
+y = 0
+w = 310
+h = 660
+tint = "rgba(180, 105, 14, 0.05)"
+
+[[zones]]
+id = "geo_transmission"
+title = "🔄 3. 二次通胀与成本传导"
+subtitle = "高能源与关税如何反噬利率与制造毛利"
+x = 690
+y = 0
+w = 306
+h = 660
+tint = "rgba(29, 91, 150, 0.05)"
+
+[[zones]]
+id = "geo_assets"
+title = "📈 4. 受损与对冲资产分化"
+subtitle = "资源/黄金/军工/国产替代 vs 成本受损链"
+x = 1020
+y = 0
+w = 316
+h = 660
+tint = "rgba(21, 128, 61, 0.05)"
+
+[[nodes]]
+id = "geo_war_chokepoint"
+name = "中东 / 俄乌战局与咽喉航道"
+short_name = "战局与咽喉航道"
+tier = "core"
+zone = "geo_triggers"
+lenses = ["energy_shipping"]
+x = 180
+y = 115
+quote_key = "BRENT"
+quote_label = "霍尔木兹 / 红海 / 俄乌"
+role = "霍尔木兹海峡承载全球约 20% 石油贸易，红海/苏伊士是亚欧集运命脉；任何遇袭或封锁升级都会在数小时内剧烈重定价油价、航运与黄金。"
+keywords = ["霍尔木兹", "伊朗", "胡塞", "以色列", "中东冲突", "沙特", "俄乌", "红海", "苏伊士", "油轮遇袭", "hormuz", "iran", "red sea"]
+context_keywords = ["袭击", "封锁", "停火", "空袭"]
+context_required = ["中东", "伊朗", "以色列", "胡塞", "海峡", "油轮", "俄乌", "能源"]
+exclude_keywords = []
+
+[[nodes]]
+id = "geo_tariffs"
+name = "中美欧关税壁垒与贸易摩擦"
+short_name = "全球关税壁垒"
+tier = "core"
+zone = "geo_triggers"
+lenses = ["tariff_tech", "energy_shipping"]
+x = 180
+y = 325
+quote_key = "USDCNH"
+quote_label = "加征关税 / 反制措施"
+role = "关税本质是对全球商品加征的「贸易税」：既直接抬升美国进口通胀、拖累全球贸易量，也迫使制造业加速向东南亚/拉美/本土重构产能。"
+keywords = ["关税", "加征关税", "贸易战", "贸易摩擦", "反倾销", "反补贴", "反制措施", "301条款", "tariff", "trade war"]
+context_keywords = ["关税", "贸易", "反制"]
+context_required = ["美国", "中国", "欧盟", "进口", "出口", "商品", "税率"]
+exclude_keywords = []
+
+[[nodes]]
+id = "geo_export_controls"
+name = "芯片与战略资源出口管制"
+short_name = "科技与资源管制"
+tier = "core"
+zone = "geo_triggers"
+lenses = ["tariff_tech"]
+x = 180
+y = 535
+quote_key = "SOX"
+quote_label = "实体清单 / 稀土与芯片禁令"
+role = "大国科技与资源博弈的双向阀门：美方收紧先进算力芯片与光刻设备对华出口，中方通过稀土、镓锗锑钨等关键矿产出口许可进行战略对等反制。"
+keywords = ["出口管制", "实体清单", "芯片禁令", "输华芯片", "稀土出口", "镓", "锗", "锑", "钨", "export control", "entity list", "chip ban", "rare earth"]
+context_keywords = ["管制", "禁令", "制裁"]
+context_required = ["芯片", "半导体", "稀土", "矿产", "商务部", "美国", "光刻机"]
+exclude_keywords = []
+
+[[nodes]]
+id = "geo_shipping_rates"
+name = "国际海运运价 (集运 / 油轮)"
+short_name = "海运与油轮运价"
+tier = "bridge"
+zone = "geo_chokepoints"
+lenses = ["energy_shipping"]
+x = 510
+y = 115
+quote_key = "SCFI"
+quote_label = "集运欧线 SCFI / VLCC"
+role = "地缘摩擦最直接的价格晴雨表：船只绕行好望角拉长航距约 10~14 天，瞬间吞噬全球集运与油轮闲置运力，运价暴涨并增厚航运巨头盈利。"
+keywords = ["集运", "scfi", "bdi", "油轮", "vlcc", "td3c", "运价", "绕行好望角", "保费飙升", "shipping rate", "tanker"]
+context_keywords = ["运价", "航运", "油轮"]
+context_required = ["飙升", "大涨", "上涨", "下跌", "集运", "红海", "海峡"]
+exclude_keywords = []
+
+[[nodes]]
+id = "geo_oil_opec"
+name = "OPEC+ 产量与国际原油"
+short_name = "OPEC+ 与原油"
+tier = "commodity"
+zone = "geo_chokepoints"
+lenses = ["energy_shipping"]
+chain_ids = ["crude_oil_plastics"]
+x = 510
+y = 325
+quote_key = "BRENT"
+quote_label = "布伦特 / WTI 原油"
+role = "战局溢价与 OPEC+ 增减产博弈的焦点：油价突破关键中枢会立刻引爆全球通胀担忧并压制美联储宽松空间。"
+keywords = ["opec", "opec+", "布伦特", "wti", "国际原油", "原油库存", "eia", "战略石油储备", "减产", "增产", "brent", "crude oil"]
+context_keywords = ["原油", "油价"]
+context_required = ["桶", "美元", "减产", "增产", "库存", "冲突", "供应"]
+exclude_keywords = ["食用油"]
+
+[[nodes]]
+id = "geo_strategic_metals"
+name = "央行购金与战略金属定价"
+short_name = "黄金与战略金属"
+tier = "commodity"
+zone = "geo_chokepoints"
+lenses = ["tariff_tech", "energy_shipping"]
+chain_ids = ["metals_gold_chain"]
+x = 510
+y = 535
+quote_key = "XAU"
+quote_label = "COMEX 黄金 / 伦铜 / 稀土"
+role = "地缘动荡期最硬的避险与战略资源：多国央行增持黄金对冲制裁风险，铜、稀土与小金属则因军工、电网与管制获得稀缺溢价。"
+keywords = ["央行购金", "黄金避险", "现货黄金", "稀土永磁", "战略小金属", "铜矿供给", "金价", "gold", "copper", "rare earth"]
+context_keywords = ["黄金", "稀土", "金属"]
+context_required = ["避险", "央行", "管制", "涨价", "矿产", "战略"]
+exclude_keywords = ["黄金周"]
+
+[[nodes]]
+id = "geo_inflation_feedback"
+name = "二次通胀与央行降息受阻"
+short_name = "二次通胀反噬"
+tier = "bridge"
+zone = "geo_transmission"
+lenses = ["energy_shipping", "tariff_tech"]
+topic_id = "macro_topic_us_liquidity"
+x = 842
+y = 185
+quote_key = "US10Y"
+quote_label = "通胀预期 / 10Y 美债"
+role = "地缘冲击最危险的宏观二次传导：高油价 + 高关税 + 高运价共同推升全球 CPI，若引发「滞胀」担忧，会锁死美联储降息空间并推高美债利率。"
+keywords = ["二次通胀", "滞胀", "输入性通胀", "通胀预期", "通胀反弹", "降息推迟", "stagflation", "inflation rebound"]
+context_keywords = ["通胀", "滞胀"]
+context_required = ["油价", "关税", "运价", "美联储", "美债", "反弹"]
+exclude_keywords = []
+
+[[nodes]]
+id = "geo_supply_chain_shift"
+name = "全球化工成本与供应链重构"
+short_name = "成本与供应链重构"
+tier = "bridge"
+zone = "geo_transmission"
+lenses = ["energy_shipping", "tariff_tech"]
+chain_ids = ["crude_oil_plastics"]
+x = 842
+y = 465
+quote_key = "PP_FUT"
+quote_label = "化工价差 / 产能出海"
+role = "能源涨价推高化工原料与欧洲/亚洲制造能源成本，同时关税倒逼新能源、消费电子与算力服务器厂商加速全球多区域产能布局。"
+keywords = ["油煤价差", "化工涨价", "供应链重构", "产能出海", "去风险", "近岸外包", "转口贸易", "煤化工", "大炼化"]
+context_keywords = ["成本", "供应链", "产能"]
+context_required = ["油价", "关税", "化工", "迁移", "出海", "重构"]
+exclude_keywords = []
+
+[[nodes]]
+id = "geo_energy_defense_assets"
+name = "油气、黄金、航运与军工资产"
+short_name = "资源航运与军工"
+tier = "asset"
+zone = "geo_assets"
+lenses = ["energy_shipping"]
+chain_ids = ["crude_oil_plastics", "metals_gold_chain"]
+x = 1178
+y = 165
+quote_key = "GEO_RISK"
+quote_label = "油气 / 黄金 / 航运 / 军工ETF"
+role = "地缘冲突与供给冲击的天然对冲仓位：油价、金价、运价与各国国防预算抬升直接增厚上游资源、航运与国防军工盈利预期。"
+keywords = ["中国海油", "紫金矿业", "中远海控", "国防军工", "国防预算", "黄金股", "油气股", "航运股", "军工etf", "xle"]
+context_keywords = ["军工", "油气", "黄金", "航运"]
+context_required = ["大涨", "预算", "订单", "盈利", "避险", "受益"]
+exclude_keywords = []
+
+[[nodes]]
+id = "geo_domestic_sub"
+name = "国产算力与自主可控主线"
+short_name = "科技自主可控"
+tier = "asset"
+zone = "geo_assets"
+lenses = ["tariff_tech"]
+chain_ids = ["ai_tech_chain", "nvidia_ai_chain"]
+x = 1178
+y = 485
+quote_key = "ELEC_ETF"
+quote_label = "半导体 / 电子 / 计算机ETF"
+role = "外部科技封锁倒逼出的确定性内需主线：每一次芯片禁令升级都会强化国产先进制程、半导体设备、AI 算力芯片与信创软件的替代紧迫性。"
+keywords = ["国产替代", "自主可控", "国产算力", "中芯国际", "北方华创", "寒武纪", "海光信息", "信创", "光刻机国产"]
+context_keywords = ["国产", "替代", "自主可控"]
+context_required = ["芯片", "半导体", "算力", "设备", "软件", "突破"]
+exclude_keywords = []
+
+# ==================== 正/反向传导极性边 ====================
+
+[[edges]]
+source = "geo_war_chokepoint"
+target = "geo_shipping_rates"
+effect = "positive"
+relation_type = "运力紧缩 ↗"
+relation_label = "航道遇袭↗ ⇒ 海运运价↗"
+mechanism_zh = "航道封锁迫使油轮与集装箱船绕行好望角，运距拉长与战争险飙升直接推高运价指数。"
+coupling = 0.94
+
+[[edges]]
+source = "geo_war_chokepoint"
+target = "geo_oil_opec"
+effect = "positive"
+relation_type = "供给溢价 ↗"
+relation_label = "产油区冲突↗ ⇒ 油价跳涨↗"
+mechanism_zh = "中东或俄乌局势恶化引发原油断供担忧，立刻给布伦特与 WTI 原油注入地缘风险溢价。"
+coupling = 0.95
+
+[[edges]]
+source = "geo_war_chokepoint"
+target = "geo_strategic_metals"
+effect = "positive"
+relation_type = "避险买盘 ↗"
+relation_label = "战局升级↗ ⇒ 黄金走强↗"
+mechanism_zh = "冲突升级激发全球机构避险配置需求，直接推升黄金现货与期货价格。"
+coupling = 0.90
+
+[[edges]]
+source = "geo_tariffs"
+target = "geo_inflation_feedback"
+effect = "positive"
+relation_type = "税负转嫁 ↗"
+relation_label = "加征关税↗ ⇒ 进口通胀↗"
+mechanism_zh = "高关税推高终端商品进口成本，直接形成输入性通胀压力，制约央行货币宽松节奏。"
+coupling = 0.90
+
+[[edges]]
+source = "geo_tariffs"
+target = "geo_supply_chain_shift"
+effect = "mixed"
+relation_type = "格局重塑 ⇄"
+relation_label = "关税壁垒↗ ⇒ 出口承压 / 出海建厂↗"
+mechanism_zh = "关税短期压制直接对美出口企业毛利，同时加速具备海外建厂能力的龙头抢占市场份额。"
+coupling = 0.86
+
+[[edges]]
+source = "geo_export_controls"
+target = "geo_strategic_metals"
+effect = "positive"
+relation_type = "稀缺溢价 ↗"
+relation_label = "矿产管制↗ ⇒ 战略金属涨价↗"
+mechanism_zh = "稀土与小金属出口配额及许可收紧直接压缩海外现货供给，推高战略金属价格中枢。"
+coupling = 0.88
+
+[[edges]]
+source = "geo_export_controls"
+target = "geo_domestic_sub"
+effect = "positive"
+relation_type = "倒逼替代 ↗"
+relation_label = "芯片禁令↗ ⇒ 国产替代加速↗"
+mechanism_zh = "海外高端芯片与设备断供越严厉，国内大厂与政策对国产算力、晶圆厂与设备的采购倾斜度就越高。"
+coupling = 0.92
+
+[[edges]]
+source = "geo_shipping_rates"
+target = "geo_inflation_feedback"
+effect = "positive"
+relation_type = "运价传导 ↗"
+relation_label = "海运费暴涨↗ ⇒ 商品通胀↗"
+mechanism_zh = "持续高企的海运费最终通过进口商计入商品到岸成本，助推全球通胀粘性。"
+coupling = 0.80
+
+[[edges]]
+source = "geo_oil_opec"
+target = "geo_inflation_feedback"
+effect = "positive"
+relation_type = "通胀之母 ↗"
+relation_label = "油价飙升↗ ⇒ CPI上行/美债↗"
+mechanism_zh = "原油渗透至交通与全行业成本，油价持续上涨会迅速推升通胀预期并推高 10Y 美债利率、压制股市估值。"
+coupling = 0.94
+
+[[edges]]
+source = "geo_oil_opec"
+target = "geo_supply_chain_shift"
+effect = "positive"
+relation_type = "成本驱动 ↗"
+relation_label = "油价上涨↗ ⇒ 化工原料涨价↗"
+mechanism_zh = "油价上涨直接抬升石化产业链成本线，放大煤化工与一体化炼化龙头的成本套利优势。"
+coupling = 0.90
+
+[[edges]]
+source = "geo_oil_opec"
+target = "geo_energy_defense_assets"
+effect = "positive"
+relation_type = "盈利弹性 ↗"
+relation_label = "高油价↗ ⇒ 油气能源股盈利↗"
+mechanism_zh = "原油中枢抬升直接增厚上游油气企业现金流与分红率。"
+coupling = 0.90
+
+[[edges]]
+source = "geo_strategic_metals"
+target = "geo_energy_defense_assets"
+effect = "positive"
+relation_type = "矿端重估 ↗"
+relation_label = "金/稀土走强↗ ⇒ 资源板块盈利↗"
+mechanism_zh = "黄金与战略金属涨价直接转化为上游矿企毛利扩张。"
+coupling = 0.88
