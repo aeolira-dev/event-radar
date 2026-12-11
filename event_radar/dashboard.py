@@ -582,10 +582,9 @@ _DASHBOARD_HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     function regimeClass(regime, net) {
       const r = String(regime || "");
-      if (r.includes("多") && !r.includes("分歧") && !r.includes("偏空")) return "bull";
-      if (r.includes("暖")) return "bull";
-      if (r.includes("空") || r.includes("险") || r.includes("冷") || r.includes("压")) return "bear";
-      if (r.includes("分歧")) return "warn";
+      if (r.includes("分歧") || r.includes("拉锯")) return "warn";
+      if (r.includes("顺") || r.includes("暖") || r.includes("多头") || r.includes("偏多")) return "bull";
+      if (r.includes("逆") || r.includes("空") || r.includes("险") || r.includes("冷") || r.includes("压")) return "bear";
       if (net >= 12) return "bull";
       if (net <= -12) return "bear";
       return "";
