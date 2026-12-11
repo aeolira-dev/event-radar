@@ -1000,3 +1000,80 @@ origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
 max_items = 10
+
+# ==================== 8. 部委官网政策一手源（无 RSS/JSON，使用通用 html_list 列表页解析）====================
+
+# 中国人民银行 · 新闻发布/货币政策沟通（官方一手 HTML）
+[[sources]]
+id = "gov_cn:pbc"
+type = "html_list"
+enabled = true
+url = "http://www.pbc.gov.cn/goutongjiaoliu/113456/113469/index.html"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = '/goutongjiaoliu/113456/113469/\d+/index'
+author = "中国人民银行"
+max_age_days = 30
+exclude_keywords = ["宪法宣誓", "任职", "任命", "干部"]
+
+# 国家发改委 · 政策发布·通知（官方一手 HTML）
+[[sources]]
+id = "gov_cn:ndrc"
+type = "html_list"
+enabled = true
+url = "https://www.ndrc.gov.cn/xxgk/zcfb/tz/"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = 't\d{8}_'
+author = "国家发改委"
+max_age_days = 30
+exclude_keywords = ["宪法宣誓", "任职", "任命", "干部"]
+
+# 财政部 · 政策发布（官方一手 HTML）
+[[sources]]
+id = "gov_cn:mof"
+type = "html_list"
+enabled = true
+url = "https://www.mof.gov.cn/zhengwuxinxi/zhengcefabu/"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = 't\d{8}_'
+author = "财政部"
+max_age_days = 30
+exclude_keywords = ["宪法宣誓", "任职", "任命", "干部"]
+
+# 商务部 · 政策发布（出口管制/关税/外贸，官方一手 HTML）
+[[sources]]
+id = "gov_cn:mofcom"
+type = "html_list"
+enabled = true
+url = "https://www.mofcom.gov.cn/zcfb/index.html"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = '/art/'
+author = "商务部"
+max_age_days = 30
+exclude_keywords = ["宪法宣誓", "任职", "任命", "干部"]
+
+# 证监会 · 规章与规范性文件（官方一手 HTML）
+[[sources]]
+id = "gov_cn:csrc"
+type = "html_list"
+enabled = true
+url = "https://www.csrc.gov.cn/csrc/c100039/common_list.shtml"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = '/content\.shtml'
+author = "证监会"
+max_age_days = 180
+exclude_keywords = ["宪法宣誓", "任职", "任命", "干部"]
