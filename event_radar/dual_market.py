@@ -9,6 +9,7 @@ breakdowns from immutable L0 + L1 JSONL archives, separating:
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import Any
 
@@ -506,35 +507,64 @@ def _score_single_event(
     apply_decay: bool,
 ) -> tuple[float, float, int, float]:
     """Deterministically compute (bull_delta, bear_delta, sessions_elapsed, decay_factor)."""
-    base_map = rules.get("base_weights", {})
-    conf_map = rules.get("confirmation_multiplier", {})
-    unexp_map = rules.get("unexpected_multiplier", {})
-    link_map = rules.get("link_multiplier", {})
-    fresh = rules.get("freshness", {})
+    base_map = rules.get("event_type_strength") or rules.get("base_weights") or {}
+    conf_map = rules.get("confirmation_multiplier") or {}
+    unexp_map = rules.get("unexpected_multiplier") or {}
+    link_map = rules.get("link_level_multiplier") or rules.get("link_multiplier") or {}
+    scope_map = rules.get("impact_scope_multiplier") or {}
+    asym_cfg = rules.get("polarity_asymmetry") or {}
+    pol_split = rules.get("polarity_split") or {}
+    ret_cfg = rules.get("session_retention") or {}
 
-    base = float(base_map.get(fact.event_type, 8.0))
+    base = float(base_map.get(fact.event_type, 10.0))
     conf_m = float(conf_map.get(fact.confirmation_level, 1.0))
-    unexp_m = float(unexp_map.get("true" if fact.is_unexpected else "false", 1.0))
+    unexp_m = float(
+        unexp_map.get("unexpected_true", 1.35)
+        if fact.is_unexpected
+        else unexp_map.get("unexpected_false", 0.85)
+    )
+    if fact.key_numbers:
+        unexp_m *= float(unexp_map.get("has_key_numbers_bonus", 1.1))
     link_m = float(link_map.get(fact.a_share_link_level, 1.0))
-    weight = base * conf_m * unexp_m * link_m
+    scope_m = float(scope_map.get(fact.impact_scope, 1.0))
+    weight = base * conf_m * unexp_m * link_m * scope_m
 
     cap_dt = parse_iso_utc8(ev.captured_at)
     sessions_elapsed = count_completed_closes(cap_dt, as_of_utc8) if apply_decay else 0
     if apply_decay and sessions_elapsed > 0:
-        step = float(fresh.get("session_decay_step", 0.55))
-        floor = float(fresh.get("min_decay_floor", 0.15))
-        decay = max(floor, step**sessions_elapsed)
+        if fact.event_type == "policy_macro":
+            gamma_key = (
+                "policy_macro_official"
+                if fact.confirmation_level == "official"
+                else "policy_macro_media"
+            )
+            gamma = float(ret_cfg.get(gamma_key, 0.55))
+        else:
+            gamma = float(ret_cfg.get(fact.event_type, 0.45))
+        if fact.confirmation_level == "rumor_or_commentary":
+            gamma *= float(ret_cfg.get("rumor_multiplier", 0.55))
+        floor = float(ret_cfg.get("min_effective_weight", 0.10))
+        decay = gamma**sessions_elapsed
+        if decay < floor:
+            decay = 0.0
     else:
         decay = 1.0
     weight *= decay
 
+    bull_bias = float(asym_cfg.get("bull_bias", 1.0))
+    bear_bias = float(asym_cfg.get("bear_bias", 1.25))
+    split = pol_split.get(fact.fact_polarity)
+    if isinstance(split, (list, tuple)) and len(split) == 2:
+        b_share, s_share = float(split[0]), float(split[1])
+        return weight * b_share * bull_bias, weight * s_share * bear_bias, sessions_elapsed, decay
+
     pol = fact.fact_polarity
     if pol == "positive":
-        return weight, 0.0, sessions_elapsed, decay
+        return weight * bull_bias, 0.0, sessions_elapsed, decay
     if pol == "negative":
-        return 0.0, weight, sessions_elapsed, decay
+        return 0.0, weight * bear_bias, sessions_elapsed, decay
     if pol == "mixed":
-        return weight * 0.4, weight * 0.4, sessions_elapsed, decay
+        return weight * 0.45 * bull_bias, weight * 0.45 * bear_bias, sessions_elapsed, decay
     return 0.0, 0.0, sessions_elapsed, decay
 
 
@@ -597,26 +627,57 @@ def _dedup_and_sort_events(items: list[dict[str, Any]], cap: int = 16) -> list[d
     return out
 
 
+def _dedup_for_gauge(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse cross-wire duplicate headlines before diminishing-return aggregation."""
+    by_key: dict[str, dict[str, Any]] = {}
+    counts: dict[str, int] = {}
+    passthrough: list[dict[str, Any]] = []
+    for it in items:
+        prefix = "".join(ch for ch in str(it.get("summary", "")).lower() if ch.isalnum())[:24]
+        if not prefix:
+            passthrough.append(it)
+            continue
+        k = f"{it.get('fact_polarity', '')}:{prefix}"
+        counts[k] = counts.get(k, 0) + 1
+        cur = by_key.get(k)
+        if cur is None or max(float(it["bull_delta"]), float(it["bear_delta"])) > max(
+            float(cur["bull_delta"]), float(cur["bear_delta"])
+        ):
+            by_key[k] = it
+    out = list(passthrough)
+    for k, rep in by_key.items():
+        extra = min(0.24, 0.08 * max(0, counts[k] - 1))
+        if extra > 0:
+            rep = {
+                **rep,
+                "bull_delta": round(float(rep["bull_delta"]) * (1.0 + extra), 1),
+                "bear_delta": round(float(rep["bear_delta"]) * (1.0 + extra), 1),
+            }
+        out.append(rep)
+    return out
+
+
 def _aggregate_gauge(
     items: list[dict[str, Any]],
     slope: float,
     *,
+    index_scale: float = 85.0,
     is_macro: bool = True,
 ) -> dict[str, Any]:
-    bull = round(_saturate_side_sum([float(x["bull_delta"]) for x in items], slope), 1)
-    bear = round(_saturate_side_sum([float(x["bear_delta"]) for x in items], slope), 1)
+    deduped = _dedup_for_gauge(items)
+    bull = round(_saturate_side_sum([float(x["bull_delta"]) for x in deduped], slope), 1)
+    bear = round(_saturate_side_sum([float(x["bear_delta"]) for x in deduped], slope), 1)
     net = round(bull - bear, 1)
-    denom = bull + bear
-    sent_idx = round((net / denom) * 100.0, 1) if denom > 0 else 0.0
+    sent_idx = round(100.0 * math.tanh(net / max(1.0, index_scale)), 1) if (bull + bear) > 0 else 0.0
     if is_macro:
         regime = _classify_macro_regime(bull, bear, net)
     else:
         regime = _classify_regime(bull, bear, net)
-    pos_cnt = sum(1 for x in items if x["fact_polarity"] == "positive")
-    neg_cnt = sum(1 for x in items if x["fact_polarity"] == "negative")
-    mixed_cnt = sum(1 for x in items if x["fact_polarity"] == "mixed")
-    neu_cnt = sum(1 for x in items if x["fact_polarity"] == "neutral")
-    unexp_cnt = sum(1 for x in items if x["is_unexpected"])
+    pos_cnt = sum(1 for x in deduped if x["fact_polarity"] == "positive")
+    neg_cnt = sum(1 for x in deduped if x["fact_polarity"] == "negative")
+    mixed_cnt = sum(1 for x in deduped if x["fact_polarity"] == "mixed")
+    neu_cnt = sum(1 for x in deduped if x["fact_polarity"] == "neutral")
+    unexp_cnt = sum(1 for x in deduped if x["is_unexpected"])
     return {
         "sentiment_index": sent_idx,
         "bull_score": bull,
@@ -627,9 +688,9 @@ def _aggregate_gauge(
         "neg_count": neg_cnt,
         "mixed_count": mixed_cnt,
         "neutral_count": neu_cnt,
-        "total_count": len(items),
+        "total_count": len(deduped),
         "unexpected_count": unexp_cnt,
-        "events": _dedup_and_sort_events(items, cap=18),
+        "events": _dedup_and_sort_events(deduped, cap=18),
     }
 
 
@@ -724,9 +785,10 @@ def build_dual_market_summary(
 ) -> dict[str, Any]:
     """Build complete Dual-Market (Global + CN A-Share + US Market) payload."""
     rules = load_sentiment_rules(rules_path)
-    norm_cfg = rules.get("normalization", {})
-    sector_slope = float(norm_cfg.get("sector_saturation_slope", 180.0))
-    macro_slope = float(norm_cfg.get("macro_saturation_slope", 260.0))
+    sat_cfg = rules.get("saturation") or {}
+    sector_slope = float(sat_cfg.get("sector_rank_slope", 0.14))
+    macro_slope = float(sat_cfg.get("macro_rank_slope", 0.30))
+    index_scale = float(sat_cfg.get("index_scale", 85.0))
 
     # Map plugin chains by CN sector and US sector automatically from tracker_*.toml
     chains_by_cn_sector: dict[str, list[dict[str, str]]] = {}
@@ -786,7 +848,9 @@ def build_dual_market_summary(
                     if hits == top_h or hits >= 2:
                         us_sector_buckets[sid].append(card)
 
-    global_macro = _aggregate_gauge(global_macro_items, macro_slope, is_macro=True)
+    global_macro = _aggregate_gauge(
+        global_macro_items, macro_slope, index_scale=index_scale * 1.35, is_macro=True
+    )
     global_macro["quotes"] = [
         _pack_quote_tile(qk, lbl, node_id, quotes, price_history)
         for qk, lbl, node_id in _GLOBAL_MACRO_QUOTE_SPECS
@@ -794,10 +858,14 @@ def build_dual_market_summary(
     global_macro["drilldown_url"] = "./tracker.html?view=macro_global"
     global_macro["geo_url"] = "./tracker.html?view=macro_topic_geopolitics"
 
-    cn_macro = _aggregate_gauge(cn_macro_items, macro_slope * 0.72, is_macro=True)
+    cn_macro = _aggregate_gauge(
+        cn_macro_items, macro_slope * 0.85, index_scale=index_scale * 1.15, is_macro=True
+    )
     cn_macro["drilldown_url"] = "./tracker.html?view=macro_topic_cn_policy"
 
-    us_macro = _aggregate_gauge(us_macro_items, macro_slope * 0.72, is_macro=True)
+    us_macro = _aggregate_gauge(
+        us_macro_items, macro_slope * 0.85, index_scale=index_scale * 1.15, is_macro=True
+    )
     us_macro["drilldown_url"] = "./tracker.html?view=macro_topic_us_liquidity"
 
     # Left Column: A-share grouped sectors (1:1 synced with cn_snapshot)
@@ -847,7 +915,7 @@ def build_dual_market_summary(
         sec_items.sort(key=lambda x: (-abs(x["net_score"]), -x["total_count"], x["sector"]))
         g_denom = grp_bull + grp_bear
         g_net = round(grp_bull - grp_bear, 1)
-        g_idx = round((g_net / g_denom) * 100.0, 1) if g_denom > 0 else 0.0
+        g_idx = round(100.0 * math.tanh(g_net / max(1.0, index_scale * 1.4)), 1) if g_denom > 0 else 0.0
         cn_groups_out.append(
             {
                 "id": grp["id"],
@@ -875,7 +943,9 @@ def build_dual_market_summary(
     us_sectors_out: list[dict[str, Any]] = []
     for spec in US_SECTOR_SPECS:
         sid = spec["id"]
-        gauge = _aggregate_gauge(us_sector_buckets[sid], sector_slope * 0.85, is_macro=False)
+        gauge = _aggregate_gauge(
+            us_sector_buckets[sid], sector_slope, index_scale=index_scale, is_macro=False
+        )
         primary_key = spec["etf_key"] if quotes.get(spec["etf_key"]) else spec["etf_fallback"]
         etf_price, etf_1d, etf_5d, etf_as_of = _quote_1d_and_5d(primary_key, quotes, price_history)
         align_code, align_label = _classify_alignment(

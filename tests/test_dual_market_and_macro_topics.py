@@ -215,6 +215,53 @@ class TestDualMarketAndMacroTopics(unittest.TestCase):
             self.assertTrue((data_dir / "docs" / "tracker.html").is_file())
             self.assertTrue((data_dir / "docs" / "chains.html").is_file())
 
+    def test_dual_market_gauge_sensitivity_under_high_volume(self) -> None:
+        pairs = []
+        for i in range(12):
+            pairs.append(
+                _pair(
+                    100 + i,
+                    source="rss:fed_monetary",
+                    title=f"美联储官宣第{i}号鹰派紧缩表态，核心PCE黏性推升美债收益率至4.{i}%",
+                    summary=f"美国第{i}项通胀与关税压力超预期，美联储鹰派表态令美债收益率大幅上行",
+                    origin_market="Global_macro",
+                    event_type="policy_macro",
+                    polarity="negative",
+                    impact_scope="macro",
+                    sectors=["宏观与全市场"],
+                )
+            )
+        for j in range(2):
+            pairs.append(
+                _pair(
+                    200 + j,
+                    source="rss:fed_all",
+                    title=f"美国第{j}项工业生产数据温和改善，美联储官员称通胀有望回落",
+                    summary=f"美国第{j}项软着陆数据温和改善，美联储释放小幅鸽派信号",
+                    origin_market="Global_macro",
+                    event_type="policy_macro",
+                    polarity="positive",
+                    impact_scope="macro",
+                    sectors=["宏观与全市场"],
+                )
+            )
+        snap = compute_market_sentiment(pairs=pairs, date_str="2026-12-10", window="rolling")
+        dm = build_dual_market_summary(
+            pairs=pairs,
+            cn_snapshot=snap,
+            quotes={},
+            price_history={},
+            etf_lookup={},
+            chain_cfgs=[],
+            as_of_utc8=parse_iso_utc8("2026-12-10T15:00:00+08:00"),
+            apply_decay=False,
+        )
+        us_m = dm["us_macro"]
+        self.assertGreater(us_m["bear_score"], us_m["bull_score"] * 2.0)
+        self.assertLessEqual(us_m["sentiment_index"], -25.0)
+        self.assertIn(us_m["regime"], {"宏观承压", "宏观逆风"})
+
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -411,34 +411,57 @@ def _dedup_matched_events(
     )
 
     clusters: list[dict[str, Any]] = []
+    buckets: dict[tuple[str, str], list[int]] = defaultdict(list)
+    window_sec = window_hours * 3600.0
     merged_count = 0
 
     for item in ordered:
         shingles = _text_shingles(item["summary"])
+        n_shingles = len(shingles)
         item_dt = parse_iso_utc8(item["captured_at"])
+        item_ts = item_dt.timestamp()
         item_pub_dt = parse_iso_utc8(item.get("published_at") or item["captured_at"])
         item_nodes = set(item["matched_nodes"])
         item_nums = {m.lower() for m in item["metrics"]}
+        pol = item["polarity"]
 
         matched: dict[str, Any] | None = None
-        for cl in clusters:
-            cl_dt = cl["_cap_dt"]
-            if abs((item_dt - cl_dt).total_seconds()) > window_hours * 3600:
-                continue
-            if cl["polarity"] != item["polarity"]:
-                continue
-            sim = _jaccard(shingles, cl["_shingles"])
-            node_overlap = bool(item_nodes & cl["_node_set"])
-            if sim >= jaccard_threshold and node_overlap:
-                matched = cl
-                break
-            if item_nums and cl["_num_set"] and (item_nums & cl["_num_set"]) and node_overlap and sim >= 0.22:
-                matched = cl
+        seen_cl: set[int] = set()
+        for nid in item_nodes:
+            for cl_idx in buckets.get((pol, nid), ()):
+                if cl_idx in seen_cl:
+                    continue
+                seen_cl.add(cl_idx)
+                cl = clusters[cl_idx]
+                if abs(item_ts - cl["_cap_ts"]) > window_sec:
+                    continue
+                cl_sh = cl["_shingles"]
+                n_cl = len(cl_sh)
+                if n_shingles == 0 or n_cl == 0:
+                    continue
+                min_n, max_n = (n_shingles, n_cl) if n_shingles <= n_cl else (n_cl, n_shingles)
+                has_num_hit = bool(item_nums and cl["_num_set"] and (item_nums & cl["_num_set"]))
+                req_thr = 0.22 if has_num_hit else jaccard_threshold
+                if (min_n / max_n) < req_thr:
+                    continue
+                inter = len(shingles & cl_sh)
+                if inter == 0:
+                    continue
+                sim = inter / float(n_shingles + n_cl - inter)
+                if sim >= req_thr:
+                    matched = cl
+                    break
+            if matched is not None:
                 break
 
         if matched is not None:
+            matched_idx = matched["_idx"]
             matched["_sources"].add(item["source"])
-            matched["_node_set"].update(item_nodes)
+            new_nodes = item_nodes - matched["_node_set"]
+            if new_nodes:
+                matched["_node_set"].update(new_nodes)
+                for nid in new_nodes:
+                    buckets[(pol, nid)].append(matched_idx)
             matched["is_company_routine"] = matched["is_company_routine"] and item["is_company_routine"]
             matched["impact_weight"] = max(float(matched["impact_weight"]), float(item["impact_weight"]))
             for tag in item["signal_tags"]:
@@ -461,6 +484,7 @@ def _dedup_matched_events(
                 matched["published_at"] = item.get("published_at") or item["captured_at"]
             if item_dt < matched["_cap_dt"]:
                 matched["_cap_dt"] = item_dt
+                matched["_cap_ts"] = item_ts
                 matched["captured_at"] = item["captured_at"]
                 matched["date"] = item["date"]
                 matched["bucket_id"] = item["bucket_id"]
@@ -469,18 +493,23 @@ def _dedup_matched_events(
                 matched["bucket_end"] = item["bucket_end"]
             merged_count += 1
         else:
+            cl_idx = len(clusters)
             cl = dict(item)
             cl["price_hints"] = list(item.get("price_hints", []))
             cl["price_hints_by_node"] = {
                 k: list(v) for k, v in (item.get("price_hints_by_node") or {}).items()
             }
+            cl["_idx"] = cl_idx
             cl["_shingles"] = shingles
             cl["_cap_dt"] = item_dt
+            cl["_cap_ts"] = item_ts
             cl["_pub_dt"] = item_pub_dt
             cl["_node_set"] = set(item_nodes)
             cl["_num_set"] = set(item_nums)
             cl["_sources"] = {item["source"]}
             clusters.append(cl)
+            for nid in item_nodes:
+                buckets[(pol, nid)].append(cl_idx)
 
     result: list[dict[str, Any]] = []
     for cl in clusters:
@@ -493,7 +522,7 @@ def _dedup_matched_events(
         )
         corrob = min(1.25, 1.0 + 0.08 * max(0, cl["source_count"] - 1))
         cl["impact_weight"] = round(float(cl["impact_weight"]) * corrob, 1)
-        for k in ("_shingles", "_cap_dt", "_pub_dt", "_node_set", "_num_set", "_sources"):
+        for k in ("_idx", "_shingles", "_cap_dt", "_cap_ts", "_pub_dt", "_node_set", "_num_set", "_sources"):
             cl.pop(k, None)
         result.append(cl)
 
