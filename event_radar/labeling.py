@@ -6,7 +6,7 @@ import bisect
 import csv
 import json
 from dataclasses import dataclass
-from datetime import time
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any
 
@@ -16,12 +16,14 @@ from event_radar.models import (
     L0Event,
     L1Fact,
     L2ImpulseRecord,
+    now_utc8,
     now_utc8_iso,
     parse_iso_datetime,
 )
 from event_radar.storage import JsonlArchiveStore
 
 A_SHARE_OPEN_CUTOFF = time(9, 25, 0)
+A_SHARE_CLOSE_CUTOFF = time(15, 5, 0)
 
 _SYMBOL_ALIASES = ("ts_code", "symbol", "code", "ticker", "sec_code")
 _DATE_ALIASES = ("trade_date", "date", "dt")
@@ -148,12 +150,25 @@ def load_market_bars(market_path: Path, use_adjusted: bool = False) -> dict[str,
     return _rows_to_bars(all_rows, use_adjusted=use_adjusted)
 
 
-def load_bars_from_price_history(price_history_path: Path) -> dict[str, list[DailyBar]]:
+def _is_weekend_iso(date_str: str) -> bool:
+    try:
+        return date.fromisoformat(date_str[:10]).weekday() >= 5
+    except ValueError:
+        return False
+
+
+def load_bars_from_price_history(
+    price_history_path: Path,
+    *,
+    exclude_incomplete_today: bool = True,
+    now_dt: datetime | None = None,
+) -> dict[str, list[DailyBar]]:
     """Load A-share ETF & chain-stock daily OHLC bars directly from derived views/price_history.json.
 
-    Reads ``ETF_<CODE>`` and ``STK_<CODE>`` entries (pure stdlib JSON) and computes ``pre_close``
-    strictly from the prior trading day's close so ``label-impulse`` can auto-backfill L2 without
-    external market files.
+    Reads ``ETF_<CODE>`` and ``STK_<CODE>`` entries (pure stdlib JSON), excludes synthetic weekend
+    bars and any unfinished intraday bar (before 15:05 UTC+8 close), and computes ``pre_close``
+    strictly from the prior trading day's close so ``label-impulse`` never freezes partial intraday
+    prices into append-only L2 JSONL.
     """
     path = Path(price_history_path)
     if not path.is_file():
@@ -162,6 +177,20 @@ def load_bars_from_price_history(price_history_path: Path) -> dict[str, list[Dai
     series = raw.get("series") if isinstance(raw, dict) else None
     if not isinstance(series, dict):
         return {}
+
+    incomplete_dates: set[str] = set()
+    if exclude_incomplete_today:
+        snap_updated = str(raw.get("updated_at") or "").strip()
+        if snap_updated:
+            try:
+                upd_dt = parse_iso_datetime(snap_updated).astimezone(UTC_PLUS_8)
+                if upd_dt.weekday() < 5 and upd_dt.time() < A_SHARE_CLOSE_CUTOFF:
+                    incomplete_dates.add(upd_dt.strftime("%Y-%m-%d"))
+            except ValueError:
+                pass
+        cur = (now_dt or now_utc8()).astimezone(UTC_PLUS_8)
+        if cur.weekday() < 5 and cur.time() < A_SHARE_CLOSE_CUTOFF:
+            incomplete_dates.add(cur.strftime("%Y-%m-%d"))
 
     by_symbol: dict[str, list[DailyBar]] = {}
     for key, entries in series.items():
@@ -193,7 +222,13 @@ def load_bars_from_price_history(price_history_path: Path) -> dict[str, list[Dai
                 low_v = float(row["l"]) if row.get("l") is not None else min(open_v, close_v)
             except (TypeError, ValueError):
                 continue
-            if tdate in seen_dates or close_v <= 0 or open_v <= 0:
+            if (
+                tdate in seen_dates
+                or tdate in incomplete_dates
+                or _is_weekend_iso(tdate)
+                or close_v <= 0
+                or open_v <= 0
+            ):
                 continue
             seen_dates.add(tdate)
             bars.append(

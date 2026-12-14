@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import logging
 import time
+import urllib.error
 import urllib.request
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
@@ -207,7 +208,7 @@ def outside_active_window(config: SourceConfig, now_dt: Any = None) -> str:
 
 
 _DEFAULT_HOST_DELAY_SEC: dict[str, float] = {
-    "news.google.com": 1.1,
+    "news.google.com": 1.8,
     "data.sec.gov": 0.25,
     "www.sec.gov": 0.25,
 }
@@ -225,8 +226,24 @@ def _adapter_host_key(cfg: SourceConfig) -> str:
     return f"type:{cfg.type}"
 
 
+def _is_rate_limit_error(exc: Exception) -> float | None:
+    """Return suggested backoff seconds if exc is HTTP 429/503 rate-limiting, else None."""
+    if isinstance(exc, urllib.error.HTTPError) and exc.code in (429, 503):
+        retry_after = exc.headers.get("Retry-After") if exc.headers else None
+        if retry_after:
+            try:
+                return max(0.5, min(6.0, float(retry_after)))
+            except ValueError:
+                pass
+        return 2.5
+    return None
+
+
 def _run_single_adapter(
     adapter: BaseSourceAdapter,
+    *,
+    retry_on_429: bool = True,
+    retry_429_delay_sec: float | None = None,
 ) -> tuple[list[RawFeedItem], SourceDiagnostics]:
     cfg = adapter.config
     if not cfg.enabled:
@@ -247,36 +264,48 @@ def _run_single_adapter(
         )
 
     started = time.monotonic()
-    try:
-        items = adapter.fetch()
-        elapsed_ms = int((time.monotonic() - started) * 1000)
-        capped = items[: cfg.max_items]
-        return capped, SourceDiagnostics(
-            source_id=cfg.id,
-            source_type=cfg.type,
-            status="ok",
-            items_fetched=len(capped),
-            duration_ms=elapsed_ms,
-        )
-    except SourceSkippedError as exc:
-        elapsed_ms = int((time.monotonic() - started) * 1000)
-        return [], SourceDiagnostics(
-            source_id=cfg.id,
-            source_type=cfg.type,
-            status="skipped",
-            duration_ms=elapsed_ms,
-            message=str(exc),
-        )
-    except Exception as exc:  # noqa: BLE001 — strict source isolation by design
-        elapsed_ms = int((time.monotonic() - started) * 1000)
-        logger.warning("Source %s failed cleanly: %s", cfg.id, exc)
-        return [], SourceDiagnostics(
-            source_id=cfg.id,
-            source_type=cfg.type,
-            status="error",
-            duration_ms=elapsed_ms,
-            message=f"{type(exc).__name__}: {exc}",
-        )
+    last_exc: Exception | None = None
+    attempts = 2 if retry_on_429 else 1
+    for attempt in range(attempts):
+        try:
+            items = adapter.fetch()
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            capped = items[: cfg.max_items]
+            return capped, SourceDiagnostics(
+                source_id=cfg.id,
+                source_type=cfg.type,
+                status="ok",
+                items_fetched=len(capped),
+                duration_ms=elapsed_ms,
+            )
+        except SourceSkippedError as exc:
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            return [], SourceDiagnostics(
+                source_id=cfg.id,
+                source_type=cfg.type,
+                status="skipped",
+                duration_ms=elapsed_ms,
+                message=str(exc),
+            )
+        except Exception as exc:  # noqa: BLE001 — strict source isolation by design
+            last_exc = exc
+            backoff = _is_rate_limit_error(exc)
+            if backoff is not None and attempt + 1 < attempts:
+                wait_sec = backoff if retry_429_delay_sec is None else max(0.0, retry_429_delay_sec)
+                if wait_sec > 0:
+                    time.sleep(wait_sec)
+                continue
+            break
+
+    elapsed_ms = int((time.monotonic() - started) * 1000)
+    logger.warning("Source %s failed cleanly: %s", cfg.id, last_exc)
+    return [], SourceDiagnostics(
+        source_id=cfg.id,
+        source_type=cfg.type,
+        status="error",
+        duration_ms=elapsed_ms,
+        message=f"{type(last_exc).__name__}: {last_exc}" if last_exc else "unknown error",
+    )
 
 
 def collect_all_sources(
@@ -289,8 +318,8 @@ def collect_all_sources(
 
     Different hosts run concurrently via ``ThreadPoolExecutor`` to cut total wall time, while
     requests to the same host run sequentially with a polite delay (e.g. ``news.google.com``
-    1.1s) to prevent HTTP 429 rate-limiting. Final items and diagnostics always preserve the
-    deterministic input adapter ordering.
+    1.8s) and adaptive 429 backoff to prevent HTTP 429 rate-limiting. Final items and
+    diagnostics always preserve the deterministic input adapter ordering.
     """
     import os
     from concurrent.futures import ThreadPoolExecutor
@@ -324,18 +353,24 @@ def collect_all_sources(
     def _run_bucket(host: str, indices: list[int]) -> list[tuple[int, list[RawFeedItem], SourceDiagnostics]]:
         bucket_out: list[tuple[int, list[RawFeedItem], SourceDiagnostics]] = []
         base_delay = float(delays.get(host, 0.0))
+        adaptive_mult = 1.0
         executed_network = 0
         for idx in indices:
             adapter = adapters[idx]
             cfg = adapter.config
             # Only sleep between consecutive live network fetches to the same host
             per_src_delay = cfg.extra.get("domain_delay_sec")
-            eff_delay = float(per_src_delay) if per_src_delay is not None else base_delay
+            eff_delay = (float(per_src_delay) if per_src_delay is not None else base_delay) * adaptive_mult
             if executed_network > 0 and eff_delay > 0.0 and cfg.enabled and not outside_active_window(cfg):
-                time.sleep(eff_delay)
+                time.sleep(min(eff_delay, 5.0))
             items, diag = _run_single_adapter(adapter)
             if diag.status in ("ok", "error"):
                 executed_network += 1
+            if diag.status == "error" and "429" in (diag.message or ""):
+                # Back off remaining requests to the same host cleanly
+                adaptive_mult = min(3.0, adaptive_mult * 1.75)
+                if base_delay <= 0.0:
+                    base_delay = 1.5
             bucket_out.append((idx, items, diag))
         return bucket_out
 

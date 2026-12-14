@@ -174,13 +174,15 @@ def build_archive_views(
     max_daily_index: int = 60,
     incremental_days: int = 2,
     rebuild_all: bool = False,
+    max_category_days: int = 45,
 ) -> dict[str, Any]:
     """Generate read-only Markdown views under `<data_dir>/views/` strictly from L0+L1 JSONL.
 
     - Zero LLM API calls, zero network calls.
     - Never touches or mutates immutable `data/l0/`, `data/l1/`, or `data/l2/` files.
     - By default rebuilds only the latest `incremental_days` daily Markdown files (unless an older
-      file is missing or `rebuild_all=True`) so 15-min runs stay fast even at 100+ archived days.
+      file is missing or `rebuild_all=True`) and scans at most the latest `max_category_days`
+      shards for `by_sector` / `by_type` views so 15-min runs stay fast even at 365+ archived days.
     """
     from event_radar.storage import ReadOnlyCachedStore
 
@@ -188,13 +190,17 @@ def build_archive_views(
     smap = sector_map or SectorMap.load()
     views_root = store.data_dir / "views"
 
-    l0_by_id = {ev.event_id: ev for ev in store.iter_l0()}
-    l1_by_id: dict[str, L1Fact] = {}
-    for fact in store.iter_l1():
-        l1_by_id[fact.event_id] = fact
-
     all_dates = store.list_dates("l0")
     recent_dates = set(sorted(all_dates, reverse=True)[: max(1, incremental_days)])
+    cat_date_from: str | None = None
+    if not rebuild_all and max_category_days > 0 and len(all_dates) > max_category_days:
+        cat_date_from = all_dates[-max_category_days]
+
+    l0_by_id = {ev.event_id: ev for ev in store.iter_l0(date_from=cat_date_from)}
+    l1_by_id: dict[str, L1Fact] = {}
+    for fact in store.iter_l1(date_from=cat_date_from):
+        l1_by_id[fact.event_id] = fact
+
     by_sector: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
     by_type: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
     daily_counts: dict[str, dict[str, int]] = {}
@@ -217,7 +223,7 @@ def build_archive_views(
         _write_clean_file(store, out_path, nav_header + md)
         daily_files_written += 1
 
-    # 2. Bucket all valid events by sector & event_type
+    # 2. Bucket valid events in rolling window by sector & event_type
     valid_total = 0
     for event_id, ev in l0_by_id.items():
         fact = l1_by_id.get(event_id)

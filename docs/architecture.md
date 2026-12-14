@@ -271,6 +271,26 @@ flowchart LR
   - **首页视觉重构与 >85% 体积瘦身（`dashboard.py` & `views.py`）**：首页默认采用 **🎓 小白白话模式** + **🔴 红涨绿跌（A股惯例，一键可切 🟢 绿涨红跌与 🧠 专业投研）**，首屏内嵌零 CDN 纯原生 JS **Squarified Treemap 板块热力云图**（支持按今日涨跌 / 按消息冷暖切换，点击板块弹出明细抽屉）与 **互动热词云图**（点击热词筛选相关事实）；通过共享 `events_pool` 消除重复事件对象、精简历史多窗口矩阵及将 `docs/dashboard.html` / `views/dashboard.html` 改为 ~450B 自动跳转桩，将单次构建产出从 ~40 MB 压缩至 ~2 MB，且 `build-views` 默认增量仅重绘最近 2 天每日 Markdown（传 `--rebuild-all` 可全量重生成）；
   - **Telegram 高清卡片升级（`chart_card.py`）**：默认采用 A 股红多绿空配色（`color_scheme="cn"`，可选 `"intl"`），顶部新增白话总评横幅与 `#热词` 标签栏，便于忙碌投资者 3 秒掌握大势。
 
+### 3.14 生产数据自愈、L2 闭市门禁、产业链子页瘦身、告警防刷屏与 L1 批处理（`quotes.py`、`labeling.py`、`chain_pages.py`、`notifier.py`、`extractor.py`、`mcp_server.py`、`templates/`）
+- **行情真实交易日与周末/节假日/盘前假 K 线自愈（`quotes.py`、`labeling.py`、`scorecard.py`、`scoring.py`）**：
+  - `parse_sina_quote_trade_date()` 从新浪盘口原生字段提取交易所真实交易日 `trade_date` 写入 `views/quotes.json`（保留 `as_of` 记录采集时间）；`merge_live_quotes_into_history()` 与 `_normalize_ohlc_bars(drop_weekends=True)` 严格禁止写入周六/周日假 K 线，并拦截节假日或开盘前与上一交易日 OHLC 完全一致的克隆 bar，盘中直接采用交易所权威 OHLC 杜绝前日低点污染当日 K 线；
+  - `should_refresh_price_history()` 将全量 149 标的 180 日 K 线同步按需节流至每日关键闭市窗/过期时刷新，常规 15 分钟盘中 `collect` 仅做 1 次轻量实时行情批量拉取并合并当日 bar；
+  - `load_bars_from_price_history()` 默认剔除周末 bar 及 A 股 15:05 UTC+8 收盘前未收盘当日 bar，杜绝盘中快照价冻死只追加 L2 JSONL；`scorecard.py` 与 `scoring.py` 在读侧统一按 `(event_id, target_symbol)` 取最高 `horizon_days` 去重并过滤历史周末脏行，绝不篡改历史 JSONL。
+- **产业链子页瘦身与分类视图滚动窗口（`chain_pages.py`、`path_tracker.py`、`views.py`）**：
+  - `build_chain_pages()` 引入节点配额均衡裁剪 `_slim_chain_for_subpage(max_non_routine=260, max_routine=40)`，并在 `tracker.html` 与 `chains/*.html` 序列化时剔除前端未消费的原始 `l2` 数组与冗余重复 `title`，将单张产业链子页体积由 3.4 MB 压降至 <350 KB；
+  - `build_archive_views()` 的 `by_sector` / `by_type` 扫描默认限定滚动窗口（`max_category_days=45`），保持长期运行 O(window) 常数级构建耗时。
+- **实时告警门禁收紧、防刷屏聚合与简报幂等（`notifier.py`、`storage.py`、`cli.py`）**：
+  - `evaluate_alert_gate()` 对非自选实时推送强制拦截 `rumor_or_commentary` 与 `event_type == "other"`；`NotificationDispatcher.dispatch_events()` 支持优先级排序与单轮上限防刷屏聚合（`NOTIFY_MAX_SINGLE_PER_RUN`，默认 5 条单卡，溢出自动合并为 1 条汇总卡片）；
+  - `NotificationStateStore` 新增 14 天自动 TTL 裁剪与早晚简报槽位幂等（`is_digest_sent` / `mark_digest_sent`），防止 GitHub `schedule` 与 Cloudflare Worker `repository_dispatch` 偶发重叠双发简报。
+- **L1 申万行业强制归一化、公告代码保真、微批处理与信源容错（`extractor.py`、`dedupe.py`、`sources/rss.py`、`sources/base.py`）**：
+  - `L1Extractor._postprocess_llm_payload()` 强制将 LLM 返回的行业经 `SectorMap.normalize_sector_name()` 映射为标准申万 2021 一级行业，并保留 `cninfo:` / 显式股票代码经 `sw_l1_stock_map.json` 查得的官方代码与行业；新增 `extract_batch()` 微批并发抽取（`LLM_BATCH_SIZE=6`，异常自动单条/规则降级），大幅减少重复 System Prompt 消耗；
+  - `dedupe.py` 扩展 `DEFAULT_AGGREGATOR_PREFIXES = ("flash:", "rss:gnews_")`，对 Google News 剥离末尾媒体后缀并执行跨站/站内多源近重复折叠；`rules/l1_fallback_rules.toml` 增补英文博彩/优惠码广告噪声前置拦截；
+  - `parse_rss_or_atom()` 增补纯标准库宽松正则兜底解析器 `_parse_rss_lenient()` 修复不规范 XML 源；`sources/base.py` 针对 HTTP 429/503 增加单次礼貌退避重试与同域名自适应拉长间隔（`news.google.com` 默认 1.8s）。
+- **Workflow 单遍构建、MCP 工具升级与模板模块化（`.github/workflows/collect.yml`、`mcp_server.py`、`event_radar/templates/`）**：
+  - `digest` 子命令新增 `--polish-only` / `--refresh-quotes` / `--state-dir` / `--force-notify`，`collect.yml` 在 `build-views` 之前先完成可选白话润色，彻底消除重复 `build-views` 与二次 commit，并按状态文件 SHA-256 仅在变更时回写 Actions Cache；
+  - MCP `list_events` 修正为按时间倒序返回最新事件、`impact_report` 收窄至 7 日窗口，并新增 `source_scorecard`、`daily_brief`、`live_quotes` 三个只读工具；
+  - 将 `dashboard.py`、`path_tracker.py`、`chain_pages.py` 中内嵌的 4 份大型 HTML/CSS/JS 模板抽离至纯标准库加载的 `event_radar/templates/*.html`。
+
 
 
 

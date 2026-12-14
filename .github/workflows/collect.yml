@@ -67,6 +67,8 @@ jobs:
       LLM_MODEL: ${{ vars.LLM_MODEL || secrets.LLM_MODEL || 'deepseek-flash' }}
       LLM_REASONING_EFFORT: ${{ vars.LLM_REASONING_EFFORT || 'low' }}
       LLM_MAX_ITEMS_PER_RUN: ${{ vars.LLM_MAX_ITEMS_PER_RUN || '300' }}
+      LLM_BATCH_SIZE: ${{ vars.LLM_BATCH_SIZE || '6' }}
+      NOTIFY_MAX_SINGLE_PER_RUN: ${{ vars.NOTIFY_MAX_SINGLE_PER_RUN || '5' }}
       DEEPSEEK_SEARCH_API_KEY: ${{ secrets.DEEPSEEK_SEARCH_API_KEY }}
       WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
       FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
@@ -100,12 +102,24 @@ jobs:
 
       - name: Restore ephemeral notification dedup state (never stored in public data repo)
         if: steps.check_cfg.outputs.ready == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .cache/event-radar-state
-          key: event-radar-state-${{ github.run_id }}
+          key: event-radar-state-v2-latest
           restore-keys: |
+            event-radar-state-v2-
             event-radar-state-
+
+      - name: Snapshot restored state hash
+        if: steps.check_cfg.outputs.ready == 'true'
+        id: state_before
+        run: |
+          if [ -f ".cache/event-radar-state/notified.jsonl" ]; then
+            H=$(sha256sum .cache/event-radar-state/notified.jsonl | awk '{print $1}')
+          else
+            H="empty"
+          fi
+          echo "hash=${H}" >> "$GITHUB_OUTPUT"
 
       - name: Clone target append-only data repository
         if: steps.check_cfg.outputs.ready == 'true'
@@ -153,7 +167,20 @@ jobs:
             --state-dir ./.cache/event-radar-state \
             $DRY_FLAG
 
-      - name: Auto-backfill PIT L2 impulse records from price_history.json (digest / both mode)
+      - name: Polish daily_brief.json before single build-views pass (digest / both mode)
+        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
+        run: |
+          QUOTE_FLAG=""
+          if [ "${{ steps.mode.outputs.run_mode }}" = "digest" ]; then
+            QUOTE_FLAG="--refresh-quotes"
+          fi
+          python3 -m event_radar digest \
+            --data-dir ./_data_repo \
+            --window "${{ steps.mode.outputs.digest_window }}" \
+            --polish-only \
+            $QUOTE_FLAG || true
+
+      - name: Auto-backfill PIT L2 impulse records from closed price_history.json bars (digest / both mode)
         if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
         run: |
           if [ -f "./_data_repo/views/price_history.json" ]; then
@@ -165,15 +192,10 @@ jobs:
             echo "views/price_history.json not present yet; skipping auto L2 backfill."
           fi
 
-      - name: Build zero-LLM Markdown views, sentiment dashboard, dual clouds & chain pages
+      - name: Build zero-LLM Markdown views, sentiment dashboard, dual clouds & chain pages (single pass)
         if: steps.check_cfg.outputs.ready == 'true'
         run: |
-          # collect already refreshed quotes & price_history; only refresh here on standalone digest runs
-          QUOTE_FLAG=""
-          if [ "${{ steps.mode.outputs.run_mode }}" = "digest" ]; then
-            QUOTE_FLAG="--refresh-quotes"
-          fi
-          python3 -m event_radar build-views --data-dir ./_data_repo $QUOTE_FLAG
+          python3 -m event_radar build-views --data-dir ./_data_repo
 
       - name: Commit and push append-only JSONL + derived views/dashboard to data repository (only if changed)
         if: steps.check_cfg.outputs.ready == 'true'
@@ -192,6 +214,13 @@ jobs:
           git -C _data_repo pull --rebase origin main
           git -C _data_repo push origin main
 
+      - name: Restore optional Pillow pip cache (digest mode only)
+        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: event-radar-pillow-py312-v1
+
       - name: Install optional HD chart renderer (digest mode only; core remains zero-dep)
         if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
         run: |
@@ -199,7 +228,7 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
           python3 -m pip install --quiet pillow
 
-      - name: Run morning/evening digest (optional 1-call brief polish + Telegram HD card & HTML)
+      - name: Push morning/evening digest (idempotent per date+window, Telegram HD card & HTML)
         if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
         run: |
           DRY_FLAG=""
@@ -208,22 +237,32 @@ jobs:
           fi
           python3 -m event_radar digest \
             --data-dir ./_data_repo \
+            --state-dir ./.cache/event-radar-state \
             --window "${{ steps.mode.outputs.digest_window }}" \
+            --no-polish \
             --notify \
             $DRY_FLAG
 
-      - name: Sync polished daily_brief.json to GitHub Pages dashboard (only if updated)
-        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
+      - name: Check if notification state changed
+        if: steps.check_cfg.outputs.ready == 'true'
+        id: state_after
         run: |
-          if [ -z "$(git -C _data_repo status --porcelain views/daily_brief.json)" ]; then
-            echo "No daily_brief.json update; skipping post-digest view sync."
-            exit 0
+          if [ -f ".cache/event-radar-state/notified.jsonl" ]; then
+            H=$(sha256sum .cache/event-radar-state/notified.jsonl | awk '{print $1}')
+          else
+            H="empty"
           fi
-          python3 -m event_radar build-views --data-dir ./_data_repo
-          if [ -n "$(git -C _data_repo status --porcelain views/ docs/)" ]; then
-            git -C _data_repo add views/ docs/
-            TS_UTC8=$(TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S +0800")
-            git -C _data_repo commit -m "chore(views): publish polished daily brief (${TS_UTC8})"
-            git -C _data_repo pull --rebase origin main
-            git -C _data_repo push origin main
+          echo "hash=${H}" >> "$GITHUB_OUTPUT"
+          if [ "$H" != "${{ steps.state_before.outputs.hash }}" ] && [ "$H" != "empty" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Save updated ephemeral notification dedup state (only when modified)
+        if: steps.check_cfg.outputs.ready == 'true' && steps.state_after.outputs.changed == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/event-radar-state
+          key: event-radar-state-v2-${{ steps.state_after.outputs.hash }}

@@ -100,8 +100,21 @@ def build_source_scorecard(
         if fact.is_unexpected:
             sc.unexpected += 1
 
-    l2_by_event: dict[str, list[Any]] = defaultdict(list)
+    # Keep highest completed horizon per (event_id, target_symbol) and ignore legacy synthetic weekend t1_date rows
+    best_l2: dict[tuple[str, str], Any] = {}
     for rec in store.iter_l2(date_from=start, date_to=end):
+        try:
+            if date.fromisoformat(str(rec.t1_date)[:10]).weekday() >= 5:
+                continue
+        except ValueError:
+            continue
+        key = (rec.event_id, rec.target_symbol)
+        prev = best_l2.get(key)
+        if prev is None or int(rec.horizon_days) > int(prev.horizon_days):
+            best_l2[key] = rec
+
+    l2_by_event: dict[str, list[Any]] = defaultdict(list)
+    for rec in best_l2.values():
         l2_by_event[rec.event_id].append(rec)
     for event_id, recs in l2_by_event.items():
         src = source_of.get(event_id)

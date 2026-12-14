@@ -119,8 +119,16 @@ def run_score_replay(
         l1_by_id[fact.event_id] = fact
 
     # Load L2 records, keeping highest completed horizon_days per (event_id, target_symbol)
+    # and excluding legacy synthetic weekend t1_date rows
+    from datetime import date as _date
+
     best_l2: dict[tuple[str, str], L2ImpulseRecord] = {}
     for rec in store.iter_l2(date_from=date_from, date_to=date_to):
+        try:
+            if _date.fromisoformat(str(rec.t1_date)[:10]).weekday() >= 5:
+                continue
+        except ValueError:
+            continue
         key = (rec.event_id, rec.target_symbol)
         existing = best_l2.get(key)
         if existing is None or rec.horizon_days > existing.horizon_days:

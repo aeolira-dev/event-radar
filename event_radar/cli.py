@@ -104,7 +104,7 @@ def run_collect_pipeline(
     if l0_candidates and os.environ.get("EVENT_RADAR_FLASH_DEDUPE", "1").strip() not in ("0", "false", "no"):
         from datetime import timedelta
 
-        from event_radar.dedupe import filter_flash_near_duplicates
+        from event_radar.dedupe import DEFAULT_AGGREGATOR_PREFIXES, filter_flash_near_duplicates
 
         today = now_utc8()
         recent_from = (today - timedelta(days=1)).strftime("%Y-%m-%d")
@@ -112,7 +112,11 @@ def run_collect_pipeline(
             recent = list(store.iter_l0(date_from=recent_from))
         except (OSError, ValueError):
             recent = []
-        l0_candidates, dropped = filter_flash_near_duplicates(l0_candidates, recent)
+        l0_candidates, dropped = filter_flash_near_duplicates(
+            l0_candidates,
+            recent,
+            prefixes=DEFAULT_AGGREGATOR_PREFIXES,
+        )
         flash_near_dup_skipped = len(dropped)
 
     written_l0, skipped_l0 = store.append_l0(
@@ -124,35 +128,15 @@ def run_collect_pipeline(
     prioritized_l0 = sorted(written_l0, key=lambda e: _source_llm_priority(e.source))
 
     extractor = L1Extractor()
-    l1_facts = []
+    batch_inputs = [
+        (ev, *extra_by_id.get(ev.event_id, ("", {}, "A_share")))
+        for ev in prioritized_l0
+    ]
+    l1_facts = extractor.extract_batch(batch_inputs)
     event_dates: dict[str, str] = {}
     pairs = []
 
-    def _run_one(ev: L0Event) -> tuple[L0Event, Any]:
-        extra_text, metadata, market_hint = extra_by_id.get(ev.event_id, ("", {}, "A_share"))
-        fact = extractor.extract_one(
-            event=ev,
-            extra_text=extra_text,
-            metadata=metadata,
-            origin_market_hint=market_hint,
-        )
-        return ev, fact
-
-    if (
-        extractor.llm_config.is_enabled
-        and extractor.llm_config.concurrency > 1
-        and len(prioritized_l0) > 1
-    ):
-        from concurrent.futures import ThreadPoolExecutor
-
-        workers = min(extractor.llm_config.concurrency, len(prioritized_l0))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            extracted_pairs = list(pool.map(_run_one, prioritized_l0))
-    else:
-        extracted_pairs = [_run_one(ev) for ev in prioritized_l0]
-
-    for ev, fact in extracted_pairs:
-        l1_facts.append(fact)
+    for ev, fact in zip(prioritized_l0, l1_facts, strict=True):
         event_dates[ev.event_id] = ev.date_shard()
         pairs.append((ev, fact))
 
@@ -172,6 +156,7 @@ def run_collect_pipeline(
             from event_radar.quotes import (
                 fetch_macro_quotes,
                 fetch_price_history,
+                should_refresh_price_history,
                 write_macro_quotes_snapshot,
                 write_price_history_snapshot,
             )
@@ -180,7 +165,9 @@ def run_collect_pipeline(
             if quotes:
                 write_macro_quotes_snapshot(store=store, quotes=quotes, merge_existing=True)
                 macro_quotes_updated = len(quotes)
-            hist = fetch_price_history()
+            hist: dict[str, list[dict[str, Any]]] = {}
+            if should_refresh_price_history(store):
+                hist = fetch_price_history()
             if hist or quotes:
                 write_price_history_snapshot(
                     store=store,
@@ -268,14 +255,42 @@ def _cmd_extract(args: argparse.Namespace) -> int:
 
 def _cmd_digest(args: argparse.Namespace) -> int:
     store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    target_date = args.date or now_utc8().strftime("%Y-%m-%d")
+
+    if bool(getattr(args, "refresh_quotes", False)):
+        _maybe_refresh_quotes(store=store, force_history=True)
+
     if not bool(getattr(args, "no_polish", False)):
         from event_radar.digest import maybe_polish_daily_brief
 
-        maybe_polish_daily_brief(
+        polished = maybe_polish_daily_brief(
             store=store,
             date_str=args.date,
             window=args.window,
         )
+        if bool(getattr(args, "polish_only", False)):
+            print(
+                json.dumps(
+                    {
+                        "date": target_date,
+                        "window": args.window,
+                        "polished": bool(polished),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return 0
+    elif bool(getattr(args, "polish_only", False)):
+        print(
+            json.dumps(
+                {"date": target_date, "window": args.window, "polished": False},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
     markdown, stats = render_daily_digest(
         store=store,
         date_str=args.date,
@@ -287,6 +302,34 @@ def _cmd_digest(args: argparse.Namespace) -> int:
         out_path.write_text(markdown, encoding="utf-8")
 
     if args.notify:
+        state_dir_raw = getattr(args, "state_dir", None)
+        state_store = NotificationStateStore(Path(state_dir_raw)) if state_dir_raw else None
+        force_notify = bool(getattr(args, "force_notify", False))
+        if (
+            state_store is not None
+            and not bool(args.dry_run)
+            and not force_notify
+            and state_store.is_digest_sent(target_date, args.window)
+        ):
+            print(
+                json.dumps(
+                    {
+                        "stats": stats,
+                        "notify": {
+                            "sent": False,
+                            "skipped_duplicate_digest": True,
+                            "date": target_date,
+                            "window": args.window,
+                        },
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                file=sys.stderr,
+            )
+            print(markdown, end="")
+            return 0
+
         from event_radar.digest import render_telegram_sentiment_photo
 
         photo_png, photo_caption, photo_markup = render_telegram_sentiment_photo(
@@ -306,7 +349,7 @@ def _cmd_digest(args: argparse.Namespace) -> int:
             text_markup = {"inline_keyboard": tg_markup["inline_keyboard"][1:]}
 
         dispatcher = NotificationDispatcher()
-        title = f"Event Radar 简报 ({args.date or now_utc8().strftime('%Y-%m-%d')} · {args.window})"
+        title = f"Event Radar 简报 ({target_date} · {args.window})"
         notify_res = dispatcher.send_text(
             title=title,
             text=markdown,
@@ -317,6 +360,8 @@ def _cmd_digest(args: argparse.Namespace) -> int:
             telegram_photo_caption=photo_caption if photo_png else None,
             telegram_photo_reply_markup=photo_markup if photo_png else None,
         )
+        if state_store is not None and notify_res.get("sent"):
+            state_store.mark_digest_sent(target_date, args.window)
         print(
             json.dumps({"stats": tg_stats, "notify": notify_res}, ensure_ascii=False, indent=2),
             file=sys.stderr,
@@ -380,12 +425,18 @@ def _cmd_score_replay(args: argparse.Namespace) -> int:
     return 0
 
 
-def _maybe_refresh_quotes(store: JsonlArchiveStore, sector_map: SectorMap | None = None) -> int:
+def _maybe_refresh_quotes(
+    store: JsonlArchiveStore,
+    sector_map: SectorMap | None = None,
+    *,
+    force_history: bool = False,
+) -> int:
     quotes: dict[str, Any] = {}
     try:
         from event_radar.quotes import (
             fetch_macro_quotes,
             fetch_price_history,
+            should_refresh_price_history,
             write_macro_quotes_snapshot,
             write_price_history_snapshot,
         )
@@ -393,7 +444,9 @@ def _maybe_refresh_quotes(store: JsonlArchiveStore, sector_map: SectorMap | None
         quotes = fetch_macro_quotes(sector_map=sector_map)
         if quotes:
             write_macro_quotes_snapshot(store=store, quotes=quotes, merge_existing=True)
-        hist = fetch_price_history()
+        hist: dict[str, list[dict[str, Any]]] = {}
+        if force_history or should_refresh_price_history(store):
+            hist = fetch_price_history()
         if hist or quotes:
             write_price_history_snapshot(
                 store=store,
@@ -636,6 +689,7 @@ def build_parser() -> argparse.ArgumentParser:
     # digest
     p_digest = sub.add_parser("digest", help="Render human-readable Markdown digest from daily JSONL.")
     p_digest.add_argument("--data-dir", default=default_data_dir)
+    p_digest.add_argument("--state-dir", default=None, help="Optional ephemeral state dir for digest slot idempotency")
     p_digest.add_argument("--date", default=None, help="Target date YYYY-MM-DD (UTC+8, default today)")
     p_digest.add_argument(
         "--window",
@@ -645,6 +699,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_digest.add_argument("--out", default=None, help="Optional output Markdown file path")
     p_digest.add_argument("--notify", action="store_true", help="Also push digest to configured channels")
     p_digest.add_argument("--dry-run", action="store_true", help="Dry-run mode when --notify is set")
+    p_digest.add_argument(
+        "--force-notify",
+        action="store_true",
+        help="Bypass digest slot idempotency check when --state-dir is set",
+    )
+    p_digest.add_argument(
+        "--refresh-quotes",
+        action="store_true",
+        help="Refresh public quotes & price_history snapshot before polishing/rendering digest",
+    )
+    p_digest.add_argument(
+        "--polish-only",
+        action="store_true",
+        help="Only run the optional 1-call LLM brief polish (writes views/daily_brief.json) and exit",
+    )
     p_digest.add_argument(
         "--no-polish",
         action="store_true",

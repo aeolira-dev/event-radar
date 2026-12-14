@@ -325,9 +325,10 @@ class JsonlArchiveStore:
 class NotificationStateStore:
     """Private/ephemeral idempotent notification dedup store (strictly outside public data repo)."""
 
-    def __init__(self, state_dir: Path) -> None:
+    def __init__(self, state_dir: Path, retention_days: int = 14) -> None:
         self.state_dir = Path(state_dir).resolve()
         self.file_path = self.state_dir / "notified.jsonl"
+        self.retention_days = max(1, int(retention_days))
         self._event_ids: set[str] = set()
         self._title_fps: set[str] = set()
         self._load()
@@ -335,6 +336,11 @@ class NotificationStateStore:
     def _load(self) -> None:
         if not self.file_path.is_file():
             return
+        from event_radar.models import now_utc8, parse_iso_datetime
+
+        cutoff = now_utc8() - timedelta(days=self.retention_days)
+        kept_lines: list[str] = []
+        pruned = 0
         with self.file_path.open("r", encoding="utf-8") as fh:
             for line in fh:
                 stripped = line.strip()
@@ -344,10 +350,21 @@ class NotificationStateStore:
                     row = json.loads(stripped)
                 except json.JSONDecodeError:
                     continue
+                notified_at = str(row.get("notified_at") or "").strip()
+                if notified_at:
+                    try:
+                        if parse_iso_datetime(notified_at) < cutoff:
+                            pruned += 1
+                            continue
+                    except ValueError:
+                        pass
+                kept_lines.append(stripped + "\n")
                 if row.get("event_id"):
                     self._event_ids.add(str(row["event_id"]))
                 if row.get("title_fingerprint"):
                     self._title_fps.add(str(row["title_fingerprint"]))
+        if pruned > 0:
+            self.file_path.write_text("".join(kept_lines), encoding="utf-8")
 
     def is_notified(self, event_id: str, title_fingerprint: str) -> bool:
         return event_id in self._event_ids or title_fingerprint in self._title_fps
@@ -366,6 +383,19 @@ class NotificationStateStore:
             fh.write(json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n")
         self._event_ids.add(event_id)
         self._title_fps.add(title_fingerprint)
+
+    @staticmethod
+    def _digest_keys(date_str: str, window: str) -> tuple[str, str]:
+        slot = f"digest:{date_str.strip()}:{window.strip().lower()}"
+        return slot, f"fp:{slot}"
+
+    def is_digest_sent(self, date_str: str, window: str) -> bool:
+        eid, fp = self._digest_keys(date_str, window)
+        return self.is_notified(eid, fp)
+
+    def mark_digest_sent(self, date_str: str, window: str) -> None:
+        eid, fp = self._digest_keys(date_str, window)
+        self.mark_notified(eid, fp, mode="digest")
 
 
 class ReadOnlyCachedStore:

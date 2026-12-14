@@ -286,6 +286,46 @@ def parse_sina_quote_ohlc(raw_val: str, kind: str) -> dict[str, float]:
     return out
 
 
+_QUOTE_DATE_TOKEN_RE = re.compile(r"^(\d{4})[-/](\d{2})[-/](\d{2})(?:\b|\s|$)")
+
+
+def _extract_iso_date_token(raw: str) -> str:
+    m = _QUOTE_DATE_TOKEN_RE.match(str(raw or "").strip())
+    if not m:
+        return ""
+    return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+
+
+def parse_sina_quote_trade_date(raw_val: str, kind: str) -> str:
+    """Extract the real exchange trading date (YYYY-MM-DD) embedded in a Sina `hq_str_*` payload."""
+    parts = [p.strip() for p in raw_val.split(",")]
+    preferred_indices: dict[str, tuple[int, ...]] = {
+        "ashare": (30,),
+        "hk": (17,),
+        "gb": (3,),
+        "hf": (12,),
+        "nf": (17,),
+        "fx": (17, 16),
+    }
+    for idx in preferred_indices.get(kind, ()):
+        if idx < len(parts):
+            d_str = _extract_iso_date_token(parts[idx])
+            if d_str:
+                return d_str
+    for token in parts:
+        d_str = _extract_iso_date_token(token)
+        if d_str:
+            return d_str
+    return ""
+
+
+def _is_weekend_date(d_str: str) -> bool:
+    try:
+        return datetime.strptime(d_str[:10], "%Y-%m-%d").weekday() >= 5
+    except ValueError:
+        return False
+
+
 def _fetch_sina_batch(
     codes: list[str],
     timeout_sec: float = 8.0,
@@ -491,6 +531,7 @@ def _format_quote_entry(
     captured: str,
     source: str,
     ohlc: dict[str, float] | None = None,
+    trade_date: str = "",
 ) -> dict[str, Any]:
     decimals = 4 if price < 10 else (2 if price < 10000 else 1)
     entry: dict[str, Any] = {
@@ -502,6 +543,8 @@ def _format_quote_entry(
         "as_of": captured,
         "source": source,
     }
+    if trade_date and _ISO_DATE_RE.match(trade_date):
+        entry["trade_date"] = trade_date
     if ohlc:
         for k in ("open", "high", "low"):
             v = ohlc.get(k)
@@ -542,6 +585,7 @@ def fetch_macro_quotes(
             captured=captured,
             source="public_quote",
             ohlc=parse_sina_quote_ohlc(raw_val, kind),
+            trade_date=parse_sina_quote_trade_date(raw_val, kind),
         )
 
     # 2. Primary Yahoo Finance rates/volatility (^TNX 10Y US Treasury yield, ^VIX)
@@ -663,14 +707,17 @@ def _round_price(val: float) -> float:
 def _normalize_ohlc_bars(
     raw_bars: list[dict[str, Any]],
     max_days: int = 180,
+    drop_weekends: bool = True,
 ) -> list[dict[str, Any]]:
-    """Validate, deduplicate by date, enforce OHLC invariants, and sort ascending."""
+    """Validate, deduplicate by date, prune synthetic weekend bars, enforce OHLC invariants, and sort ascending."""
     by_date: dict[str, dict[str, Any]] = {}
     for row in raw_bars:
         if not isinstance(row, dict):
             continue
         d_raw = str(row.get("d") or "").strip()[:10]
         if not _ISO_DATE_RE.match(d_raw):
+            continue
+        if drop_weekends and _is_weekend_date(d_raw):
             continue
         c = _to_float(row.get("c"))
         if c is None or c <= 0:
@@ -1023,46 +1070,113 @@ def merge_live_quotes_into_history(
     live_quotes: dict[str, dict[str, Any]],
     max_days: int = 180,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Ensure each item's latest daily OHLC bar reflects its newest live quote snapshot."""
+    """Ensure each item's latest daily OHLC bar reflects its newest live quote snapshot without synthesizing weekend/holiday bars."""
     merged: dict[str, list[dict[str, Any]]] = {
-        k: list(v) for k, v in history_map.items() if isinstance(v, list)
+        k: _normalize_ohlc_bars(v, max_days=max_days, drop_weekends=True)
+        for k, v in history_map.items()
+        if isinstance(v, list)
     }
     for k, q in live_quotes.items():
         if not isinstance(q, dict):
             continue
         price = _to_float(q.get("price"))
+        trade_date = str(q.get("trade_date") or "").strip()[:10]
         as_of = str(q.get("as_of") or "").strip()[:10]
-        if price is None or price <= 0 or not _ISO_DATE_RE.match(as_of):
+        bar_date = trade_date if _ISO_DATE_RE.match(trade_date) else as_of
+        if price is None or price <= 0 or not _ISO_DATE_RE.match(bar_date) or _is_weekend_date(bar_date):
             continue
         bars = merged.get(k, [])
         q_open = _to_float(q.get("open"))
         q_high = _to_float(q.get("high"))
         q_low = _to_float(q.get("low"))
-        if bars and bars[-1]["d"] == as_of:
+        if bars and bars[-1]["d"] == bar_date:
             last = dict(bars[-1])
             if q_open is not None and q_open > 0:
                 last["o"] = _round_price(q_open)
-            high_val = max(float(last["h"]), price, float(last["o"]), q_high or price)
-            low_val = min(float(last["l"]), price, float(last["o"]), q_low or price)
+            if (
+                q_open is not None
+                and q_open > 0
+                and q_high is not None
+                and q_high > 0
+                and q_low is not None
+                and q_low > 0
+            ):
+                # Authoritative intraday OHLC from exchange quote: replace rather than min/max with potentially stale pre-open values
+                high_val = max(q_open, q_high, price)
+                low_val = min(q_open, q_low, price)
+            else:
+                high_val = max(float(last["h"]), price, float(last["o"]), q_high or price)
+                low_val = min(float(last["l"]), price, float(last["o"]), q_low or price)
             last["c"] = _round_price(price)
             last["h"] = _round_price(high_val)
             last["l"] = _round_price(low_val)
             bars[-1] = last
             merged[k] = bars[-max_days:]
-        elif not bars or as_of > bars[-1]["d"]:
-            prev_c = float(bars[-1]["c"]) if bars else price
+        elif not bars or bar_date > bars[-1]["d"]:
+            prev_bar = bars[-1] if bars else None
+            prev_c = float(prev_bar["c"]) if prev_bar else price
             bar_open = q_open if (q_open is not None and q_open > 0) else prev_c
             high_val = max(bar_open, price, q_high or price)
             low_val = min(bar_open, price, q_low or price)
             new_bar = {
-                "d": as_of,
+                "d": bar_date,
                 "o": _round_price(bar_open),
                 "h": _round_price(high_val),
                 "l": _round_price(low_val),
                 "c": _round_price(price),
             }
+            # Guard against holiday / pre-open stale quote cloning the exact previous session OHLC onto a new calendar date
+            if prev_bar is not None and (
+                new_bar["o"] == prev_bar["o"]
+                and new_bar["h"] == prev_bar["h"]
+                and new_bar["l"] == prev_bar["l"]
+                and new_bar["c"] == prev_bar["c"]
+            ):
+                continue
             merged[k] = [*bars, new_bar][-max_days:]
     return merged
+
+
+def should_refresh_price_history(
+    store: JsonlArchiveStore,
+    *,
+    min_interval_hours: float = 6.0,
+    now_dt: datetime | None = None,
+) -> bool:
+    """Return True only when full 180d K-line sync is needed (missing/incomplete snapshot, stale, or post-close sync window)."""
+    from event_radar.models import now_utc8, parse_iso_utc8
+
+    path = store.data_dir / "views" / "price_history.json"
+    if not path.is_file():
+        return True
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return True
+    series = payload.get("series") if isinstance(payload, dict) else None
+    if not isinstance(series, dict):
+        return True
+
+    expected = _default_history_quote_keys()
+    if len(series) < max(1, int(len(expected) * 0.8)):
+        return True
+
+    synced_raw = str(payload.get("history_synced_at") or "").strip()
+    if not synced_raw:
+        return True
+    try:
+        synced_dt = parse_iso_utc8(synced_raw)
+    except Exception:
+        return True
+
+    cur = now_dt or now_utc8()
+    age_sec = (cur - synced_dt).total_seconds()
+    if age_sec >= max(0.5, min_interval_hours) * 3600.0:
+        return True
+    # Trigger one fresh EOD K-line sync right after A-share close (15:00-16:59), evening digest (20:00-21:59), or US close (07:00)
+    if cur.weekday() < 5 and cur.hour in (7, 15, 16, 20, 21) and age_sec >= 5400.0:
+        return True
+    return False
 
 
 def write_price_history_snapshot(
@@ -1073,30 +1187,43 @@ def write_price_history_snapshot(
     max_days: int = 180,
 ) -> Path:
     """Persist derived daily OHLC history snapshot to `<data-dir>/views/price_history.json`."""
+    out_path = store.data_dir / "views" / "price_history.json"
+    prev_synced_at = ""
+    if merge_existing and out_path.is_file():
+        try:
+            prev_payload = json.loads(out_path.read_text(encoding="utf-8"))
+            if isinstance(prev_payload, dict):
+                prev_synced_at = str(prev_payload.get("history_synced_at") or "").strip()
+        except Exception:
+            prev_synced_at = ""
+
     combined: dict[str, list[dict[str, Any]]] = {}
     if merge_existing:
         for k, bars in load_price_history_snapshot(store).items():
-            combined[k] = list(bars)
+            cleaned = _normalize_ohlc_bars(bars, max_days=max_days, drop_weekends=True)
+            if cleaned:
+                combined[k] = cleaned
     for k, bars in history_map.items():
         if not isinstance(bars, list) or not bars:
             continue
         prev = combined.get(k, [])
-        combined[k] = _normalize_ohlc_bars([*prev, *bars], max_days=max_days)
+        combined[k] = _normalize_ohlc_bars([*prev, *bars], max_days=max_days, drop_weekends=True)
 
     if live_quotes:
-        # Synchronize live quote tips for Price Wall, 31 SW Sector ETFs, and supply-chain stocks
+        # Synchronize live quote tips for macro hubs, 31 SW Sector ETFs, and supply-chain stocks
         tracked_keys = set(combined.keys()) | set(_default_history_quote_keys())
         filtered_live = {k: v for k, v in live_quotes.items() if k in tracked_keys}
         combined = merge_live_quotes_into_history(combined, filtered_live, max_days=max_days)
 
-    payload = {
-        "updated_at": now_utc8_iso(),
+    now_iso = now_utc8_iso()
+    payload: dict[str, Any] = {
+        "updated_at": now_iso,
+        "history_synced_at": now_iso if history_map else (prev_synced_at or now_iso),
         "count": len(combined),
         "series": combined,
     }
     text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
     store.guard.assert_clean(text, context="price_history_json")
-    out_path = store.data_dir / "views" / "price_history.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(text, encoding="utf-8")
     return out_path

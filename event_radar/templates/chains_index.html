@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Event Radar · 行业产业链专题库</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>🧬</text></svg>" />
+  <style>
+    :root {
+      --bg: #faf8f3;
+      --paper: #f3efe6;
+      --card: #ffffff;
+      --border: #e6dfd3;
+      --border-strong: #d4cab9;
+      --text: #1a1d21;
+      --text-2: #474d56;
+      --muted: #7c7a74;
+      --accent: #b85d3b;
+      --accent-2: #2563eb;
+      --accent-soft: rgba(184, 93, 59, 0.11);
+      --blue-soft: rgba(37, 99, 235, 0.10);
+      --bull: #2a9d56;
+      --bull-soft: rgba(42, 157, 86, 0.13);
+      --bear: #d6453d;
+      --bear-soft: rgba(214, 69, 61, 0.13);
+      --warn: #c98a1c;
+      --warn-soft: rgba(201, 138, 28, 0.14);
+      --shadow-sm: 0 2px 8px rgba(32, 26, 18, 0.05);
+      --shadow-md: 0 12px 32px rgba(32, 26, 18, 0.09);
+      --serif: "Songti SC", "Noto Serif SC", Georgia, "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    :root[data-theme="dark"] {
+      --bg: #0e1218;
+      --paper: #141a23;
+      --card: #18202c;
+      --border: #263143;
+      --border-strong: #374761;
+      --text: #f3f5f8;
+      --text-2: #c5cedb;
+      --muted: #8b96a8;
+      --accent: #e07a52;
+      --accent-2: #60a5fa;
+      --accent-soft: rgba(224, 122, 82, 0.16);
+      --blue-soft: rgba(96, 165, 250, 0.16);
+      --bull: #4ade80;
+      --bull-soft: rgba(74, 222, 128, 0.15);
+      --bear: #f87171;
+      --bear-soft: rgba(248, 113, 113, 0.15);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.16);
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+      --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.48);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--sans); font-size: 14px; line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page { max-width: 1320px; margin: 0 auto; padding: 16px 18px 68px; display: flex; flex-direction: column; gap: 20px; }
+    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+      background: var(--text); color: var(--bg); font-size: 14px;
+    }
+    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .nav-btn, a.nav-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
+      text-decoration: none; cursor: pointer; transition: all 0.14s ease; box-shadow: var(--shadow-sm);
+    }
+    .nav-btn:hover, a.nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.primary, span.nav-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+
+    .hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 4px; }
+    .hero h1 { margin: 0; font-family: var(--serif); font-size: clamp(24px, 3.2vw, 35px); font-weight: 800; letter-spacing: -0.02em; }
+    .hero h1 .accent { color: var(--accent); }
+    .hero p { margin: 0; max-width: 760px; color: var(--text-2); font-size: 13.5px; }
+
+    .filter-bar {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 12px 16px; box-shadow: var(--shadow-sm);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .cat-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+    .cat-pill {
+      padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--paper); color: var(--text-2); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .cat-pill:hover { border-color: var(--accent); color: var(--text); }
+    .cat-pill.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .search-in {
+      width: 260px; max-width: 100%; padding: 7px 14px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--paper); color: var(--text); font-size: 13px; outline: none;
+    }
+    .search-in:focus { border-color: var(--accent); background: var(--card); }
+
+    .cat-section { display: flex; flex-direction: column; gap: 12px; }
+    .cat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+    .cat-head h2 { margin: 0; font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .cards-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    @media (max-width: 900px) { .cards-grid { grid-template-columns: 1fr; } }
+
+    .chain-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 18px 20px; box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; gap: 12px;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .chain-card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow-md); }
+    .cc-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .cc-title { margin: 0; font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 7px; }
+    .cc-tagline { font-size: 13px; font-weight: 600; color: var(--accent); margin-top: 3px; }
+    .cc-summary { font-size: 13px; color: var(--text-2); line-height: 1.6; }
+    .cc-flow {
+      padding: 8px 11px; border-radius: 10px; background: var(--paper); border: 1px solid var(--border);
+      font-size: 12px; color: var(--text-2); line-height: 1.5;
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 600; background: var(--paper); color: var(--text-2); border: 1px solid var(--border);
+    }
+    .badge.warm { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .badge.bull { background: var(--bull-soft); color: var(--bull); border-color: transparent; }
+    .badge.bear { background: var(--bear-soft); color: var(--bear); border-color: transparent; }
+
+    .quotes-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .q-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9px;
+      background: var(--paper); border: 1px solid var(--border); font-size: 11.5px;
+    }
+    .q-up { color: var(--bull); font-weight: 700; }
+    .q-dn { color: var(--bear); font-weight: 700; }
+
+    .ev-mini {
+      padding: 7px 10px; border-radius: 10px; background: var(--paper); border-left: 3px solid var(--border-strong);
+      font-size: 12.5px; color: var(--text-2); display: flex; flex-direction: column; gap: 2px;
+    }
+    .ev-mini a { color: var(--text); text-decoration: none; font-weight: 600; }
+    .ev-mini a:hover { color: var(--accent); text-decoration: underline; }
+    .cc-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); margin-top: auto; }
+    .cta-btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px;
+      background: var(--text); color: var(--bg); text-decoration: none; font-size: 12.5px; font-weight: 700;
+      transition: opacity 0.14s ease;
+    }
+    .cta-btn:hover { opacity: 0.88; }
+    .footer { text-align: center; font-size: 12px; color: var(--muted); padding-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">🧬</span>
+        <span>Event Radar · 产业链手册</span>
+      </div>
+      <div class="grp">
+        <a class="nav-btn" href="./index.html">🧭 双市场总览</a>
+        <a class="nav-btn" href="./tracker.html">🌍 世界宏观星图</a>
+        <span class="nav-btn primary">🧬 深度产业链库</span>
+        <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <h1>按行业大类，<span class="accent">拆解每一条核心产业链。</span></h1>
+      <p>每条特定产业链拥有独立深度介绍专页：完整呈现上中下游价值链、核心瓶颈与跟踪驱动、海内外与 A 股映射百科、实时基准行情，以及基于严格 PIT 不可变归档的交互式传导星图。</p>
+      <div id="hero-meta" class="muted mono" style="font-size:12px;"></div>
+    </section>
+
+    <section class="filter-bar">
+      <div id="cat-pills" class="cat-pills"></div>
+      <input id="q-search" class="search-in" type="search" placeholder="🔍 搜索产业链（如 英伟达 / 黄金 / 塑胶 / 固态电池）..." oninput="renderCatalog()" />
+    </section>
+
+    <div id="catalog-root" style="display:flex;flex-direction:column;gap:24px;"></div>
+
+    <div class="footer">Event Radar · 零外部 CDN · 纯规则声明式 `rules/tracker_*.toml` 自动派生 · 行业百科参考不构成个股投资建议</div>
+  </div>
+
+  <script>
+    const CATALOG = __CHAINS_CATALOG_DATA__;
+    let activeCat = "all";
+
+    const esc = s => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    const safeUrl = u => { const s = String(u || "").trim(); return (s.startsWith("http://") || s.startsWith("https://")) ? s : "#"; };
+
+    function fmtQuoteChip(q) {
+      const pct = q.change_pct;
+      const pctHtml = pct != null
+        ? `<span class="mono ${pct >= 0 ? "q-up" : "q-dn"}">${pct >= 0 ? "+" : ""}${pct}%</span>`
+        : "";
+      return `<span class="q-chip"><span>${esc(q.label)}</span><strong class="mono">${esc(q.price)}</strong>${pctHtml}</span>`;
+    }
+
+    function renderPills() {
+      const cats = [];
+      const seen = new Set();
+      for (const c of CATALOG.chains) {
+        if (!seen.has(c.category_id)) {
+          seen.add(c.category_id);
+          cats.push({ id: c.category_id, name: c.category, icon: c.category_icon });
+        }
+      }
+      const el = document.getElementById("cat-pills");
+      el.innerHTML = [
+        `<button type="button" class="cat-pill ${activeCat === "all" ? "active" : ""}" onclick="setCat('all')">全部专题 (${CATALOG.chains.length})</button>`,
+        ...cats.map(cat => {
+          const cnt = CATALOG.chains.filter(x => x.category_id === cat.id).length;
+          return `<button type="button" class="cat-pill ${activeCat === cat.id ? "active" : ""}" onclick="setCat('${esc(cat.id)}')">${esc(cat.icon)} ${esc(cat.name)} (${cnt})</button>`;
+        })
+      ].join("");
+    }
+
+    function setCat(cid) {
+      activeCat = cid;
+      renderPills();
+      renderCatalog();
+    }
+
+    function renderCatalog() {
+      const q = (document.getElementById("q-search").value || "").trim().toLowerCase();
+      const filtered = CATALOG.chains.filter(c => {
+        if (activeCat !== "all" && c.category_id !== activeCat) return false;
+        if (!q) return true;
+        const hay = `${c.name} ${c.short_name} ${c.category} ${c.featured_anchor} ${c.tagline} ${c.summary} ${c.value_chain_flow} ${(c.parent_sectors || []).join(" ")}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      const root = document.getElementById("catalog-root");
+      if (!filtered.length) {
+        root.innerHTML = `<div style="text-align:center;padding:40px;color:var(--muted);">未找到匹配的特定产业链，请更换关键词。</div>`;
+        return;
+      }
+
+      const groups = [];
+      const byCat = {};
+      for (const c of filtered) {
+        if (!byCat[c.category_id]) {
+          byCat[c.category_id] = { id: c.category_id, name: c.category, icon: c.category_icon, items: [] };
+          groups.push(byCat[c.category_id]);
+        }
+        byCat[c.category_id].items.push(c);
+      }
+
+      root.innerHTML = groups.map(g => `
+        <section class="cat-section">
+          <div class="cat-head">
+            <h2><span>${esc(g.icon)}</span><span>${esc(g.name)}</span></h2>
+            <span class="muted" style="font-size:12.5px;">共 ${g.items.length} 条专属产业链子页面</span>
+          </div>
+          <div class="cards-grid">
+            ${g.items.map(c => `
+              <article class="chain-card">
+                <div class="cc-top">
+                  <div>
+                    <h3 class="cc-title"><span>${esc(c.icon)}</span><span>${esc(c.short_name)}</span></h3>
+                    ${c.tagline ? `<div class="cc-tagline">${esc(c.tagline)}</div>` : ""}
+                  </div>
+                  ${c.featured_anchor ? `<span class="badge warm">${esc(c.featured_anchor)}</span>` : ""}
+                </div>
+                <div class="cc-summary">${esc(c.summary)}</div>
+                ${c.value_chain_flow ? `<div class="cc-flow"><strong>价值链路：</strong>${esc(c.value_chain_flow)}</div>` : ""}
+                <div class="grp" style="gap:6px;">
+                  ${(c.parent_sectors || []).map(s => `<span class="badge">${esc(s)}</span>`).join("")}
+                  <span class="badge bull">活跃环节 ${c.active_nodes_count}/${c.nodes_count}</span>
+                  <span class="badge">核心催化 ${c.macro_events_count} 条</span>
+                </div>
+                ${c.quotes && c.quotes.length ? `<div class="quotes-row">${c.quotes.slice(0, 4).map(fmtQuoteChip).join("")}</div>` : ""}
+                ${c.top_events && c.top_events.length ? `
+                  <div style="display:flex;flex-direction:column;gap:6px;">
+                    ${c.top_events.slice(0, 2).map(ev => `
+                      <div class="ev-mini">
+                        <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
+                        <span class="muted mono" style="font-size:11px;">${esc(ev.captured_at.slice(5, 16).replace("T"," "))} · ${esc(ev.source)}</span>
+                      </div>
+                    `).join("")}
+                  </div>
+                ` : ""}
+                <div class="cc-actions">
+                  <a class="cta-btn" href="${esc(c.page_href)}">📖 进入产业链深度介绍页 →</a>
+                  <a class="nav-btn" href="${esc(c.tracker_href)}" style="padding:5px 11px;font-size:12px;">🧭 宏观星图视图</a>
+                </div>
+              </article>
+            `).join("")}
+          </div>
+        </section>
+      `).join("");
+    }
+
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute("data-theme");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("er_tracker_theme", next); localStorage.setItem("event_radar_theme", next); } catch (_) {}
+    }
+
+    try {
+      const saved = localStorage.getItem("event_radar_theme") || localStorage.getItem("er_tracker_theme");
+      if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
+    } catch (_) {}
+
+    document.getElementById("hero-meta").textContent = `已内置 ${CATALOG.chains.length} 条细分产业链专题页 · 实时行情 ${CATALOG.quotes_count || 0} 项 · 更新于 ${CATALOG.generated_at.slice(0, 16).replace("T"," ")} (UTC+8)`;
+    renderPills();
+    renderCatalog();
+  </script>
+</body>
+</html>

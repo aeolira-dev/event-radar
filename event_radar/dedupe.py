@@ -20,8 +20,11 @@ _TOKEN_CLEAN_RE = re.compile(r"[\s\W_]+", re.UNICODE)
 _ALNUM_RE = re.compile(r"[a-z0-9][a-z0-9.\-]{1,}")
 _NUM_RE = re.compile(r"\d+(?:\.\d+)?")
 _WIRE_PREFIX_RE = re.compile(r"^(?:[\u4e00-\u9fff]{2,6}\d{1,2}月\d{1,2}日电[，,]?)")
+_GNEWS_OUTLET_SUFFIX_RE = re.compile(r"\s+[-–—|]\s+[^-–—|]{2,40}$")
 
 DEFAULT_FLASH_PREFIXES: tuple[str, ...] = ("flash:",)
+DEFAULT_AGGREGATOR_PREFIXES: tuple[str, ...] = ("flash:", "rss:gnews_")
+SAME_SOURCE_AGGREGATOR_PREFIXES: tuple[str, ...] = ("rss:gnews_",)
 
 
 def _shingles(text: str) -> set[str]:
@@ -42,9 +45,20 @@ def _jaccard(a: set[str], b: set[str]) -> float:
     return inter / len(a | b) if inter else 0.0
 
 
+def _clean_headline(ev: L0Event) -> str:
+    title = (ev.title or "").strip()
+    if ev.source.startswith("rss:gnews_"):
+        title = _GNEWS_OUTLET_SUFFIX_RE.sub("", title).strip() or title
+    return title
+
+
 def _text_of(ev: L0Event) -> str:
+    title = _clean_headline(ev)
+    if ev.source.startswith("rss:gnews_"):
+        # Google News RSS snippets often repeat outlet lists/HTML titles; headline is cleaner for cross-outlet matching
+        return title
     body = _WIRE_PREFIX_RE.sub("", (ev.snippet or "").strip())
-    return f"{ev.title} {body[:120]}"
+    return f"{title} {body[:120]}"
 
 
 def _numbers(text: str) -> set[str]:
@@ -73,24 +87,29 @@ def filter_flash_near_duplicates(
     threshold: float = 0.6,
     window_hours: float = 6.0,
     prefixes: tuple[str, ...] = DEFAULT_FLASH_PREFIXES,
+    same_source_prefixes: tuple[str, ...] = SAME_SOURCE_AGGREGATOR_PREFIXES,
 ) -> tuple[list[L0Event], list[tuple[L0Event, str]]]:
     """Return (kept, dropped) where dropped items are ``(event, matched_source)`` pairs.
 
-    A candidate from a flash source is dropped when an already-archived (``recent``) or earlier in-batch flash item
-    from a *different* source within ``window_hours`` has shingle Jaccard >= ``threshold`` AND every number in the
-    candidate title also appears in the earlier item (guards template headlines that differ only by figures).
-    Non-flash candidates pass through untouched.
+    A candidate matching ``prefixes`` is dropped when an already-archived (``recent``) or earlier in-batch item
+    within ``window_hours`` has shingle Jaccard >= ``threshold`` AND every number in the candidate title also
+    appears in the earlier item (guards template headlines that differ only by figures).
+    Same-source items are preserved for wires (e.g. ``flash:cls`` own follow-ups), while multi-outlet aggregators
+    matching ``same_source_prefixes`` (e.g. ``rss:gnews_*``) also collapse near-identical reprints across outlets.
     """
     window = timedelta(hours=window_hours)
 
-    def is_flash(source: str) -> bool:
+    def is_managed(source: str) -> bool:
         return any(source.startswith(p) for p in prefixes)
+
+    def allow_same_source(source: str) -> bool:
+        return any(source.startswith(p) for p in same_source_prefixes)
 
     seen: list[_Seen] = []
     archived_ids: set[str] = set()
     for ev in recent:
         archived_ids.add(ev.event_id)
-        if not is_flash(ev.source):
+        if not is_managed(ev.source):
             continue
         text = _text_of(ev)
         seen.append(_Seen(ev.source, _parse_ts(ev.captured_at), _shingles(text), _numbers(text)))
@@ -101,15 +120,16 @@ def filter_flash_near_duplicates(
     )
     drop_idx: dict[int, str] = {}
     for idx, ev in ordered:
-        if not is_flash(ev.source) or ev.event_id in archived_ids:
+        if not is_managed(ev.source) or ev.event_id in archived_ids:
             continue  # already-archived ids are left to the exact L0 dedupe in append_l0
         text = _text_of(ev)
         sh = _shingles(text)
-        title_nums = _numbers(ev.title)
+        title_nums = _numbers(_clean_headline(ev))
         ts = _parse_ts(ev.captured_at)
+        same_ok = allow_same_source(ev.source)
         matched: str | None = None
         for prev in seen:
-            if prev.source == ev.source:
+            if prev.source == ev.source and not same_ok:
                 continue
             if ts is not None and prev.ts is not None and abs(ts - prev.ts) > window:
                 continue

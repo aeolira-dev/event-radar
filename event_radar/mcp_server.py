@@ -99,6 +99,47 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "source_scorecard",
+        "description": "Zero-LLM per-source value scorecard (volume, noise%, linked%, struct%, and L2 hit-rate).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "days": {"type": "integer", "default": 7, "description": "Rolling UTC+8 calendar days"},
+                "date_to": {"type": "string", "description": "End date YYYY-MM-DD (UTC+8, defaults to today)"},
+                "format": {"type": "string", "enum": ["md", "json"], "default": "md"},
+            },
+        },
+    },
+    {
+        "name": "daily_brief",
+        "description": "Get the 10-second plain-language market briefing (cached LLM polish if present, else live rule synthesis).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "Target date YYYY-MM-DD (UTC+8, defaults to latest)"},
+                "window": {
+                    "type": "string",
+                    "enum": ["rolling", "pre_open", "session_day", "post_close", "full", "morning", "evening"],
+                    "default": "rolling",
+                },
+            },
+        },
+    },
+    {
+        "name": "live_quotes",
+        "description": "Read the derived public macro/ETF/futures/chain quotes snapshot from views/quotes.json.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "keys": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional list of quote keys (e.g. ['CSI300', 'US10Y', 'NVDA', 'ETF_159997.SZ'])",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -153,31 +194,43 @@ class EventRadarMcpServer:
             event_type = args.get("event_type")
             link_level = args.get("a_share_link_level")
             exclude_noise = bool(args.get("exclude_noise", True))
-            limit = int(args.get("limit", 30))
+            limit = max(1, int(args.get("limit", 30)))
 
-            l1_by_id = {
-                f.event_id: f for f in store.iter_l1(date_from=date_from, date_to=date_to)
-            }
+            # Iterate newest dates and newest events first so limit=30 returns the most recent matches
+            candidate_dates = [
+                d
+                for d in reversed(store.list_dates("l0"))
+                if (not date_from or d >= str(date_from)) and (not date_to or d <= str(date_to))
+            ]
             results: list[dict[str, Any]] = []
-            for ev in store.iter_l0(date_from=date_from, date_to=date_to):
-                fact = l1_by_id.get(ev.event_id)
-                if exclude_noise and fact is not None and fact.is_noise:
-                    continue
-                if event_type and (fact is None or fact.event_type != event_type):
-                    continue
-                if link_level and (fact is None or fact.a_share_link_level != link_level):
-                    continue
-                if sector and (
-                    fact is None
-                    or (sector not in fact.sectors and sector not in fact.linked_targets)
-                ):
-                    continue
-                results.append(
-                    {
-                        "l0": ev.to_dict(),
-                        "l1": fact.to_dict() if fact else None,
-                    }
+            for d_str in candidate_dates:
+                l1_day = {f.event_id: f for f in store.iter_l1(date_from=d_str, date_to=d_str)}
+                day_events = sorted(
+                    store.iter_l0(date_from=d_str, date_to=d_str),
+                    key=lambda ev: ev.captured_at,
+                    reverse=True,
                 )
+                for ev in day_events:
+                    fact = l1_day.get(ev.event_id)
+                    if exclude_noise and fact is not None and fact.is_noise:
+                        continue
+                    if event_type and (fact is None or fact.event_type != event_type):
+                        continue
+                    if link_level and (fact is None or fact.a_share_link_level != link_level):
+                        continue
+                    if sector and (
+                        fact is None
+                        or (sector not in fact.sectors and sector not in fact.linked_targets)
+                    ):
+                        continue
+                    results.append(
+                        {
+                            "l0": ev.to_dict(),
+                            "l1": fact.to_dict() if fact else None,
+                        }
+                    )
+                    if len(results) >= limit:
+                        break
                 if len(results) >= limit:
                     break
             return json.dumps({"count": len(results), "events": results}, ensure_ascii=False, indent=2)
@@ -215,19 +268,25 @@ class EventRadarMcpServer:
             return json.dumps(summary, ensure_ascii=False, indent=2)
 
         if name == "impact_report":
+            from datetime import date, timedelta
+
             from event_radar.impact import build_market_impact_report
             from event_radar.models import now_utc8_iso
             from event_radar.sentiment import compute_market_sentiment
 
             store = JsonlArchiveStore(data_dir=self.data_dir)
             dates = store.list_dates("l0")
-            target_date = args.get("date") or (dates[-1] if dates else now_utc8_iso()[:10])
-            l0_events = list(store.iter_l0())
-            l1_facts = {f.event_id: f for f in store.iter_l1()}
+            target_date = str(args.get("date") or (dates[-1] if dates else now_utc8_iso()[:10]))
+            try:
+                win_start = (date.fromisoformat(target_date[:10]) - timedelta(days=7)).isoformat()
+            except ValueError:
+                win_start = None
+            l0_events = list(store.iter_l0(date_from=win_start, date_to=target_date))
+            l1_facts = {f.event_id: f for f in store.iter_l1(date_from=win_start, date_to=target_date)}
             pairs = [(ev, l1_facts.get(ev.event_id)) for ev in l0_events]
             snap = compute_market_sentiment(
                 pairs=pairs,
-                date_str=str(target_date),
+                date_str=target_date,
                 window=str(args.get("window", "rolling")),
             )
             report = build_market_impact_report(
@@ -237,6 +296,74 @@ class EventRadarMcpServer:
                 l1_facts=l1_facts,
             )
             return json.dumps(report, ensure_ascii=False, indent=2)
+
+        if name == "source_scorecard":
+            from event_radar.scorecard import build_source_scorecard, format_scorecard_markdown
+
+            store = JsonlArchiveStore(data_dir=self.data_dir)
+            report = build_source_scorecard(
+                store,
+                days=int(args.get("days", 7)),
+                date_to=args.get("date_to"),
+            )
+            if args.get("format") == "json":
+                return json.dumps(report, ensure_ascii=False, indent=2)
+            return format_scorecard_markdown(report)
+
+        if name == "daily_brief":
+            from datetime import date, timedelta
+
+            from event_radar.briefing import build_plain_briefing, load_cached_daily_brief
+            from event_radar.dual_market import build_dual_market_summary
+            from event_radar.models import now_utc8, now_utc8_iso
+            from event_radar.quotes import load_macro_quotes_snapshot, load_price_history_snapshot
+            from event_radar.sentiment import compute_market_sentiment
+
+            store = JsonlArchiveStore(data_dir=self.data_dir)
+            dates = store.list_dates("l0")
+            target_date = str(args.get("date") or (dates[-1] if dates else now_utc8_iso()[:10]))
+            win = str(args.get("window", "rolling"))
+            try:
+                win_start = (date.fromisoformat(target_date[:10]) - timedelta(days=3)).isoformat()
+            except ValueError:
+                win_start = None
+            l0_events = list(store.iter_l0(date_from=win_start, date_to=target_date))
+            l1_facts = {f.event_id: f for f in store.iter_l1(date_from=win_start, date_to=target_date)}
+            pairs = [(ev, l1_facts.get(ev.event_id)) for ev in l0_events]
+            snap = compute_market_sentiment(pairs=pairs, date_str=target_date, window=win)
+            quotes = load_macro_quotes_snapshot(store)
+            price_history = load_price_history_snapshot(store)
+            dm = build_dual_market_summary(
+                pairs=pairs,
+                cn_snapshot=snap,
+                quotes=quotes,
+                price_history=price_history,
+                etf_lookup={},
+                chain_cfgs=[],
+                as_of_utc8=now_utc8(),
+            )
+            cached = load_cached_daily_brief(store, target_date=target_date)
+            brief = build_plain_briefing(
+                dual_market=dm,
+                snapshot=snap,
+                quotes=quotes,
+                impact_report=None,
+                date_str=target_date,
+                window=win,
+                cached_polish=cached,
+            )
+            return json.dumps(brief, ensure_ascii=False, indent=2)
+
+        if name == "live_quotes":
+            from event_radar.quotes import load_macro_quotes_snapshot
+
+            store = JsonlArchiveStore(data_dir=self.data_dir)
+            quotes = load_macro_quotes_snapshot(store)
+            req_keys = args.get("keys")
+            if isinstance(req_keys, list) and req_keys:
+                wanted = {str(k).strip() for k in req_keys if str(k).strip()}
+                quotes = {k: v for k, v in quotes.items() if k in wanted}
+            return json.dumps({"count": len(quotes), "quotes": quotes}, ensure_ascii=False, indent=2)
 
         raise ValueError(f"Unknown MCP tool: {name!r}")
 

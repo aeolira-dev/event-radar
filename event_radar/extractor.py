@@ -435,6 +435,7 @@ class LlmConfig:
     timeout_sec: int = 35
     max_items_per_run: int = 100
     concurrency: int = 6
+    batch_size: int = 6
 
     @property
     def is_enabled(self) -> bool:
@@ -443,6 +444,7 @@ class LlmConfig:
     @classmethod
     def from_env(cls) -> LlmConfig:
         raw_conc = int(os.environ.get("LLM_CONCURRENCY", "6"))
+        raw_batch = int(os.environ.get("LLM_BATCH_SIZE", "6"))
         return cls(
             base_url=os.environ.get("LLM_BASE_URL", "https://api.deepseek.com/v1").strip(),
             api_key=os.environ.get("LLM_API_KEY", "").strip(),
@@ -451,7 +453,11 @@ class LlmConfig:
             timeout_sec=int(os.environ.get("LLM_TIMEOUT_SEC", "35")),
             max_items_per_run=int(os.environ.get("LLM_MAX_ITEMS_PER_RUN", "100")),
             concurrency=max(1, min(16, raw_conc)),
+            batch_size=max(1, min(12, raw_batch)),
         )
+
+
+_EXPLICIT_TARGET_CODE_RE = re.compile(r"^\d{6}\.(?:SH|SZ|BJ)$", re.IGNORECASE)
 
 
 class L1Extractor:
@@ -510,18 +516,105 @@ class L1Extractor:
             self._llm_calls_used += 1
 
         try:
-            return self._call_openai_compatible(event=event, extra_text=extra_text)
+            return self._call_openai_compatible(
+                event=event,
+                extra_text=extra_text,
+                rule_fact=rule_fact,
+            )
         except Exception as exc:  # noqa: BLE001 — graceful fallback guaranteed
             logger.warning("LLM extraction failed for %s (%s); using rule fallback", event.event_id, exc)
             return rule_fact
 
-    def _build_prompt(self, event: L0Event, extra_text: str) -> tuple[str, str]:
+    def extract_batch(
+        self,
+        items: list[tuple[L0Event, str, dict[str, Any] | None, str | None]],
+    ) -> list[L1Fact]:
+        """Extract L1 facts for multiple events using micro-batched concurrent LLM calls with deterministic fallback."""
+        if not items:
+            return []
+
+        results: list[L1Fact | None] = [None] * len(items)
+        llm_queue: list[tuple[int, L0Event, str, L1Fact]] = []
+
+        for idx, (ev, extra_text, metadata, market_hint) in enumerate(items):
+            if metadata and isinstance(metadata.get(STRUCT_METADATA_KEY), dict):
+                results[idx] = build_structured_l1(
+                    event=ev,
+                    payload=metadata[STRUCT_METADATA_KEY],
+                    sector_map=self.fallback.sector_map,
+                    schema_version=self.fallback.schema_version,
+                )
+                continue
+            rule_fact = self.fallback.extract(
+                event=ev,
+                extra_text=extra_text,
+                metadata=metadata,
+                origin_market_hint=market_hint,
+            )
+            if rule_fact.is_noise or not self.llm_config.is_enabled:
+                results[idx] = rule_fact
+                continue
+            with self._lock:
+                if self._llm_calls_used >= self.llm_config.max_items_per_run:
+                    results[idx] = rule_fact
+                    continue
+                self._llm_calls_used += 1
+            llm_queue.append((idx, ev, extra_text, rule_fact))
+
+        if not llm_queue:
+            return [r for r in results if r is not None]
+
+        bsize = max(1, int(self.llm_config.batch_size))
+        chunks = [llm_queue[i : i + bsize] for i in range(0, len(llm_queue), bsize)]
+
+        def _run_chunk(chunk: list[tuple[int, L0Event, str, L1Fact]]) -> list[tuple[int, L1Fact]]:
+            if len(chunk) == 1:
+                idx, ev, extra_text, rule_fact = chunk[0]
+                try:
+                    return [(idx, self._call_openai_compatible(ev, extra_text, rule_fact=rule_fact))]
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("LLM extraction failed for %s (%s); using rule fallback", ev.event_id, exc)
+                    return [(idx, rule_fact)]
+            try:
+                return self._call_openai_batch(chunk)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("LLM micro-batch (%d items) failed (%s); falling back per-item", len(chunk), exc)
+                out: list[tuple[int, L1Fact]] = []
+                for idx, ev, extra_text, rule_fact in chunk:
+                    try:
+                        out.append((idx, self._call_openai_compatible(ev, extra_text, rule_fact=rule_fact)))
+                    except Exception:  # noqa: BLE001
+                        out.append((idx, rule_fact))
+                return out
+
+        if self.llm_config.concurrency > 1 and len(chunks) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+
+            workers = min(self.llm_config.concurrency, len(chunks))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                for chunk_out in pool.map(_run_chunk, chunks):
+                    for idx, fact in chunk_out:
+                        results[idx] = fact
+        else:
+            for chunk in chunks:
+                for idx, fact in _run_chunk(chunk):
+                    results[idx] = fact
+
+        return [r for r in results if r is not None]
+
+    def _build_system_prompt(self, batch_mode: bool = False) -> str:
         sectors = ", ".join(self.fallback.sector_map.by_name.keys())
-        system_prompt = (
+        output_rule = (
+            '2. Return ONLY a valid JSON object of shape {"items": [ ... ]} containing one object per input event, '
+            "each with event_id copied verbatim plus EXACTLY these 14 keys:\n"
+            if batch_mode
+            else "2. Return ONLY a valid JSON object with EXACTLY these 14 keys:\n"
+        )
+        return (
             "You are a strictly objective financial/tech event fact extractor (schema l1.v2).\n"
             "HARD RULES:\n"
             "1. NEVER output subjective stock price predictions, buy/sell ratings, or bullish/bearish scores.\n"
-            "2. Return ONLY a valid JSON object with EXACTLY these 14 keys:\n"
+            f"{output_rule}"
             "   - is_noise (boolean: true for ads, daily/morning/evening wraps, pure price-ticker chatter, or non-financial local crime/entertainment bans like GTA bans)\n"
             "   - event_type (one of: earnings_surprise, major_order, product_launch, exec_change, "
             "policy_macro, risk_negative, industry_supply, other)\n"
@@ -540,6 +633,9 @@ class L1Extractor:
             "   - linked_targets (array of explicit A-share stock codes like 688981.SH, 601138.SH plus matched sectors; leave [] if uncertain, NEVER fabricate)\n"
             "   - key_numbers (array of exact factual numbers with units from the text; NEVER fabricate)\n"
         )
+
+    def _build_prompt(self, event: L0Event, extra_text: str) -> tuple[str, str]:
+        system_prompt = self._build_system_prompt(batch_mode=False)
         user_prompt = (
             f"source: {event.source}\n"
             f"published_at: {event.published_at}\n"
@@ -550,14 +646,105 @@ class L1Extractor:
             user_prompt += f"extra_context: {extra_text[:900]}\n"
         return system_prompt, user_prompt
 
-    def _call_openai_compatible(self, event: L0Event, extra_text: str) -> L1Fact:
-        system_prompt, user_prompt = self._build_prompt(event, extra_text)
-        endpoint = f"{self.llm_config.base_url.rstrip('/')}/chat/completions"
+    def _postprocess_llm_payload(
+        self,
+        extracted_json: dict[str, Any],
+        event: L0Event,
+        extra_text: str,
+        rule_fact: L1Fact | None = None,
+    ) -> L1Fact:
+        """Canonicalize sectors to SW2021, preserve deterministic cninfo/stock-code mappings & supply-chain anchors."""
+        payload = dict(extracted_json)
+        smap = self.fallback.sector_map
+        combined_hint = " ".join(
+            part
+            for part in (event.title, event.snippet, extra_text, str(payload.get("fact_summary") or ""))
+            if part
+        )
 
+        # 1. Canonicalize LLM-returned sectors strictly onto official Shenwan 2021 L1 industries
+        raw_sectors = [str(s).strip() for s in (payload.get("sectors") or []) if str(s).strip()]
+        sectors: list[str] = []
+        for raw_sec in raw_sectors:
+            for norm in smap.normalize_sector_name(raw_sec, text_hint=combined_hint):
+                if norm and norm != "宏观与全市场" and norm not in sectors:
+                    sectors.append(norm)
+
+        # Preserve explicit stock codes & canonicalize non-code targets
+        raw_targets = [str(t).strip() for t in (payload.get("linked_targets") or []) if str(t).strip()]
+        targets: list[str] = []
+        for raw_t in raw_targets:
+            if _EXPLICIT_TARGET_CODE_RE.match(raw_t):
+                code = normalize_ashare_code(raw_t)
+                if code and code not in targets:
+                    targets.append(code)
+            else:
+                for norm in smap.normalize_sector_name(raw_t, text_hint=combined_hint):
+                    if norm and norm != "宏观与全市场" and norm not in targets:
+                        targets.append(norm)
+
+        # 2. Preserve deterministic direct-company stock codes & official sw_l1_stock_map.json sectors (e.g. cninfo)
+        if rule_fact is not None and (
+            event.source.startswith("cninfo:") or rule_fact.a_share_link_level == "direct_company"
+        ):
+            rule_codes = [
+                normalize_ashare_code(t)
+                for t in rule_fact.linked_targets
+                if _EXPLICIT_TARGET_CODE_RE.match(str(t).strip())
+            ]
+            for code in rule_codes:
+                if code and code not in targets:
+                    targets.insert(0, code)
+            if rule_codes:
+                payload["a_share_link_level"] = "direct_company"
+                mapped_from_code = _dedupe_list(
+                    [sec for code in rule_codes if (sec := smap.lookup_stock_sector(code))]
+                )
+                if mapped_from_code:
+                    # Official stock -> SW2021 mapping is ground truth for listed company filings
+                    sectors = mapped_from_code
+                elif not sectors and rule_fact.sectors:
+                    sectors = list(rule_fact.sectors)
+            elif event.source.startswith("cninfo:") and not sectors and rule_fact.sectors:
+                sectors = list(rule_fact.sectors)
+
+        # 3. Global supply-chain hub penetration (e.g. Hon Hai/Foxconn -> 601138.SH + core_supply_chain)
+        theme_override = any(pat.search(combined_hint) for pat in self.fallback.theme_only_res)
+        if not bool(payload.get("is_noise")) and not theme_override:
+            sc_ctx = analyze_supply_chain_context(
+                combined_hint,
+                is_unexpected=bool(payload.get("is_unexpected")),
+                event_type=str(payload.get("event_type") or ""),
+            )
+            if sc_ctx.matched_entities:
+                has_foxconn = any(e.id == "foxconn" for e in sc_ctx.matched_entities)
+                if payload.get("a_share_link_level") == "theme_only":
+                    payload["a_share_link_level"] = "core_supply_chain"
+                if not sectors or sc_ctx.is_major_supply_chain_shock or has_foxconn:
+                    for sec in sc_ctx.inferred_sectors:
+                        if sec not in sectors:
+                            sectors.append(sec)
+                if has_foxconn and "601138.SH" not in targets:
+                    targets.append("601138.SH")
+                if payload.get("impact_scope") == "company" and sc_ctx.shock_category in (
+                    "cyberattack", "supply_disruption", "export_compliance", "price_hike_tight"
+                ):
+                    payload["impact_scope"] = "industry"
+
+        payload["sectors"] = sectors
+        payload["linked_targets"] = _dedupe_list([*targets, *sectors])
+        payload["event_id"] = event.event_id
+        payload["extracted_at"] = now_utc8_iso()
+        payload["model_version"] = self.llm_config.model
+        payload["schema_version"] = L1_SCHEMA_VERSION
+        return L1Fact.from_dict(payload)
+
+    def _post_chat(self, system_prompt: str, user_prompt: str, max_tokens: int = 2048) -> dict[str, Any]:
+        endpoint = f"{self.llm_config.base_url.rstrip('/')}/chat/completions"
         req_payload: dict[str, Any] = {
             "model": self.llm_config.model,
             "temperature": 0,
-            "max_tokens": 2048,
+            "max_tokens": max_tokens,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -575,45 +762,62 @@ class L1Extractor:
         raw_resp = self.http_post(endpoint, headers, req_body, self.llm_config.timeout_sec)
         parsed = json.loads(raw_resp.decode("utf-8"))
         content = parsed["choices"][0]["message"]["content"]
-        extracted_json = _extract_json_object(content)
+        return _extract_json_object(content)
 
-        # Deterministic post-enrichment: preserve zero-subjective-score schema while fixing
-        # global supply-chain hubs (e.g. Hon Hai/Foxconn -> 601138.SH + core_supply_chain)
-        payload = dict(extracted_json)
-        sectors = [s for s in (payload.get("sectors") or []) if str(s).strip()]
-        targets = [t for t in (payload.get("linked_targets") or []) if str(t).strip()]
-        combined_hint = " ".join(part for part in (event.title, event.snippet, extra_text, str(payload.get("fact_summary") or "")) if part)
-        theme_override = any(pat.search(combined_hint) for pat in self.fallback.theme_only_res)
-        if not bool(payload.get("is_noise")) and not theme_override:
-            sc_ctx = analyze_supply_chain_context(
-                combined_hint,
-                is_unexpected=bool(payload.get("is_unexpected")),
-                event_type=str(payload.get("event_type") or ""),
-            )
-            if sc_ctx.matched_entities:
-                has_foxconn = any(e.id == "foxconn" for e in sc_ctx.matched_entities)
-                if payload.get("a_share_link_level") == "theme_only":
-                    payload["a_share_link_level"] = "core_supply_chain"
-                if not sectors or sc_ctx.is_major_supply_chain_shock or has_foxconn:
-                    for sec in sc_ctx.inferred_sectors:
-                        if sec not in sectors:
-                            sectors.append(sec)
-                    payload["sectors"] = sectors
-                if has_foxconn and "601138.SH" not in targets:
-                    targets.append("601138.SH")
-                if payload.get("impact_scope") == "company" and sc_ctx.shock_category in (
-                    "cyberattack", "supply_disruption", "export_compliance", "price_hike_tight"
-                ):
-                    payload["impact_scope"] = "industry"
+    def _call_openai_compatible(
+        self,
+        event: L0Event,
+        extra_text: str,
+        rule_fact: L1Fact | None = None,
+    ) -> L1Fact:
+        system_prompt, user_prompt = self._build_prompt(event, extra_text)
+        extracted_json = self._post_chat(system_prompt, user_prompt, max_tokens=2048)
+        return self._postprocess_llm_payload(extracted_json, event, extra_text, rule_fact=rule_fact)
 
-        if sectors:
-            payload["linked_targets"] = _dedupe_list([*targets, *sectors])
+    def _call_openai_batch(
+        self,
+        chunk: list[tuple[int, L0Event, str, L1Fact]],
+    ) -> list[tuple[int, L1Fact]]:
+        system_prompt = self._build_system_prompt(batch_mode=True)
+        batch_inputs = [
+            {
+                "event_id": ev.event_id,
+                "source": ev.source,
+                "published_at": ev.published_at,
+                "title": ev.title,
+                "snippet": ev.snippet,
+                **({"extra_context": extra_text[:500]} if extra_text else {}),
+            }
+            for _idx, ev, extra_text, _rf in chunk
+        ]
+        user_prompt = "Extract l1.v2 JSON objects for these events:\n" + json.dumps(
+            batch_inputs, ensure_ascii=False
+        )
+        raw_obj = self._post_chat(system_prompt, user_prompt, max_tokens=min(4096, 650 * len(chunk)))
+        items_list = raw_obj.get("items")
+        if not isinstance(items_list, list):
+            raise ValueError("LLM batch response missing 'items' array")
 
-        payload["event_id"] = event.event_id
-        payload["extracted_at"] = now_utc8_iso()
-        payload["model_version"] = self.llm_config.model
-        payload["schema_version"] = L1_SCHEMA_VERSION
-        return L1Fact.from_dict(payload)
+        by_eid: dict[str, dict[str, Any]] = {}
+        for entry in items_list:
+            if isinstance(entry, dict) and entry.get("event_id"):
+                by_eid[str(entry["event_id"])] = entry
+
+        out: list[tuple[int, L1Fact]] = []
+        for pos, (idx, ev, extra_text, rule_fact) in enumerate(chunk):
+            entry = by_eid.get(ev.event_id)
+            if entry is None and len(items_list) == len(chunk) and isinstance(items_list[pos], dict):
+                entry = items_list[pos]
+            if entry is None:
+                out.append((idx, rule_fact))
+                continue
+            try:
+                fact = self._postprocess_llm_payload(entry, ev, extra_text, rule_fact=rule_fact)
+                out.append((idx, fact))
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("LLM batch item invalid for %s (%s); using rule fallback", ev.event_id, exc)
+                out.append((idx, rule_fact))
+        return out
 
 
 def _extract_json_object(raw_content: str) -> dict[str, Any]:

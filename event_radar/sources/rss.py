@@ -76,6 +76,63 @@ def _local_name(tag: str) -> str:
 
 _XML_INVALID_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _XML_BARE_AMP_RE = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)")
+_LENIENT_ITEM_RE = re.compile(r"<(?:item|entry)\b[^>]*>(.*?)</(?:item|entry)>", re.S | re.I)
+_LENIENT_CDATA_RE = re.compile(r"<!\[CDATA\[(.*?)\]\]>", re.S)
+
+
+def _strip_cdata_and_unescape(raw: str) -> str:
+    text = _LENIENT_CDATA_RE.sub(lambda m: m.group(1), raw or "")
+    return html_lib.unescape(text)
+
+
+def _extract_tag_text(block: str, *tag_names: str) -> str:
+    for name in tag_names:
+        m = re.search(rf"<{name}\b[^>]*>(.*?)</{name}>", block, re.S | re.I)
+        if m and m.group(1).strip():
+            return _strip_cdata_and_unescape(m.group(1)).strip()
+    return ""
+
+
+def _parse_rss_lenient(
+    xml_bytes: bytes,
+    source_id: str,
+    origin_market: str = "US_tech",
+    lang: str = "en",
+) -> list[RawFeedItem]:
+    """Pure-stdlib regex fallback for malformed RSS/Atom feeds (e.g. unescaped HTML tags inside description)."""
+    text = xml_bytes.lstrip(b"\xef\xbb\xbf").decode("utf-8", errors="replace")
+    blocks = _LENIENT_ITEM_RE.findall(text)
+    if not blocks:
+        return []
+    items: list[RawFeedItem] = []
+    for block in blocks:
+        title = clean_text(_extract_tag_text(block, "title"))
+        url = _extract_tag_text(block, "link")
+        if not url:
+            m_href = re.search(r'<link\b[^>]*href=["\']([^"\']+)["\']', block, re.I)
+            if m_href:
+                url = html_lib.unescape(m_href.group(1)).strip()
+        if not url:
+            guid = _extract_tag_text(block, "guid")
+            if guid.startswith(("http://", "https://")):
+                url = guid
+        desc = clean_text(_extract_tag_text(block, "description", "summary", "content:encoded", "content"))
+        pub_date = _extract_tag_text(block, "pubDate", "published", "updated", "dc:date")
+        if title and url:
+            items.append(
+                RawFeedItem(
+                    source=source_id,
+                    url=url,
+                    title=title,
+                    snippet=desc or title,
+                    published_at=pub_date or None,
+                    lang=lang,
+                    origin_market_hint=origin_market,
+                    media_urls=[],
+                    raw_fulltext=desc,
+                )
+            )
+    return items
 
 
 def _sanitize_xml_bytes(xml_bytes: bytes) -> bytes:
@@ -92,12 +149,23 @@ def parse_rss_or_atom(
     origin_market: str = "US_tech",
     lang: str = "en",
 ) -> list[RawFeedItem]:
-    """Parse RSS 2.0 or Atom XML bytes into RawFeedItems using pure stdlib ElementTree."""
+    """Parse RSS 2.0 or Atom XML bytes into RawFeedItems using pure stdlib ElementTree with lenient fallback."""
     cleaned_xml = xml_bytes.lstrip(b"\xef\xbb\xbf").strip()
     try:
         root = ET.fromstring(cleaned_xml)
     except ET.ParseError:
-        root = ET.fromstring(_sanitize_xml_bytes(cleaned_xml))
+        try:
+            root = ET.fromstring(_sanitize_xml_bytes(cleaned_xml))
+        except ET.ParseError:
+            lenient = _parse_rss_lenient(
+                cleaned_xml,
+                source_id=source_id,
+                origin_market=origin_market,
+                lang=lang,
+            )
+            if lenient:
+                return lenient
+            raise
     root_name = _local_name(root.tag)
     items: list[RawFeedItem] = []
 

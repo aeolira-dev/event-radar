@@ -12,7 +12,9 @@ title_patterns = [
   "广告", "推广", "赞助", "免责声明", "互动易答复汇总",
   "\\bsponsored\\b", "\\bdaily digest\\b", "\\bweekly roundup\\b",
   "\\bmorning briefing\\b", "\\bmarket wrap\\b", "\\blive updates\\b",
-  "\\bwhat to watch\\b", "\\bnewsletter\\b"
+  "\\bwhat to watch\\b", "\\bnewsletter\\b",
+  "\\bpromo code\\b", "\\bbonus code\\b", "\\bcoupon code\\b",
+  "\\bsportsbook\\b", "\\bbetting odds\\b", "\\bdraftkings\\b", "\\bfanduel\\b"
 ]
 pure_price_patterns = [
   "盘中涨停", "盘中跌停", "直线拉升", "快速跳水", "异动拉升", "尾盘拉升",
