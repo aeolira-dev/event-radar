@@ -3,7 +3,7 @@
 
 id = "ai_tech_chain"
 icon = "💻"
-version = "tracker-v1"
+version = "tracker-v2"
 category_id = "tech_ai"
 category = "科技与 AI 算力"
 category_icon = "💻"
@@ -151,6 +151,15 @@ role = "半导体制造最上游瓶颈：覆盖 EUV/DUV 光刻机、晶圆代工
 bottleneck = "EUV 光刻机独家供给与 3nm/2nm 先进制程及 CoWoS 产能紧张。"
 global_players = ["台积电 TSMC", "ASML", "应用材料 AMAT", "东京电子 TEL"]
 cn_players = ["中芯国际", "北方华创", "中微公司", "拓荆科技"]
+companies = [
+  { name = "中芯国际", code = "688981.SH", note = "国内晶圆代工" },
+  { name = "北方华创", code = "002371.SZ", note = "半导体设备平台" },
+  { name = "中微公司", code = "688012.SH", note = "刻蚀设备" },
+  { name = "拓荆科技", code = "688072.SH", note = "薄膜沉积设备" },
+  { name = "台积电", code = "TSM", note = "先进制程代工" },
+  { name = "ASML", code = "ASML", note = "EUV 光刻机" },
+  { name = "应用材料", code = "AMAT", note = "晶圆设备" }
+]
 track_metrics = ["台积电月度营收与资本开支", "ASML EUV 订单额", "国产设备招标量"]
 keywords = [
   "光刻机", "晶圆", "晶圆代工", "asml", "台积电", "tsmc", "中芯国际", "北方华创",
@@ -176,6 +185,16 @@ role = "全球算力定价总锚：涵盖英伟达 GPU、博通/谷歌 TPU 等�
 bottleneck = "CUDA 生态护城河、先进制程配额与定制 ASIC 架构迭代。"
 global_players = ["NVIDIA 英伟达", "AMD", "博通 Broadcom (定制ASIC)", "谷歌 TPU"]
 cn_players = ["华为昇腾", "寒武纪", "海光信息", "景嘉微"]
+companies = [
+  { name = "寒武纪", code = "688256.SH", note = "国产 AI 芯片" },
+  { name = "海光信息", code = "688041.SH", note = "x86 CPU + DCU" },
+  { name = "摩尔线程-U", code = "688795.SH", note = "国产全功能 GPU" },
+  { name = "沐曦股份-U", code = "688802.SH", note = "国产训推 GPU" },
+  { name = "景嘉微", code = "300474.SZ", note = "信创 GPU" },
+  { name = "英伟达", code = "NVDA", note = "全球 AI GPU 龙头" },
+  { name = "AMD", code = "AMD", note = "AI GPU/CPU" },
+  { name = "博通", code = "AVGO", note = "定制 AI ASIC" }
+]
 track_metrics = ["NVIDIA 数据中心营收", "Blackwell/Rubin 交付进度", "国产算力卡招标份额"]
 keywords = [
   "英伟达", "nvidia", "blackwell", "gb200", "gb300", "rubin", "h200", "h20", "b200",
@@ -202,6 +221,14 @@ role = "AI 推理与训练的核心内存瓶颈：HBM3E/HBM4 高带宽内存、D
 bottleneck = "HBM3E/HBM4 堆叠良率与产能锁单周期，决定 AI 芯片显存带宽上限。"
 global_players = ["SK 海力士", "美光 Micron", "三星电子"]
 cn_players = ["兆易创新", "澜起科技", "长鑫存储", "江波龙", "雅克科技"]
+companies = [
+  { name = "长鑫科技", code = "688825.SH", note = "国产 DRAM 核心" },
+  { name = "兆易创新", code = "603986.SH", note = "存储芯片" },
+  { name = "澜起科技", code = "688008.SH", note = "内存接口芯片" },
+  { name = "江波龙", code = "301308.SZ", note = "企业级 SSD" },
+  { name = "雅克科技", code = "002409.SZ", note = "HBM 前驱体材料" },
+  { name = "美光科技", code = "MU", note = "HBM3E/HBM4" }
+]
 track_metrics = ["DRAM/NAND 季度合约价", "HBM 产能稼动率与良率"]
 keywords = [
   "hbm", "hbm3", "hbm4", "sk海力士", "海力士", "美光", "micron", "三星存储",
@@ -227,6 +254,16 @@ role = "超大规模 GPU 集群的高速通信动脉：800G/1.6T 光模块、硅
 bottleneck = "EML/CW 高端光芯片紧缺与 1.6T / 硅光方案良率爬坡。"
 global_players = ["Coherent", "Lumentum", "安费诺 Amphenol"]
 cn_players = ["中际旭创", "新易盛", "天孚通信", "沃尔核材", "光迅科技"]
+companies = [
+  { name = "中际旭创", code = "300308.SZ", note = "800G/1.6T 光模块" },
+  { name = "新易盛", code = "300502.SZ", note = "高速光模块" },
+  { name = "天孚通信", code = "300394.SZ", note = "光引擎与器件" },
+  { name = "沃尔核材", code = "002130.SZ", note = "高速铜缆芯线" },
+  { name = "光迅科技", code = "002281.SZ", note = "国内光模块" },
+  { name = "Coherent", code = "COHR", note = "光模块/激光器" },
+  { name = "Lumentum", code = "LITE", note = "EML 光芯片" },
+  { name = "安费诺", code = "APH", note = "高速铜缆连接器" }
+]
 track_metrics = ["800G/1.6T 光模块出货指引", "CPO 共封装光学商用进度"]
 keywords = [
   "光模块", "cpo", "800g", "1.6t", "中际旭创", "新易盛", "天孚通信",
@@ -252,6 +289,15 @@ role = "从芯片到集群的整机集成中枢：AI 服务器 ODM/OEM、液冷�
 bottleneck = "L11 级整机柜系统集成测试、高速 PCB 供给与跨境合规交付。"
 global_players = ["鸿海/工业富联", "广达", "超微电脑 SMCI", "戴尔 Dell"]
 cn_players = ["工业富联", "浪潮信息", "中科曙光", "沪电股份", "胜宏科技"]
+companies = [
+  { name = "工业富联", code = "601138.SH", note = "AI 服务器 ODM" },
+  { name = "浪潮信息", code = "000977.SZ", note = "国内 AI 服务器" },
+  { name = "中科曙光", code = "603019.SH", note = "算力服务器" },
+  { name = "沪电股份", code = "002463.SZ", note = "AI 算力 PCB" },
+  { name = "胜宏科技", code = "300476.SZ", note = "AI 高阶 HDI" },
+  { name = "超微电脑", code = "SMCI", note = "液冷 AI 服务器" },
+  { name = "戴尔科技", code = "DELL", note = "企业 AI 服务器" }
+]
 track_metrics = ["台厂 ODM 月度营收", "AI 服务器整机柜交付节拍"]
 keywords = [
   "ai服务器", "人工智能服务器", "计算机服务器", "工业富联", "浪潮信息", "中科曙光",
@@ -277,6 +323,15 @@ role = "算力扩张的物理硬约束：超大型 AI 数据中心建设、液�
 bottleneck = "120kW+ 高密机柜散热强制液冷化，叠加海外电网并网与电力扩容审批周期。"
 global_players = ["维谛技术 Vertiv", "施耐德电气", "伊顿 Eaton", "台达电"]
 cn_players = ["英维克", "申菱环境", "麦格米特", "润泽科技", "科华数据"]
+companies = [
+  { name = "英维克", code = "002837.SZ", note = "全链条液冷" },
+  { name = "申菱环境", code = "301018.SZ", note = "数据中心液冷" },
+  { name = "麦格米特", code = "002851.SZ", note = "AI 服务器电源" },
+  { name = "润泽科技", code = "300442.SZ", note = "AIDC 智算中心" },
+  { name = "科华数据", code = "002335.SZ", note = "UPS/HVDC + IDC" },
+  { name = "维谛技术", code = "VRT", note = "全球 AIDC 液冷供电" },
+  { name = "伊顿", code = "ETN", note = "数据中心配电" }
+]
 track_metrics = ["新建 AIDC 液冷渗透率", "数据中心电力/燃气轮机审批进度"]
 keywords = [
   "ai数据中心", "智算中心", "算力中心", "aidc", "液冷", "算力电力",
@@ -302,6 +357,12 @@ role = "全球 AI 技术迭代与算力资本开支的源头：OpenAI、Anthropi
 bottleneck = "前沿模型推理商业化 ROI 与多模态/长程 Agent 能力突破。"
 global_players = ["OpenAI", "Anthropic", "Google DeepMind", "xAI", "Meta AI"]
 cn_players = ["纳指科技/海外云生态映射 (513100.SH)"]
+companies = [
+  { name = "微软", code = "MSFT", note = "OpenAI 核心伙伴" },
+  { name = "Alphabet", code = "GOOGL", note = "Gemini/DeepMind" },
+  { name = "Meta", code = "META", note = "Llama 开源生态" },
+  { name = "亚马逊", code = "AMZN", note = "AWS/Anthropic 伙伴" }
+]
 track_metrics = ["北美四大云厂季度 Capex", "前沿模型 ARR 商业化收入"]
 keywords = [
   "openai", "anthropic", "claude", "deepmind", "gemini", "xai", "grok",
@@ -327,6 +388,16 @@ role = "国内 AI 生态与云厂商 Capex 引擎：DeepSeek、通义、豆包�
 bottleneck = "国产算力卡软件栈适配效率与国内云厂 AI 资本开支兑现。"
 global_players = ["开源大模型全球开发者生态"]
 cn_players = ["DeepSeek", "阿里云", "腾讯云", "字节火山引擎", "华为云", "科大讯飞", "金山办公"]
+companies = [
+  { name = "阿里巴巴-W", code = "9988.HK", note = "通义千问/阿里云" },
+  { name = "腾讯控股", code = "0700.HK", note = "腾讯混元/腾讯云" },
+  { name = "百度集团-W", code = "9888.HK", note = "文心大模型/智能云" },
+  { name = "智谱", code = "2513.HK", note = "GLM 大模型" },
+  { name = "MINIMAX-W", code = "0100.HK", note = "多模态/海螺 AI" },
+  { name = "科大讯飞", code = "002230.SZ", note = "讯飞星火大模型" },
+  { name = "商汤-W", code = "0020.HK", note = "日日新/临港 AIDC" },
+  { name = "金山办公", code = "688111.SH", note = "WPS AI" }
+]
 track_metrics = ["国内头部云厂季度 Capex", "开源模型 API Token 调用增速"]
 keywords = [
   "deepseek", "通义千问", "豆包", "智谱", "kimi", "国产大模型", "开源模型",
@@ -352,6 +423,16 @@ role = "消费电子换机周期催化：苹果/安卓 AI 手机、AI PC、智�
 bottleneck = "端侧小模型杀手级场景能否点燃存量手机/PC 换机潮与眼镜轻量化。"
 global_players = ["Apple 苹果", "Meta Ray-Ban", "高通 Qualcomm"]
 cn_players = ["立讯精密", "蓝思科技", "歌尔股份", "鹏鼎控股", "领益智造", "恒玄科技"]
+companies = [
+  { name = "立讯精密", code = "002475.SZ", note = "消费电子精密制造" },
+  { name = "蓝思科技", code = "300433.SZ", note = "终端结构件" },
+  { name = "歌尔股份", code = "002241.SZ", note = "AI 眼镜/XR 代工" },
+  { name = "鹏鼎控股", code = "002938.SZ", note = "消费电子 FPC" },
+  { name = "领益智造", code = "002600.SZ", note = "终端散热/功能件" },
+  { name = "恒玄科技", code = "688608.SH", note = "AI 眼镜/耳机 SoC" },
+  { name = "苹果", code = "AAPL", note = "Apple Intelligence" },
+  { name = "高通", code = "QCOM", note = "端侧 AI 芯片" }
+]
 track_metrics = ["全球智能手机与 AI 眼镜季度出货量", "苹果新品备货指引"]
 keywords = [
   "ai手机", "aipc", "ai pc", "ai眼镜", "端侧ai", "苹果", "apple", "iphone",
@@ -377,6 +458,16 @@ role = "AI 从数字世界走向物理世界的最大增量载体：人形机器
 bottleneck = "具身大模型泛化操作能力、行星滚柱丝杠/力传感器降本与万台级量产。"
 global_players = ["Tesla Optimus", "Figure AI", "波士顿动力"]
 cn_players = ["宇树科技", "优必选", "三花智控", "拓普集团", "绿的谐波", "鸣志电器", "北特科技"]
+companies = [
+  { name = "宇树科技-W", code = "688836.SH", note = "具身人形/四足机器人" },
+  { name = "优必选", code = "9880.HK", note = "工业人形机器人" },
+  { name = "三花智控", code = "002050.SZ", note = "机器人机电执行器" },
+  { name = "拓普集团", code = "601689.SH", note = "机器人线性执行器" },
+  { name = "绿的谐波", code = "688017.SH", note = "谐波减速器" },
+  { name = "鸣志电器", code = "603728.SH", note = "空心杯电机" },
+  { name = "北特科技", code = "603009.SH", note = "行星滚柱丝杠" },
+  { name = "特斯拉", code = "TSLA", note = "Optimus 人形机器人" }
+]
 track_metrics = ["头部整机厂年度量产交付台数", "核心关节总成单机成本下降曲线"]
 keywords = [
   "人形机器人", "具身智能", "物理智能体", "宇树", "optimus", "机器人",
@@ -402,6 +493,15 @@ role = "高阶端到端智驾落地与商业闭环：L3/L4 自动驾驶、Robota
 bottleneck = "端到端智驾安全接管率、L3/L4 法规准入与激光雷达规模化降本。"
 global_players = ["Tesla FSD", "Waymo", "Mobileye"]
 cn_players = ["华为乾崑智驾", "比亚迪天神之眼", "德赛西威", "速腾聚创", "禾赛科技"]
+companies = [
+  { name = "比亚迪", code = "002594.SZ", note = "天神之眼智驾" },
+  { name = "德赛西威", code = "002920.SZ", note = "智驾域控制器" },
+  { name = "地平线机器人-W", code = "9660.HK", note = "国产智驾芯片" },
+  { name = "速腾聚创", code = "2498.HK", note = "车载激光雷达" },
+  { name = "禾赛-W", code = "2525.HK", note = "激光雷达龙头" },
+  { name = "特斯拉", code = "TSLA", note = "FSD 端到端智驾" },
+  { name = "Mobileye", code = "MBLY", note = "辅助驾驶芯片" }
+]
 track_metrics = ["高阶智驾新车标配渗透率", "L3 准入与 Robotaxi 商业化运营规模"]
 keywords = [
   "智能驾驶", "自动驾驶", "高阶智驾", "智驾", "智能网联", "fsd", "robotaxi",
@@ -427,6 +527,16 @@ role = "软件与应用层变现主线：AI Agent 智能体、数字人国家标
 bottleneck = "B 端企业付费转化率与 C 端爆款 AI 原生应用的留存曲线。"
 global_players = ["Salesforce Agentforce", "Palantir", "AppLovin", "Cursor"]
 cn_players = ["金山办公", "科大讯飞", "昆仑万维", "蓝色光标", "万兴科技"]
+companies = [
+  { name = "金山办公", code = "688111.SH", note = "WPS AI 办公" },
+  { name = "科大讯飞", code = "002230.SZ", note = "AI 教育/医疗" },
+  { name = "昆仑万维", code = "300418.SZ", note = "天工多模态" },
+  { name = "蓝色光标", code = "300058.SZ", note = "AI 出海营销" },
+  { name = "万兴科技", code = "300624.SZ", note = "AIGC 创意软件" },
+  { name = "Palantir", code = "PLTR", note = "企业级 AIP 平台" },
+  { name = "AppLovin", code = "APP", note = "AI 广告引擎" },
+  { name = "Salesforce", code = "CRM", note = "Agentforce" }
+]
 track_metrics = ["AI 订阅付费率与 ARR", "多模态视频/数字人商业化案例"]
 keywords = [
   "数字人", "元宇宙", "ai应用", "ai agent", "智能体", "ai视频", "ai编程",
@@ -452,6 +562,12 @@ role = "全球科技估值与供应链格局的外生政策阀门：美国对华
 bottleneck = "地缘科技脱钩规则与各国数据中心/AI 立法节奏。"
 global_players = ["美国商务部 BIS", "欧美 AI 监管机构"]
 cn_players = ["国内自主可控设备/算力替代方向"]
+companies = [
+  { name = "北方华创", code = "002371.SZ", note = "设备自主可控" },
+  { name = "中微公司", code = "688012.SH", note = "国产刻蚀替代" },
+  { name = "寒武纪", code = "688256.SH", note = "国产算力替代" },
+  { name = "海光信息", code = "688041.SH", note = "信创 CPU/DCU" }
+]
 track_metrics = ["BIS 出口管制清单更新", "AI 监管法案与反垄断裁决"]
 keywords = [
   "出口管制", "芯片禁令", "实体清单", "输华芯片", "人工智能委员会", "ai法案",
@@ -477,6 +593,15 @@ role = "关键信息基础设施安全与下一代计算范式：国家级网络
 bottleneck = "量子比特纠错容错率与关键基础设施信创/抗量子密码升级投入。"
 global_players = ["IBM Quantum", "Google Quantum AI", "IonQ", "CrowdStrike"]
 cn_players = ["国盾量子", "启明星辰", "深信服", "奇安信", "三六零"]
+companies = [
+  { name = "国盾量子", code = "688027.SH", note = "量子通信/计算" },
+  { name = "启明星辰", code = "002439.SZ", note = "运营商网安" },
+  { name = "深信服", code = "300454.SZ", note = "网络安全与云计算" },
+  { name = "奇安信-U", code = "688561.SH", note = "政企网络安全" },
+  { name = "三六零", code = "601360.SH", note = "AI 安全大脑" },
+  { name = "CrowdStrike", code = "CRWD", note = "端点安全龙头" },
+  { name = "IonQ", code = "IONQ", note = "离子阱量子计算" }
+]
 track_metrics = ["逻辑量子比特纠错突破", "国家级网络安全与信创采购预算"]
 keywords = [
   "网络安全", "量子计算", "量子计算机", "量子芯片", "抗量子", "信创", "自主可控",

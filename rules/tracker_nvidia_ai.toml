@@ -7,7 +7,7 @@
 
 id = "nvidia_ai_chain"
 icon = "🟢"
-version = "tracker-v1"
+version = "tracker-v2"
 category_id = "tech_ai"
 category = "科技与 AI 算力"
 category_icon = "💻"
@@ -161,6 +161,16 @@ bottleneck = "EUV 光刻机全球独家垄断，高端 ABF 载板与封装测试
 cost_share = "晶圆厂资本开支最大项，决定先进制程与封装扩产速度上限"
 global_players = ["ASML (EUV光刻机)", "应用材料 AMAT", "泛林集团 LRCX", "东京电子 TEL", "爱德万测试"]
 cn_players = ["北方华创", "中微公司", "拓荆科技", "盛美上海", "兴森科技 (载板)"]
+companies = [
+  { name = "北方华创", code = "002371.SZ", note = "半导体设备" },
+  { name = "中微公司", code = "688012.SH", note = "刻蚀设备" },
+  { name = "拓荆科技", code = "688072.SH", note = "薄膜设备" },
+  { name = "盛美上海", code = "688082.SH", note = "清洗设备" },
+  { name = "兴森科技", code = "002436.SZ", note = "ABF 载板" },
+  { name = "ASML", code = "ASML", note = "EUV 光刻机" },
+  { name = "应用材料", code = "AMAT", note = "前道设备" },
+  { name = "泛林集团", code = "LRCX", note = "刻蚀/沉积" }
+]
 track_metrics = ["ASML 季度 EUV 订单金额", "台积电年度 Capex 预算", "ABF 载板稼动率"]
 keywords = [
   "光刻机", "asml", "阿斯麦", "euv", "半导体设备", "刻蚀", "键合机", "abf载板", "fc-bga",
@@ -187,6 +197,14 @@ bottleneck = "N4P/N3 先进制程与 CoWoS-L 中介层硅桥封装良率，是 B
 cost_share = "GPU 单颗 BOM 核心制造项，具备极强晶圆代工与封装提价权"
 global_players = ["台积电 TSMC (主代工+CoWoS)", "日月光 ASE (OSAT外溢封测)", "安靠 Amkor"]
 cn_players = ["中芯国际 (国内先进制程)", "长电科技", "通富微电", "盛合晶微 (先进封测映射)"]
+companies = [
+  { name = "中芯国际", code = "688981.SH", note = "国内先进制程" },
+  { name = "长电科技", code = "600584.SH", note = "先进封测" },
+  { name = "通富微电", code = "002156.SZ", note = "大算力封测" },
+  { name = "台积电", code = "TSM", note = "主代工 + CoWoS" },
+  { name = "日月光", code = "ASX", note = "OSAT 外溢封测" },
+  { name = "安靠", code = "AMKR", note = "先进封测" }
+]
 track_metrics = ["台积电 CoWoS 月产能 (万片/月)", "N3/N4 产能利用率", "台积电月度营收同比"]
 keywords = [
   "台积电", "tsmc", "cowos", "cowos-l", "先进封装", "晶圆代工", "2.5d封装", "日月光",
@@ -213,6 +231,13 @@ bottleneck = "TSV 硅通孔堆叠良率与产能稀缺，SK 海力士/美光年�
 cost_share = "单颗高端 AI GPU 物料成本（BOM）中占比约 30%-40%，弹性极大"
 global_players = ["SK 海力士 (HBM核心主供)", "美光科技 Micron (HBM3E/HBM4)", "三星电子"]
 cn_players = ["兆易创新", "澜起科技 (内存接口)", "雅克科技 (前驱体材料)", "长鑫存储 (国产DRAM)"]
+companies = [
+  { name = "长鑫科技", code = "688825.SH", note = "国产 DRAM" },
+  { name = "兆易创新", code = "603986.SH", note = "存储芯片" },
+  { name = "澜起科技", code = "688008.SH", note = "内存接口" },
+  { name = "雅克科技", code = "002409.SZ", note = "前驱体材料" },
+  { name = "美光科技", code = "MU", note = "HBM3E/HBM4 供应" }
+]
 track_metrics = ["HBM3E 12Hi 良率与合约价", "DRAM/NAND 季度涨幅", "美光/海力士 HBM 营收占比"]
 keywords = [
   "hbm", "hbm3", "hbm3e", "hbm4", "sk海力士", "海力士", "sk hynix", "美光", "micron",
@@ -239,6 +264,9 @@ bottleneck = "软硬一体 CUDA 生态锁死开发者与集群调度效率，数
 cost_share = "AI 整机柜绝对价值核心（占整机成本 60%+），决定整条供应链的景气度与节奏"
 global_players = ["NVIDIA 英伟达 (GPU/CUDA/整机架构定义者)"]
 cn_players = ["A股电子/半导体 ETF (512480.SH)", "下游算力硬件核心配套厂"]
+companies = [
+  { name = "英伟达", code = "NVDA", note = "GPU/CUDA 架构核心" }
+]
 track_metrics = ["数据中心季度营收与指引", "GB200/GB300 NVL72 机柜出货量", "毛利率与库存周转"]
 keywords = [
   "英伟达", "nvidia", "nvda", "黄仁勋", "jensen huang", "blackwell", "gb200", "gb300",
@@ -265,6 +293,15 @@ bottleneck = "高速 SerDes 224G 信号完整性与超大规模 RDMA 低时延�
 cost_share = "集群规模越大，网络互联占算力总投资比例越高（约 15%-20%）"
 global_players = ["NVIDIA Networking (Mellanox)", "博通 Broadcom (Tomahawk交换芯片)", "Arista Networks", "Astera Labs"]
 cn_players = ["锐捷网络", "紫光股份 (新华三)", "中兴通讯", "澜起科技 (PCIe Retimer)"]
+companies = [
+  { name = "锐捷网络", code = "301165.SZ", note = "数据中心交换机" },
+  { name = "紫光股份", code = "000938.SZ", note = "新华三网络设备" },
+  { name = "中兴通讯", code = "000063.SZ", note = "算力网络设备" },
+  { name = "澜起科技", code = "688008.SH", note = "PCIe Retimer" },
+  { name = "博通", code = "AVGO", note = "Tomahawk 交换芯" },
+  { name = "Arista", code = "ANET", note = "AI 以太网交换机" },
+  { name = "Astera Labs", code = "ALAB", note = "PCIe/CXL 互联芯" }
+]
 track_metrics = ["Spectrum-X 以太网渗透率", "51.2T/102.4T 交换机出货节奏", "集群互联带宽升级速率"]
 keywords = [
   "nvlink", "infiniband", "spectrum-x", "以太网交换机", "高速交换机", "博通", "broadcom",
@@ -291,6 +328,16 @@ bottleneck = "EML/CW 激光器光芯片紧缺、1.6T 良率爬坡与北美云厂
 cost_share = "GPU 与光模块配比随网络架构升级持续提升（约 1:2.5 至 1:4+）"
 global_players = ["Coherent (II-VI)", "Lumentum", "Fabrinet (光模块代工)"]
 cn_players = ["中际旭创", "新易盛", "天孚通信 (光引擎)", "光迅科技", "源杰科技 (光芯片)"]
+companies = [
+  { name = "中际旭创", code = "300308.SZ", note = "800G/1.6T 核心主供" },
+  { name = "新易盛", code = "300502.SZ", note = "800G/1.6T 光模块" },
+  { name = "天孚通信", code = "300394.SZ", note = "光引擎核心" },
+  { name = "光迅科技", code = "002281.SZ", note = "光模块与器件" },
+  { name = "源杰科技", code = "688498.SH", note = "高速光芯片" },
+  { name = "Coherent", code = "COHR", note = "光模块/激光器" },
+  { name = "Lumentum", code = "LITE", note = "EML/CW 光芯片" },
+  { name = "Fabrinet", code = "FN", note = "光模块核心代工" }
+]
 track_metrics = ["800G/1.6T 光模块季度出货指引", "上游 EML/CW 光芯片交期", "硅光与 CPO 商用时间表"]
 keywords = [
   "光模块", "cpo", "800g", "1.6t", "3.2t", "中际旭创", "新易盛", "天孚通信", "硅光",
@@ -317,6 +364,15 @@ bottleneck = "224G 超高频物理发泡芯线工艺与低损耗高速连接器�
 cost_share = "单台 NVL72 机柜采用逾 5000 根铜缆，成为 Blackwell 世代新增爆款细分赛道"
 global_players = ["安费诺 Amphenol (核心主供)", "泰科电子 TE", "莫仕 Molex", "Credo (AEC芯片)"]
 cn_players = ["沃尔核材 (乐庭智联芯线)", "立讯精密", "神宇股份", "鼎通科技", "兆龙互连"]
+companies = [
+  { name = "沃尔核材", code = "002130.SZ", note = "乐庭智联高速芯线" },
+  { name = "立讯精密", code = "002475.SZ", note = "高速铜缆/连接器" },
+  { name = "神宇股份", code = "300563.SZ", note = "射频同轴线缆" },
+  { name = "鼎通科技", code = "688668.SH", note = "高速背板连接器" },
+  { name = "兆龙互连", code = "300913.SZ", note = "高速直连铜缆" },
+  { name = "安费诺", code = "APH", note = "NVLink 铜缆主供" },
+  { name = "Credo", code = "CRDO", note = "AEC 有源铜缆芯片" }
+]
 track_metrics = ["NVL72/NVL144 机柜铜缆用量变化", "224G 芯线扩产与交期", "安费诺数据中心订单增速"]
 keywords = [
   "高速铜缆", "铜缆高速连接", "铜连接", "dac", "aec", "安费诺", "amphenol",
@@ -343,6 +399,14 @@ bottleneck = "20层以上高多层板及高阶 HDI 良率、高端 HVLP 铜箔�
 cost_share = "Blackwell/Rubin 单卡对应 PCB 面积与层数升级，单机柜 PCB 价值量大幅抬升"
 global_players = ["台光电子 (M8覆铜板)", "台燿科技", "松下电工", "欣兴电子"]
 cn_players = ["沪电股份", "胜宏科技", "深南电路", "生益科技 (CCL)", "生益电子", "鹏鼎控股"]
+companies = [
+  { name = "沪电股份", code = "002463.SZ", note = "AI 算力/交换机PCB" },
+  { name = "胜宏科技", code = "300476.SZ", note = "AI 服务器高阶 HDI" },
+  { name = "深南电路", code = "002916.SZ", note = "高端 PCB/封装基板" },
+  { name = "生益科技", code = "600183.SH", note = "高速覆铜板 CCL" },
+  { name = "生益电子", code = "688183.SH", note = "服务器高速 PCB" },
+  { name = "鹏鼎控股", code = "002938.SZ", note = "高阶 HDI/SLP" }
+]
 track_metrics = ["M8/M9 高频覆铜板稼动率", "高多层/HDI 订单能见度", "AI 服务器 PCB 营收占比"]
 keywords = [
   "高速pcb", "服务器pcb", "ai pcb", "覆铜板", "ccl", "hdi板", "高多层板", "沪电股份",
@@ -369,6 +433,15 @@ bottleneck = "零泄漏 UQD 快接头精密制造、全链条热设计认证与�
 cost_share = "单机柜液冷系统价值量数万至十万美元级，渗透率正处快速陡峭爬坡期"
 global_players = ["维谛技术 Vertiv (英伟达官方液冷伙伴)", "奇鋐 AVC", "双鸿 Auras", "CoolIT", "史陶比尔 (快接头)"]
 cn_players = ["英维克", "申菱环境", "高澜股份", "曙光数创", "飞荣达", "川环科技"]
+companies = [
+  { name = "英维克", code = "002837.SZ", note = "全链条液冷方案" },
+  { name = "申菱环境", code = "301018.SZ", note = "液冷温控设备" },
+  { name = "高澜股份", code = "300499.SZ", note = "服务器液冷" },
+  { name = "曙光数创", code = "920808.BJ", note = "浸没相变液冷" },
+  { name = "飞荣达", code = "300602.SZ", note = "导热与液冷散热件" },
+  { name = "川环科技", code = "300547.SZ", note = "液冷冷却管路" },
+  { name = "维谛技术", code = "VRT", note = "英伟达官方液冷伙伴" }
+]
 track_metrics = ["维谛技术季度订单出货比 (Book-to-Bill)", "新建 AIDC 液冷渗透率", "NVL72 液冷机柜交付量"]
 keywords = [
   "液冷", "液冷散热", "冷板", "浸没式液冷", "cdu", "快接头", "uqd", "维谛", "vertiv",
@@ -395,6 +468,14 @@ bottleneck = "钛金级高功率密度电源转换效率认证、NVL72 瞬态峰
 cost_share = "随单机柜功率从 40kW 迈向 120kW-240kW+，单机柜电源+备电价值量成倍扩张"
 global_players = ["台达电子 Delta", "光宝科技 Lite-On", "伊顿 Eaton", "施耐德电气"]
 cn_players = ["麦格米特", "欧陆通", "科华数据", "中恒电气 (HVDC)", "蔚蓝锂芯 (BBU电芯)"]
+companies = [
+  { name = "麦格米特", code = "002851.SZ", note = "MGX 电源生态伙伴" },
+  { name = "欧陆通", code = "300870.SZ", note = "AI 服务器电源" },
+  { name = "科华数据", code = "002335.SZ", note = "UPS/HVDC 供电" },
+  { name = "中恒电气", code = "002364.SZ", note = "高压直流 HVDC" },
+  { name = "蔚蓝锂芯", code = "002245.SZ", note = "BBU 备电电芯" },
+  { name = "伊顿", code = "ETN", note = "数据中心电力管理" }
+]
 track_metrics = ["英伟达电源供应商白名单进展", "BBU 与超级电容标配率", "AIDC 电力与变压器缺口"]
 keywords = [
   "服务器电源", "ai电源", "power shelf", "bbu", "hvdc", "巴拿马电源", "超级电容",
@@ -421,6 +502,15 @@ bottleneck = "整机柜系统级测试（L11/L12）复杂性、跨境合规交�
 cost_share = "体量最大、营收弹性直观，直接反映英伟达机柜级出货节拍与库存消化"
 global_players = ["鸿海/工业富联 (核心份额)", "广达 Quanta", "纬创/纬颖", "超微电脑 SMCI", "戴尔 Dell", "技嘉"]
 cn_players = ["工业富联", "浪潮信息", "中科曙光", "华勤技术", "神州数码"]
+companies = [
+  { name = "工业富联", code = "601138.SH", note = "GB200/GB300 核心ODM" },
+  { name = "浪潮信息", code = "000977.SZ", note = "AI 服务器整机" },
+  { name = "中科曙光", code = "603019.SH", note = "算力服务器" },
+  { name = "华勤技术", code = "603296.SH", note = "数据中心 ODM" },
+  { name = "神州数码", code = "000034.SZ", note = "算力整机与分销" },
+  { name = "超微电脑", code = "SMCI", note = "液冷机柜 ODM" },
+  { name = "戴尔科技", code = "DELL", note = "企业 AI 集群交付" }
+]
 track_metrics = ["台厂 ODM 月度营收增速", "NVL72 机柜月交付量", "服务器渠道库存与合规动态"]
 keywords = [
   "工业富联", "鸿海", "广达", "纬创", "纬颖", "技嘉", "超微电脑", "supermicro", "smci",
@@ -447,6 +537,15 @@ bottleneck = "云业务 AI 增量收入能否覆盖巨额折旧与电力约束�
 cost_share = "全球 AI 算力需求总引擎，贡献英伟达数据中心营收约 45%-55%"
 global_players = ["微软 Microsoft", "Meta Platforms", "Alphabet Google", "Amazon AWS", "Oracle OCI"]
 cn_players = ["阿里云", "腾讯云", "字节火山引擎", "华为云 (国内云厂 Capex 映射)"]
+companies = [
+  { name = "微软", code = "MSFT", note = "Azure AI Capex" },
+  { name = "Meta", code = "META", note = "算力基建 Capex" },
+  { name = "Alphabet", code = "GOOGL", note = "Google Cloud/TPU" },
+  { name = "亚马逊", code = "AMZN", note = "AWS AI Capex" },
+  { name = "甲骨文", code = "ORCL", note = "OCI 智算集群" },
+  { name = "阿里巴巴-W", code = "9988.HK", note = "国内云 Capex 标杆" },
+  { name = "腾讯控股", code = "0700.HK", note = "国内云 Capex 标杆" }
+]
 track_metrics = ["四大云厂合计年度 Capex 指引", "云业务 AI 贡献增速", "新建超算集群电力审批"]
 keywords = [
   "微软", "microsoft", "azure", "meta", "谷歌", "google", "alphabet", "亚马逊", "amazon", "aws",
@@ -473,6 +572,11 @@ bottleneck = "推理成本下降曲线与杀手级 Agent/具身应用商业化�
 cost_share = "决定算力从「训练卡军备竞赛」迈向「长周期推理刚需」的持续性"
 global_players = ["OpenAI", "xAI (Colossus集群)", "Anthropic", "Google DeepMind", "中东/欧洲主权 AI"]
 cn_players = ["DeepSeek", "通义千问", "豆包", "智谱", "智算中心运营与算力租赁"]
+companies = [
+  { name = "智谱", code = "2513.HK", note = "国内大模型代表" },
+  { name = "MINIMAX-W", code = "0100.HK", note = "国内多模态代表" },
+  { name = "润泽科技", code = "300442.SZ", note = "国内 AIDC 算力底座" }
+]
 track_metrics = ["前沿模型推理 Token 调用量", "十万卡级集群融资与建设进度", "企业级 AI Agent 付费率"]
 keywords = [
   "openai", "anthropic", "claude", "xai", "grok", "deepmind", "gemini", "deepseek",
@@ -499,6 +603,14 @@ bottleneck = "地缘合规壁垒重塑区域供应链流向，同时高毛利引
 cost_share = "短期引发股价/供应链波动的风险阀门，也是国产算力替代逻辑的反向催化剂"
 global_players = ["美国商务部 BIS / SEC / DOJ (监管)", "AMD (MI350/MI400)", "博通/Marvell (定制ASIC)"]
 cn_players = ["华为昇腾", "寒武纪", "海光信息", "国产算力服务器与信创生态"]
+companies = [
+  { name = "寒武纪", code = "688256.SH", note = "国产算力替代" },
+  { name = "海光信息", code = "688041.SH", note = "国产 DCU/CPU" },
+  { name = "摩尔线程-U", code = "688795.SH", note = "国产全功能 GPU" },
+  { name = "AMD", code = "AMD", note = "MI350/MI400 竞品" },
+  { name = "博通", code = "AVGO", note = "定制 ASIC 替代" },
+  { name = "迈威尔", code = "MRVL", note = "定制 ASIC/光互联" }
+]
 track_metrics = ["美国对华算力芯片管制细则与豁免", "英伟达 10-Q 合规调查进展", "ASIC 占 AI 芯片总出货比例"]
 keywords = [
   "出口管制", "芯片禁令", "实体清单", "输华芯片", "export control", "chip ban", "doj",

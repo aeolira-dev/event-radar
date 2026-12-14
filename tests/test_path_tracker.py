@@ -678,10 +678,12 @@ class TestPathTracker(unittest.TestCase):
 
             views_res = build_archive_views(store=store)
             tracker_info = views_res["tracker"]
-            self.assertEqual(tracker_info["chains_count"], 5)
-            self.assertEqual(tracker_info["chain_subpages"], 5)
+            expected_chains = len(discover_tracker_rule_files())
+            self.assertEqual(tracker_info["chains_count"], expected_chains)
+            self.assertEqual(tracker_info["chain_subpages"], expected_chains)
             self.assertEqual(tracker_info["macro_topics_count"], 3)
             self.assertIn("nvidia_ai_chain", tracker_info["chain_subpage_ids"])
+            self.assertIn("cn_ai_chain", tracker_info["chain_subpage_ids"])
 
             # Verify chains directory and NVIDIA dedicated subpage exist in both views/ and docs/
             chains_dir_html = (data_dir / "docs" / "chains.html").read_text(encoding="utf-8")

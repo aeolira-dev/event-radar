@@ -1,0 +1,1543 @@
+# 中国 AI 全产业链与头部 AI 公司上下游图谱（v2：含核验 A/H/美股代码与上下游关系证据）
+# 严格遵循全市场/跨市场通用投研框架，零个人持仓硬编码，零主观涨跌推荐，零静态价格写死。
+
+id = "cn_ai_chain"
+icon = "🤖"
+version = "tracker-v2"
+category_id = "tech_ai"
+category = "科技与 AI 算力"
+category_icon = "💻"
+featured_anchor = "国产算力 · 大厂云基建 · 大模型生态"
+parent_macro_nodes = ["sector_ai_semi", "china_policy"]
+parent_sectors = ["电子", "通信", "计算机", "传媒", "机械设备", "汽车", "电力设备"]
+markets = ["CN", "HK", "US"]
+us_sectors = ["us_ai_semi", "us_cloud_bigtech"]
+macro_topics = ["macro_topic_cn_policy", "macro_topic_geopolitics"]
+name = "中国 AI 产业链与核心公司上下游（国产算力 → 服务器/AIDC → 大厂/独角兽大模型 → 应用与端侧）"
+short_name = "中国 AI 链"
+commodity_group = "科技与 AI 算力"
+subtitle = "按公司视角拆解 DeepSeek、阿里、字节、腾讯、华为、百度、Kimi、智谱、MiniMax、阶跃、讯飞、商汤的算力/IDC/液冷上游与 Agent/多模态/端侧/智驾下游"
+reference_market = "恒生科技 HSTECH / A股半导体·通信·计算机·传媒 ETF / 港股科技巨头与 AI 新股"
+default_route = "all"
+
+[intro]
+tagline = "从国产晶圆与算力芯片、AIDC 机房供电，到中国 12 家头部 AI 大厂/模型独角兽及其上下游商业化落地的全景图谱"
+summary = "本链以「国产算力自主可控 + 云厂 Capex + 大模型推理降本与商业化」为主线，内置 12 条公司级路由筛选：点击顶部任一公司（如 DeepSeek、阿里、字节、腾讯、华为、百度、Kimi、智谱、MiniMax、阶跃、讯飞/商汤），即可只看该公司的芯片/服务器/IDC/液冷供电上游与办公/多模态/端侧/政企下游。所有上市公司代码均对应交易所实盘代码，支持结构化数据（公告/大宗/增减持/业绩预告）按代码精确归集。"
+value_chain_flow = "国产晶圆/封测/算力芯片/光铜互联 → 服务器整机/AIDC算力租赁/液冷供电 → 大厂云与模型底座(DeepSeek/阿里/字节/腾讯/华为/百度) & 独角兽(Kimi/智谱/MiniMax/阶跃/讯飞/商汤) → 办公Agent/多模态/端侧硬件/政企医疗/智驾机器人"
+core_bottlenecks = [
+  "先进制程与 HBM 供给约束：国产算力卡产能爬坡受先进晶圆代工良率与 CoWoS/HBM 配套掣肘",
+  "云厂 Capex 与 AIDC 机柜交付：阿里、字节、腾讯等超大规模智算资本开支直接拉动服务器、光模块、IDC 与液冷电源订单",
+  "开源推理降本与 Token 爆发：DeepSeek/Qwen 等高性价比开源模型大幅压低推理成本，倒逼私有化部署、算力租赁与端侧硬件放量",
+  "B 端/C 端商业化闭环：模型独角兽与大厂在企业 Agent、多模态视频、端侧硬件与央国企落地中的付费转化节奏"
+]
+
+[[intro.key_drivers]]
+title = "国内互联网云厂 AI Capex 周期"
+desc = "阿里、字节跳动、腾讯、百度及三大运营商的年度资本开支指引，直接决定国产服务器、光模块、AIDC 机柜与柴发/UPS 电源景气度。"
+watch_signal = "大厂季报 Capex、运营商智算服务器集采招标结果、AIDC 机房上架率"
+
+[[intro.key_drivers]]
+title = "开源推理范式与国产算力适配"
+desc = "DeepSeek、通义千问等开源架构通过 MoE/FP8/MLA 等优化降低算力门槛，并加速与昇腾、海光、寒武纪、摩尔线程、沐曦、壁仞等国产卡完成推理适配。"
+watch_signal = "开源模型发布、API 价格变动、国产 GPU 推理吞吐与大厂采购份额"
+
+[[intro.key_drivers]]
+title = "多模态、端侧硬件与政企 Agent 变现"
+desc = "模型能力向视频生成、实时语音、AI 眼镜/手机/PC、央国企信创及智能驾驶渗透，从基建叙事转向 Token 消耗与软件付费。"
+watch_signal = "AI 应用月活与 Token 调用量、AI 端侧芯片出货、政企/医疗/金融中标金额"
+
+# ==================== 1. 五大产业阶段 ====================
+
+[[stages]]
+index = 0
+id = "cn_ai_silicon"
+name = "01 · 国产芯片与互联上游"
+short_name = "芯片与互联"
+color = "#2563eb"
+description = "国产晶圆设备、先进封测存储、华为昇腾与国产 GPU/ASIC，以及光模块/高速 PCB/交换网络。"
+
+[[stages]]
+index = 1
+id = "cn_ai_infra"
+name = "02 · 服务器与 AIDC 基建"
+short_name = "算力基建"
+color = "#7c3aed"
+description = "AI 服务器整机代工、第三方 AIDC 机房与算力租赁，以及液冷散热、HVDC/UPS 与备电电源。"
+
+[[stages]]
+index = 2
+id = "cn_ai_giants"
+name = "03 · 头部云厂与模型底座"
+short_name = "大厂与开源"
+color = "#0891b2"
+description = "DeepSeek、阿里通义、字节豆包、腾讯混元、华为盘古/昇腾与百度文心六大核心底座。"
+
+[[stages]]
+index = 3
+id = "cn_ai_unicorns"
+name = "04 · 独角兽与垂直大模型"
+short_name = "模型独角兽"
+color = "#0d9488"
+description = "月之暗面 Kimi、智谱 GLM、MiniMax 稀宇、阶跃星辰、科大讯飞与商汤科技。"
+
+[[stages]]
+index = 4
+id = "cn_ai_apps"
+name = "05 · 下游应用与端侧落地"
+short_name = "应用与端侧"
+color = "#16a34a"
+description = "办公/企业 Agent SaaS、多模态营销影视游戏、端侧 AI 硬件与 SoC、政企金融医疗及智驾机器人。"
+
+# ==================== 2. 12 条公司级垂直路由 ====================
+
+[[routes]]
+id = "all"
+name = "中国 AI 全链路"
+short_name = "全链路"
+desc = "展示芯片互联、AIDC 基建、12 家中国核心 AI 公司与五大下游场景全部 24 个节点"
+
+[[routes]]
+id = "co_deepseek"
+name = "DeepSeek 上下游"
+short_name = "DeepSeek"
+desc = "聚焦 DeepSeek 开源推理降本生态：国产卡适配、云/算力租赁、私有化一体机与下游应用/端侧"
+
+[[routes]]
+id = "co_alibaba"
+name = "阿里通义上下游"
+short_name = "阿里"
+desc = "聚焦阿里云 + 通义千问 Qwen + 平头哥自研芯片：数据港/万国数据等 IDC、服务器/光模块/液冷及企业 SaaS 生态"
+
+[[routes]]
+id = "co_bytedance"
+name = "字节豆包上下游"
+short_name = "字节"
+desc = "聚焦字节跳动火山引擎 + 豆包大模型：润泽/光环等 AIDC、高速光铜/服务器/电源上游及端侧 SoC/营销多模态下游"
+
+[[routes]]
+id = "co_tencent"
+name = "腾讯混元上下游"
+short_name = "腾讯"
+desc = "聚焦腾讯云 + 混元 + 微信 AI 生态：算力服务器/光模块/AIDC 上游与微信办公/游戏/企业软件下游"
+
+[[routes]]
+id = "co_huawei"
+name = "华为昇腾/盘古上下游"
+short_name = "华为"
+desc = "聚焦华为昇腾算力全栈 + 盘古大模型：先进制程封测、昇腾整机伙伴、液冷供电及央国企/乾崑智驾落地"
+
+[[routes]]
+id = "co_baidu"
+name = "百度文心/昆仑芯上下游"
+short_name = "百度"
+desc = "聚焦百度智能云 + 文心大模型 + 昆仑芯：服务器/IDC 上游与萝卜快跑自动驾驶、企业云及营销应用下游"
+
+[[routes]]
+id = "co_kimi"
+name = "月之暗面 Kimi 上下游"
+short_name = "Kimi"
+desc = "聚焦月之暗面 Kimi 长上下文与推理模型：云算力租赁上游与出海/内容/办公生态下游"
+
+[[routes]]
+id = "co_zhipu"
+name = "智谱 GLM 上下游"
+short_name = "智谱"
+desc = "聚焦智谱（2513.HK）GLM 开源与政企私有化生态：国产算力/服务器适配与金融/政务/办公 Agent 下游"
+
+[[routes]]
+id = "co_minimax"
+name = "MiniMax 上下游"
+short_name = "MiniMax"
+desc = "聚焦 MiniMax（0100.HK）海螺视频/语音/多模态生态：推理算力云上游与出海社交/影视/营销/端侧硬件下游"
+
+[[routes]]
+id = "co_stepfun"
+name = "阶跃星辰上下游"
+short_name = "阶跃"
+desc = "聚焦阶跃星辰 Step 多模态模型：上海智算中心/国产算力联盟上游与智能座舱/终端手机/内容应用下游"
+
+[[routes]]
+id = "co_iflytek_st"
+name = "科大讯飞与商汤上下游"
+short_name = "讯飞/商汤"
+desc = "聚焦科大讯飞星火（昇腾协同+教育医疗政企）与商汤日日新（临港 AIDC + 视觉/智驾多模态）"
+
+# ==================== 3. 24 个核心节点（全代码核验） ====================
+
+# --- Stage 0: 国产芯片与互联上游 ---
+
+[[nodes]]
+id = "cn_foundry_equip"
+name = "国产先进制程与半导体设备"
+short_name = "晶圆与设备"
+stage = 0
+order = 0
+kind = "upstream"
+routes = ["all", "co_huawei", "co_alibaba", "co_baidu"]
+symbol = "512480.SH"
+etf_symbol = "512480.SH"
+quote_key = "SEMI_ETF"
+role = "国产 AI 芯片制造底座：先进逻辑晶圆代工与刻蚀、薄膜沉积、CMP、清洗等核心半导体设备。"
+cost_share = "先进晶圆产能与良率是国产 GPU/ASIC 出货量的第一物理瓶颈"
+global_players = ["台积电 TSMC", "ASML", "应用材料 AMAT", "泛林 LRCX"]
+cn_players = ["中芯国际", "北方华创", "中微公司", "拓荆科技", "华海清科", "盛美上海"]
+companies = [
+  { name = "中芯国际", code = "688981.SH", note = "国内晶圆代工龙头" },
+  { name = "中芯国际(H)", code = "0981.HK", note = "港股晶圆代工" },
+  { name = "北方华创", code = "002371.SZ", note = "半导体设备平台" },
+  { name = "中微公司", code = "688012.SH", note = "刻蚀设备核心" },
+  { name = "拓荆科技", code = "688072.SH", note = "薄膜沉积设备" },
+  { name = "华海清科", code = "688120.SH", note = "CMP 抛光设备" },
+  { name = "盛美上海", code = "688082.SH", note = "半导体清洗设备" }
+]
+track_metrics = ["国产先进制程稼动率", "国内晶圆厂扩产招标", "半导体设备国产化率"]
+keywords = ["中芯国际", "北方华创", "中微公司", "拓荆科技", "华海清科", "盛美上海", "先进制程", "国产光刻", "晶圆厂扩产", "半导体设备"]
+exclude_keywords = ["光伏硅片", "组件招标"]
+
+[[nodes]]
+id = "cn_osat_hbm"
+name = "先进封测与国产存储 / HBM"
+short_name = "封测与存储"
+stage = 0
+order = 1
+kind = "upstream"
+routes = ["all", "co_huawei", "co_alibaba", "co_bytedance", "co_baidu"]
+symbol = "512480.SH"
+etf_symbol = "512480.SH"
+quote_key = "SEMI_ETF"
+role = "2.5D/Chiplet 先进封装、国产 DRAM/HBM 存储及内存接口芯片，决定算力卡带宽与封装交付。"
+cost_share = "HBM 与先进封装合计占 AI 加速卡 BOM 约 35%~50%"
+global_players = ["SK 海力士", "美光 Micron", "日月光 ASE"]
+cn_players = ["长电科技", "通富微电", "深科技", "长鑫科技", "兆易创新", "澜起科技", "江波龙", "雅克科技"]
+companies = [
+  { name = "长电科技", code = "600584.SH", note = "先进封装龙头" },
+  { name = "通富微电", code = "002156.SZ", note = "大算力封测" },
+  { name = "深科技", code = "000021.SZ", note = "存储封测配套" },
+  { name = "长鑫科技", code = "688825.SH", note = "国产 DRAM 核心" },
+  { name = "兆易创新", code = "603986.SH", note = "利基存储/MCU" },
+  { name = "澜起科技", code = "688008.SH", note = "内存接口/互联" },
+  { name = "江波龙", code = "301308.SZ", note = "企业级 SSD 存储" },
+  { name = "雅克科技", code = "002409.SZ", note = "半导体前驱体" }
+]
+track_metrics = ["HBM/DRAM 合约价", "企业级 SSD 招标", "2.5D 先进封测产能"]
+keywords = ["长电科技", "通富微电", "长鑫", "兆易创新", "澜起科技", "江波龙", "雅克科技", "先进封装", "Chiplet", "国产HBM", "企业级SSD"]
+exclude_keywords = ["消费卡", "U盘"]
+
+[[nodes]]
+id = "cn_ascend_chip"
+name = "华为昇腾与国产 AI 算力芯片"
+short_name = "国产算力芯片"
+stage = 0
+order = 2
+kind = "core_bottleneck"
+routes = ["all", "co_deepseek", "co_alibaba", "co_bytedance", "co_tencent", "co_huawei", "co_baidu", "co_zhipu", "co_stepfun", "co_iflytek_st"]
+symbol = "512480.SH"
+etf_symbol = "512480.SH"
+quote_key = "SEMI_ETF"
+role = "国产训练与推理 GPU/NPU/ASIC 芯片：华为昇腾（910B/910C 等）、寒武纪、海光 DCU、摩尔线程、沐曦、燧原、壁仞及云厂自研 ASIC（平头哥含光/昆仑芯）。"
+cost_share = "AI 服务器整机 BOM 中算力加速卡占比通常超过 60%"
+global_players = ["NVIDIA", "AMD", "Broadcom ASIC"]
+cn_players = ["华为昇腾", "寒武纪", "海光信息", "摩尔线程", "沐曦股份", "燧原科技", "壁仞科技", "平头哥", "昆仑芯", "芯原股份", "景嘉微"]
+companies = [
+  { name = "寒武纪", code = "688256.SH", note = "国产 AI 算力卡" },
+  { name = "海光信息", code = "688041.SH", note = "x86 CPU + DCU" },
+  { name = "摩尔线程-U", code = "688795.SH", note = "全功能国产 GPU" },
+  { name = "沐曦股份-U", code = "688802.SH", note = "国产训推 GPU" },
+  { name = "燧原科技-U", code = "688801.SH", note = "云端 AI 加速卡" },
+  { name = "壁仞科技", code = "6082.HK", note = "国产大算力 GPU" },
+  { name = "芯原股份", code = "688521.SH", note = "芯片设计 IP/定制" },
+  { name = "景嘉微", code = "300474.SZ", note = "信创 GPU" }
+]
+track_metrics = ["国产算力卡大厂集采份额", "昇腾 910 系列出货与 CANN 生态", "DeepSeek/Qwen 国产卡推理吞吐"]
+keywords = ["昇腾", "910B", "910C", "寒武纪", "海光信息", "海光DCU", "摩尔线程", "沐曦", "燧原", "壁仞", "昆仑芯", "平头哥", "国产算力芯片", "国产GPU", "芯原股份"]
+exclude_keywords = ["加密货币挖矿"]
+
+[[nodes]]
+id = "cn_ai_pcb_optical"
+name = "高速光模块、交换机与 AI PCB"
+short_name = "光模块/PCB/交换"
+stage = 0
+order = 3
+kind = "midstream"
+routes = ["all", "co_deepseek", "co_alibaba", "co_bytedance", "co_tencent", "co_huawei", "co_baidu"]
+symbol = "515880.SH"
+etf_symbol = "515880.SH"
+quote_key = "COMM_ETF"
+role = "万卡集群高速互联核心件：400G/800G/1.6T 光模块、光引擎/光芯片、高速交换机、高速铜缆与高多层 AI PCB/覆铜板。"
+cost_share = "随国内云厂集群由千卡向万卡/十万卡升级，网络与光模块占 Capex 比重提升至 15%~22%"
+global_players = ["Coherent", "Lumentum", "Arista", "Amphenol"]
+cn_players = ["中际旭创", "新易盛", "天孚通信", "光迅科技", "华工科技", "源杰科技", "沪电股份", "深南电路", "胜宏科技", "生益科技", "锐捷网络", "紫光股份", "中兴通讯", "沃尔核材"]
+companies = [
+  { name = "中际旭创", code = "300308.SZ", note = "800G/1.6T 光模块" },
+  { name = "新易盛", code = "300502.SZ", note = "高速数通光模块" },
+  { name = "天孚通信", code = "300394.SZ", note = "光引擎与无源器件" },
+  { name = "光迅科技", code = "002281.SZ", note = "国内云/运营商光模块" },
+  { name = "华工科技", code = "000988.SZ", note = "400G/800G 硅光模块" },
+  { name = "源杰科技", code = "688498.SH", note = "高速光芯片" },
+  { name = "沪电股份", code = "002463.SZ", note = "AI 服务器/交换机PCB" },
+  { name = "深南电路", code = "002916.SZ", note = "高端 PCB 与载板" },
+  { name = "胜宏科技", code = "300476.SZ", note = "AI 算力高阶 HDI" },
+  { name = "锐捷网络", code = "301165.SZ", note = "互联网云交换机" },
+  { name = "紫光股份", code = "000938.SZ", note = "新华三交换机/服务器" },
+  { name = "中兴通讯", code = "000063.SZ", note = "智算交换与自研芯片" }
+]
+track_metrics = ["国内 400G/800G 光模块集采量", "字节/阿里/腾讯白盒交换机招标", "高速光芯片国产进度"]
+keywords = ["光模块", "CPO", "800G", "1.6T", "中际旭创", "新易盛", "天孚通信", "光迅科技", "华工科技", "源杰科技", "锐捷网络", "紫光股份", "新华三", "沪电股份", "深南电路", "白盒交换机"]
+exclude_keywords = ["家用路由器"]
+
+# --- Stage 1: 服务器与 AIDC 基建 ---
+
+[[nodes]]
+id = "cn_ai_server_oem"
+name = "AI 服务器整机与昇腾/国产一体机"
+short_name = "AI 服务器整机"
+stage = 1
+order = 0
+kind = "midstream"
+routes = ["all", "co_deepseek", "co_alibaba", "co_bytedance", "co_tencent", "co_huawei", "co_baidu", "co_zhipu", "co_iflytek_st"]
+symbol = "512720.SH"
+etf_symbol = "512720.SH"
+quote_key = "COMP_ETF"
+role = "面向国内云厂商、三大运营商与政企私有化部署的 AI 服务器 ODM/OEM 整机厂与 DeepSeek/昇腾一体机集成商。"
+cost_share = "直接承接云厂与政企服务器资本开支，一体机催化地方政企私有化需求"
+global_players = ["鸿海/工业富联", "广达", "SMCI", "Dell"]
+cn_players = ["浪潮信息", "工业富联", "中科曙光", "华勤技术", "神州数码", "拓维信息", "四川长虹", "烽火通信", "紫光股份", "超聚变(未上市)"]
+companies = [
+  { name = "浪潮信息", code = "000977.SZ", note = "国内 AI 服务器龙头" },
+  { name = "工业富联", code = "601138.SH", note = "全球/国内云厂 ODM" },
+  { name = "中科曙光", code = "603019.SH", note = "海光生态/智算中心" },
+  { name = "华勤技术", code = "603296.SH", note = "头部云厂数据中心ODM" },
+  { name = "神州数码", code = "000034.SZ", note = "神州鲲泰昇腾服务器" },
+  { name = "拓维信息", code = "002261.SZ", note = "兆瀚昇腾整机伙伴" },
+  { name = "四川长虹", code = "600839.SH", note = "华鲲振宇算力链" },
+  { name = "烽火通信", code = "600498.SH", note = "长江计算昇腾服务器" }
+]
+track_metrics = ["运营商 AI 服务器集采中标份额", "大厂 ODM 服务器出货", "DeepSeek 政企一体机订单"]
+keywords = ["AI服务器", "浪潮信息", "中科曙光", "华勤技术", "神州数码", "神州鲲泰", "拓维信息", "华鲲振宇", "超聚变", "烽火通信", "一体机", "智算服务器"]
+exclude_keywords = ["游戏私服"]
+
+[[nodes]]
+id = "cn_idc_compute_lease"
+name = "AIDC 智算机房与算力租赁"
+short_name = "AIDC 与算力租赁"
+stage = 1
+order = 1
+kind = "midstream"
+routes = ["all", "co_deepseek", "co_alibaba", "co_bytedance", "co_tencent", "co_baidu", "co_kimi", "co_zhipu", "co_minimax", "co_stepfun", "co_iflytek_st"]
+symbol = "515880.SH"
+etf_symbol = "515880.SH"
+quote_key = "COMM_ETF"
+role = "为大厂云基建与模型独角兽提供高功率 AIDC 机柜托管、算力集群组网及弹性算力租赁的第三方服务商。"
+cost_share = "字节/阿里/腾讯等大型智算园区订单核心承接方，机柜功率由 6kW 向 20~50kW+ 跃升"
+global_players = ["Equinix", "Digital Realty", "CoreWeave"]
+cn_players = ["润泽科技", "万国数据", "世纪互联", "数据港", "光环新网", "奥飞数据", "宝信软件", "金山云", "润建股份", "弘信电子", "海南华铁", "并行科技", "首都在线", "优刻得"]
+companies = [
+  { name = "润泽科技", code = "300442.SZ", note = "京津冀/长三角 AIDC" },
+  { name = "万国数据-SW", code = "9698.HK", note = "核心云厂第三方 IDC" },
+  { name = "数据港", code = "603881.SH", note = "阿里系核心定制 IDC" },
+  { name = "光环新网", code = "300383.SZ", note = "京津冀/长三角 IDC" },
+  { name = "奥飞数据", code = "300738.SZ", note = "华南/廊坊智算中心" },
+  { name = "宝信软件", code = "600845.SH", note = "上海环沪稀缺 IDC" },
+  { name = "金山云", code = "3896.HK", note = "小米/金山 AI 算力云" },
+  { name = "润建股份", code = "002929.SZ", note = "五象云谷智算中心" },
+  { name = "弘信电子", code = "300657.SZ", note = "燧原合作算力租赁" },
+  { name = "海南华铁", code = "603300.SH", note = "算力设备租赁大单" },
+  { name = "并行科技", code = "920493.BJ", note = "超算与智算云租赁" },
+  { name = "首都在线", code = "300846.SZ", note = "推理云与算力调度" },
+  { name = "优刻得-W", code = "688158.SH", note = "中立云与智算中心" },
+  { name = "世纪互联", code = "VNET", note = "大厂定制批发型 IDC" }
+]
+track_metrics = ["大厂 IDC 机柜新增签约功率(MW)", "智算中心上架率与租金单价", "算力租赁合同公告金额"]
+keywords = ["AIDC", "智算中心", "算力租赁", "润泽科技", "万国数据", "世纪互联", "数据港", "光环新网", "奥飞数据", "宝信软件", "金山云", "润建股份", "弘信电子", "海南华铁", "并行科技", "首都在线", "优刻得"]
+exclude_keywords = ["住宅租赁", "写字楼租金"]
+
+[[nodes]]
+id = "cn_cooling_power"
+name = "AIDC 液冷散热与供电备电"
+short_name = "液冷与 AIDC 电源"
+stage = 1
+order = 2
+kind = "midstream"
+routes = ["all", "co_alibaba", "co_bytedance", "co_tencent", "co_huawei", "co_baidu"]
+symbol = "516160.SH"
+etf_symbol = "516160.SH"
+quote_key = "NEW_ENERGY_ETF"
+role = "高密智算机柜刚需配套：冷板/浸没式液冷系统、服务器电源、HVDC 直流供电、UPS、BBU 及应急柴油发电机组。"
+cost_share = "单机柜功率超 20kW 后液冷与高压直流供电成为标配，国内智算招标液冷渗透率快速抬升"
+global_players = ["Vertiv", "台达 Delta", "Eaton", "Schneider", "Cummins"]
+cn_players = ["英维克", "申菱环境", "曙光数创", "高澜股份", "科华数据", "麦格米特", "欧陆通", "中恒电气", "科泰电源", "潍柴重机"]
+companies = [
+  { name = "英维克", code = "002837.SZ", note = "全链条液冷温控龙头" },
+  { name = "申菱环境", code = "301018.SZ", note = "华为/云厂液冷温控" },
+  { name = "曙光数创", code = "920808.BJ", note = "浸没相变液冷核心" },
+  { name = "高澜股份", code = "300499.SZ", note = "服务器液冷方案" },
+  { name = "科华数据", code = "002335.SZ", note = "UPS/HVDC + 智算IDC" },
+  { name = "麦格米特", code = "002851.SZ", note = "AI 服务器高功率电源" },
+  { name = "欧陆通", code = "300870.SZ", note = "国内云厂服务器电源" },
+  { name = "中恒电气", code = "002364.SZ", note = "阿里/云厂 HVDC 电源" },
+  { name = "科泰电源", code = "300153.SZ", note = "数据中心柴发备电" },
+  { name = "潍柴重机", code = "000880.SZ", note = "大功率柴发机组" }
+]
+track_metrics = ["数据中心液冷中标份额", "大功率柴发交期与涨价", "HVDC/服务器电源客户认证"]
+keywords = ["液冷", "英维克", "申菱环境", "曙光数创", "高澜股份", "科华数据", "麦格米特", "欧陆通", "中恒电气", "HVDC", "柴发", "科泰电源", "潍柴重机", "数据中心电源"]
+exclude_keywords = ["家用空调", "汽车散热器"]
+
+# --- Stage 2: 头部云厂与大模型底座 ---
+
+[[nodes]]
+id = "co_deepseek"
+name = "DeepSeek（深度求索）"
+short_name = "DeepSeek"
+stage = 2
+order = 0
+kind = "core_platform"
+routes = ["all", "co_deepseek"]
+symbol = "512720.SH"
+etf_symbol = "512720.SH"
+quote_key = "COMP_ETF"
+role = "中国开源推理大模型标杆（V3/R1 及后续迭代）：以极致算法工程化大幅压缩训推成本，引爆全行业私有化部署、国产算力适配与端侧/Agent 应用浪潮。"
+cost_share = "本身未上市，其资本市场核心映射在于：云平台接入与算力租赁增量、国产芯片推理适配、政企一体机以及垂直软件接入"
+global_players = ["OpenAI", "Anthropic"]
+cn_players = ["DeepSeek 深度求索(未上市)", "幻方量化(母体/未上市)", "每日互动(生态关联)", "浙数文化", "航锦科技", "网宿科技"]
+companies = [
+  { name = "每日互动", code = "300766.SZ", note = "数据智能/杭州生态" },
+  { name = "网宿科技", code = "300017.SZ", note = "边缘推理与 CDN 加速" },
+  { name = "青云科技-U", code = "688316.SH", note = "云端 DeepSeek 部署" }
+]
+track_metrics = ["DeepSeek 新版本开源与评测", "主流云厂/运营商 API 调用量", "国产算力卡推理适配进展"]
+keywords = ["DeepSeek", "深度求索", "DeepSeek-R1", "DeepSeek-V3", "DeepSeek-V4", "幻方量化", "满血版DeepSeek"]
+exclude_keywords = []
+
+[[nodes]]
+id = "co_alibaba"
+name = "阿里巴巴（通义千问 Qwen + 阿里云）"
+short_name = "阿里通义"
+stage = 2
+order = 1
+kind = "core_platform"
+routes = ["all", "co_alibaba"]
+symbol = "9988.HK"
+etf_symbol = "513180.SH"
+quote_key = "HSTECH"
+role = "国内最大公有云底座 + 全球领先开源模型家族 Qwen（通义千问）+ 平头哥自研芯片：高强度 AI 资本开支是国内 AIDC、服务器、交换机与液冷电源最核心的需求引擎之一。"
+cost_share = "阿里云 AI 相关收入持续高增，资本开支指引直接牵动数据港、万国数据、中恒电气、浪潮/华勤、光模块与企业软件伙伴"
+global_players = ["Amazon AWS", "Microsoft Azure"]
+cn_players = ["阿里巴巴", "阿里云", "通义千问 Qwen", "平头哥", "钉钉", "夸克"]
+companies = [
+  { name = "阿里巴巴-W", code = "9988.HK", note = "港股核心主体" },
+  { name = "Alibaba", code = "BABA", note = "美股 ADR" }
+]
+track_metrics = ["阿里巴巴季度 Capex 与云智能增速", "Qwen 开源下载量与 API 收入", "通义灵码/钉钉/夸克 AI 商业化"]
+keywords = ["阿里云", "通义千问", "Qwen", "阿里巴巴", "平头哥", "夸克AI", "钉钉AI", "阿里Capex", "阿里资本开支"]
+exclude_keywords = ["阿里影业票房"]
+
+[[nodes]]
+id = "co_bytedance"
+name = "字节跳动（豆包 + 火山引擎）"
+short_name = "字节豆包"
+stage = 2
+order = 2
+kind = "core_platform"
+routes = ["all", "co_bytedance"]
+symbol = "512980.SH"
+etf_symbol = "512980.SH"
+quote_key = "COMP_ETF"
+role = "中国 C 端 AI 流量与推理 Token 消耗龙头（豆包 / 扣子 Coze / 即梦 AI）+ 火山引擎云算力：其激进的智算中心扩张与 AI 硬件布局是 A 股 AIDC、算力硬件与端侧芯片核心主线。"
+cost_share = "本身未上市，A 股核心映射集中在润泽科技/光环新网等 AIDC、高速光铜与服务器电源、端侧 SoC/玩具眼镜及广告营销代理商"
+global_players = ["Meta AI", "OpenAI"]
+cn_players = ["字节跳动(未上市)", "火山引擎", "豆包大模型", "即梦 AI", "扣子 Coze"]
+companies = []
+track_metrics = ["火山引擎日均 Token 调用量", "豆包/即梦月活与付费", "字节年度 AI Capex 与 IDC 采购"]
+keywords = ["字节跳动", "火山引擎", "豆包", "即梦AI", "扣子", "Coze", "Seedance", "字节算力", "字节AI", "豆包手机", "豆包耳机"]
+exclude_keywords = []
+
+[[nodes]]
+id = "co_tencent"
+name = "腾讯（混元 + 腾讯云 + 微信 AI）"
+short_name = "腾讯混元"
+stage = 2
+order = 3
+kind = "core_platform"
+routes = ["all", "co_tencent"]
+symbol = "0700.HK"
+etf_symbol = "513180.SH"
+quote_key = "HSTECH"
+role = "超级国民级分发入口（微信/元宝/QQ/企业微信/腾讯会议）+ 混元多模态模型 + 腾讯云，采取「自研混元 + 开放接入 DeepSeek 等开源模型」双轨，稳步抬升 AI 算力 Capex 与广告/游戏变现效率。"
+cost_share = "微信生态 AI 搜索与智能体拉动高频推理算力，对上游服务器、光模块与华南/华东 IDC 形成持续增量"
+global_players = ["Meta Platforms", "Microsoft"]
+cn_players = ["腾讯控股", "腾讯云", "腾讯混元", "腾讯元宝", "微信 AI"]
+companies = [
+  { name = "腾讯控股", code = "0700.HK", note = "港股核心主体" }
+]
+track_metrics = ["腾讯季度资本开支(GPU采购)", "腾讯元宝/微信 AI 搜索渗透", "AI 驱动的广告 ROI 与游戏流水"]
+keywords = ["腾讯混元", "腾讯云", "腾讯元宝", "微信AI", "微信接入", "腾讯资本开支", "腾讯Capex", "腾讯控股"]
+exclude_keywords = []
+
+[[nodes]]
+id = "co_huawei"
+name = "华为（昇腾全栈 + 盘古大模型 + 华为云）"
+short_name = "华为昇腾/盘古"
+stage = 2
+order = 4
+kind = "core_platform"
+routes = ["all", "co_huawei"]
+symbol = "512720.SH"
+etf_symbol = "512720.SH"
+quote_key = "COMP_ETF"
+role = "国产算力全栈核心锚点：昇腾硬件 + CANN 软件栈 + MindSpore 框架 + 华为云 CloudMatrix 超节点 + 盘古行业大模型，向下赋能央国企/运营商算力与鸿蒙/乾崑智驾。"
+cost_share = "本身未上市，产业链辐射最广：覆盖先进制程封测、神州数码/拓维/烽火等整机伙伴、软通/润和/中软国际等软件伙伴及赛力斯等智驾车企"
+global_players = ["NVIDIA", "Tesla FSD"]
+cn_players = ["华为(未上市)", "华为云", "华为昇腾", "盘古大模型", "华为乾崑智驾", "软通动力", "润和软件", "常山北明", "中国软件国际"]
+companies = [
+  { name = "软通动力", code = "301236.SZ", note = "华为云/鸿蒙/昇腾伙伴" },
+  { name = "润和软件", code = "300339.SZ", note = "鸿蒙与昇腾生态" },
+  { name = "常山北明", code = "000158.SZ", note = "华为核心软件分销" },
+  { name = "中国软件国际", code = "0354.HK", note = "华为云/盘古交付伙伴" }
+]
+track_metrics = ["CloudMatrix 超节点交付进度", "昇腾整机合作伙伴中标量", "华为云/鸿蒙/乾崑智驾装车量"]
+keywords = ["华为昇腾", "盘古大模型", "华为云", "CloudMatrix", "CANN", "华为全联接", "昇腾超节点", "软通动力", "润和软件", "常山北明"]
+exclude_keywords = ["华为手机贴膜"]
+
+[[nodes]]
+id = "co_baidu"
+name = "百度（文心大模型 + 百度智能云 + 昆仑芯）"
+short_name = "百度文心"
+stage = 2
+order = 5
+kind = "core_platform"
+routes = ["all", "co_baidu"]
+symbol = "9888.HK"
+etf_symbol = "513180.SH"
+quote_key = "HSTECH"
+role = "国内较早布局全栈 AI 的大厂：昆仑芯自研算力卡 + 飞桨框架 + 文心大模型（开源/多模态）+ 百度智能云千帆平台 + 萝卜快跑 Robotaxi 商业化运营。"
+cost_share = "具备芯片（昆仑芯）—云—模型—自动驾驶全栈闭环，智能云 AI 收入与萝卜快跑单量是核心观测变量"
+global_players = ["Alphabet Google", "Waymo"]
+cn_players = ["百度集团", "百度智能云", "文心一言", "昆仑芯", "萝卜快跑"]
+companies = [
+  { name = "百度集团-W", code = "9888.HK", note = "港股核心主体" },
+  { name = "Baidu", code = "BIDU", note = "美股 ADR" }
+]
+track_metrics = ["百度智能云营收与 AI 占比", "昆仑芯集群部署与外部客户", "萝卜快跑单季订单与 UE 转正"]
+keywords = ["百度", "文心大模型", "文心一言", "百度智能云", "千帆大模型", "昆仑芯", "萝卜快跑", "飞桨"]
+exclude_keywords = []
+
+# --- Stage 3: 独角兽与垂直大模型 ---
+
+[[nodes]]
+id = "co_kimi"
+name = "月之暗面（Kimi）"
+short_name = "Kimi"
+stage = 3
+order = 0
+kind = "model_lab"
+routes = ["all", "co_kimi"]
+symbol = "512720.SH"
+etf_symbol = "512720.SH"
+quote_key = "COMP_ETF"
+role = "以长文本上下文、强化学习推理（k 系列）与编程/科研场景著称的头部 AI 独角兽，算力端依托云厂商与第三方智算租赁，生态端联动数据语料与流量投放伙伴。"
+cost_share = "本身未上市，产业链关注其融资估值、模型推理能力突破以及上游云算力、内容版权与投流合作方"
+global_players = ["Anthropic", "Perplexity"]
+cn_players = ["月之暗面 Moonshot(未上市)", "Kimi 智能助手", "海天瑞声", "掌阅科技", "中文在线"]
+companies = [
+  { name = "海天瑞声", code = "688787.SH", note = "AI 训练数据服务" },
+  { name = "掌阅科技", code = "603533.SH", note = "数字阅读/长文本内容" }
+]
+track_metrics = ["Kimi 推理模型发布与榜单表现", "月活留存与海外商业化", "新一轮融资与算力采购"]
+keywords = ["月之暗面", "Moonshot", "Kimi", "Kimi k1.5", "Kimi k2", "杨植麟"]
+exclude_keywords = []
+
+[[nodes]]
+id = "co_zhipu"
+name = "智谱 AI（GLM 大模型）"
+short_name = "智谱 GLM"
+stage = 3
+order = 1
+kind = "model_lab"
+routes = ["all", "co_zhipu"]
+symbol = "2513.HK"
+etf_symbol = "513180.SH"
+quote_key = "HSTECH"
+role = "清华系头部大模型厂商（2513.HK），以 GLM 开源系列、AutoGLM 智能体与 MaaS 企业私有化交付见长，深度对接国产算力、政企金融客户及手机端侧 Agent。"
+cost_share = "兼具港股上市公司主体与广谱 A 股生态（算力租赁、政企系统集成、手机终端 Agent 合作）"
+global_players = ["OpenAI", "Mistral AI"]
+cn_players = ["智谱(2513.HK)", "GLM 大模型", "AutoGLM", "凌云光", "华策影视", "创业黑马"]
+companies = [
+  { name = "智谱", code = "2513.HK", note = "港股大模型核心标的" },
+  { name = "中科创达", code = "300496.SZ", note = "端侧/座舱模型伙伴" }
+]
+track_metrics = ["智谱 MaaS API 与私有化营收", "AutoGLM 手机/PC Agent 合作机型", "GLM 开源系列评测"]
+keywords = ["智谱", "智谱AI", "GLM-4", "GLM-5", "AutoGLM", "清言", "02513", "2513.HK"]
+exclude_keywords = []
+
+[[nodes]]
+id = "co_minimax"
+name = "MiniMax 稀宇科技（海螺 AI / Talkie）"
+short_name = "MiniMax"
+stage = 3
+order = 2
+kind = "model_lab"
+routes = ["all", "co_minimax"]
+symbol = "0100.HK"
+etf_symbol = "513180.SH"
+quote_key = "HSTECH"
+role = "原生多模态与全球化 C 端变现突出的大模型上市公司（0100.HK）：覆盖文本（MiniMax/M 系列）、海螺视频生成（Hailuo AI）、语音合成与海外情感陪伴（Talkie/星野）。"
+cost_share = "港股稀缺多模态 AI 应用+底座一体标的，直接拉动视频推理算力云与海外多模态内容/端侧玩具合作"
+global_players = ["Runway", "Character.AI", "ElevenLabs"]
+cn_players = ["MiniMax 稀宇科技(0100.HK)", "海螺 AI", "星野 / Talkie", "汤姆猫"]
+companies = [
+  { name = "MINIMAX-W", code = "0100.HK", note = "港股多模态 AI 标的" }
+]
+track_metrics = ["海螺 AI 视频付费与 ARR", "Talkie/星野海外月活与订阅", "MiniMax 多模态 API 成本与调用量"]
+keywords = ["MiniMax", "稀宇科技", "海螺AI", "Hailuo", "Talkie", "星野AI", "00100", "0100.HK"]
+exclude_keywords = []
+
+[[nodes]]
+id = "co_stepfun"
+name = "阶跃星辰（StepFun）"
+short_name = "阶跃星辰"
+stage = 3
+order = 3
+kind = "model_lab"
+routes = ["all", "co_stepfun"]
+symbol = "512720.SH"
+etf_symbol = "512720.SH"
+quote_key = "COMP_ETF"
+role = "上海核心多模态基础模型独角兽（Step 系列语言/视觉/语音/视频模型），依托上海智算生态与国产算力联盟，重点突破智能汽车座舱、消费终端手机 Agent 与财经/内容垂直场景。"
+cost_share = "本身未上市，产业链看点在于上海国资智算集群、国产芯片联合优化以及与车企/手机厂商的终端落地"
+global_players = ["OpenAI", "Google DeepMind"]
+cn_players = ["阶跃星辰(未上市)", "跃问", "模速空间(上海AI生态)", "云赛智联", "中文在线", "上海电影"]
+companies = [
+  { name = "中文在线", code = "300364.SZ", note = "IP 语料与多模态合作" }
+]
+track_metrics = ["Step 多模态模型迭代与开源", "车端/手机端 Agent 合作落地", "上海智算中心算力协同"]
+keywords = ["阶跃星辰", "StepFun", "Step-2", "Step-3", "跃问", "姜大昕", "模速空间"]
+exclude_keywords = []
+
+[[nodes]]
+id = "co_iflytek"
+name = "科大讯飞（星火大模型）"
+short_name = "科大讯飞"
+stage = 3
+order = 4
+kind = "model_lab"
+routes = ["all", "co_iflytek_st", "co_huawei"]
+symbol = "002230.SZ"
+etf_symbol = "512720.SH"
+quote_key = "COMP_ETF"
+role = "A 股稀缺全栈自研通用大模型龙头（星火大模型），深度绑定华为昇腾打造全国产算力训练底座（「飞星」集群），在智慧教育、医疗、政企央国企与消费级学习机/办公本实现规模化变现。"
+cost_share = "国产算力训练示范标杆 + 央国企大模型中标金额领跑者"
+global_players = ["Nuance/Microsoft", "Duolingo"]
+cn_players = ["科大讯飞", "讯飞星火", "讯飞医疗"]
+companies = [
+  { name = "科大讯飞", code = "002230.SZ", note = "A 股星火大模型龙头" }
+]
+track_metrics = ["星火大模型央国企中标金额", "AI 学习机/硬件营收增速", "昇腾飞星集群训练迭代"]
+keywords = ["科大讯飞", "讯飞星火", "星火大模型", "讯飞医疗", "飞星一号", "飞星二号", "讯飞学习机"]
+exclude_keywords = []
+
+[[nodes]]
+id = "co_sensetime"
+name = "商汤科技（日日新 + 临港 AIDC）"
+short_name = "商汤科技"
+stage = 3
+order = 5
+kind = "model_lab"
+routes = ["all", "co_iflytek_st"]
+symbol = "0020.HK"
+etf_symbol = "513180.SH"
+quote_key = "HSTECH"
+role = "「大装置 SenseCore + 日日新多模态大模型」一体化厂商（0020.HK）：拥有上海临港等大规模 AIDC 算力底座，对外提供生成式 AI 云与算力服务，同时深耕智能汽车绝影方案与行业视觉多模态。"
+cost_share = "生成式 AI 收入已成为第一大主业，兼具 AIDC 算力资产与多模态模型商业化属性"
+global_players = ["Scale AI", "CoreWeave"]
+cn_players = ["商汤科技", "SenseCore 大装置", "日日新 SenseNova", "绝影智能汽车"]
+companies = [
+  { name = "商汤-W", code = "0020.HK", note = "大装置 + 日日新模型" }
+]
+track_metrics = ["生成式 AI 营收占比与增速", "SenseCore 上线运营算力规模(PFLOPS)", "绝影智驾/座舱定点交付"]
+keywords = ["商汤", "商汤科技", "日日新", "SenseNova", "SenseCore", "商汤大装置", "绝影智驾", "00020"]
+exclude_keywords = []
+
+# --- Stage 4: 下游 AI 应用与端侧硬件 ---
+
+[[nodes]]
+id = "cn_ai_agent_saas"
+name = "AI Agent、办公与企业 SaaS"
+short_name = "办公与企业 Agent"
+stage = 4
+order = 0
+kind = "downstream"
+routes = ["all", "co_deepseek", "co_alibaba", "co_bytedance", "co_tencent", "co_huawei", "co_baidu", "co_kimi", "co_zhipu", "co_iflytek_st"]
+symbol = "512720.SH"
+etf_symbol = "512720.SH"
+quote_key = "COMP_ETF"
+role = "大模型 API 与开源推理降本的最直接软件受益层：办公套件 AI 助手、ERP/OA/财税企业智能体与垂直行业工业软件。"
+cost_share = "低成本推理使企业级 SaaS 加装 AI Agent 具备正向毛利，重点追踪 ARPU、付费转化与 AI 合同额"
+global_players = ["Microsoft Copilot", "Salesforce Agentforce", "ServiceNow"]
+cn_players = ["金山办公", "金蝶国际", "用友网络", "泛微网络", "致远互联", "鼎捷数智", "汉得信息", "焦点科技", "税友股份", "范式智能", "彩讯股份"]
+companies = [
+  { name = "金山办公", code = "688111.SH", note = "WPS AI 办公龙头" },
+  { name = "金蝶国际", code = "0268.HK", note = "云 ERP 与企业 Agent" },
+  { name = "用友网络", code = "600588.SH", note = "央国企 ERP/YonGPT" },
+  { name = "泛微网络", code = "603039.SH", note = "协同 OA 智能体" },
+  { name = "致远互联", code = "688369.SH", note = "政企协同办公 AI" },
+  { name = "鼎捷数智", code = "300378.SZ", note = "制造业 AI Agent" },
+  { name = "汉得信息", code = "300170.SZ", note = "企业 AI 实施交付" },
+  { name = "焦点科技", code = "002315.SZ", note = "跨境外贸 AI 麦可" },
+  { name = "税友股份", code = "603171.SH", note = "财税大模型 SaaS" },
+  { name = "范式智能", code = "6682.HK", note = "企业级决策/先知 AI" },
+  { name = "彩讯股份", code = "300634.SZ", note = "运营商/企业 Rich AI" }
+]
+track_metrics = ["WPS AI 会员付费率", "企业 Agent 商业化合同额", "软件公司 AI ARR 占比"]
+keywords = ["AI Agent", "智能体", "金山办公", "WPS AI", "金蝶国际", "用友网络", "泛微网络", "致远互联", "鼎捷数智", "汉得信息", "焦点科技", "税友股份", "第四范式", "范式智能", "彩讯股份"]
+exclude_keywords = []
+
+[[nodes]]
+id = "cn_ai_media_game"
+name = "AI 营销、多模态影视与游戏"
+short_name = "AI 营销/影视/游戏"
+stage = 4
+order = 1
+kind = "downstream"
+routes = ["all", "co_deepseek", "co_bytedance", "co_tencent", "co_baidu", "co_kimi", "co_minimax", "co_stepfun"]
+symbol = "512980.SH"
+etf_symbol = "512980.SH"
+quote_key = "MEDIA_ETF"
+role = "视频/图像/音频多模态大模型落地最快的 C 端与广告赛道：出海程序化广告、AI 漫剧/短剧、创意软件、版权语料与 AI 原生游戏。"
+cost_share = "字节/快手/MiniMax 视频模型迭代持续压低素材制作成本，放大广告 ROI 与漫剧/游戏产能"
+global_players = ["AppLovin", "Meta Advantage+", "Adobe", "Netflix"]
+cn_players = ["快手(可灵)", "蓝色光标", "易点天下", "昆仑万维", "万兴科技", "视觉中国", "光线传媒", "三七互娱", "神州泰岳", "盛天网络", "当虹科技"]
+companies = [
+  { name = "快手-W", code = "1024.HK", note = "可灵视频模型商业化" },
+  { name = "蓝色光标", code = "300058.SZ", note = "AI 营销与出海广告" },
+  { name = "易点天下", code = "301171.SZ", note = "出海程序化 AI 营销" },
+  { name = "昆仑万维", code = "300418.SZ", note = "天工多模态与短剧" },
+  { name = "万兴科技", code = "300624.SZ", note = "AIGC 视频创意软件" },
+  { name = "视觉中国", code = "000681.SZ", note = "正版多模态版权图库" },
+  { name = "三七互娱", code = "002555.SZ", note = "AI 游戏研运买量" },
+  { name = "神州泰岳", code = "300002.SZ", note = "出海游戏与智能客服" },
+  { name = "当虹科技", code = "688039.SH", note = "视听多模态编解码" }
+]
+track_metrics = ["AI 广告投放收入占比", "可灵/海螺/即梦视频付费", "AI 漫剧与游戏买量 ROI"]
+keywords = ["可灵", "蓝色光标", "易点天下", "昆仑万维", "万兴科技", "视觉中国", "AI营销", "AI漫剧", "AI短剧", "AI视频", "AI游戏", "三七互娱", "神州泰岳", "当虹科技"]
+exclude_keywords = []
+
+[[nodes]]
+id = "cn_ai_edge_hardware"
+name = "端侧 AI 硬件与端侧 SoC（手机/PC/眼镜/玩具）"
+short_name = "端侧 AI 与 SoC"
+stage = 4
+order = 2
+kind = "downstream"
+routes = ["all", "co_deepseek", "co_alibaba", "co_bytedance", "co_huawei", "co_zhipu", "co_minimax", "co_stepfun"]
+symbol = "159997.SZ"
+etf_symbol = "159997.SZ"
+quote_key = "ELEC_ETF"
+role = "大模型向物理世界触达的新终端：AI 手机、AI PC、AI 智能眼镜、陪伴玩具与耳机，上游强拉动低功耗端侧 SoC、Wi-Fi/蜂窝模组与精密声学光学代工。"
+cost_share = "端侧小模型 + 云端推理 API 双轮驱动，字节豆包/阿里通义/华为/小米/智谱竞相抢占 AI 硬件入口"
+global_players = ["Apple", "Meta Ray-Ban", "Qualcomm"]
+cn_players = ["小米集团", "联想集团", "立讯精密", "歌尔股份", "恒玄科技", "瑞芯微", "乐鑫科技", "全志科技", "中科蓝讯", "移远通信", "漫步者", "博士眼镜"]
+companies = [
+  { name = "小米集团-W", code = "1810.HK", note = "人车家 AI 终端龙头" },
+  { name = "联想集团", code = "0992.HK", note = "全球 AI PC 龙头" },
+  { name = "立讯精密", code = "002475.SZ", note = "终端精密整机/互联" },
+  { name = "歌尔股份", code = "002241.SZ", note = "AI 眼镜/XR 声学代工" },
+  { name = "恒玄科技", code = "688608.SH", note = "AI 眼镜/耳机旗舰SoC" },
+  { name = "瑞芯微", code = "603893.SH", note = "端侧 NPU 边缘 SoC" },
+  { name = "乐鑫科技", code = "688018.SH", note = "AIoT Wi-Fi 模组芯片" },
+  { name = "全志科技", code = "300458.SZ", note = "智能终端/机器狗 SoC" },
+  { name = "中科蓝讯", code = "688332.SH", note = "豆包生态音频/玩具芯" },
+  { name = "移远通信", code = "603236.SH", note = "端侧 AI 无线模组" },
+  { name = "漫步者", code = "002351.SZ", note = "AI 耳机与声学终端" },
+  { name = "博士眼镜", code = "300622.SZ", note = "AI 眼镜零售与验配" }
+]
+track_metrics = ["AI 眼镜/AI PC 出货量", "端侧 SoC 芯片营收与毛利率", "头部大模型硬件新品发布"]
+keywords = ["AI眼镜", "智能眼镜", "AI手机", "AI PC", "AI玩具", "小米", "联想", "恒玄科技", "瑞芯微", "乐鑫科技", "全志科技", "中科蓝讯", "移远通信", "歌尔股份", "立讯精密", "博士眼镜"]
+exclude_keywords = []
+
+[[nodes]]
+id = "cn_ai_gov_fin_med"
+name = "政务、金融、医疗与央国企 AI"
+short_name = "政务/金融/医疗"
+stage = 4
+order = 3
+kind = "downstream"
+routes = ["all", "co_deepseek", "co_alibaba", "co_tencent", "co_huawei", "co_baidu", "co_zhipu", "co_iflytek_st"]
+symbol = "512720.SH"
+etf_symbol = "512720.SH"
+quote_key = "COMP_ETF"
+role = "具备高支付意愿与数据合规壁垒的行业 AI 落地主战场：三大运营商智算云、证券投研与金融 IT、医疗影像/临床辅助决策以及信创政务一体机。"
+cost_share = "DeepSeek/昇腾/星火等私有化方案显著降低央国企与医院/金融机构部署门槛，催化 IT 招标释放"
+global_players = ["Palantir", "Tempus AI", "BloombergGPT"]
+cn_players = ["中国移动", "中国电信", "中国联通", "同花顺", "恒生电子", "东方财富", "卫宁健康", "润达医疗", "美年健康", "拓尔思", "中国软件", "太极股份"]
+companies = [
+  { name = "中国移动", code = "600941.SH", note = "算力网络与九天大模型" },
+  { name = "中国电信", code = "601728.SH", note = "天翼云息壤智算平台" },
+  { name = "中国联通", code = "600050.SH", note = "联通云算力底座" },
+  { name = "同花顺", code = "300033.SZ", note = "问财金融大模型" },
+  { name = "恒生电子", code = "600570.SH", note = "金融 IT 与光子 AI" },
+  { name = "东方财富", code = "300059.SZ", note = "妙想金融大模型" },
+  { name = "卫宁健康", code = "300253.SZ", note = "医院临床 WiNGPT" },
+  { name = "润达医疗", code = "603108.SH", note = "华为盘古医疗大模型" },
+  { name = "拓尔思", code = "300229.SZ", note = "政务舆情与行业模型" },
+  { name = "太极股份", code = "002368.SZ", note = "央国企信创集成" }
+]
+track_metrics = ["三大运营商算力资本开支", "医院/银行私有化大模型招标", "金融 AI 付费用户数"]
+keywords = ["中国移动", "中国电信", "中国联通", "天翼云", "同花顺", "恒生电子", "东方财富", "卫宁健康", "润达医疗", "拓尔思", "太极股份", "AI医疗", "AI金融", "政务大模型", "智慧医疗"]
+exclude_keywords = []
+
+[[nodes]]
+id = "cn_ai_auto_robotics"
+name = "智能驾驶、车端芯片与具身机器人"
+short_name = "智驾与机器人"
+stage = 4
+order = 4
+kind = "downstream"
+routes = ["all", "co_deepseek", "co_alibaba", "co_bytedance", "co_huawei", "co_baidu", "co_stepfun", "co_iflytek_st"]
+symbol = "516110.SH"
+etf_symbol = "516110.SH"
+quote_key = "NEV"
+role = "物理世界 AI（Physical AI）最大落地赛道：端到端智驾（华为乾崑/比亚迪/小鹏/理想/萝卜快跑）、国产智驾芯片与激光雷达，以及人形机器人本体与丝杠/减速器/执行器供应链。"
+cost_share = "端到端智驾与 VLA/世界模型极度依赖云端大算力训练集群，形成「算力—数据—车端/机器人」正向飞轮"
+global_players = ["Tesla FSD / Optimus", "Waymo", "Figure AI"]
+cn_players = ["比亚迪", "理想汽车", "小鹏汽车", "赛力斯", "地平线机器人", "黑芝麻智能", "德赛西威", "速腾聚创", "禾赛科技", "宇树科技", "优必选", "三花智控", "拓普集团", "绿的谐波"]
+companies = [
+  { name = "比亚迪", code = "002594.SZ", note = "天神之眼智驾平权" },
+  { name = "赛力斯", code = "601127.SH", note = "华为乾崑智驾核心车企" },
+  { name = "理想汽车-W", code = "2015.HK", note = "端到端 + VLA 智驾" },
+  { name = "小鹏汽车-W", code = "9868.HK", note = "智驾 + 自研机器人" },
+  { name = "地平线机器人-W", code = "9660.HK", note = "国产智驾芯片龙头" },
+  { name = "黑芝麻智能", code = "2533.HK", note = "车规大算力 SoC" },
+  { name = "德赛西威", code = "002920.SZ", note = "智驾域控制器龙头" },
+  { name = "速腾聚创", code = "2498.HK", note = "车载/机器人激光雷达" },
+  { name = "禾赛-W", code = "2525.HK", note = "激光雷达全球龙头" },
+  { name = "宇树科技-W", code = "688836.SH", note = "具身人形/四足机器人" },
+  { name = "优必选", code = "9880.HK", note = "工业人形机器人" },
+  { name = "三花智控", code = "002050.SZ", note = "机器人机电执行器" },
+  { name = "拓普集团", code = "601689.SH", note = "机器人线性执行器" },
+  { name = "绿的谐波", code = "688017.SH", note = "谐波减速器核心" }
+]
+track_metrics = ["高阶智驾装车渗透率", "人形机器人量产交付台数", "智驾芯片与激光雷达出货"]
+keywords = ["人形机器人", "具身智能", "宇树科技", "优必选", "三花智控", "拓普集团", "绿的谐波", "端到端智驾", "乾崑智驾", "天神之眼", "地平线", "黑芝麻智能", "德赛西威", "速腾聚创", "禾赛", "智能驾驶", "自动驾驶"]
+exclude_keywords = []
+
+# ==================== 4. 上下游商业关系边（含证据与置信度） ====================
+
+# --- 上游芯片 -> 服务器/基建 ---
+
+[[edges]]
+source = "cn_foundry_equip"
+target = "cn_ascend_chip"
+relation = "cost_push"
+biz_relation = "代工"
+mechanism = "先进晶圆代工产能"
+evidence = "国产 GPU/昇腾流片与量产高度依赖国内先进晶圆产线与设备"
+confidence = "official"
+coupling = 0.94
+
+[[edges]]
+source = "cn_osat_hbm"
+target = "cn_ascend_chip"
+relation = "cost_push"
+biz_relation = "封测/存储"
+mechanism = "先进封装与存储配套"
+evidence = "2.5D/Chiplet 封测与 DRAM/HBM 决定算力卡封装良率与带宽"
+confidence = "official"
+coupling = 0.88
+
+[[edges]]
+source = "cn_ascend_chip"
+target = "cn_ai_server_oem"
+relation = "cost_push"
+biz_relation = "供货"
+mechanism = "国产算力卡供货"
+evidence = "昇腾/海光/寒武纪/沐曦等加速卡由整机厂集成交付云厂与政企"
+confidence = "official"
+coupling = 0.92
+
+[[edges]]
+source = "cn_ai_pcb_optical"
+target = "cn_ai_server_oem"
+relation = "cost_push"
+biz_relation = "供货"
+mechanism = "高速 PCB 与板卡互联"
+evidence = "高多层 AI PCB、交换主板与铜缆直接配套整机与机柜背板"
+confidence = "official"
+coupling = 0.85
+
+[[edges]]
+source = "cn_cooling_power"
+target = "cn_idc_compute_lease"
+relation = "cost_push"
+biz_relation = "配套供货"
+mechanism = "液冷/HVDC/柴发配套"
+evidence = "高密智算机房需配套冷板液冷、高压直流电源与备电柴发"
+confidence = "official"
+coupling = 0.86
+
+# --- 基建/算力 -> DeepSeek ---
+
+[[edges]]
+source = "cn_ascend_chip"
+target = "co_deepseek"
+relation = "substitute_benefit"
+biz_relation = "算力适配"
+mechanism = "国产卡推理适配"
+evidence = "昇腾、海光、寒武纪、摩尔线程、沐曦等官宣完成 DeepSeek 推理适配"
+confidence = "official"
+coupling = 0.88
+
+[[edges]]
+source = "cn_ai_server_oem"
+target = "co_deepseek"
+relation = "demand_pull"
+biz_relation = "一体机落地"
+mechanism = "政企私有化一体机"
+evidence = "浪潮、曙光、神州数码、拓维等推出 DeepSeek 满血版政企一体机"
+confidence = "official"
+coupling = 0.84
+
+[[edges]]
+source = "cn_idc_compute_lease"
+target = "co_deepseek"
+relation = "demand_pull"
+biz_relation = "算力托管/租赁"
+mechanism = "推理算力云扩容"
+evidence = "云厂与中立算力商上线 DeepSeek API 托管带动推理机柜需求"
+confidence = "media_reported"
+coupling = 0.82
+
+# --- 基建/算力 -> 阿里巴巴（通义/阿里云） ---
+
+[[edges]]
+source = "cn_ascend_chip"
+target = "co_alibaba"
+relation = "cost_push"
+biz_relation = "自研/采购"
+mechanism = "平头哥自研与国产卡"
+evidence = "阿里云布局平头哥含光/倚天自研芯片并兼容国产算力集群"
+confidence = "official"
+coupling = 0.78
+
+[[edges]]
+source = "cn_ai_pcb_optical"
+target = "co_alibaba"
+relation = "demand_pull"
+biz_relation = "供货"
+mechanism = "光模块与云交换机"
+evidence = "阿里云大规模智算集群持续采购 400G/800G 光模块与白盒交换机"
+confidence = "media_reported"
+coupling = 0.86
+
+[[edges]]
+source = "cn_ai_server_oem"
+target = "co_alibaba"
+relation = "demand_pull"
+biz_relation = "ODM 供货"
+mechanism = "定制 AI 服务器"
+evidence = "浪潮、华勤、工业富联等为国内头部云厂核心服务器 ODM 供应商"
+confidence = "media_reported"
+coupling = 0.88
+
+[[edges]]
+source = "cn_idc_compute_lease"
+target = "co_alibaba"
+relation = "demand_pull"
+biz_relation = "IDC 托管"
+mechanism = "定制智算机房交付"
+evidence = "数据港、万国数据、世纪互联等长期承接阿里云大规模定制机房"
+confidence = "official"
+coupling = 0.90
+
+[[edges]]
+source = "cn_cooling_power"
+target = "co_alibaba"
+relation = "demand_pull"
+biz_relation = "电源/液冷供货"
+mechanism = "HVDC 与液冷温控"
+evidence = "中恒电气 HVDC、英维克/欧陆通等进入阿里数据中心供电温控链"
+confidence = "media_reported"
+coupling = 0.82
+
+# --- 基建/算力 -> 字节跳动（豆包/火山引擎） ---
+
+[[edges]]
+source = "cn_ai_pcb_optical"
+target = "co_bytedance"
+relation = "demand_pull"
+biz_relation = "供货"
+mechanism = "800G 光模块与交换"
+evidence = "火山引擎万卡集群大规模招标 400G/800G 光模块与锐捷等白盒交换机"
+confidence = "media_reported"
+coupling = 0.90
+
+[[edges]]
+source = "cn_ai_server_oem"
+target = "co_bytedance"
+relation = "demand_pull"
+biz_relation = "ODM 供货"
+mechanism = "火山引擎服务器采购"
+evidence = "浪潮、华勤、工业富联等切入字节跳动 AI 服务器与整机柜供应"
+confidence = "media_reported"
+coupling = 0.88
+
+[[edges]]
+source = "cn_idc_compute_lease"
+target = "co_bytedance"
+relation = "demand_pull"
+biz_relation = "AIDC 托管"
+mechanism = "大型智算园区订单"
+evidence = "润泽科技、光环新网、世纪互联、秦淮数据等承接字节高密机柜需求"
+confidence = "media_reported"
+coupling = 0.92
+
+[[edges]]
+source = "cn_cooling_power"
+target = "co_bytedance"
+relation = "demand_pull"
+biz_relation = "液冷/电源"
+mechanism = "高密液冷与备电"
+evidence = "字节高功耗 AIDC 园区显著拉动液冷系统、UPS/HVDC 与柴发采购"
+confidence = "media_reported"
+coupling = 0.84
+
+# --- 基建/算力 -> 腾讯（混元/腾讯云） ---
+
+[[edges]]
+source = "cn_ai_pcb_optical"
+target = "co_tencent"
+relation = "demand_pull"
+biz_relation = "供货"
+mechanism = "数通光模块/交换机"
+evidence = "腾讯云智算网络持续采购高速光模块与核心交换设备"
+confidence = "media_reported"
+coupling = 0.84
+
+[[edges]]
+source = "cn_ai_server_oem"
+target = "co_tencent"
+relation = "demand_pull"
+biz_relation = "供货"
+mechanism = "腾讯云 AI 服务器"
+evidence = "工业富联、华勤、浪潮等为腾讯云服务器重要硬件合作伙伴"
+confidence = "media_reported"
+coupling = 0.84
+
+[[edges]]
+source = "cn_idc_compute_lease"
+target = "co_tencent"
+relation = "demand_pull"
+biz_relation = "IDC 托管"
+mechanism = "华南/长三角 IDC"
+evidence = "腾讯与万国数据、科华数据、光环新网、奥飞数据等存在 IDC 托管合作"
+confidence = "media_reported"
+coupling = 0.84
+
+[[edges]]
+source = "cn_cooling_power"
+target = "co_tencent"
+relation = "demand_pull"
+biz_relation = "液冷/供电"
+mechanism = "数据中心温控电源"
+evidence = "英维克、科华数据等为腾讯云数据中心温控与供电核心伙伴"
+confidence = "media_reported"
+coupling = 0.78
+
+# --- 基建/算力 -> 华为（昇腾/盘古/华为云） ---
+
+[[edges]]
+source = "cn_ascend_chip"
+target = "co_huawei"
+relation = "profit_lift"
+biz_relation = "自研核心"
+mechanism = "昇腾芯片与超节点"
+evidence = "昇腾 910 系列与 CloudMatrix 超节点构成华为云与国产算力底座"
+confidence = "official"
+coupling = 0.96
+
+[[edges]]
+source = "cn_ai_server_oem"
+target = "co_huawei"
+relation = "demand_pull"
+biz_relation = "整机合作"
+mechanism = "昇腾整机伙伴生态"
+evidence = "神州数码、拓维信息、烽火通信、华鲲振宇为昇腾核心整机伙伴"
+confidence = "official"
+coupling = 0.92
+
+[[edges]]
+source = "cn_cooling_power"
+target = "co_huawei"
+relation = "cost_push"
+biz_relation = "液冷配套"
+mechanism = "超节点液冷温控"
+evidence = "CloudMatrix 高密机柜全面采用液冷方案，带动申菱/英维克等配套"
+confidence = "media_reported"
+coupling = 0.84
+
+[[edges]]
+source = "cn_ai_pcb_optical"
+target = "co_huawei"
+relation = "cost_push"
+biz_relation = "光互联/PCB"
+mechanism = "超节点高速光铜互联"
+evidence = "昇腾超节点大幅提升单机柜光模块、高速铜缆与深南/沪电 PCB 用量"
+confidence = "media_reported"
+coupling = 0.86
+
+# --- 基建/算力 -> 百度（文心/智能云/昆仑芯） ---
+
+[[edges]]
+source = "cn_ascend_chip"
+target = "co_baidu"
+relation = "profit_lift"
+biz_relation = "自研芯片"
+mechanism = "昆仑芯集群部署"
+evidence = "百度自研昆仑芯 P800 等万卡集群支撑文心大模型训推并对外销售"
+confidence = "official"
+coupling = 0.86
+
+[[edges]]
+source = "cn_ai_server_oem"
+target = "co_baidu"
+relation = "demand_pull"
+biz_relation = "采购"
+mechanism = "智算服务器采购"
+evidence = "百度智能云千帆集群采购国产与通用 AI 服务器整机"
+confidence = "media_reported"
+coupling = 0.78
+
+[[edges]]
+source = "cn_idc_compute_lease"
+target = "co_baidu"
+relation = "demand_pull"
+biz_relation = "IDC 托管"
+mechanism = "京津冀/阳泉智算房"
+evidence = "百度智能云与头部第三方 IDC 合作扩建高功率智算机房"
+confidence = "media_reported"
+coupling = 0.76
+
+# --- 基建/大厂云 -> 模型独角兽与垂直底座 ---
+
+[[edges]]
+source = "cn_idc_compute_lease"
+target = "co_kimi"
+relation = "cost_push"
+biz_relation = "算力租赁"
+mechanism = "长上下文训推算力"
+evidence = "月之暗面依托头部公有云与算力租赁集群支撑 Kimi 推理与强化学习训练"
+confidence = "media_reported"
+coupling = 0.86
+
+[[edges]]
+source = "co_alibaba"
+target = "co_kimi"
+relation = "macro_link"
+biz_relation = "投资/云算力"
+mechanism = "战略投资与云协同"
+evidence = "阿里为月之暗面重要战略投资方并提供阿里云基础设施协同"
+confidence = "official"
+coupling = 0.80
+
+[[edges]]
+source = "cn_ascend_chip"
+target = "co_zhipu"
+relation = "substitute_benefit"
+biz_relation = "算力适配"
+mechanism = "国产芯片全栈适配"
+evidence = "智谱 GLM 深度适配昇腾、寒武纪、海光等国产算力以服务政企私有化"
+confidence = "official"
+coupling = 0.84
+
+[[edges]]
+source = "cn_idc_compute_lease"
+target = "co_zhipu"
+relation = "cost_push"
+biz_relation = "算力租赁"
+mechanism = "智算集群托管"
+evidence = "智谱向第三方算力商与云平台采购大规模训推算力资源"
+confidence = "official"
+coupling = 0.82
+
+[[edges]]
+source = "cn_idc_compute_lease"
+target = "co_minimax"
+relation = "cost_push"
+biz_relation = "算力租赁"
+mechanism = "多模态视频推理算力"
+evidence = "海螺视频生成与全球 C 端高频并发拉动大规模弹性推理算力消耗"
+confidence = "official"
+coupling = 0.86
+
+[[edges]]
+source = "co_alibaba"
+target = "co_minimax"
+relation = "macro_link"
+biz_relation = "投资/云协同"
+mechanism = "生态与云合作"
+evidence = "阿里与腾讯均曾参与 MiniMax 早期融资与云基础设施合作"
+confidence = "official"
+coupling = 0.74
+
+[[edges]]
+source = "cn_ascend_chip"
+target = "co_stepfun"
+relation = "substitute_benefit"
+biz_relation = "国产算力联盟"
+mechanism = "模芯生态联合优化"
+evidence = "阶跃星辰联合多家国产 GPU 厂商发起模芯生态创新联盟推进推理适配"
+confidence = "official"
+coupling = 0.84
+
+[[edges]]
+source = "cn_idc_compute_lease"
+target = "co_stepfun"
+relation = "cost_push"
+biz_relation = "智算中心"
+mechanism = "上海智算集群支撑"
+evidence = "依托上海国资与第三方智算中心保障 Step 多模态模型训练"
+confidence = "media_reported"
+coupling = 0.82
+
+[[edges]]
+source = "co_huawei"
+target = "co_iflytek"
+relation = "cost_push"
+biz_relation = "战略合作"
+mechanism = "昇腾飞星训练底座"
+evidence = "科大讯飞与华为共建「飞星」全国产算力平台训练星火大模型"
+confidence = "official"
+coupling = 0.90
+
+[[edges]]
+source = "cn_idc_compute_lease"
+target = "co_sensetime"
+relation = "profit_lift"
+biz_relation = "自建+对外租赁"
+mechanism = "临港 AIDC 大装置"
+evidence = "商汤自建临港 SenseCore 智算中心同时服务自身模型与外部算力客户"
+confidence = "official"
+coupling = 0.88
+
+# --- 大厂与独角兽 -> 五大下游商业化落地 ---
+
+[[edges]]
+source = "co_deepseek"
+target = "cn_ai_agent_saas"
+relation = "demand_pull"
+biz_relation = "开源模型接入"
+mechanism = "低成本推理赋能SaaS"
+evidence = "金山办公、用友、泛微、致远、金蝶等密集接入 DeepSeek 降本增效"
+confidence = "official"
+coupling = 0.90
+
+[[edges]]
+source = "co_deepseek"
+target = "cn_ai_gov_fin_med"
+relation = "demand_pull"
+biz_relation = "私有化部署"
+mechanism = "央国企/医院/金融落地"
+evidence = "三大运营商、券商、银行与三甲医院批量部署 DeepSeek 私有化模型"
+confidence = "official"
+coupling = 0.92
+
+[[edges]]
+source = "co_deepseek"
+target = "cn_ai_edge_hardware"
+relation = "demand_pull"
+biz_relation = "蒸馏端侧化"
+mechanism = "小尺寸蒸馏模型上端"
+evidence = "DeepSeek 蒸馏版与低价 API 加速手机、PC、AI 眼镜与玩具硬件落地"
+confidence = "official"
+coupling = 0.84
+
+[[edges]]
+source = "co_deepseek"
+target = "cn_ai_auto_robotics"
+relation = "demand_pull"
+biz_relation = "座舱上车"
+mechanism = "车企智能座舱接入"
+evidence = "比亚迪、吉利、东风、奇瑞等主流车企官宣智能座舱融合 DeepSeek"
+confidence = "official"
+coupling = 0.80
+
+[[edges]]
+source = "co_alibaba"
+target = "cn_ai_agent_saas"
+relation = "demand_pull"
+biz_relation = "生态合作"
+mechanism = "通义/钉钉企业 Agent"
+evidence = "阿里云百炼、通义千问与钉钉赋能 ERP、电商与跨境 SaaS 伙伴"
+confidence = "official"
+coupling = 0.86
+
+[[edges]]
+source = "co_alibaba"
+target = "cn_ai_edge_hardware"
+relation = "demand_pull"
+biz_relation = "模型合作"
+mechanism = "AI 手机与眼镜合作"
+evidence = "通义千问切入国行 AI 手机与夸克/智能眼镜等端侧生态"
+confidence = "official"
+coupling = 0.86
+
+[[edges]]
+source = "co_alibaba"
+target = "cn_ai_gov_fin_med"
+relation = "demand_pull"
+biz_relation = "云与政企项目"
+mechanism = "金融政务与医疗云"
+evidence = "阿里云与通义大模型广泛交付金融、政务与企业专有云项目"
+confidence = "official"
+coupling = 0.80
+
+[[edges]]
+source = "co_bytedance"
+target = "cn_ai_edge_hardware"
+relation = "demand_pull"
+biz_relation = "硬件生态"
+mechanism = "豆包耳机/玩具/SoC"
+evidence = "豆包语音交互生态拉动中科蓝讯、乐鑫、瑞芯微、移远等端侧芯/模组"
+confidence = "media_reported"
+coupling = 0.88
+
+[[edges]]
+source = "co_bytedance"
+target = "cn_ai_media_game"
+relation = "demand_pull"
+biz_relation = "营销与多模态"
+mechanism = "巨量/即梦营销漫剧"
+evidence = "字节生态拉动蓝色光标、易点天下等出海/本地 AI 营销与即梦漫剧变现"
+confidence = "official"
+coupling = 0.88
+
+[[edges]]
+source = "co_bytedance"
+target = "cn_ai_agent_saas"
+relation = "demand_pull"
+biz_relation = "开发平台"
+mechanism = "火山方舟/扣子生态"
+evidence = "火山引擎与扣子平台支撑企业定制工作流与智能体应用"
+confidence = "official"
+coupling = 0.82
+
+[[edges]]
+source = "co_tencent"
+target = "cn_ai_agent_saas"
+relation = "demand_pull"
+biz_relation = "生态集成"
+mechanism = "微信/企微/腾讯会议"
+evidence = "微信生态与企业微信成为企业 SaaS 与 AI Agent 重要国民级分发入口"
+confidence = "official"
+coupling = 0.86
+
+[[edges]]
+source = "co_tencent"
+target = "cn_ai_media_game"
+relation = "demand_pull"
+biz_relation = "内容与广告"
+mechanism = "混元 3D/游戏与广告"
+evidence = "腾讯混元 3D/视频能力直接赋能游戏资产生产与视频号精准广告"
+confidence = "official"
+coupling = 0.84
+
+[[edges]]
+source = "co_tencent"
+target = "cn_ai_gov_fin_med"
+relation = "demand_pull"
+biz_relation = "行业交付"
+mechanism = "金融与医疗行业云"
+evidence = "腾讯云在金融核心系统与智慧医疗领域与行业软件伙伴协同交付"
+confidence = "official"
+coupling = 0.78
+
+[[edges]]
+source = "co_huawei"
+target = "cn_ai_gov_fin_med"
+relation = "demand_pull"
+biz_relation = "政企信创"
+mechanism = "盘古政务/医疗/金融"
+evidence = "盘古大模型与润达医疗、运营商及央国企开展行业场景规模化落地"
+confidence = "official"
+coupling = 0.90
+
+[[edges]]
+source = "co_huawei"
+target = "cn_ai_auto_robotics"
+relation = "demand_pull"
+biz_relation = "智驾方案"
+mechanism = "华为乾崑智驾赋能"
+evidence = "华为乾崑 ADS 赋能赛力斯等鸿蒙智行及主流车企高阶智驾"
+confidence = "official"
+coupling = 0.92
+
+[[edges]]
+source = "co_huawei"
+target = "cn_ai_edge_hardware"
+relation = "demand_pull"
+biz_relation = "鸿蒙终端"
+mechanism = "鸿蒙小艺 AI 终端"
+evidence = "华为手机/PC/穿戴设备原生集成小艺智能体，带动本土消费电子链"
+confidence = "official"
+coupling = 0.84
+
+[[edges]]
+source = "co_baidu"
+target = "cn_ai_auto_robotics"
+relation = "demand_pull"
+biz_relation = "自动驾驶"
+mechanism = "萝卜快跑 Robotaxi"
+evidence = "萝卜快跑规模化落地直接验证高阶无人驾驶与激光雷达/域控供应链"
+confidence = "official"
+coupling = 0.86
+
+[[edges]]
+source = "co_baidu"
+target = "cn_ai_gov_fin_med"
+relation = "demand_pull"
+biz_relation = "政企交付"
+mechanism = "千帆政务与能源云"
+evidence = "百度智能云在能源、政务、金融与工业质检领域持续中标"
+confidence = "official"
+coupling = 0.78
+
+[[edges]]
+source = "co_kimi"
+target = "cn_ai_agent_saas"
+relation = "demand_pull"
+biz_relation = "API/生态"
+mechanism = "长文本科研与办公"
+evidence = "Kimi 开放平台与长上下文能力切入法律、投研、编程与办公效率场景"
+confidence = "official"
+coupling = 0.78
+
+[[edges]]
+source = "co_kimi"
+target = "cn_ai_media_game"
+relation = "demand_pull"
+biz_relation = "内容与投流"
+mechanism = "语料版权与获客投流"
+evidence = "大模型 C 端获客与语料采购联动内容版权方与数字营销服务商"
+confidence = "media_reported"
+coupling = 0.72
+
+[[edges]]
+source = "co_zhipu"
+target = "cn_ai_gov_fin_med"
+relation = "demand_pull"
+biz_relation = "政企私有化"
+mechanism = "央国企与金融定制"
+evidence = "智谱私有化 MaaS 深度覆盖银行、保险、能源与地方政务项目"
+confidence = "official"
+coupling = 0.86
+
+[[edges]]
+source = "co_zhipu"
+target = "cn_ai_edge_hardware"
+relation = "demand_pull"
+biz_relation = "端侧 Agent"
+mechanism = "AutoGLM 手机智能体"
+evidence = "AutoGLM 与国内主流手机及 PC 厂商合作探索跨 App 自动操作"
+confidence = "official"
+coupling = 0.80
+
+[[edges]]
+source = "co_minimax"
+target = "cn_ai_media_game"
+relation = "demand_pull"
+biz_relation = "多模态创作"
+mechanism = "海螺视频与出海内容"
+evidence = "海螺视频生成与语音模型直接赋能短剧、广告素材制作与海外互动娱乐"
+confidence = "official"
+coupling = 0.88
+
+[[edges]]
+source = "co_minimax"
+target = "cn_ai_edge_hardware"
+relation = "demand_pull"
+biz_relation = "语音/陪伴硬件"
+mechanism = "实时语音赋能玩具"
+evidence = "MiniMax 低延迟情感语音 API 切入 AI 陪伴玩具与智能硬件"
+confidence = "media_reported"
+coupling = 0.76
+
+[[edges]]
+source = "co_stepfun"
+target = "cn_ai_auto_robotics"
+relation = "demand_pull"
+biz_relation = "座舱合作"
+mechanism = "多模态智能座舱"
+evidence = "阶跃星辰与吉利等车企深化端云一体多模态智能座舱合作"
+confidence = "official"
+coupling = 0.84
+
+[[edges]]
+source = "co_stepfun"
+target = "cn_ai_edge_hardware"
+relation = "demand_pull"
+biz_relation = "手机 Agent"
+mechanism = "终端多模态交互"
+evidence = "阶跃多模态模型与国产手机厂商合作推进端侧视觉与 Agent 交互"
+confidence = "official"
+coupling = 0.78
+
+[[edges]]
+source = "co_iflytek"
+target = "cn_ai_gov_fin_med"
+relation = "demand_pull"
+biz_relation = "垂直落地"
+mechanism = "教育/医疗/央国企"
+evidence = "讯飞星火在医疗、教育与央国企招投标市场具备显著份额优势"
+confidence = "official"
+coupling = 0.90
+
+[[edges]]
+source = "co_sensetime"
+target = "cn_ai_auto_robotics"
+relation = "demand_pull"
+biz_relation = "绝影智驾"
+mechanism = "端到端智驾与座舱"
+evidence = "商汤绝影依托日日新多模态能力交付多家车企智驾与智能座舱定点"
+confidence = "official"
+coupling = 0.84
+
+# ==================== 5. 信号标签与噪点过滤 ====================
+
+[[signals]]
+id = "capex_surge"
+label = "云厂Capex上调"
+polarity = "positive"
+keywords = ["资本开支", "Capex", "千亿投资", "加码算力", "扩产智算", "智算中心开工"]
+
+[[signals]]
+id = "major_bid"
+label = "集采/中标大单"
+polarity = "positive"
+keywords = ["中标", "集采", "算力租赁合同", "采购大单", "签署算力协议", "框架协议"]
+
+[[signals]]
+id = "model_release"
+label = "重磅模型/开源发布"
+polarity = "positive"
+keywords = ["开源", "发布新版", "推理模型", "多模态模型", "降价", "Token调用量", "刷新榜单"]
+
+[[signals]]
+id = "domestic_adapt"
+label = "国产算力适配突破"
+polarity = "positive"
+keywords = ["国产算力适配", "昇腾适配", "超节点", "国产替代", "流片成功", "量产交付"]
+
+[[signals]]
+id = "supply_risk"
+label = "管制/减持/交付承压"
+polarity = "negative"
+keywords = ["出口管制", "实体清单", "减持", "算力过剩", "订单不及预期", "延期交付", "亏损扩大"]
+
+company_noise_patterns = [
+  "投资者关系活动记录表",
+  "董事会决议公告",
+  "监事会决议公告",
+  "股票交易异常波动",
+  "关于召开.*股东大会",
+  "独立董事",
+  "闲置募集资金"
+]
