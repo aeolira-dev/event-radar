@@ -82,10 +82,10 @@ flowchart LR
 |---|---|---|---|
 | `event_id` | `str` | 是 | 外键关联对应 L0 记录的 `event_id` |
 | `extracted_at` | `str` | 是 | 抽取完成时刻，精确秒级 `UTC+08:00` ISO 8601 |
-| `model_version` | `str` | 是 | 冻存模型/引擎标识（如 `deepseek-flash`、`gemini-2.5-flash`、`rule-fallback-v2`） |
+| `model_version` | `str` | 是 | 冻存模型/引擎标识（如 `deepseek-flash`、`gemini-2.5-flash`、`rule-fallback-v2`、`struct-v1`） |
 | `schema_version` | `str` | 是 | 契约版本，当前为 `l1.v2` |
 | `is_noise` | `bool` | 是 | 是否广告、早晚评/收评汇总、纯行情播报或无实质信息水文 |
-| `event_type` | `enum` | 是 | 严格 8 选 1：`earnings_surprise` \| `major_order` \| `product_launch` \| `exec_change` \| `policy_macro` \| `risk_negative` \| `industry_supply` \| `other` |
+| `event_type` | `enum` | 是 | LLM/新闻 8 选 1：`earnings_surprise` \| `major_order` \| `product_launch` \| `exec_change` \| `policy_macro` \| `risk_negative` \| `industry_supply` \| `other`；另有 3 个专供结构化确定性源（`struct-v1`）使用的类型：`capital_action`（大宗/增减持/回购/解禁/内幕/机构龙虎榜）\| `fund_flow`（北向/两融/ETF 申赎/行业资金流/涨跌停情绪）\| `expectation_shift`（一致预期修正/机构密集调研） |
 | `is_unexpected` | `bool` | 是 | 是否突发无预告（区分突发黑天鹅/白鹅与早有预告的日程/发布会倒计时） |
 | `origin_market` | `enum` | 是 | 严格 3 选 1：`A_share` \| `US_tech` \| `Global_macro` |
 | `fact_summary` | `str` | 是 | `<= 120` 字纯客观中文一句话事实概括（无涨跌判断，英文新闻自动译为中文客观概括） |
@@ -235,6 +235,23 @@ flowchart LR
 - **31 行业 ETF + 链上核心股 180 日行情与严格 PIT 实证台（`quotes.py`、`impact.py`、`dashboard.py`）**：
   - `quotes.py` 扩展 `_A_SHARE_CHAIN_STOCK_SPECS`（工业富联 `601138.SH`、中芯国际 `688981.SH`、中际旭创 `300308.SZ` 等）及 `_sina_history_spec_map()` 全量 31 申万行业 ETF，同时从新浪盘口同步 `open`/`high`/`low` 实现真实开盘跳空 `gap_pct` 与 5 日累涨追踪；
   - `impact.py` 暴露 `build_market_impact_report`、CLI `event-radar impact-report` 与 MCP `impact_report` 工具，产出 `market_pulse`（12 路中/港/美/宏观实时与 5 日脉搏）、`sector_alignment`（31 申万行业情绪指数 vs 实盘 ETF 的共振/背离矩阵）、`top_shocks`（按故事聚类去重的突发冲击雷达）及 `pit_impact_stats`（严格基于 `L0.captured_at` 对齐 T+1 跳空、盘中、T+1 收盘、命中率与个案对照表），并内嵌于 `dashboard.html` 与 `views/impact.json`。
+
+### 3.12 一手结构化数值源、快讯跨源去重、数据源记分卡与产业链 Schema v2
+- **结构化事实框架与跨源自动去重（`sources/structured.py`、`sources/fact_builders.py`、`sources/base.py`）**：
+  - `load_source_configs()` 自动加载 `config/sources.d/*.toml` 分片注册表（重名 id 忽略）并支持 `adapter = "<module>:<Class>"` 懒加载、`active_hours_utc8` / `active_weekdays`（UTC+8 交易/发布时间窗门禁，窗外自动 `SourceSkippedError` 省配额）；
+  - 所有结构化适配器将原始接口数据归一化后交给共享 `fact_builders.py` 构造 `StructuredFact`，生成与提供商无关的规范去重 URL（`…?er_fact=<fact_kind>:<fact_key>`）：同一真实事实被多个源（如上交所官网 vs 东财 vs Tushare，或国家统计局 vs 经济日历，或上期所 vs Tushare 期货）先后抓到时，L0 URL 去重保证**最快一手源胜出**；
+  - `L1Extractor.extract_one()` 检测到 `metadata["structured_l1"]` 直接走零大模型短路 `build_structured_l1()`（`model_version = "struct-v1"`），按股票/ETF 代码自动补齐申万 2021 一级行业与 `a_share_link_level`，彻底不消耗 LLM 额度；
+  - **门禁与日报分离**：`evaluate_alert_gate()` 对 `struct-v1` 严格防刷屏——仅在命中运行时自选（`watchlist_struct`）或宏观实际 vs 一致预期超阈值（`macro_surprise`）时实时推送，其余沉淀至 Markdown/Telegram 日报的 `## 0. 结构化数据信号` 分组面板（预期差 / 资金流向 / 股东与资本动作 / 日历前瞻 / 商品期货）。
+- **三大一手结构化源家族（一手爬虫优先 + Tushare 独家因子/兜底）**：
+  1. **A 股（`config/sources.d/ashare_struct.toml`）**：上交所官网 `sse_data.py`（大宗交易、ETF 日度份额变动）、东方财富数据中心 `eastmoney_data.py`（沪深北全市场业绩预告/快报、含收盘价折溢价大宗交易、重要股东增减持、股份回购、未来 14 日解禁与 7 日解禁日历、龙虎榜机构专用席位净买、两市两融余额、机构密集调研、北向成交额），以及 Tushare `tushare_struct.py`（独家卖方一致预期修正 `report_rc`、涨跌停/炸板/连板情绪 `limit_list_d`、同花顺行业资金流 `moneyflow_ind_ths`、沪深宽基与 31 行业 ETF 申赎 `fund_share` 及跨源兜底）。
+  2. **中美宏观与美股（`config/sources.d/macro_us.toml`、`rules/macro_indicators.toml`）**：国家统计局 `macro_cn.py`（直爬 `stats.gov.cn/sj/zxfb/` 公报提取 CPI/PPI/PMI/社零/工增/固投 + Tushare M2/社融补齐）、美国财政部 `macro_us.py`（TreasuryDirect 2Y~30Y 美债拍卖收益率/投标倍数/海外间接获配对比近 6 次均值）、美国劳工统计局 BLS API（可选 `BLS_API_KEY` 走 v2）、全球宏观预期差与 7 日日历 `eco_calendar.py`（驱动 47 个中美欧日规范指标）、SEC EDGAR `sec_form4.py`（16 家核心美股 AI/科技龙头 Form 4 XML，只保留公开市场 `P`/`S` 过滤扣税/行权噪音）及美股重点科技/中概财报 `us_earnings.py`（东财美股财报实绩 + 可选 Nasdaq 一致预期/日历）。
+  3. **国内商品期货（`config/sources.d/futures_cn.toml`、`rules/futures_products.toml`）**：覆盖 5 大交易所 46 个实盘核验主力品种（含多晶硅 `PS`、碳酸锂 `LC`、工业硅 `SI`、欧线集运 `EC` 等），上期所/INE 一手直爬 `kxYYYYMMDD.dat`（自动跳过盘中未收盘空值），Tushare `fut_daily` 无缝兜底广期所/大商所/郑商所（海外 GitHub Actions Runner 对深交所、大商所、郑商所、广期所、海关总署官网及 Nasdaq API 存在地域限流或 403，自建国内 VPS 运行 `scripts/vps_cron.sh` 可直连全部国内站）。
+- **快讯跨源近重复过滤与数据源价值记分卡（`dedupe.py`、`scorecard.py`）**：
+  - `collect` 在 L0 写入前执行 `filter_flash_near_duplicates()`（针对 `flash:*` 源在 6 小时窗口内按 CJK 2-gram + 词元 Jaccard `>= 0.60` 且标题数字一致去重，最快快讯源胜出、同源跟进与非快讯官方源绝不误删；可通过 `EVENT_RADAR_FLASH_DEDUPE=0` 关闭），实测削减约 20% 快讯冗余；停用与 `rss:fed_all` 重复的 `rss:fed_press_all` 及零关联度 `rss:bis_speeches`；
+  - 新增 `event-radar source-scorecard --data-dir ... --days 7` 零大模型命令，输出各数据源 L0/L1 占比、噪声率、有效关联率、突发率、结构化占比及（有 L2 时的）T+1 开盘缺口方向一致率。
+- **产业链 Schema v2 与中国 AI 公司上下游图谱（`path_tracker.py`、`chain_pages.py`、`rules/tracker_cn_ai.toml`）**：
+  - 向后兼容 `tracker-v2`：节点新增 `companies = [{name, code, note}]` 与 `cn_codes` / `hk_codes` / `us_tickers` / `futures_products`，匹配引擎优先按精确股票/ETF 代码与期货 `er_fact` 归集结构化事实（不被 `exclude_keywords` 否决、不折为常规公司噪点、并在子页卡片展示结构化数值与代码表）；连线保留 v1 传导枚举 `relation`，扩展商业关系 `biz_relation`、公开来源依据 `evidence` 与置信度徽章 `confidence`（`official` / `media_reported` / `inferred`）；
+  - 新增 `rules/tracker_cn_ai.toml`（24 节点、12 条公司级路由、66 条带证据上下游边、143 个实盘核验 A/H/美股代码，涵盖 DeepSeek、阿里通义、字节豆包、腾讯混元、华为昇腾/盘古、百度文心、Kimi、智谱 `2513.HK`、MiniMax `0100.HK`、阶跃星辰、科大讯飞 `002230.SZ`、商汤 `0020.HK` 的国产芯片/光铜/服务器/AIDC/液冷供电上游与 Agent/多模态/端侧/政企/智驾下游），并同步将 `tracker_ai_tech.toml` 与 `tracker_nvidia_ai.toml` 升级至 v2。
 
 
 

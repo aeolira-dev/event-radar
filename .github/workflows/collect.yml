@@ -77,6 +77,7 @@ jobs:
       TELEGRAM_USE_WEBAPP: ${{ vars.TELEGRAM_USE_WEBAPP }}
       WATCHLIST_CODES: ${{ secrets.WATCHLIST_CODES }}
       TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
+      BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
 
     steps:
       - name: Checkout code repo (read-only; never commits data here)
