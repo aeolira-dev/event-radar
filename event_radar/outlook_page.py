@@ -1444,15 +1444,6 @@ def build_outlook_page(
             rules_path=rules_path,
         )
         cached_polish = load_cached_daily_brief(store, latest_date)
-        briefing = build_plain_briefing(
-            dual_market=dm_full,
-            snapshot=snap,
-            quotes=raw_quotes,
-            impact_report=imp,
-            date_str=latest_date,
-            window="rolling",
-            cached_polish=cached_polish,
-        )
         day_baselines = compute_sector_heat_baselines(base_pairs, target_date=latest_date, sector_map=smap)
         l2_all = list(store.iter_l2())
         macro_signals = build_macro_sector_signals(
@@ -1464,6 +1455,19 @@ def build_outlook_page(
             chain_cfgs=chain_cfgs,
             sector_map=smap,
             date_str=latest_date,
+        )
+        cal_preview = parse_upcoming_calendar_entries(recent_pairs, max_items=8)
+        briefing = build_plain_briefing(
+            dual_market=dm_full,
+            snapshot=snap,
+            quotes=raw_quotes,
+            impact_report=imp,
+            date_str=latest_date,
+            window="rolling",
+            cached_polish=cached_polish,
+            macro_signals=macro_signals,
+            calendar_entries=cal_preview.get("items") or [],
+            as_of_utc8=now_utc8(),
         )
 
     asset_board = build_macro_asset_board(
@@ -1495,6 +1499,9 @@ def build_outlook_page(
             "us_weather": briefing.get("us_weather") or {},
             "summary": briefing.get("active_summary") or briefing.get("rule_one_liner") or "",
             "rule_summary": briefing.get("rule_one_liner") or "",
+            "is_polished": bool(briefing.get("is_polished")),
+            "polished_meta": str(briefing.get("polished_meta") or ""),
+            "report": briefing.get("report") or {},
             "takeaways": list((briefing.get("takeaways") or [])[:3]),
             "disclaimer": "本页基于公开实时行情、官方统计公报与确定性规则自动整理，供宏观学习与趋势观察参考，不构成任何具体买卖建议。",
         },

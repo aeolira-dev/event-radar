@@ -17,11 +17,12 @@ import json
 import math
 import re
 from collections import Counter, defaultdict
+from datetime import datetime, time
 from pathlib import Path
 from typing import Any
 
 from event_radar.extractor import LlmConfig, _default_llm_post
-from event_radar.models import L0Event, L1Fact, now_utc8_iso, parse_iso_utc8
+from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso, parse_iso_utc8
 from event_radar.sentiment import MACRO_FALLBACK_SECTOR, MarketSentimentSnapshot
 from event_radar.sources.structured import STRUCT_MODEL_VERSION, fact_kind_from_url
 from event_radar.storage import JsonlArchiveStore
@@ -489,15 +490,58 @@ def build_structured_signals_panel(
 
 _TERMINAL_PUNCT = ("。", "！", "？", ".", "!", "?", "”", "」", "》")
 
+_MKT_MACRO_RE = re.compile(
+    r"美联储|人民银行|中国央行|欧央行|欧洲央行|日央行|日本央行|英国央行|利率|美债|通胀|关税|贸易|原油|油价|黄金|美元|降息|加息|"
+    r"GDP|CPI|PPI|PMI|非农|制裁|芯片|科技|股市|纳指|财报|OPEC|能源|财政|汇率|人民币",
+    re.IGNORECASE,
+)
 
-def _is_valid_polished_brief(text: str) -> bool:
+
+def _trim_zh_clause(txt: str, limit: int) -> str:
+    s = re.sub(r"\s+", " ", (txt or "")).strip().rstrip("，,、；;：:")
+    if len(s) <= limit:
+        return s
+    cut = s[:limit]
+    for sep in ("。", "；", "，", "、", ";", ","):
+        pos = cut.rfind(sep)
+        if pos >= int(limit * 0.55):
+            return cut[:pos].rstrip("，,、；;：:")
+    return cut.rstrip("，,、；;：:") + "…"
+
+
+def _is_valid_polished_brief(text: str, *, max_len: int = 360) -> bool:
     """Ensure cached or LLM-polished plain brief is complete, clean, and advice-free."""
     s = (text or "").strip()
-    if not s or len(s) < 20 or len(s) > 280:
+    if not s or len(s) < 20 or len(s) > max_len:
         return False
     if _FORBIDDEN_ADVICE_RE.search(s):
         return False
     return s.endswith(_TERMINAL_PUNCT)
+
+
+def _validate_polished_report(raw: Any) -> dict[str, Any] | None:
+    """Validate optional structured newspaper-style LLM polish payload."""
+    if not isinstance(raw, dict):
+        return None
+    headline = re.sub(r"\s+", " ", str(raw.get("headline") or "")).strip()
+    overseas = re.sub(r"\s+", " ", str(raw.get("overseas_para") or "")).strip()
+    logic = re.sub(r"\s+", " ", str(raw.get("logic_para") or "")).strip()
+    watch = re.sub(r"\s+", " ", str(raw.get("watch_para") or "")).strip()
+    if not (
+        _is_valid_polished_brief(headline, max_len=140)
+        and _is_valid_polished_brief(overseas, max_len=240)
+        and _is_valid_polished_brief(logic, max_len=260)
+        and _is_valid_polished_brief(watch, max_len=200)
+    ):
+        return None
+    return {
+        "headline": headline,
+        "sections": [
+            {"id": "overseas", "kicker": "一、隔夜外盘与大环境怎么走", "body": overseas},
+            {"id": "logic", "kicker": "二、为什么关注这些方向（通俗拆解）", "body": logic},
+            {"id": "watch", "kicker": "三、今日看盘与日程要点", "body": watch},
+        ],
+    }
 
 
 def load_cached_daily_brief(store: JsonlArchiveStore, target_date: str) -> dict[str, Any] | None:
@@ -514,9 +558,474 @@ def load_cached_daily_brief(store: JsonlArchiveStore, target_date: str) -> dict[
     if str(data.get("date") or "") != target_date:
         return None
     text = str(data.get("polished_text") or "").strip()
-    if not _is_valid_polished_brief(text):
+    rep = _validate_polished_report(data.get("polished_report"))
+    if not _is_valid_polished_brief(text) and rep is None:
         return None
     return data
+
+
+def detect_market_edition(
+    *,
+    as_of_utc8: datetime | None = None,
+    window: str = "rolling",
+    quotes: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Detect exact DST-aware US/A-share session state & front-page newspaper edition label."""
+    from event_radar.sessions import US_EASTERN, get_market_calendar
+
+    now_cn = as_of_utc8 or now_utc8()
+    now_us = now_cn.astimezone(US_EASTERN)
+    cn_cal = get_market_calendar("A_share")
+    us_cal = get_market_calendar("US")
+
+    cn_is_trading_day = cn_cal.is_trading_day(now_cn.date())
+    us_is_trading_day = us_cal.is_trading_day(now_us.date())
+    cn_t = now_cn.time()
+    us_t = now_us.time()
+
+    # Determine US session status (DST-aware via America/New_York)
+    if not us_is_trading_day:
+        us_status = "weekend"
+        us_status_label = "美股休市（最新以最近收盘为准）"
+    elif time(9, 30) <= us_t < time(16, 0):
+        us_status = "open_live"
+        us_status_label = "美股正在交易中（尚未收盘）"
+    elif time(4, 0) <= us_t < time(9, 30):
+        us_status = "pre_market"
+        us_status_label = "美股盘前交易时段"
+    elif time(16, 0) <= us_t < time(20, 0):
+        us_status = "after_hours"
+        us_status_label = "美股常规盘已收盘（盘后时段）"
+    else:
+        us_status = "closed_fresh"
+        us_status_label = "隔夜美股已收盘"
+
+    us_trade_date = ""
+    if quotes:
+        for qk in ("NDX", "SPX", "US_SPY", "US_QQQ"):
+            td = str((quotes.get(qk) or {}).get("trade_date") or "").strip()
+            if td:
+                us_trade_date = td
+                break
+
+    # Determine edition masthead (respect explicit morning/pre_open window override cleanly)
+    win_l = str(window or "rolling").strip().lower()
+    if win_l in ("morning", "pre_open") and (cn_is_trading_day or us_status in ("closed_fresh", "after_hours")):
+        code = "pre_open_morning"
+        badge = "🌅 今日盘前早报 · 美股已收盘，A股开盘前必读"
+        note = "隔夜美股已收盘定格，以下为 09:30 A 股开盘前最新汇总；开盘后每 15 分钟自动更新盘中快报。"
+    elif not cn_is_trading_day and us_status in ("weekend", "closed_fresh"):
+        code = "weekend_review"
+        badge = "🗓️ 休市宏观周报 · 复盘与下个交易日前瞻"
+        note = "当前 A 股与美股均休市，以下为最新复盘整理；下个交易日 08:30 自动更新《盘前早报》。"
+    elif us_status == "open_live":
+        code = "us_live_evening"
+        badge = "🌙 晚间连线 · 美股交易中（明早 08:30 自动出盘前早报）"
+        note = "今晚美股尚未收盘，当前显示盘中最新动向；美股收盘后，系统将在明早 08:30（A 股开盘前 1 小时）自动生成完整《盘前早报》。"
+    elif cn_is_trading_day and cn_t < time(9, 30):
+        code = "pre_open_morning"
+        badge = "🌅 今日盘前早报 · 美股已收盘，A股开盘前必读"
+        note = "隔夜美股已收盘，以下为 09:30 A 股开盘前最新定稿（每日 08:30 准点更新，盘中每 15 分钟实时同步）。"
+    elif cn_is_trading_day and time(9, 30) <= cn_t <= time(15, 5):
+        code = "intraday_live"
+        badge = "☀️ 今日盘中快报 · A股实时走势跟踪"
+        note = "A 股正在交易中，每 15 分钟自动同步最新盘面与消息变化；15:00 收盘后切入盘后复盘。"
+    else:
+        code = "post_close_review"
+        badge = "🌇 今日盘后复盘 · A股已收盘，静待今晚美股"
+        note = "A 股今日已收盘，今晚 20:30 更新晚报；待今晚美股交易结束，明早 08:30 自动更新次日《盘前早报》。"
+
+    return {
+        "edition_code": code,
+        "edition_badge": badge,
+        "us_session_status": us_status,
+        "us_status_label": us_status_label,
+        "session_note": note,
+        "us_trade_date": us_trade_date,
+        "as_of_hhmm": now_cn.strftime("%m-%d %H:%M"),
+    }
+
+
+def _quote_num(quotes: dict[str, dict[str, Any]], *keys: str) -> tuple[float | None, float | None]:
+    for k in keys:
+        q = quotes.get(k)
+        if isinstance(q, dict) and q.get("price") is not None:
+            try:
+                px = float(q["price"])
+                chg = float(q["change_pct"]) if q.get("change_pct") is not None else None
+                return px, chg
+            except (TypeError, ValueError):
+                continue
+    return None, None
+
+
+def _clean_plain_reason(reason: str) -> str:
+    s = str(reason or "").strip()
+    s = re.sub(r"\([^)]*(?:分|z=|idx=)[^)]*\)", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return _trim_zh_clause(s, 72)
+
+
+def build_market_report(
+    *,
+    dual_market: dict[str, Any],
+    snapshot: MarketSentimentSnapshot | None,
+    quotes: dict[str, dict[str, Any]],
+    impact_report: dict[str, Any] | None,
+    macro_signals: dict[str, Any] | None,
+    date_str: str,
+    window: str = "rolling",
+    as_of_utc8: datetime | None = None,
+    calendar_entries: list[dict[str, Any]] | None = None,
+    cached_polish: dict[str, Any] | None = None,
+    cn_weather: dict[str, str] | None = None,
+    us_weather: dict[str, str] | None = None,
+    gm_lead: str = "",
+) -> dict[str, Any]:
+    """Build deterministic newspaper-style front-page report (stance headline + favored/caution + 3 plain sections)."""
+    edition = detect_market_edition(as_of_utc8=as_of_utc8, window=window, quotes=quotes)
+    cn_m = dual_market.get("cn_market") or {}
+    us_m = dual_market.get("us_market") or {}
+    cn_macro = dual_market.get("cn_macro") or {}
+    us_macro = dual_market.get("us_macro") or {}
+    gm = dual_market.get("global_macro") or {}
+
+    _, csi_chg = _extract_benchmark_move(cn_m.get("benchmarks") or [], "CSI300")
+    _, ndx_chg = _extract_benchmark_move(us_m.get("benchmarks") or [], "NDX")
+    _, spx_chg = _quote_num(quotes, "SPX", "US_SPY")
+    _, sox_chg = _quote_num(quotes, "SOX", "US_SMH")
+    us10y_px, us10y_chg = _quote_num(quotes, "US10Y")
+    dxy_px, dxy_chg = _quote_num(quotes, "DXY")
+    _, xau_chg = _quote_num(quotes, "XAU", "SH_AU")
+    _, brent_chg = _quote_num(quotes, "BRENT", "WTI")
+    vix_px, _ = _quote_num(quotes, "VIX")
+
+    cn_idx = float(snapshot.market_sentiment_index if snapshot else cn_macro.get("sentiment_index") or 0.0)
+    us_idx = float(us_macro.get("sentiment_index") or gm.get("sentiment_index") or 0.0)
+
+    # 1. Deterministic composite directional stance (-100..+100)
+    gate = (macro_signals or {}).get("us_risk_gate") or {}
+    gate_status = str(gate.get("status") or "neutral")
+    if gate.get("score") is not None:
+        us_score = float(gate["score"])
+    else:
+        us_bits: list[float] = []
+        if spx_chg is not None:
+            us_bits.append(max(-100.0, min(100.0, spx_chg * 26.0)))
+        if ndx_chg is not None:
+            us_bits.append(max(-100.0, min(100.0, ndx_chg * 22.0)))
+        if us_idx != 0.0:
+            us_bits.append(us_idx)
+        us_score = sum(us_bits) / len(us_bits) if us_bits else 0.0
+
+    csi_score = max(-100.0, min(100.0, float(csi_chg) * 28.0)) if csi_chg is not None else 0.0
+    super_rows = list((macro_signals or {}).get("super_sectors") or [])
+    top_pulse_vals = sorted((float(r.get("pulse_score") or 0.0) for r in super_rows), reverse=True)[:2]
+    top_pulse_avg = sum(top_pulse_vals) / len(top_pulse_vals) if top_pulse_vals else 0.0
+
+    is_pre_open = edition["edition_code"] == "pre_open_morning"
+    if is_pre_open:
+        composite = 0.44 * us_score + 0.30 * cn_idx + 0.14 * csi_score + 0.12 * top_pulse_avg
+    else:
+        composite = 0.34 * us_score + 0.28 * cn_idx + 0.24 * csi_score + 0.14 * top_pulse_avg
+    composite = round(max(-100.0, min(100.0, composite)), 1)
+
+    if composite >= 20.0:
+        stance_code, stance_label, stance_icon, stance_tone = "bullish", "偏多看待", "📈", "up"
+        stance_phrase = "整体偏多看待，市场暖风较清晰"
+    elif composite >= 7.0:
+        stance_code, stance_label, stance_icon, stance_tone = "mild_bull", "震荡偏多", "🌤️", "up"
+        stance_phrase = "整体震荡偏多，结构性机会占优"
+    elif composite > -10.0:
+        stance_code, stance_label, stance_icon, stance_tone = "neutral", "中性震荡", "⚖️", "warn"
+        stance_phrase = "整体中性震荡，板块轮动分化为主"
+    elif composite > -24.0:
+        stance_code, stance_label, stance_icon, stance_tone = "mild_bear", "震荡偏空", "🌧️", "down"
+        stance_phrase = "整体震荡偏空，防御情绪占上风"
+    else:
+        stance_code, stance_label, stance_icon, stance_tone = "bearish", "偏空防守", "🛡️", "down"
+        stance_phrase = "整体偏空承压，优先防守避险、不宜盲目追高"
+
+    # Hard overseas risk-off safety cap
+    if gate_status == "risk_off" and stance_code in ("bullish", "mild_bull", "neutral"):
+        stance_code = "bearish" if composite <= -16.0 else "mild_bear"
+        stance_label = "偏空防守" if stance_code == "bearish" else "震荡偏空"
+        stance_icon = "🛡️" if stance_code == "bearish" else "🌧️"
+        stance_tone = "down"
+        stance_phrase = "海外风险闸门偏紧，整体以防守谨慎为主"
+    elif gate_status == "caution" and stance_code in ("bullish", "mild_bull"):
+        stance_code, stance_label, stance_icon, stance_tone = "neutral", "中性震荡", "⚖️", "warn"
+        stance_phrase = "外盘略有扰动，整体按中性震荡、结构分化看待"
+
+    # 2. Extract Favored (相对看好/重点关注) & Caution (短期谨慎/留意承压)
+    favored: list[dict[str, str]] = []
+    caution: list[dict[str, str]] = []
+
+    if super_rows:
+        is_bear_tape = stance_code in ("mild_bear", "bearish")
+        # Sort candidates: prefer non-crowded, strong pulse_score; on bear days give defensive edge
+        def _fav_rank(r: dict[str, Any]) -> float:
+            sc = float(r.get("pulse_score") or 0.0) * 0.72 + float(r.get("swing_score") or 0.0) * 0.28
+            if r.get("crowded"):
+                sc -= 14.0
+            if is_bear_tape and str(r.get("style") or "") == "defensive":
+                sc += 12.0
+            return sc
+
+        ranked_fav = sorted(super_rows, key=_fav_rank, reverse=True)
+        for r in ranked_fav[:3]:
+            p_sc = float(r.get("pulse_score") or 0.0)
+            s_sc = float(r.get("swing_score") or 0.0)
+            is_def = str(r.get("style") or "") == "defensive"
+            if p_sc <= -4.0 and s_sc <= 0.0 and not (is_bear_tape and is_def and p_sc > -10.0):
+                continue
+            if len(favored) >= 2 and p_sc < 8.0 and s_sc < 8.0:
+                break
+            us_sp = float(r.get("us_spillover") or 0.0)
+            pos60 = r.get("pos_60d")
+            if is_bear_tape and str(r.get("style") or "") == "defensive":
+                tag = "避险防守"
+            elif us_sp >= 15.0:
+                tag = "外盘顺风"
+            elif pos60 is not None and float(pos60) <= 35.0:
+                tag = "低位催化"
+            elif p_sc >= 12.0:
+                tag = "资金与催化共振"
+            else:
+                tag = "相对占优"
+            reasons = r.get("reasons") or []
+            ev0 = (r.get("top_events") or [{}])[0]
+            r_text = _clean_plain_reason(reasons[0]) if reasons else _trim_zh_clause(str(ev0.get("summary") or r.get("macro_drivers") or "板块景气与关注度相对居前"), 64)
+            favored.append(
+                {
+                    "name": str(r.get("name") or ""),
+                    "plain": str(r.get("plain") or ""),
+                    "tag": tag,
+                    "reason": r_text,
+                }
+            )
+
+        fav_names = {f["name"] for f in favored}
+        ranked_caut = sorted(super_rows, key=lambda r: float(r.get("pulse_score") or 0.0))
+        for r in ranked_caut:
+            if len(caution) >= 2:
+                break
+            nm = str(r.get("name") or "")
+            p_sc = float(r.get("pulse_score") or 0.0)
+            crowded = bool(r.get("crowded"))
+            if nm in fav_names and not crowded:
+                continue
+            if p_sc <= -6.0:
+                ev0 = (r.get("top_events") or [{}])[0]
+                reasons = r.get("reasons") or []
+                r_text = _clean_plain_reason(reasons[0]) if reasons else _trim_zh_clause(str(ev0.get("summary") or "近期消息面或外盘映射偏冷"), 64)
+                caution.append(
+                    {
+                        "name": nm,
+                        "plain": str(r.get("plain") or ""),
+                        "tag": "短期承压",
+                        "reason": r_text,
+                    }
+                )
+            elif crowded and r.get("etf_5d") is not None:
+                caution.append(
+                    {
+                        "name": nm,
+                        "plain": str(r.get("plain") or ""),
+                        "tag": "连涨防追高",
+                        "reason": f"近 5 日已涨 {float(r['etf_5d']):+.1f}%，短线节奏偏快，宜等回踩消化。",
+                    }
+                )
+    else:
+        cn_rows = _flatten_cn_sectors(dual_market)
+        priced = sorted([s for s in cn_rows if s.get("etf_change_1d_pct") is not None], key=lambda x: -float(x["etf_change_1d_pct"]))
+        for s in priced[:2]:
+            chg = float(s["etf_change_1d_pct"])
+            if chg >= 0.3 or not favored:
+                sec = str(s["sector"])
+                favored.append(
+                    {
+                        "name": sec,
+                        "plain": SECTOR_PLAIN_NAMES.get(sec, ""),
+                        "tag": f"盘面走强 {chg:+.1f}%" if chg >= 0.3 else "相对活跃",
+                        "reason": _trim_zh_clause(str(s.get("lead_summary") or "资金与板块表现相对靠前"), 60),
+                    }
+                )
+        bears = sorted(
+            [s for s in cn_rows if float(s.get("sentiment_index") or 0.0) < -12.0],
+            key=lambda x: float(x.get("sentiment_index") or 0.0),
+        )
+        for s in bears[:2]:
+            sec = str(s["sector"])
+            caution.append(
+                {
+                    "name": sec,
+                    "plain": SECTOR_PLAIN_NAMES.get(sec, ""),
+                    "tag": "消息偏冷",
+                    "reason": _trim_zh_clause(str(s.get("lead_summary") or "负面或扰动消息偏集中，短期以观望为主"), 60),
+                }
+            )
+
+    # Supplement caution with negative shock sector if still empty
+    if not caution and impact_report:
+        neg_shocks = [sh for sh in (impact_report.get("top_shocks") or []) if sh.get("fact_polarity") == "negative"]
+        if neg_shocks:
+            sh0 = neg_shocks[0]
+            caution.append(
+                {
+                    "name": str(sh0.get("sector") or sh0.get("shock_label") or "突发扰动方向"),
+                    "plain": SECTOR_PLAIN_NAMES.get(str(sh0.get("sector") or ""), ""),
+                    "tag": "留意消息风险",
+                    "reason": _trim_zh_clause(str(sh0.get("summary") or sh0.get("title") or ""), 62),
+                }
+            )
+
+    # 3. Build punchy 1-sentence newspaper headline ("先一句话说清看多/看空 + 看好哪些 + 谨慎哪些")
+    fav_label_str = "、".join(f["name"] for f in favored[:2])
+    caut_label_str = "、".join(c["name"] for c in caution[:2])
+    time_prefix = "今日盘前定调" if is_pre_open else ("当前定调" if edition["edition_code"] == "us_live_evening" else "今日定调")
+    h_parts = [f"{time_prefix}【{stance_label}】：{stance_phrase}"]
+    if fav_label_str:
+        verb = "优先关注偏防守的" if stance_code in ("mild_bear", "bearish") else "相对看好"
+        h_parts.append(f"，{verb}「{fav_label_str}」")
+    if caut_label_str:
+        h_parts.append(f"，短期对「{caut_label_str}」保持谨慎")
+    h_parts.append("。")
+    rule_headline = "".join(h_parts)
+
+    # 4. Build 3 natural, everyday-Chinese newspaper paragraphs
+    # Paragraph 1: Overnight US & Global Macro backdrop
+    p1_bits: list[str] = []
+    if edition["us_session_status"] == "open_live":
+        p1_bits.append("今晚美股仍在交易中，尚未最终收盘（明早 08:30 收盘定稿后会自动刷新早报）。")
+    elif edition["us_session_status"] == "weekend":
+        p1_bits.append("周末全球主要股市休市，以下回顾最近一个交易日的收盘格局。")
+    else:
+        td_txt = f"（{edition['us_trade_date']}）" if edition["us_trade_date"] else ""
+        p1_bits.append(f"隔夜美股{td_txt}已收盘。")
+
+    us_moves: list[str] = []
+    if spx_chg is not None:
+        us_moves.append(f"标普500 {spx_chg:+.2f}%")
+    if ndx_chg is not None:
+        us_moves.append(f"纳斯达克 {ndx_chg:+.2f}%")
+    if sox_chg is not None:
+        us_moves.append(f"费城半导体 {sox_chg:+.2f}%")
+    if us_moves:
+        mood_tail = (
+            "整体偏暖，给今日 A 股科技与成长情绪带来顺风"
+            if (ndx_chg or spx_chg or 0.0) >= 0.45
+            else ("整体偏弱，开盘对风险偏好形成一定牵制" if (ndx_chg or spx_chg or 0.0) <= -0.55 else "整体涨跌温和，外盘对 A 股影响偏中性")
+        )
+        p1_bits.append("主要股指方面，" + "、".join(us_moves) + "，" + mood_tail + "。")
+
+    macro_anchors: list[str] = []
+    if us10y_px is not None:
+        u_dir = "回落（利好成长估值）" if (us10y_chg or 0.0) <= -0.5 else ("走高（压制高估值）" if (us10y_chg or 0.0) >= 0.5 else "大体平稳")
+        macro_anchors.append(f"10年期美债利率在 {us10y_px:.2f}% 附近{u_dir}")
+    if dxy_px is not None and dxy_chg is not None and abs(dxy_chg) >= 0.25:
+        macro_anchors.append(f"美元指数 {dxy_chg:+.2f}%")
+    if brent_chg is not None and abs(brent_chg) >= 0.6:
+        macro_anchors.append(f"国际油价 {brent_chg:+.1f}%")
+    if xau_chg is not None and abs(xau_chg) >= 0.5:
+        macro_anchors.append(f"国际黄金 {xau_chg:+.1f}%")
+    if vix_px is not None and vix_px >= 20.0:
+        macro_anchors.append(f"华尔街恐慌指数 VIX 升至 {vix_px:.1f}（波动偏大）")
+    if macro_anchors:
+        p1_bits.append("宏观风向标上，" + "，".join(macro_anchors[:3]) + "。")
+    if gm_lead:
+        p1_bits.append(f"海外头号消息可留意「{_trim_zh_clause(gm_lead, 44)}」。")
+    overseas_para = "".join(p1_bits)
+
+    # Paragraph 2: Plain-language logic behind favored & caution directions
+    p2_bits: list[str] = []
+    if csi_chg is not None:
+        cn_lbl = (cn_weather or {}).get("label") or "震荡整理"
+        p2_bits.append(f"回到 A 股自身，沪深300 最新波动 {csi_chg:+.2f}%，整体盘面温度属于「{cn_lbl}」。")
+    if favored:
+        f0 = favored[0]
+        f0_plain = f"（主要涵盖{f0['plain']}）" if f0["plain"] else ""
+        p2_bits.append(f"当前最值得重点跟踪的是「{f0['name']}」{f0_plain}——{f0['reason'].rstrip('。')}。")
+        if len(favored) >= 2:
+            f1 = favored[1]
+            p2_bits.append(f"其次可留意「{f1['name']}」（{f1['tag']}），{f1['reason'].rstrip('。')}。")
+    else:
+        p2_bits.append("当前各主线力量相对均衡，没有单一板块大幅一枝独秀，行情以板块轮动为主。")
+    if caution:
+        c0 = caution[0]
+        p2_bits.append(f"反过来，「{c0['name']}」属于{c0['tag']}方向：{c0['reason'].rstrip('。')}，短期宜多看少动、耐心等企稳。")
+    logic_para = "".join(p2_bits)
+
+    # Paragraph 3: Today's opening/trading watchpoints + nearest calendar event
+    p3_bits: list[str] = []
+    if is_pre_open:
+        if stance_code in ("bullish", "mild_bull"):
+            p3_bits.append("9:30 开盘重点观察前 30 分钟成交量与领涨主线能否稳住，避免集合竞价情绪高开后盲目追涨。")
+        elif stance_code in ("mild_bear", "bearish"):
+            p3_bits.append("9:30 开盘重点看大盘权重与红利防守板块是否托底，等待情绪企稳后再做判断。")
+        else:
+            p3_bits.append("9:30 开盘后重在观察哪条主线能走出持续性，震荡市里往往“买在分歧、少追一致性高开”。")
+    elif edition["edition_code"] == "us_live_evening":
+        p3_bits.append("今晚重点盯紧美股收盘涨跌以及美债利率、油金的尾盘变化，系统会在明早 08:30 自动更新次日盘前早报。")
+    elif edition["edition_code"] == "intraday_live":
+        p3_bits.append("盘中重点对比「新闻热度」与「板块 ETF 真实涨跌」是否同步，防范利好兑现后冲高回落。")
+    else:
+        p3_bits.append("盘后重点留意晚间重磅政策与外盘开盘表现，明早 08:30 前会自动汇合隔夜美股结果刷新盘前早报。")
+
+    cal_items = list(calendar_entries or [])
+    if cal_items:
+        c_first = cal_items[0]
+        c_dt = str(c_first.get("date_label") or "").strip()
+        c_title = _trim_zh_clause(str(c_first.get("title") or ""), 44)
+        if c_title:
+            dt_pre = f"{c_dt} " if c_dt else ""
+            p3_bits.append(f"近期日程重点盯住「{dt_pre}{c_title}」，数据公布值与市场预期的差值往往决定下一步节奏。")
+    watch_para = "".join(p3_bits)
+
+    rule_sections = [
+        {"id": "overseas", "kicker": "一、隔夜外盘与大环境怎么走", "body": overseas_para},
+        {"id": "logic", "kicker": "二、为什么关注这些方向（通俗拆解）", "body": logic_para},
+        {"id": "watch", "kicker": "三、今日看盘与日程要点", "body": watch_para},
+    ]
+
+    # Merge optional LLM-polished newspaper report if present and valid for today
+    polished_report = None
+    polished_meta = ""
+    if cached_polish and str(cached_polish.get("date") or "") == date_str:
+        pr = _validate_polished_report(cached_polish.get("polished_report"))
+        if pr is not None:
+            polished_report = pr
+            win_zh = {"morning": "盘前早报", "evening": "盘后晚报", "pre_open": "盘前早报"}.get(
+                str(cached_polish.get("window") or ""), str(cached_polish.get("window") or "")
+            )
+            ts_hm = str(cached_polish.get("generated_at") or "")[11:16]
+            polished_meta = f"{win_zh} · {ts_hm}".strip(" ·")
+
+    return {
+        "edition_code": edition["edition_code"],
+        "edition_badge": edition["edition_badge"],
+        "us_session_status": edition["us_session_status"],
+        "us_status_label": edition["us_status_label"],
+        "session_note": edition["session_note"],
+        "us_trade_date": edition["us_trade_date"],
+        "as_of_hhmm": edition["as_of_hhmm"],
+        "composite_score": composite,
+        "stance_code": stance_code,
+        "stance_label": stance_label,
+        "stance_icon": stance_icon,
+        "stance_tone": stance_tone,
+        "headline": polished_report["headline"] if polished_report else rule_headline,
+        "rule_headline": rule_headline,
+        "polished_headline": polished_report["headline"] if polished_report else "",
+        "favored": favored,
+        "caution": caution,
+        "sections": polished_report["sections"] if polished_report else rule_sections,
+        "rule_sections": rule_sections,
+        "polished_sections": polished_report["sections"] if polished_report else [],
+        "is_llm_polished": bool(polished_report),
+        "polished_meta": polished_meta,
+        "disclaimer": "基于隔夜外盘、公开资讯与量化规则自动合成的市场倾向早报，供宏观学习与走势观察参考，不构成任何具体买卖建议。",
+    }
 
 
 def build_plain_briefing(
@@ -529,8 +1038,11 @@ def build_plain_briefing(
     window: str = "rolling",
     word_cloud: list[dict[str, Any]] | None = None,
     cached_polish: dict[str, Any] | None = None,
+    macro_signals: dict[str, Any] | None = None,
+    calendar_entries: list[dict[str, Any]] | None = None,
+    as_of_utc8: datetime | None = None,
 ) -> dict[str, Any]:
-    """Deterministically generate a 10-second beginner-friendly & busy-pro market briefing (0 LLM)."""
+    """Deterministically generate plain-language market briefing + newspaper-style front-page report (0 LLM)."""
     cn_m = dual_market.get("cn_market") or {}
     us_m = dual_market.get("us_market") or {}
     cn_macro = dual_market.get("cn_macro") or {}
@@ -593,24 +1105,6 @@ def build_plain_briefing(
 
     # Second sentence: overseas / macro pricing anchors
     from event_radar.provenance import is_non_financial_local_incident
-
-    _MKT_MACRO_RE = re.compile(
-        r"美联储|人民银行|中国央行|欧央行|欧洲央行|日央行|日本央行|英国央行|利率|美债|通胀|关税|贸易|原油|油价|黄金|美元|降息|加息|"
-        r"GDP|CPI|PPI|PMI|非农|制裁|芯片|科技|股市|纳指|财报|OPEC|能源|财政|汇率|人民币",
-        re.IGNORECASE,
-    )
-
-    def _trim_zh_clause(txt: str, limit: int) -> str:
-        s = re.sub(r"\s+", " ", (txt or "")).strip().rstrip("，,、；;：:")
-        if len(s) <= limit:
-            return s
-        cut = s[:limit]
-        # Prefer ending cleanly at a Chinese punctuation boundary if past 55% of budget
-        for sep in ("。", "；", "，", "、", ";", ","):
-            pos = cut.rfind(sep)
-            if pos >= int(limit * 0.55):
-                return cut[:pos].rstrip("，,、；;：:")
-        return cut.rstrip("，,、；;：:") + "…"
 
     gm_events = gm.get("events") or []
     gm_lead = ""
@@ -676,7 +1170,6 @@ def build_plain_briefing(
     shocks = (impact_report or {}).get("top_shocks") or []
     neg_shocks = [sh for sh in shocks if sh.get("fact_polarity") == "negative"]
     if neg_shocks:
-        # Prefer shocks with direct listed A-share / supply-chain relevance
         listed_shocks = [sh for sh in neg_shocks if sh.get("a_share_stocks") or sh.get("supply_chain_entity")]
         sh0 = listed_shocks[0] if listed_shocks else neg_shocks[0]
         r_lbl = sh0.get("shock_label") or sh0.get("sector") or "突发风险"
@@ -685,7 +1178,7 @@ def build_plain_briefing(
             {
                 "kind": "risk",
                 "icon": "🛡️",
-                "title": f"避雷焦点 · {r_lbl}",
+                "title": f"风险留意 · {r_lbl}",
                 "sub": r_sum,
             }
         )
@@ -705,12 +1198,12 @@ def build_plain_briefing(
             {
                 "kind": "risk",
                 "icon": "🛡️",
-                "title": "避雷焦点 · 暂无系统性大雷",
+                "title": "风险留意 · 暂无系统性冲击",
                 "sub": "当前窗口未监测到重大跨市场供应链中断或系统性黑天鹅",
             }
         )
 
-    # Pill 3: Biggest contrast (news mood vs real ETF move — loved by busy pros)
+    # Pill 3: Biggest contrast (news mood vs real ETF move)
     div_best: tuple[float, dict[str, Any], str] | None = None
     for s in active_cn:
         ret = s.get("etf_change_1d_pct")
@@ -718,7 +1211,6 @@ def build_plain_briefing(
         if ret is None:
             continue
         ret_f = float(ret)
-        # Bearish news but ETF strongly up, OR bullish news but ETF down
         if s_idx <= -18.0 and ret_f >= 0.8:
             gap = abs(s_idx) + ret_f * 18.0
             msg = f"消息偏冷({s_idx:+.0f})但实盘ETF涨{ret_f:+.2f}%，警惕利空消化或资金抢跑"
@@ -751,6 +1243,22 @@ def build_plain_briefing(
             }
         )
 
+    report = build_market_report(
+        dual_market=dual_market,
+        snapshot=snapshot,
+        quotes=quotes,
+        impact_report=impact_report,
+        macro_signals=macro_signals,
+        date_str=date_str,
+        window=window,
+        as_of_utc8=as_of_utc8,
+        calendar_entries=calendar_entries,
+        cached_polish=cached_polish,
+        cn_weather=cn_weather,
+        us_weather=us_weather,
+        gm_lead=gm_lead,
+    )
+
     polished_text = ""
     polished_meta = ""
     if cached_polish and str(cached_polish.get("date") or "") == date_str:
@@ -769,6 +1277,7 @@ def build_plain_briefing(
         "polished_meta": polished_meta,
         "active_summary": polished_text or rule_one_liner,
         "is_polished": bool(polished_text),
+        "report": report,
         "takeaways": takeaways,
         "top_hot_words": [w["word"] for w in (word_cloud or [])[:8]],
         "disclaimer": "纯客观行情与公开新闻摘要，不构成任何投资买卖建议",
@@ -776,14 +1285,38 @@ def build_plain_briefing(
 
 
 _POLISH_SYSTEM_PROMPT = (
-    "你是面向投资新手与忙碌投资者的客观财经翻译官。请根据提供的当日客观行情数据、行业冷暖与头号事实，"
-    "用亲切、清晰、零晦涩术语的日常中文，写出 2~3 句「今日一眼看懂大白话总评」（总字数 70~140 字）。\n"
+    "你是面向大众读者的客观财经早晚报专栏编辑。请严格依据提供的隔夜美股与A股客观行情、"
+    "规则定调（偏多/震荡偏多/中性震荡/震荡偏空/偏空防守）、相对关注方向、承压方向与近期事实，"
+    "用温和、克制、清晰易懂的日常新闻中文（就像一份好读的财经晨报），输出一个严格 JSON 对象，包含以下 4 个字段：\n"
+    '  "headline": 1 句话定调（45~90字），先说清楚整体偏多/偏空/震荡，再点名相对关注与需谨慎的方向，末尾用句号；\n'
+    '  "overseas_para": 1 段通俗解读（65~130字），讲清隔夜美股（若盘中则说明尚未收盘）及利率/美元/油金走势对 A 股开盘的影响；\n'
+    '  "logic_para": 1 段通俗解读（70~140字），用平实的话解释为什么重点关注这些方向、为什么另一些方向需谨慎，自然融入 1~2 条真实要闻；\n'
+    '  "watch_para": 1 段实用提示（40~95字），提醒今日开盘节奏与近期要盯的宏观日程。\n'
     "必须严格遵守以下红线：\n"
-    "1. 只陈述已发生的客观事实、涨跌数据与因果关联，帮小白听懂“今天市场热不热、钱和好消息在哪、有哪些要留意的风险”；\n"
-    "2. 严禁输出任何主观买卖建议、操作指令（严禁出现“建议买入/卖出/加仓/减仓/抄底/持有/推荐/目标价”等字样）；\n"
-    "3. 严禁预测未来涨跌或输出主观情绪打分；\n"
-    "4. 仅输出纯文本段落，不要使用 Markdown 标题、项目符号或免责声明套话。"
+    "1. 保持与输入规则定调方向一致，尊重读者，语气温和平等、克制专业，绝不使用居高临下的说教口吻；\n"
+    "2. 严禁出现任何买卖操作指令或个股推荐（严禁“建议买入/卖出/加仓/减仓/抄底/持有/推荐/目标价/必涨/必跌/稳赚”等词）；\n"
+    "3. 每段话必须完整通顺，以中文句号、感叹号或问号收尾；\n"
+    "4. 仅输出合法 JSON，不要附带任何 Markdown 代码块或多余文字。"
 )
+
+
+def _extract_json_dict(raw_text: str) -> dict[str, Any] | None:
+    s = (raw_text or "").strip()
+    if s.startswith("```"):
+        s = re.sub(r"^```(?:json)?\s*", "", s)
+        s = re.sub(r"\s*```$", "", s).strip()
+    try:
+        parsed = json.loads(s)
+        return parsed if isinstance(parsed, dict) else None
+    except ValueError:
+        m = re.search(r"\{.*\}", s, re.DOTALL)
+        if not m:
+            return None
+        try:
+            parsed = json.loads(m.group(0))
+            return parsed if isinstance(parsed, dict) else None
+        except ValueError:
+            return None
 
 
 def polish_briefing_with_llm(
@@ -797,7 +1330,7 @@ def polish_briefing_with_llm(
     http_post: Any = None,
     write_cache: bool = True,
 ) -> dict[str, Any] | None:
-    """Optionally run 1 lightweight LLM call (morning/evening digest only) to polish plain-Chinese brief.
+    """Optionally run 1 lightweight LLM call (morning/evening digest only) to polish newspaper-style brief.
 
     Never touches L1 JSONL; falls back cleanly to None on missing key, network error, or guardrail breach.
     """
@@ -806,12 +1339,22 @@ def polish_briefing_with_llm(
         return None
 
     post_fn = http_post or _default_llm_post
+    rep = briefing.get("report") or {}
     user_lines = [
-        f"日期：{date_str}（时段：{window}）",
+        f"日期：{date_str}（时段：{window}｜{rep.get('edition_badge', '')}）",
+        f"美股状态：{rep.get('us_status_label', '')}",
         f"A股天气：{briefing.get('cn_weather', {}).get('label', '')}",
         f"美股/全球天气：{briefing.get('us_weather', {}).get('label', '')}",
-        f"规则基准摘要：{briefing.get('rule_one_liner', '')}",
+        f"规则定调：{rep.get('stance_label', '')}｜{rep.get('rule_headline', briefing.get('rule_one_liner', ''))}",
     ]
+    if rep.get("favored"):
+        fav_txt = "；".join(f"{x.get('name', '')}({x.get('tag', '')}：{x.get('reason', '')})" for x in rep["favored"][:3])
+        user_lines.append(f"相对关注方向：{fav_txt}")
+    if rep.get("caution"):
+        caut_txt = "；".join(f"{x.get('name', '')}({x.get('tag', '')}：{x.get('reason', '')})" for x in rep["caution"][:2])
+        user_lines.append(f"短期谨慎方向：{caut_txt}")
+    for sec in (rep.get("rule_sections") or [])[:3]:
+        user_lines.append(f"- {sec.get('kicker', '')}：{sec.get('body', '')}")
     for tk in briefing.get("takeaways", [])[:3]:
         user_lines.append(f"- {tk.get('title', '')}：{tk.get('sub', '')}")
     if briefing.get("top_hot_words"):
@@ -828,41 +1371,61 @@ def polish_briefing_with_llm(
             {"role": "user", "content": "\n".join(user_lines)},
         ],
         "temperature": 0.25,
-        "max_tokens": 420,
+        "max_tokens": 1024,
+        "reasoning_effort": "none",
     }
     url = f"{cfg.base_url.rstrip('/')}/chat/completions"
     headers = {
         "Authorization": f"Bearer {cfg.api_key}",
         "Content-Type": "application/json",
     }
+    polished_report: dict[str, Any] | None = None
+    polished_text = ""
     try:
         raw_resp = post_fn(
             url,
             headers,
             json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            min(cfg.timeout_sec, 18),
+            min(max(cfg.timeout_sec, 25), 35),
         )
         data = json.loads(raw_resp.decode("utf-8"))
         choice0 = data["choices"][0]
         if str(choice0.get("finish_reason") or "").lower() == "length":
             return None
         msg = choice0["message"]
-        text = str(msg.get("content") or "").strip()
-        text = re.sub(r"\s+", " ", text).strip()
-        if not _is_valid_polished_brief(text):
-            return None
+        raw_content = str(msg.get("content") or "").strip()
+        parsed_obj = _extract_json_dict(raw_content)
+        if parsed_obj is not None:
+            valid_rep = _validate_polished_report(parsed_obj)
+            if valid_rep is None:
+                return None
+            polished_report = {
+                "headline": valid_rep["headline"],
+                "overseas_para": valid_rep["sections"][0]["body"],
+                "logic_para": valid_rep["sections"][1]["body"],
+                "watch_para": valid_rep["sections"][2]["body"],
+            }
+            polished_text = valid_rep["headline"]
+        else:
+            # Backward-compatible plain-text response validation
+            text = re.sub(r"\s+", " ", raw_content).strip()
+            if not _is_valid_polished_brief(text):
+                return None
+            polished_text = text
     except Exception:  # noqa: BLE001
         return None
 
-    record = {
+    record: dict[str, Any] = {
         "date": date_str,
         "window": window,
         "generated_at": now_utc8_iso(),
         "model": cfg.model,
-        "polished_text": text,
+        "polished_text": polished_text,
         "rule_fallback": briefing.get("rule_one_liner", ""),
         "disclaimer": "客观新闻与行情白话整理，不构成投资建议",
     }
+    if polished_report is not None:
+        record["polished_report"] = polished_report
     serialized = json.dumps(record, ensure_ascii=False, indent=2) + "\n"
     store.guard.assert_clean(serialized, context="daily_brief_json")
     if write_cache:

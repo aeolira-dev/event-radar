@@ -213,6 +213,20 @@ def _build_digest_briefing(
         as_of_utc8=spec.as_of_utc8,
         apply_decay=spec.apply_decay,
     )
+    from event_radar.macro_rotation import build_macro_sector_signals
+    from event_radar.outlook_page import parse_upcoming_calendar_entries
+
+    macro_signals = build_macro_sector_signals(
+        dual_market=dm,
+        quotes=raw_quotes,
+        price_history=price_history,
+        heat_baselines=None,
+        l2_records=[],
+        chain_cfgs=[],
+        sector_map=smap,
+        date_str=target_date,
+    )
+    cal_info = parse_upcoming_calendar_entries(filtered_pairs, max_items=4)
     word_cloud = build_topic_word_cloud(filtered_pairs, target_date=target_date, max_words=16)
     cached_polish = load_cached_daily_brief(store, target_date)
     return build_plain_briefing(
@@ -224,6 +238,9 @@ def _build_digest_briefing(
         window=window,
         word_cloud=word_cloud,
         cached_polish=cached_polish,
+        macro_signals=macro_signals,
+        calendar_entries=cal_info.get("items") or [],
+        as_of_utc8=now_utc8(),
     )
 
 

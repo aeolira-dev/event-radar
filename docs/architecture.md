@@ -364,13 +364,14 @@ flowchart LR
   - `RadarApiReader` 支持**本地导出目录（`--api-dir` / `<data_dir>/views|docs/api/v1`）优先、公开静态基址 URL（`--api-base-url` / `EVENT_RADAR_API_BASE_URL`）纯标准库只读兜底**（内置短 TTL 内存缓存与路径穿越校验）；
   - `event-radar mcp` 新增 `--read-only` 模式（屏蔽 `collect_now` 写入工具，仅暴露 6 个标准化只读工具）：`radar_get_snapshot`、`radar_get_industry_heat`、`radar_query_chains`、`radar_screen_portfolio_risk`（一次性输出跨申万行业隐性产业链拥挤穿透统计 + 近 N 日直属与链上排雷事件 + 海外风险总闸门与未来 7 日高重要性日历）、`radar_query_events_pit`（严格校验 `captured_at <= as_of_cutoff` 自动截断防未来函数）与 `radar_get_pit_stats`。
 
-### 3.19 宏观经济导读与趋势前瞻专页、简报截断防护与 Cloudflare 国内访问镜像（`outlook_page.py`、`templates/outlook.html`、`briefing.py`、`sources/fact_builders.py`、`scripts/cf_worker_mirror.js`、`workers/site-mirror/`）
+### 3.19 宏观经济导读与趋势前瞻专页、统一新闻式头条早报与 Cloudflare 国内访问镜像（`outlook_page.py`、`templates/outlook.html`、`templates/dashboard.html`、`briefing.py`、`quotes.py`、`sources/fact_builders.py`、`scripts/cf_worker_mirror.js`、`workers/site-mirror/`）
 - **独立移动端优先专页（`views/outlook.html` & `docs/outlook.html`，`outlook-v2`）**：
   - 严格零 LLM、零外部 CDN、零硬编码过时价格与观点，随 `build-views` 共享 `dashboard.py` 当日预计算上下文自动派生，并在全站顶栏（`index.html` / `tracker.html` / `chains.html` / `chains/*.html`）与 `views/README.md` 统一挂载 `🔭 宏观导读` 入口；
   - 提供舒适阅读字号一键切换（`标准字号 / A+ 舒适大字`）、中国红涨绿跌/国际配色切换、浅深主题同步、手机端单行横滑顶栏与底部 5 键快捷停靠栏；
-  - 包含 5 大边看实盘边学宏观的确定性模块：① 今日宏观定调速览；② 宏观四支柱观察框架（货币与利率 / 汇率与全球资金 / 实体需求与通胀 / 风险偏好与避险情绪，每柱同步规律与今日实盘读数）；③ 四条核心因果传导链（附当日实时对照与专题星图直达）+ 经济周期四阶段（复苏/过热/滞胀/衰退投资时钟）；④ 近（1~3天）/ 中（1~2周）/ 周期（1~3个月）三步推演、全球与中国核心大类资产近三月区间分位与 45 日走势曲线、常驻未来 7 日宏观日程看点；⑤ 近期去重精选宏观要闻、全站使用地图、信息坐标与 12 个分类宏观核心词条速查。
-- **简报截断防护与宏观日历清洗（`briefing.py`、`sources/fact_builders.py`）**：
-  - `briefing.py` 提高每日润色 `max_tokens` 至 `420` 并增加句末完整度与 `finish_reason != "length"` 守卫，彻底拦截截断缓存回退至完整确定性摘要；`fact_builders.build_macro_calendar()` 修复重复国家前缀拼接。
+  - 包含 5 大边看实盘边学宏观的确定性模块：① 顶部新闻式头条早报（多空定调、相对关注/短期谨慎方向与 3 段通俗新闻解读）；② 宏观四支柱观察框架（货币与利率 / 汇率与全球资金 / 实体需求与通胀 / 风险偏好与避险情绪，每柱同步规律与今日实盘读数）；③ 四条核心因果传导链（附当日实时对照与专题星图直达）+ 经济周期四阶段（复苏/过热/滞胀/衰退投资时钟）；④ 近（1~3天）/ 中（1~2周）/ 周期（1~3个月）三步推演、全球与中国核心大类资产近三月区间分位与 45 日走势曲线、常驻未来 7 日宏观日程看点；⑤ 近期去重精选宏观要闻、全站使用地图、信息坐标与 12 个分类宏观核心词条速查。
+- **双页统一新闻式头条早报与 08:30 盘前自动更新（`briefing.py`、`dashboard.py`、`digest.py`、`quotes.py`、`.github/workflows/collect.yml`）**：
+  - 新增 `detect_market_edition()`（基于 `America/New_York` 自动适配冬夏令时识别美股盘中/已收盘与 A 股盘前/盘中/盘后/周末状态）与 `build_market_report()`：由确定性多因子规则综合隔夜美股风险闸门、A 股情绪与 7 大宏观板块轮动信号，在 `outlook.html` 与 `index.html`（情绪总览页）首屏统一渲染 5 档倾向定调（偏多看待 / 震荡偏多 / 中性震荡 / 震荡偏空 / 偏空防守）、相对关注 vs 短期谨慎方向及 3 段通俗新闻解读（绝不污染不可变 L1 事实层，严禁买卖操作建议）；
+  - `polish_briefing_with_llm()` 升级为结构化 JSON 润色（`reasoning_effort="none"`、`max_tokens=1024`，兼容纯文本回退与逐段句末完整度/禁词守卫）；`quotes.should_refresh_price_history()` 覆盖美股收盘后 `06:00–08:59` UTC+8 窗口，配合 Cloudflare Cron 每日 **08:30 / 20:30 UTC+8** 准点调度，确保美股收盘后、A 股开盘前自动刷新完整盘前早报；`fact_builders.build_macro_calendar()` 修复重复国家前缀拼接。
 - **通用无状态 Cloudflare Worker 静态镜像模板（`scripts/cf_worker_mirror.js`、`workers/site-mirror/wrangler.jsonc`）**：
   - 面向国内直连 GitHub Pages 不稳定的部署场景，支持通过自有域名绑定零构建上限的 Cloudflare Edge 镜像代理：双源自动容灾（GitHub Pages 主源 + `raw.githubusercontent.com` 备源）、3 分钟边缘缓存（`caches.default`）、路径白名单校验与 `/health` 健康检查，零私有域名硬编码。
 

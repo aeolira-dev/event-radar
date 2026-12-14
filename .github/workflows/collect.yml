@@ -146,9 +146,9 @@ jobs:
           if [ "$WIN_INPUT" != "auto" ]; then
             echo "digest_window=${WIN_INPUT}" >> "$GITHUB_OUTPUT"
           else
-            # UTC 04:00 == UTC+8 12:00 (午间分界)
+            # UTC 08:00 == UTC+8 16:00 (盘后晚报分界，避免早报延迟被误判为晚报)
             UTC_HOUR=$(date -u +%H)
-            if [ "$UTC_HOUR" -lt 4 ]; then
+            if [ "$((10#$UTC_HOUR))" -lt 8 ]; then
               echo "digest_window=morning" >> "$GITHUB_OUTPUT"
             else
               echo "digest_window=evening" >> "$GITHUB_OUTPUT"

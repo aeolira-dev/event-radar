@@ -38,7 +38,7 @@ from event_radar.config import SectorMap
 from event_radar.dual_market import build_dual_market_summary
 from event_radar.impact import build_market_impact_report
 from event_radar.macro_rotation import build_macro_sector_signals
-from event_radar.models import L0Event, L1Fact, now_utc8_iso
+from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso
 from event_radar.quotes import load_macro_quotes_snapshot, load_price_history_snapshot
 from event_radar.sentiment import (
     compute_market_sentiment,
@@ -500,6 +500,16 @@ def build_html_dashboard(
     clouds_by_date: dict[str, dict[str, Any]] = {}
     macro_signals_by_date: dict[str, dict[str, Any]] = {}
 
+    from event_radar.outlook_page import parse_upcoming_calendar_entries
+
+    recent_pairs_for_cal = [
+        (ev, fact)
+        for ev, fact in all_pairs
+        if not all_dates or ev.date_shard() >= (date.fromisoformat(all_dates[0]) - timedelta(days=4)).isoformat()
+    ]
+    upcoming_cal_items = parse_upcoming_calendar_entries(recent_pairs_for_cal, max_items=6).get("items") or []
+    live_now_utc8 = now_utc8()
+
     for date_idx, date_str in enumerate(all_dates):
         dm_win_map: dict[str, Any] = {}
         br_win_map: dict[str, Any] = {}
@@ -540,21 +550,6 @@ def build_html_dashboard(
             cloud_obj["words"] = word_cloud
             cl_win_map[win] = cloud_obj
 
-            br_win_map[win] = build_plain_briefing(
-                dual_market=dm_full,
-                snapshot=snap,
-                quotes=raw_quotes,
-                impact_report=impact_full if date_idx == 0 else None,
-                date_str=date_str,
-                window=win,
-                word_cloud=word_cloud,
-                cached_polish=cached_polish,
-            )
-            dm_win_map[win] = _compact_dual_market_payload(
-                dm_full,
-                events_pool,
-                max_events=min(8, max_events_per_sector),
-            )
             ms_full = build_macro_sector_signals(
                 dual_market=dm_full,
                 quotes=raw_quotes,
@@ -564,6 +559,24 @@ def build_html_dashboard(
                 chain_cfgs=chain_cfgs,
                 sector_map=smap,
                 date_str=date_str,
+            )
+            br_win_map[win] = build_plain_briefing(
+                dual_market=dm_full,
+                snapshot=snap,
+                quotes=raw_quotes,
+                impact_report=impact_full if date_idx == 0 else None,
+                date_str=date_str,
+                window=win,
+                word_cloud=word_cloud,
+                cached_polish=cached_polish,
+                macro_signals=ms_full,
+                calendar_entries=upcoming_cal_items if date_idx == 0 else None,
+                as_of_utc8=live_now_utc8 if (date_idx == 0 and win == "rolling") else spec.as_of_utc8,
+            )
+            dm_win_map[win] = _compact_dual_market_payload(
+                dm_full,
+                events_pool,
+                max_events=min(8, max_events_per_sector),
             )
             if outlook_context_out is not None and date_idx == 0 and win == "rolling":
                 outlook_context_out.update(
@@ -609,16 +622,6 @@ def build_html_dashboard(
         )
         dual_market_by_date[today_str] = {"rolling": _compact_dual_market_payload(empty_dm, events_pool)}
         clouds_by_date[today_str] = {"rolling": {**build_sector_cloud_data(empty_dm), "words": []}}
-        briefing_by_date[today_str] = {
-            "rolling": build_plain_briefing(
-                dual_market=empty_dm,
-                snapshot=empty_snap,
-                quotes=raw_quotes,
-                impact_report=None,
-                date_str=today_str,
-                window="rolling",
-            )
-        }
         empty_ms = build_macro_sector_signals(
             dual_market=empty_dm,
             quotes=raw_quotes,
@@ -629,6 +632,19 @@ def build_html_dashboard(
             sector_map=smap,
             date_str=today_str,
         )
+        briefing_by_date[today_str] = {
+            "rolling": build_plain_briefing(
+                dual_market=empty_dm,
+                snapshot=empty_snap,
+                quotes=raw_quotes,
+                impact_report=None,
+                date_str=today_str,
+                window="rolling",
+                macro_signals=empty_ms,
+                calendar_entries=upcoming_cal_items,
+                as_of_utc8=live_now_utc8,
+            )
+        }
         macro_signals_by_date[today_str] = {"rolling": _compact_macro_signals(empty_ms, events_pool)}
         if outlook_context_out is not None:
             outlook_context_out.update(

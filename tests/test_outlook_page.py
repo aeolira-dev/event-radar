@@ -300,9 +300,18 @@ class TestOutlookMacroLearningPage(unittest.TestCase):
             self.assertIn("short_term", payload["horizons"])
             self.assertIn("medium_term", payload["horizons"])
             self.assertIn("long_cycle", payload["horizons"])
+            rep = payload["briefing"]["report"]
+            self.assertIn(rep["stance_code"], ("bullish", "mild_bull", "neutral", "mild_bear", "bearish"))
+            self.assertTrue(rep["headline"])
+            self.assertEqual(len(rep["sections"]), 3)
+            self.assertIn("hero-stance-pill", html)
+            self.assertIn("hero-paper-story", html)
 
-            # Cross-page navigation links wired everywhere
-            self.assertIn("./outlook.html", (data_dir / "docs" / "index.html").read_text(encoding="utf-8"))
+            # Cross-page navigation links & unified front-page report wired on dashboard too
+            dash_html = (data_dir / "docs" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("./outlook.html", dash_html)
+            self.assertIn("hero-stance-pill", dash_html)
+            self.assertIn("hero-story", dash_html)
             self.assertIn("./outlook.html", (data_dir / "docs" / "tracker.html").read_text(encoding="utf-8"))
             self.assertIn("./outlook.html", (data_dir / "docs" / "chains.html").read_text(encoding="utf-8"))
             self.assertIn("views/outlook.html", (data_dir / "views" / "README.md").read_text(encoding="utf-8"))
@@ -313,6 +322,141 @@ class TestOutlookMacroLearningPage(unittest.TestCase):
             standalone = build_outlook_page(store=store)
             self.assertEqual(standalone["latest_date"], "2026-12-14")
             self.assertGreater(standalone["html_bytes"], 10000)
+
+    def test_market_edition_stance_and_structured_json_newspaper_polish(self) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        from event_radar.briefing import build_market_report, detect_market_edition
+
+        tz8 = timezone(timedelta(hours=8))
+        # Tuesday 08:30 BJT (winter EST: 19:30 Monday ET -> US regular session already closed)
+        ed_pre = detect_market_edition(
+            as_of_utc8=datetime(2026, 12, 15, 8, 30, tzinfo=tz8),
+            window="morning",
+            quotes={"NDX": {"price": 23800, "change_pct": 1.2, "trade_date": "2026-12-14"}},
+        )
+        self.assertEqual(ed_pre["edition_code"], "pre_open_morning")
+        self.assertIn("盘前早报", ed_pre["edition_badge"])
+        self.assertIn("已收盘", ed_pre["us_status_label"])
+
+        # Monday 23:45 BJT (winter EST: 10:45 Monday ET -> US market currently live)
+        ed_live_us = detect_market_edition(
+            as_of_utc8=datetime(2026, 12, 14, 23, 45, tzinfo=tz8),
+            window="rolling",
+        )
+        self.assertEqual(ed_live_us["edition_code"], "us_live_evening")
+        self.assertEqual(ed_live_us["us_session_status"], "open_live")
+        self.assertIn("08:30", ed_live_us["session_note"])
+
+        # Saturday 10:00 BJT -> weekend review
+        ed_wk = detect_market_edition(
+            as_of_utc8=datetime(2026, 12, 19, 10, 0, tzinfo=tz8),
+            window="rolling",
+        )
+        self.assertEqual(ed_wk["edition_code"], "weekend_review")
+
+        # Bullish morning vs overseas risk-off bearish cap
+        dm_bull = {
+            "cn_market": {"benchmarks": [{"key": "CSI300", "short_label": "沪深300", "change_pct": 1.15}], "groups": []},
+            "us_market": {"benchmarks": [{"key": "NDX", "short_label": "纳斯达克", "change_pct": 1.85}]},
+            "cn_macro": {"sentiment_index": 35.0, "regime": "偏暖"},
+            "us_macro": {"sentiment_index": 28.0, "regime": "偏暖"},
+            "global_macro": {"sentiment_index": 20.0, "events": []},
+        }
+        ms_bull = {
+            "us_risk_gate": {"status": "risk_on", "score": 45.0, "label": "顺风"},
+            "super_sectors": [
+                {"name": "硬科技与AI算力", "plain": "芯片与光模块", "style": "growth", "pulse_score": 32.0, "swing_score": 25.0, "us_spillover": 28.0, "pos_60d": 42.0, "crowded": False, "reasons": ["隔夜美股科技走强带动AI链情绪升温"], "top_events": []},
+                {"name": "周期资源", "plain": "煤炭与钢铁", "style": "cyclical", "pulse_score": -14.0, "swing_score": -5.0, "us_spillover": -8.0, "pos_60d": 80.0, "crowded": False, "reasons": ["需求预期偏弱"], "top_events": []},
+            ],
+        }
+        rep_bull = build_market_report(
+            dual_market=dm_bull,
+            snapshot=None,
+            quotes={"SPX": {"price": 6200, "change_pct": 1.2}, "NDX": {"price": 23800, "change_pct": 1.85}, "US10Y": {"price": 4.2, "change_pct": -1.1}},
+            impact_report=None,
+            macro_signals=ms_bull,
+            date_str="2026-12-15",
+            window="morning",
+            as_of_utc8=datetime(2026, 12, 15, 8, 30, tzinfo=tz8),
+            calendar_entries=[{"date_label": "12-16 03:00", "title": "美联储公布利率决议"}],
+        )
+        self.assertEqual(rep_bull["stance_code"], "bullish")
+        self.assertIn("偏多看待", rep_bull["headline"])
+        self.assertEqual(rep_bull["favored"][0]["name"], "硬科技与AI算力")
+        self.assertEqual(rep_bull["caution"][0]["name"], "周期资源")
+        self.assertIn("美联储公布利率决议", rep_bull["sections"][2]["body"])
+
+        # Risk-off cap must prevent bullish stance even if A-share looks slightly positive
+        ms_off = {
+            "us_risk_gate": {"status": "risk_off", "score": -48.0, "label": "警报"},
+            "super_sectors": [
+                {"name": "金融与红利", "plain": "银行高股息", "style": "defensive", "pulse_score": 4.0, "swing_score": 6.0, "us_spillover": 0.0, "pos_60d": 45.0, "crowded": False, "reasons": ["防守配置占优"], "top_events": []},
+            ],
+        }
+        rep_bear = build_market_report(
+            dual_market=dm_bull,
+            snapshot=None,
+            quotes={"SPX": {"price": 5900, "change_pct": -2.6}},
+            impact_report=None,
+            macro_signals=ms_off,
+            date_str="2026-12-15",
+            window="morning",
+            as_of_utc8=datetime(2026, 12, 15, 8, 30, tzinfo=tz8),
+        )
+        self.assertIn(rep_bear["stance_code"], ("mild_bear", "bearish"))
+
+        # Structured JSON LLM polish passes reasoning_effort="none" and caches all 3 sections cleanly
+        captured_payloads: list[dict] = []
+
+        def _fake_json_llm(_url: str, _hdrs: dict, body: bytes, _timeout: int) -> bytes:
+            captured_payloads.append(json.loads(body.decode("utf-8")))
+            content = json.dumps(
+                {
+                    "headline": "今日盘前定调偏多：隔夜美股科技反弹，相对关注硬科技与AI算力，短期对周期资源保持谨慎。",
+                    "overseas_para": "隔夜美股已收盘，纳斯达克与标普双双走强，同时十年期美债收益率小幅回落，对今天 A 股开盘情绪形成顺风支撑。",
+                    "logic_para": "在外部科技走暖与国内政策托底配合下，芯片和算力方向资金关注度较高；而周期资源近期需求偏弱，短线宜多看少动等待企稳。",
+                    "watch_para": "上午九点半开盘重点留意前半小时成交承接是否稳健，并提前盯紧明晚美联储利率决议的表态变化。",
+                },
+                ensure_ascii=False,
+            )
+            return json.dumps(
+                {"choices": [{"finish_reason": "stop", "message": {"content": content}}]},
+                ensure_ascii=False,
+            ).encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = JsonlArchiveStore(Path(tmp) / "data")
+            cfg = LlmConfig(api_key="test-key", base_url="https://api.example.com/v1", model="deepseek-flash")
+            res = polish_briefing_with_llm(
+                briefing={"cn_weather": {"label": "暖风偏多"}, "us_weather": {"label": "暖风偏多"}, "rule_one_liner": "基准。", "report": rep_bull},
+                store=store,
+                date_str="2026-12-15",
+                window="morning",
+                llm_config=cfg,
+                http_post=_fake_json_llm,
+            )
+            self.assertIsNotNone(res)
+            self.assertEqual(captured_payloads[0].get("reasoning_effort"), "none")
+            self.assertGreaterEqual(int(captured_payloads[0].get("max_tokens", 0)), 1024)
+            cached = load_cached_daily_brief(store, "2026-12-15")
+            self.assertIsNotNone(cached)
+            assert cached is not None
+            self.assertIn("polished_report", cached)
+            rep_merged = build_market_report(
+                dual_market=dm_bull,
+                snapshot=None,
+                quotes={},
+                impact_report=None,
+                macro_signals=ms_bull,
+                date_str="2026-12-15",
+                window="morning",
+                cached_polish=cached,
+                as_of_utc8=datetime(2026, 12, 15, 8, 30, tzinfo=tz8),
+            )
+            self.assertTrue(rep_merged["is_llm_polished"])
+            self.assertIn("今日盘前定调偏多", rep_merged["headline"])
+            self.assertIn("美联储利率决议", rep_merged["sections"][2]["body"])
 
 
 if __name__ == "__main__":

@@ -1204,8 +1204,8 @@ def should_refresh_price_history(
     core_benchmarks = ("CSI300", "CSI500", "CSI1000", "US_SPY", "US_QQQ", "US_IWM")
     if sum(1 for k in core_benchmarks if k not in series) >= 2 and age_sec >= 1800.0:
         return True
-    # Trigger one fresh EOD K-line sync right after A-share close (15:00-16:59), evening digest (20:00-21:59), or US close (07:00)
-    if cur.weekday() < 5 and cur.hour in (7, 15, 16, 20, 21) and age_sec >= 5400.0:
+    # Trigger one fresh EOD K-line sync right after US close (06:00-08:59), A-share close (15:00-16:59), or evening digest (20:00-21:59)
+    if cur.weekday() < 5 and cur.hour in (6, 7, 8, 15, 16, 20, 21) and age_sec >= 5400.0:
         return True
     return False
 

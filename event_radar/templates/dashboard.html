@@ -163,9 +163,46 @@
 
     .hero-conclusion {
       background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--accent);
-      border-radius: 14px; padding: 13px 16px; display: flex; flex-direction: column; gap: 6px;
+      border-radius: 15px; padding: 14px 17px; display: flex; flex-direction: column; gap: 10px;
     }
-    .hero-text { font-size: 15.5px; font-weight: 700; line-height: 1.65; color: var(--text); margin: 0; }
+    .hero-edition-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      padding-bottom: 8px; border-bottom: 1px dashed var(--border-strong);
+    }
+    .hero-edition-tag { font-size: 12px; font-weight: 800; color: var(--accent); }
+    .hero-stance-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 9px; }
+    .hero-stance-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; flex-shrink: 0;
+      background: var(--paper); color: var(--text); border: 1.5px solid var(--border-strong);
+    }
+    .hero-stance-pill.up { background: var(--up-soft); color: var(--up); border-color: var(--up); }
+    .hero-stance-pill.down { background: var(--down-soft); color: var(--down); border-color: var(--down); }
+    .hero-stance-pill.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+    .hero-text { font-size: 15.5px; font-weight: 800; line-height: 1.62; color: var(--text); margin: 0; flex: 1 1 260px; }
+    .hero-dir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    @media (max-width: 780px) { .hero-dir-grid { grid-template-columns: 1fr; } }
+    .hero-dir-box {
+      background: var(--paper); border: 1px solid var(--border); border-radius: 11px;
+      padding: 9px 12px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .hero-dir-box.fav { border-top: 2.5px solid var(--up); }
+    .hero-dir-box.caut { border-top: 2.5px solid var(--down); }
+    .hero-dir-head { font-size: 11.5px; font-weight: 800; color: var(--text-2); }
+    .hero-dir-item { font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+    .hero-dir-item strong { color: var(--text); }
+    .hero-story {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+      padding: 11px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .hero-story-sec { display: flex; flex-direction: column; gap: 2px; }
+    .hero-story-sec + .hero-story-sec { padding-top: 7px; border-top: 1px solid var(--border); }
+    .hero-story-kicker { font-size: 11.5px; font-weight: 800; color: var(--accent-2); }
+    .hero-story-body { margin: 0; font-size: 13px; color: var(--text); line-height: 1.65; }
+    .hero-session-note {
+      font-size: 11.5px; color: var(--text-2); background: var(--paper);
+      border-radius: 9px; padding: 6px 10px; line-height: 1.5;
+    }
     .hero-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
 
     .takeaway-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -575,14 +612,24 @@
       </div>
 
       <div class="hero-conclusion">
-        <div class="row" style="gap:6px;">
-          <span id="hero-source-badge" class="badge warm">💬 一句话看懂今天</span>
-          <button id="hero-brief-switch" type="button" class="nav-btn sm" style="display:none;" onclick="toggleBriefVariant()">切换实时规则版</button>
+        <div class="hero-edition-bar">
+          <span id="hero-source-badge" class="hero-edition-tag">📰 今日走势头条</span>
+          <div class="grp">
+            <span id="hero-us-status" class="badge">--</span>
+            <button id="hero-brief-switch" type="button" class="nav-btn sm" style="display:none;" onclick="toggleBriefVariant()">切看实时规则版</button>
+            <button id="hero-story-toggle" type="button" class="nav-btn sm" onclick="toggleHeroStory()">收起早报详情 ▴</button>
+          </div>
         </div>
-        <p id="hero-one-liner" class="hero-text">正在加载今日市场总览…</p>
+        <div class="hero-stance-row">
+          <span id="hero-stance-pill" class="hero-stance-pill">⚖️ 中性震荡</span>
+          <p id="hero-one-liner" class="hero-text">正在加载今日走势定调…</p>
+        </div>
+        <div id="hero-dir-grid" class="hero-dir-grid"></div>
+        <div id="hero-story" class="hero-story"></div>
+        <div id="hero-session-note" class="hero-session-note" style="display:none;"></div>
         <div class="hero-sub">
           <span id="hero-weather-hint">--</span>
-          <span>纯客观行情与公开新闻摘要，不构成任何买卖建议</span>
+          <span>基于隔夜外盘、公开资讯与量化规则合成的走势早报，供观察参考，不构成买卖建议</span>
         </div>
       </div>
 
@@ -1493,30 +1540,116 @@
       STATE.showRuleBrief = !STATE.showRuleBrief;
       renderHero();
     }
+    function toggleHeroStory() {
+      STATE.heroStoryClosed = !STATE.heroStoryClosed;
+      renderHero();
+    }
 
     function renderHero() {
       const b = currentBriefing();
       if (!b) return;
+      const rep = b.report || {};
       const cnW = b.cn_weather || { icon: "☁️", label: "震荡观望", tone: "neutral", hint: "" };
       const usW = b.us_weather || { icon: "☁️", label: "震荡观望", tone: "neutral", hint: "" };
       document.getElementById("hero-weather").innerHTML = `
         <span class="weather-pill ${esc(cnW.tone || "")}" title="${esc(cnW.hint || "")}">🇨🇳 A股天气：${esc(cnW.icon)} ${esc(cnW.label)}</span>
         <span class="weather-pill ${esc(usW.tone || "")}" title="${esc(usW.hint || "")}">🇺🇸 美股/全球：${esc(usW.icon)} ${esc(usW.label)}</span>`;
 
-      const hasPolished = Boolean(b.polished_text);
+      const hasPolishedRep = Boolean(rep.is_llm_polished && rep.polished_headline);
+      const hasPolished = hasPolishedRep || Boolean(b.polished_text);
       const usePolished = hasPolished && !STATE.showRuleBrief;
       const badgeEl = document.getElementById("hero-source-badge");
       const swBtn = document.getElementById("hero-brief-switch");
+      const baseBadge = rep.edition_badge || "📰 今日市场头条（每15分钟实时合成）";
       if (usePolished) {
-        badgeEl.textContent = `✨ 早晚白话总评${b.polished_meta ? " · " + b.polished_meta : ""}`;
+        const meta = rep.polished_meta || b.polished_meta || "";
+        badgeEl.textContent = `${baseBadge}${meta ? " · ✨ 专栏润色(" + meta + ")" : " · ✨ 专栏润色"}`;
         swBtn.style.display = "inline-flex";
         swBtn.textContent = "切看实时规则版";
       } else {
-        badgeEl.textContent = "💬 一句话看懂今天（每15分钟实时合成）";
+        badgeEl.textContent = baseBadge;
         swBtn.style.display = hasPolished ? "inline-flex" : "none";
         swBtn.textContent = "切回早晚润色版";
       }
-      document.getElementById("hero-one-liner").textContent = usePolished ? b.polished_text : (b.rule_one_liner || "暂无当日数据");
+
+      const usStatEl = document.getElementById("hero-us-status");
+      if (usStatEl) {
+        usStatEl.textContent = rep.us_status_label || "外盘同步中";
+        usStatEl.className = "badge " + (rep.us_session_status === "open_live" ? "warn" : "info");
+      }
+
+      const stanceEl = document.getElementById("hero-stance-pill");
+      if (stanceEl) {
+        const tone = rep.stance_tone || cnW.tone || "warn";
+        stanceEl.className = "hero-stance-pill " + (tone === "up" ? "up" : (tone === "down" ? "down" : "warn"));
+        stanceEl.textContent = `${rep.stance_icon || "⚖️"} ${rep.stance_label || "中性震荡"}`;
+      }
+
+      const headline = usePolished
+        ? (rep.polished_headline || b.polished_text || rep.rule_headline || b.rule_one_liner || "暂无当日数据")
+        : (rep.rule_headline || rep.headline || b.rule_one_liner || "暂无当日数据");
+      document.getElementById("hero-one-liner").textContent = headline;
+
+      const favs = rep.favored || [];
+      const cauts = rep.caution || [];
+      const dirEl = document.getElementById("hero-dir-grid");
+      if (dirEl) {
+        if (favs.length || cauts.length) {
+          dirEl.style.display = "grid";
+          dirEl.innerHTML = `
+            <div class="hero-dir-box fav">
+              <div class="hero-dir-head">✨ 相对看好 / 重点关注</div>
+              ${favs.length ? favs.map(f => `
+                <div class="hero-dir-item">
+                  <strong>${esc(f.name)}</strong>${f.tag ? ` <span class="badge bull" style="font-size:10.5px;">${esc(f.tag)}</span>` : ""}：${esc(f.reason || f.plain || "")}
+                </div>`).join("") : `<div class="hero-dir-item">当前以均衡观察为主。</div>`}
+            </div>
+            <div class="hero-dir-box caut">
+              <div class="hero-dir-head">🛡️ 短期谨慎 / 留意承压</div>
+              ${cauts.length ? cauts.map(c => `
+                <div class="hero-dir-item">
+                  <strong>${esc(c.name)}</strong>${c.tag ? ` <span class="badge bear" style="font-size:10.5px;">${esc(c.tag)}</span>` : ""}：${esc(c.reason || c.plain || "")}
+                </div>`).join("") : `<div class="hero-dir-item">当前未见明显系统性承压方向。</div>`}
+            </div>`;
+        } else {
+          dirEl.style.display = "none";
+        }
+      }
+
+      const sections = (usePolished && rep.polished_sections && rep.polished_sections.length)
+        ? rep.polished_sections
+        : (rep.rule_sections || rep.sections || []);
+      const storyEl = document.getElementById("hero-story");
+      const togBtn = document.getElementById("hero-story-toggle");
+      if (storyEl && togBtn) {
+        if (!sections.length) {
+          storyEl.style.display = "none";
+          togBtn.style.display = "none";
+        } else {
+          togBtn.style.display = "inline-flex";
+          const open = !STATE.heroStoryClosed;
+          togBtn.textContent = open ? "收起早报详情 ▴" : "展开早报全文 ▾";
+          storyEl.style.display = open ? "flex" : "none";
+          if (open) {
+            storyEl.innerHTML = sections.map(s => `
+              <div class="hero-story-sec">
+                <div class="hero-story-kicker">${esc(s.kicker || "")}</div>
+                <p class="hero-story-body">${esc(s.body || "")}</p>
+              </div>`).join("");
+          }
+        }
+      }
+
+      const noteEl = document.getElementById("hero-session-note");
+      if (noteEl) {
+        if (rep.session_note) {
+          noteEl.style.display = "block";
+          noteEl.textContent = "🕒 " + rep.session_note;
+        } else {
+          noteEl.style.display = "none";
+        }
+      }
+
       document.getElementById("hero-weather-hint").textContent = `🌤️ ${cnW.hint || ""}`;
 
       const tks = b.takeaways || [];
