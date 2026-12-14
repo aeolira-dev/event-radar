@@ -1,0 +1,181 @@
+# Event Radar — A-Share Macro Super-Sector Rotation & Dual-Horizon Signal Rules
+# 100% deterministic, zero LLM subjective scoring, strictly Point-in-Time.
+# Top-down design: Global/US Risk Gate -> 7 A-Share Macro Super-Sectors -> SW Sub-Sectors -> Supply-Chain Leaders.
+
+version = "macro-rotation-v1"
+
+[us_risk_gate]
+# Thresholds for overnight US / global macro spillover onto A-share risk appetite
+spx_caution_pct = -1.2
+spx_risk_off_pct = -2.2
+ndx_caution_pct = -1.6
+ndx_risk_off_pct = -2.8
+vix_caution_level = 22.0
+vix_risk_off_level = 26.0
+vix_spike_pct = 8.0
+us_macro_caution_idx = -28.0
+us_macro_risk_off_idx = -48.0
+# Downward brake applied to offensive A-share short-term pulse scores when US sells off
+caution_offensive_penalty = 12.0
+risk_off_offensive_penalty = 24.0
+# Defensive rotation lift for high-dividend/banks/gold during overseas risk-off
+caution_defensive_lift = 8.0
+risk_off_defensive_lift = 16.0
+
+[pulse_weights]
+# Short-term event pulse (1~3 trading days): fresh catalysts + US overnight spillover + tape resonance + burst - crowding
+catalyst = 0.44
+us_spillover = 0.22
+tape_resonance = 0.18
+burst = 0.16
+# Pre-5d run-up crowding guard: prevent chasing after >=5.5% 5-day surge
+crowding_start_5d_pct = 5.5
+crowding_max_penalty = 22.0
+
+[swing_weights]
+# Medium-term macro rotation (3~10 trading days): sustained macro/industry theme + 60d position odds + US/macro trend + CSI300 relative inflection
+catalyst = 0.38
+position_odds = 0.24
+us_macro_trend = 0.20
+relative_momentum = 0.18
+
+[thresholds]
+pulse_strong = 28.0
+pulse_watch = 12.0
+pulse_avoid = -14.0
+swing_primary = 26.0
+swing_watch = 10.0
+swing_avoid = -14.0
+
+# ------------------------------------------------------------------------------
+# 7 Core A-Share Macro Super-Sectors (rolling up all 31 SW2021 industries cleanly)
+# ------------------------------------------------------------------------------
+
+[[super_sectors]]
+id = "cn_tech_ai"
+icon = "💻"
+name = "硬科技与 AI 算力"
+plain = "芯片半导体 · 光模块通信 · 软件算力 · 传媒AI应用"
+style = "offensive"
+primary_etf = "159997.SZ"
+primary_etf_name = "电子ETF"
+sw_sectors = ["电子", "通信", "计算机", "传媒"]
+us_sector_ids = ["us_ai_semi", "us_cloud_bigtech"]
+chain_ids = ["nvidia_ai_chain", "ai_tech_chain", "cn_ai_chain"]
+macro_drivers = "美股科技/费半映射 · 美债利率估值敏感 · AI资本开支与国产算力替代"
+us_spillover_quotes = [
+  { key = "US_SMH", sign = 1.0, weight = 0.35 },
+  { key = "NDX", sign = 1.0, weight = 0.35 },
+  { key = "US_XLK", sign = 1.0, weight = 0.20 },
+  { key = "US10Y", sign = -1.0, weight = 0.10 },
+]
+
+[[super_sectors]]
+id = "cn_new_energy_auto"
+icon = "⚡"
+name = "新能源、电力与汽车"
+plain = "锂电储能 · 光伏电网 · 新能源车与汽零 · 电力公用"
+style = "offensive"
+primary_etf = "516160.SH"
+primary_etf_name = "新能源ETF"
+sw_sectors = ["电力设备", "汽车", "公用事业", "环保"]
+us_sector_ids = ["us_nev_industrial"]
+chain_ids = ["new_energy_ev_chain"]
+macro_drivers = "国内电网/储能政策 · 以旧换新与反内卷 · 碳酸锂价格与固态电池产业化 · 海外车企/特斯拉映射"
+us_spillover_quotes = [
+  { key = "LC_FUT", sign = 1.0, weight = 0.35 },
+  { key = "TSLA", sign = 1.0, weight = 0.25 },
+  { key = "US_XLI", sign = 1.0, weight = 0.20 },
+  { key = "NDX", sign = 1.0, weight = 0.20 },
+]
+
+[[super_sectors]]
+id = "cn_resources_commodities"
+icon = "⛏️"
+name = "资源周期与黄金大宗"
+plain = "铜铝贵金属 · 原油油服 · 煤炭 · 钢铁与化工原料"
+style = "cyclical"
+primary_etf = "512400.SH"
+primary_etf_name = "有色金属ETF"
+sw_sectors = ["有色金属", "石油石化", "煤炭", "钢铁", "基础化工"]
+us_sector_ids = ["us_energy_commodities"]
+chain_ids = ["crude_oil_plastics", "metals_gold_chain"]
+macro_drivers = "美元指数反向 · 地缘与霍尔木兹油价 · 黄金避险与央行购金 · 全球工业金属供需"
+us_spillover_quotes = [
+  { key = "LME_CU", sign = 1.0, weight = 0.30 },
+  { key = "XAU", sign = 1.0, weight = 0.25 },
+  { key = "BRENT", sign = 1.0, weight = 0.25 },
+  { key = "DXY", sign = -1.0, weight = 0.20 },
+]
+
+[[super_sectors]]
+id = "cn_mfg_robot_defense"
+icon = "🤖"
+name = "高端制造、机器人与军工"
+plain = "人形机器人 · 工业母机设备 · 航空航天与国防军工"
+style = "offensive"
+primary_etf = "159886.SZ"
+primary_etf_name = "机械ETF"
+sw_sectors = ["机械设备", "国防军工"]
+us_sector_ids = ["us_defense_aero", "us_nev_industrial"]
+chain_ids = ["ai_tech_chain", "new_energy_ev_chain"]
+macro_drivers = "具身智能/人形机器人量产催化 · 全球防务预算与地缘博弈 · 设备更新周期"
+us_spillover_quotes = [
+  { key = "US_XLI", sign = 1.0, weight = 0.45 },
+  { key = "TSLA", sign = 1.0, weight = 0.30 },
+  { key = "SPX", sign = 1.0, weight = 0.25 },
+]
+
+[[super_sectors]]
+id = "cn_healthcare_bio"
+icon = "💊"
+name = "医药与生物创新"
+plain = "创新药出海 · CXO · 医疗器械与康复设备"
+style = "defensive"
+primary_etf = "512010.SH"
+primary_etf_name = "医药ETF"
+sw_sectors = ["医药生物"]
+us_sector_ids = ["us_health_biotech"]
+chain_ids = []
+macro_drivers = "美债利率下行利好创新药估值 · FDA审批与BD出海 · 国内医保与老龄化政策"
+us_spillover_quotes = [
+  { key = "US_XBI", sign = 1.0, weight = 0.45 },
+  { key = "US_XLV", sign = 1.0, weight = 0.35 },
+  { key = "US10Y", sign = -1.0, weight = 0.20, scale = 12.0 },
+]
+
+[[super_sectors]]
+id = "cn_consumer_domestic"
+icon = "🛍️"
+name = "内需消费与出行"
+plain = "白酒食饮 · 家电以旧换新 · 零售旅游 · 猪周期与美护"
+style = "cyclical"
+primary_etf = "515170.SH"
+primary_etf_name = "食品饮料ETF"
+sw_sectors = ["食品饮料", "家用电器", "商贸零售", "社会服务", "农林牧渔", "美容护理", "轻工制造", "纺织服饰"]
+us_sector_ids = ["us_consumer_retail"]
+chain_ids = []
+macro_drivers = "国内促消费/以旧换新财政发力 · CPI物价与社零修复 · 猪周期与出海品牌"
+us_spillover_quotes = [
+  { key = "US_XLY", sign = 1.0, weight = 0.45 },
+  { key = "USDCNH", sign = -1.0, weight = 0.35, scale = 30.0 },
+  { key = "SPX", sign = 1.0, weight = 0.20 },
+]
+
+[[super_sectors]]
+id = "cn_fin_dividend_infra"
+icon = "🏦"
+name = "金融地产与红利底仓"
+plain = "高股息银行 · 券商保险 · 地产建材 · 交运红利基建"
+style = "defensive"
+primary_etf = "512800.SH"
+primary_etf_name = "银行ETF"
+sw_sectors = ["银行", "非银金融", "房地产", "建筑装饰", "建筑材料", "交通运输", "综合"]
+us_sector_ids = ["us_rates_wallstreet"]
+chain_ids = []
+macro_drivers = "央行降准降息与稳市平准资金 · 财政化债与基建 · 美股大跌时的防御红利避风港"
+us_spillover_quotes = [
+  { key = "US_XLF", sign = 1.0, weight = 0.45 },
+  { key = "CN10Y_ETF", sign = 1.0, weight = 0.35, scale = 40.0 },
+  { key = "US10Y", sign = -1.0, weight = 0.20, scale = 10.0 },
+]

@@ -72,6 +72,14 @@ _TOKEN_CLEAN_RE = re.compile(r"[^\u4e00-\u9fffA-Za-z0-9]+")
 _ALNUM_RE = re.compile(r"[a-z0-9]{2,}")
 _CODE_IN_TEXT_RE = re.compile(r"(?:stockCode=|(?<![0-9]))((?:688|600|601|603|605|000|001|002|003|300|301|900|200|83|87|43|92)\d{3,4})(?:\.(?:SH|SZ|BJ))?(?![0-9])", re.IGNORECASE)
 _CONF_RANK = {"official": 2, "media_reported": 1, "rumor_or_commentary": 0}
+# Blockbuster leader-level profit/subsidy/tax-refund/order announcements that move entire sectors
+# (e.g. >=20% of net profit or >=10 billion CNY/USD subsidy/contract/refund) even if frozen L1 tagged `company`
+_MAJOR_PROFIT_CATALYST_RE = re.compile(
+    r"(?:占|相当于).{0,18}(?:净利润|净利|归母净利润).{0,6}(?:[2-9]\d|\d{3,})(?:\.\d+)?%"
+    r"|(?:收到|获得|获批|签署|中标|斩获).{0,18}(?:补贴|退税|补助|大单|订单|合同|框架协议).{0,14}(?:[1-9]\d+(?:\.\d+)?)\s*亿"
+    r"|(?:[1-9]\d+(?:\.\d+)?)\s*亿.{0,10}(?:补贴|退税|补助|大单|订单|合同)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(slots=True)
@@ -1154,6 +1162,20 @@ def compute_market_sentiment(
         ):
             eff_impact_scope = "industry"
             sc_mul = max(sc_mul, float(scope_mults.get("industry", 1.0)))
+        elif (
+            not is_it_recovery_or_patch
+            and pol == "positive"
+            and eff_impact_scope == "company"
+            and _MAJOR_PROFIT_CATALYST_RE.search(text_for_sc)
+        ):
+            # Blockbuster profit/subsidy/order catalyst (>=20% profit or >=10亿) moves its sector ETF
+            base = max(base, float(et_weights.get("earnings_surprise", 28.0)))
+            sc_mul = max(sc_mul, 0.85)
+            if resolved_apply_decay and sessions_elapsed > 0:
+                earn_gamma = float(retention_cfg.get("earnings_surprise", 0.58))
+                if fact.confirmation_level == "rumor_or_commentary":
+                    earn_gamma *= float(retention_cfg.get("rumor_multiplier", 0.55))
+                decay_factor = max(decay_factor, max(0.0, min(1.0, earn_gamma)) ** sessions_elapsed)
         elif not is_it_recovery_or_patch and fact.event_type == "risk_negative" and eff_impact_scope == "company":
             if fact.confirmation_level == "official" and eff_link_level == "direct_company":
                 sc_mul = max(sc_mul, 0.52)
@@ -1320,11 +1342,21 @@ def compute_market_sentiment(
     sector_rows: list[SectorSentimentRow] = []
     for sec, contribs in buckets.items():
 
-        # Active high-impact events first; superseded events sink neatly below active drivers
+        # Active high-impact events first with fresh-session/target-day display lift (aggregation math unchanged)
         contribs.sort(
             key=lambda c: (
                 1 if c.superseded else 0,
-                -(c.bull_delta + c.bear_delta),
+                -(
+                    (c.bull_delta + c.bear_delta)
+                    * (
+                        1.55
+                        if (
+                            (c.sessions_elapsed == 0 or (date_str and c.captured_at.startswith(date_str)))
+                            and (c.bull_delta + c.bear_delta) >= 5.0
+                        )
+                        else 1.0
+                    )
+                ),
                 c.captured_at,
             )
         )

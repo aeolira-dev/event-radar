@@ -158,6 +158,30 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "get_macro_sector_signals",
+        "description": (
+            "Top-down deterministic A-share Macro Super-Sector rotation & dual-horizon signals "
+            "(Global/US Risk Gate -> 7 A-share macro sectors with 1~3d pulse + 3~10d swing scores -> "
+            "SW sub-sector ETFs & objective supply-chain stocks)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "Target date YYYY-MM-DD (UTC+8, defaults to latest)"},
+                "window": {
+                    "type": "string",
+                    "enum": ["rolling", "pre_open", "session_day", "post_close", "full", "morning", "evening"],
+                    "default": "rolling",
+                },
+                "sector": {
+                    "type": "string",
+                    "description": "Optional single macro super-sector id/name or SW sub-sector filter (e.g. cn_tech_ai, 汽车, 硬科技)",
+                },
+                "format": {"type": "string", "enum": ["md", "json"], "default": "md"},
+            },
+        },
+    },
 ]
 
 
@@ -386,6 +410,33 @@ class EventRadarMcpServer:
                 wanted = {str(k).strip() for k in req_keys if str(k).strip()}
                 quotes = {k: v for k, v in quotes.items() if k in wanted}
             return json.dumps({"count": len(quotes), "quotes": quotes}, ensure_ascii=False, indent=2)
+
+        if name == "get_macro_sector_signals":
+            from event_radar.macro_rotation import (
+                compute_macro_signals_from_store,
+                render_macro_signals_markdown,
+            )
+
+            store = JsonlArchiveStore(data_dir=self.data_dir)
+            report = compute_macro_signals_from_store(
+                store,
+                date_str=args.get("date"),
+                window=str(args.get("window", "rolling")),
+            )
+            sector_filter = str(args.get("sector") or "").strip()
+            if args.get("format") == "json":
+                out_report = dict(report)
+                if sector_filter:
+                    q = sector_filter.lower()
+                    out_report["super_sectors"] = [
+                        r
+                        for r in (report.get("super_sectors") or [])
+                        if q in str(r.get("id", "")).lower()
+                        or q in str(r.get("name", "")).lower()
+                        or any(q in str(s.get("sector", "")).lower() for s in (r.get("sub_sectors") or []))
+                    ]
+                return json.dumps(out_report, ensure_ascii=False, indent=2)
+            return render_macro_signals_markdown(report, sector_filter=sector_filter)
 
         raise ValueError(f"Unknown MCP tool: {name!r}")
 

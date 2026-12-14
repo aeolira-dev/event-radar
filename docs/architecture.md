@@ -165,12 +165,14 @@ flowchart LR
 - **零重算重放**：`score-replay` 读取外部 `rules/scoring_*.toml` 权重表与 `fade_gap_threshold_pct`（默认 `2.0%`），支持按 `event_type`、`sector`、`a_share_link_level`、`origin_market`、`score_bucket` 分组输出样本数、胜率、收益均值/中位数及高开见光死率。
 
 ### 3.5 薄层 STDIO MCP 服务（`mcp_server.py`）
-- 纯标准库实现的 JSON-RPC 2.0 STDIO 服务（逐行 JSON 通信，支持 Content-Length 帧与换行帧双兼容），暴露 5 个工具：
+- 纯标准库实现的 JSON-RPC 2.0 STDIO 服务（逐行 JSON 通信，支持 Content-Length 帧与换行帧双兼容），暴露 9 个工具：
   - `list_events`：按日期/行业/事件类型/关联级别查询 L0+L1 归档；
   - `render_digest`：渲染指定日期 Markdown 日报；
   - `score_replay`：传入任意 `rules/scoring_*.toml` 路径即时重放 L1+L2 统计；
   - `collect_now`：触发单次采集（支持 `dry_run=true`）；
-  - `impact_report`：输出 31 申万行业情绪 × 实盘 ETF 涨跌对照、突发供应链冲击雷达及严格 PIT 实证统计。
+  - `impact_report`：输出 31 申万行业情绪 × 实盘 ETF 涨跌对照、突发供应链冲击雷达及严格 PIT 实证统计；
+  - `source_scorecard`、`daily_brief`、`live_quotes`：数据源记分卡、白话简报与公开实时行情快照；
+  - `get_macro_sector_signals`：自上而下输出海外风险总闸门 + A 股 7 大宏观板块双周期轮动信号（支持按单板块过滤）。
 
 ### 3.6 零大模型分类视图、重宏观轻个股的 Sentiment v2 与交互式实时面板（`sessions.py`、`sentiment.py`、`chart_card.py`、`dashboard.py`、`views.py`、`digest.py`）
 - **统一 `UTC+08:00` 与 A 股交易时段对齐（`event_radar/sessions.py`）**：
@@ -313,3 +315,18 @@ flowchart LR
   - `path_tracker.build_sparkline_with_meta()` 为宏观星图、31 个申万行业节点、专题产业链节点与首页小白热力图板块统一生成 60 日收盘走势、60 日区间分位（`低位区间`~`高位区间`）及严格 PIT 对齐的相对基准超额曲线（A股对 `CSI300`、美股对 `US_SPY`/`SPX`、恒科对 `HSI`）；前端纯 SVG 叠加当日/次日交易日事件圆点（按 `captured_at` 严格映射），悬停或点击圆点直接复盘当日催化、收盘涨跌与次日反应；
   - `sentiment.compute_sector_heat_baselines()` 基于贝叶斯平滑收缩（最少 3 个前置交易日冷启动保护 + 噪声底噪下限），计算各板块当日催化强度相对自身过去 30 日日均值的异动倍数（`🔥 罕见爆发 >= 3.0×`、`⚡ 热度异动 >= 1.8×`），在小白热力图方块与点击抽屉中醒目标记冷门板块突发异动；
   - 星图（`tracker.html`）与产业链专页（`chain_subpage.html`）将节点打分拆分为**多空净方向分（`tanh` `-100..+100`）**、**对数热度分（`log1p` `1..99`）**与**相对平时异动倍数**，避免高成交/高新闻量但多空接近五五开的节点被误标为强单边方向。
+
+### 3.16 自上而下 A 股宏观大板块双周期轮动罗盘、龙头重磅催化提权与向下穿透（`rules/macro_rotation_v1.toml`、`macro_rotation.py`、`sentiment.py`、`dashboard.py`、`dashboard.html`、`cli.py`、`mcp_server.py`）
+- **外置纯规则双周期模型（`rules/macro_rotation_v1.toml` & `event_radar/macro_rotation.py`）**：
+  - 严格坚守零大模型主观打分、100% 确定性与 PIT 铁律，将全部 31 个申万一级行业无遗漏、无重叠地聚合为 **7 个 A 股宏观大板块**（💻 硬科技与 AI 算力、⚡ 新能源电力与汽车、⛏️ 资源周期与黄金大宗、🤖 高端制造机器人与军工、💊 医药与生物创新、🛍️ 内需消费与出行、🏦 金融地产与红利底仓）；
+  - **Layer 0 海外风险总闸门（`evaluate_us_risk_gate`）**：综合隔夜标普/纳指/VIX/10Y 美债及美股宏观新闻温度，划分为顺风/分化/承压/风险警报四档；当美股大幅下挫或 VIX 飙升时自动对 A 股进攻成长板块施加短线扣分闸门，同时对红利银行/黄金防御板块给予切换加权；
+  - **Layer 1 双周期预测信号（`build_macro_sector_signals`）**：
+    - **⚡ 短线脉冲（1~3 交易日）**：综合当日新鲜与存续催化温度、隔夜美股/期货外溢映射、当日实盘 ETF 盘面共振与冷门热度异动倍数，并对近 5 日已暴涨透支板块触发防追高扣分与提醒；
+    - **🧭 波段轮动（3~10 交易日）**：综合持续性宏观/供需/业绩催化、主 ETF 近 60 日价格区间赔率（低位催化加分 / 高位拥挤扣分）、海外主线趋势及相对沪深 300 超额动量拐点；
+  - **Layer 2 & 3 向下穿透**：每个宏观大板块透明展开因子拆解、白话归因、主 ETF 60 日事件打点与相对沪深 300 超额 K 线、L2 PIT 历史超额验证统计、下属申万行业 ETF 矩阵（点击联动热力云图），以及由 `rules/supply_chain_entities.toml` 与 `rules/tracker_*.toml` 自动汇聚的客观供应链映射 A 股标的（非个股推荐）；
+- **重磅单公司催化提权与当日新鲜展示置顶（`sentiment.py`）**：
+  - 对明确披露占净利润 `>= 20%` 或金额 `>= 10 亿元` 的正面补贴/退税/大单/业绩催化（`_MAJOR_PROFIT_CATALYST_RE`），在 `compute_market_sentiment()` 中将其从常规单公司 `0.24×` 折扣提权至 `earnings_surprise` 基准与 `0.85×` 范围系数，避免龙头超预期事件被常规噪音淹没；展示排序对当日新鲜催化给予 `1.55×` 排序置顶（不改变底层 `tanh` 聚合数学口径）；
+- **交互罗盘、CLI 与 MCP 统一暴露**：
+  - 首页 `dashboard.html` 首屏内嵌「🧭 A股宏观大板块轮动预测罗盘」，支持双周期切换（综合 / 短线脉冲 / 波段轮动）与**单板块聚焦模式**（下拉锁定任意 1 个大板块或通过 `?macro=<id>` 直达）；
+  - 新增 `python3 -m event_radar macro-signals [--date] [--window] [--sector] [--format md|json]` 命令、`doctor` 校验 `rules/macro_rotation_v1.toml` 以及 MCP `get_macro_sector_signals` 工具。
+

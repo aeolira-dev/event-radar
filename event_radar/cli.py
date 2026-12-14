@@ -588,6 +588,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/scoring_v1.toml",
         "rules/sentiment_v1.toml",
         "rules/macro_map.toml",
+        "rules/macro_rotation_v1.toml",
     ]
     rules_dir = root / "rules"
     if rules_dir.is_dir():
@@ -653,6 +654,48 @@ def _cmd_source_scorecard(args: argparse.Namespace) -> int:
         if args.format == "json"
         else format_scorecard_markdown(report)
     )
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def _cmd_macro_signals(args: argparse.Namespace) -> int:
+    from event_radar.macro_rotation import (
+        compute_macro_signals_from_store,
+        render_macro_signals_markdown,
+    )
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    sector_map = SectorMap.load(Path(args.sector_map) if args.sector_map else None)
+    if bool(getattr(args, "refresh_quotes", False)):
+        _maybe_refresh_quotes(store=store, sector_map=sector_map)
+
+    report = compute_macro_signals_from_store(
+        store,
+        date_str=args.date,
+        window=str(args.window or "rolling"),
+        sector_map=sector_map,
+        rules_path=Path(args.rules) if args.rules else None,
+    )
+    sector_filter = str(args.sector or "").strip()
+    if args.format == "json":
+        out_report = dict(report)
+        if sector_filter:
+            q = sector_filter.lower()
+            out_report["super_sectors"] = [
+                r
+                for r in (report.get("super_sectors") or [])
+                if q in str(r.get("id", "")).lower()
+                or q in str(r.get("name", "")).lower()
+                or any(q in str(s.get("sector", "")).lower() for s in (r.get("sub_sectors") or []))
+            ]
+        text = json.dumps(out_report, ensure_ascii=False, indent=2) + "\n"
+    else:
+        text = render_macro_signals_markdown(report, sector_filter=sector_filter) + "\n"
     if args.out:
         out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -844,6 +887,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_card.add_argument("--format", choices=["md", "json"], default="md")
     p_card.add_argument("--out", default=None, help="Optional output file path")
     p_card.set_defaults(func=_cmd_source_scorecard)
+
+    # macro-signals
+    p_macro = sub.add_parser(
+        "macro-signals",
+        help="Top-down deterministic A-share Macro Super-Sector rotation & dual-horizon signals (1~3d pulse + 3~10d swing).",
+    )
+    p_macro.add_argument("--data-dir", default=default_data_dir)
+    p_macro.add_argument("--date", default=None, help="Target date YYYY-MM-DD (UTC+8, default latest)")
+    p_macro.add_argument(
+        "--window",
+        choices=["rolling", "pre_open", "session_day", "post_close", "full", "morning", "evening"],
+        default="rolling",
+    )
+    p_macro.add_argument(
+        "--sector",
+        default=None,
+        help="Optional single macro super-sector id/name or SW sub-sector filter (e.g. cn_tech_ai, 汽车, 新能源)",
+    )
+    p_macro.add_argument("--sector-map", default=None)
+    p_macro.add_argument("--rules", default=None, help="Optional custom rules/macro_rotation_v1.toml")
+    p_macro.add_argument("--format", choices=["md", "json"], default="md")
+    p_macro.add_argument("--out", default=None, help="Optional output file path")
+    p_macro.add_argument("--refresh-quotes", action="store_true")
+    p_macro.set_defaults(func=_cmd_macro_signals)
 
     # mcp
     p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server.")

@@ -37,6 +37,7 @@ from event_radar.briefing import (
 from event_radar.config import SectorMap
 from event_radar.dual_market import build_dual_market_summary
 from event_radar.impact import build_market_impact_report
+from event_radar.macro_rotation import build_macro_sector_signals
 from event_radar.models import L0Event, L1Fact, now_utc8_iso
 from event_radar.quotes import load_macro_quotes_snapshot, load_price_history_snapshot
 from event_radar.sentiment import (
@@ -293,6 +294,40 @@ def _compact_dual_market_payload(
     return res
 
 
+def _compact_macro_signals(
+    ms: dict[str, Any],
+    pool: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Intern macro super-sector top_events into shared events_pool to keep dashboard HTML compact."""
+    rows_out: list[dict[str, Any]] = []
+    for row in ms.get("super_sectors") or []:
+        compact_evs: list[dict[str, Any]] = []
+        for ev in row.get("top_events") or []:
+            eid = str(ev.get("event_id") or "")
+            if eid:
+                if eid not in pool:
+                    cap = str(ev.get("captured_at") or "")
+                    pool[eid] = {
+                        "s": str(ev.get("summary") or "")[:110],
+                        "u": str(ev.get("url") or "#"),
+                        "p": _POL_CODE.get(str(ev.get("polarity") or "neutral"), "u"),
+                        "t": cap[5:16].replace("T", " ") if len(cap) >= 16 else cap,
+                        "r": "",
+                    }
+                compact_evs.append(
+                    {
+                        "eid": eid,
+                        "sec": str(ev.get("sector") or ""),
+                        "f": 1 if ev.get("fresh") else 0,
+                        "imp": ev.get("impact", 0.0),
+                    }
+                )
+            else:
+                compact_evs.append(ev)
+        rows_out.append({**row, "top_events": compact_evs})
+    return {**ms, "super_sectors": rows_out}
+
+
 def _intern_pair_into_pool(pool: dict[str, dict[str, Any]], ev: L0Event, fact: L1Fact) -> None:
     if ev.event_id in pool:
         return
@@ -456,14 +491,17 @@ def build_html_dashboard(
 
     events_pool: dict[str, dict[str, Any]] = {}
     l0_lookup = {ev.event_id: ev for ev in l0_all}
+    l2_all = list(store.iter_l2())
     dual_market_by_date: dict[str, dict[str, Any]] = {}
     briefing_by_date: dict[str, dict[str, Any]] = {}
     clouds_by_date: dict[str, dict[str, Any]] = {}
+    macro_signals_by_date: dict[str, dict[str, Any]] = {}
 
     for date_idx, date_str in enumerate(all_dates):
         dm_win_map: dict[str, Any] = {}
         br_win_map: dict[str, Any] = {}
         cl_win_map: dict[str, Any] = {}
+        ms_win_map: dict[str, Any] = {}
         cached_polish = load_cached_daily_brief(store, date_str)
         day_baselines = compute_sector_heat_baselines(
             baseline_pairs,
@@ -514,9 +552,21 @@ def build_html_dashboard(
                 events_pool,
                 max_events=min(8, max_events_per_sector),
             )
+            ms_full = build_macro_sector_signals(
+                dual_market=dm_full,
+                quotes=raw_quotes,
+                price_history=price_history,
+                heat_baselines=day_baselines,
+                l2_records=l2_all,
+                chain_cfgs=chain_cfgs,
+                sector_map=smap,
+                date_str=date_str,
+            )
+            ms_win_map[win] = _compact_macro_signals(ms_full, events_pool)
         dual_market_by_date[date_str] = dm_win_map
         briefing_by_date[date_str] = br_win_map
         clouds_by_date[date_str] = cl_win_map
+        macro_signals_by_date[date_str] = ms_win_map
 
     # Empty-archive graceful fallback
     if not dual_market_by_date:
@@ -555,6 +605,17 @@ def build_html_dashboard(
                 window="rolling",
             )
         }
+        empty_ms = build_macro_sector_signals(
+            dual_market=empty_dm,
+            quotes=raw_quotes,
+            price_history=price_history,
+            heat_baselines=None,
+            l2_records=l2_all,
+            chain_cfgs=chain_cfgs,
+            sector_map=smap,
+            date_str=today_str,
+        )
+        macro_signals_by_date[today_str] = {"rolling": _compact_macro_signals(empty_ms, events_pool)}
 
     # Structured signals panel from recent 4 days
     recent_pairs_struct = [
@@ -571,6 +632,7 @@ def build_html_dashboard(
         "dates": all_dates,
         "pool": events_pool,
         "briefing": briefing_by_date,
+        "macro_signals": macro_signals_by_date,
         "clouds": clouds_by_date,
         "sparks": sector_sparks,
         "structured": structured_panel,
