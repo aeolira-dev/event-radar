@@ -61,11 +61,16 @@ FACT_BASE_PAGES: dict[str, str] = {
     "earnings_calendar_us": "https://www.nasdaq.com/market-activity/earnings",
     "earnings_surprise_us": "https://www.nasdaq.com/market-activity/earnings",
     "unlock_calendar": "https://www.cninfo.com.cn/new/commonUrl?url=data/ycjs",
+    "futures_basis": "https://www.cffex.com.cn/sj/hqsj/rtj/",
+    "research_rating": "https://data.eastmoney.com/report/",
+    "interactive_qa": "https://irm.cninfo.com.cn/",
 }
 
 VALID_STRUCT_EVENT_TYPES = frozenset(
     {
         "earnings_surprise",
+        "major_order",
+        "product_launch",
         "risk_negative",
         "policy_macro",
         "industry_supply",
@@ -227,9 +232,9 @@ def fact_kind_from_url(url: str) -> str:
 
 # Digest / views panel grouping of structured fact kinds (display-only; unknown kinds fall into "其他结构化").
 STRUCT_PANELS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("预期差", ("earnings_preannounce", "consensus_revision", "earnings_surprise_us", "macro_release")),
-    ("资金流向", ("northbound", "southbound", "margin_market", "etf_share_change", "etf_flow_summary", "sector_flow", "market_sentiment", "top_list_inst")),
-    ("股东与资本动作", ("block_trade", "holder_trade", "buyback", "insider_trade", "unlock", "survey")),
+    ("预期差", ("earnings_preannounce", "consensus_revision", "research_rating", "earnings_surprise_us", "macro_release")),
+    ("资金流向", ("northbound", "southbound", "margin_market", "etf_share_change", "etf_flow_summary", "sector_flow", "market_sentiment", "futures_basis", "top_list_inst")),
+    ("股东与资本动作", ("block_trade", "holder_trade", "buyback", "insider_trade", "unlock", "survey", "interactive_qa")),
     ("日历前瞻", ("unlock_calendar", "macro_calendar", "earnings_calendar_us", "treasury_auction")),
     ("商品期货", ("futures_move",)),
 )

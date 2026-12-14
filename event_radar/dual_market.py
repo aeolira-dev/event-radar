@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Any
 
 from event_radar.impact import _classify_alignment, _quote_1d_and_5d
+from event_radar.magnitude import assess_event_magnitude
 from event_radar.models import L0Event, L1Fact, parse_iso_utc8
 from event_radar.provenance import (
     classify_source_tier,
@@ -36,7 +37,11 @@ from event_radar.sentiment import (
     _text_shingles,
     load_sentiment_rules,
 )
-from event_radar.sessions import count_completed_closes
+from event_radar.sessions import (
+    count_completed_closes,
+    effective_info_timestamp,
+    elapsed_trading_sessions,
+)
 
 # Global cross-market pricing anchors displayed in the top Global Macro strip
 _GLOBAL_MACRO_QUOTE_SPECS: tuple[tuple[str, str, str], ...] = (
@@ -614,16 +619,21 @@ def _score_single_event(
     rules: dict[str, Any],
     as_of_utc8: datetime,
     apply_decay: bool,
+    *,
+    market: str | None = None,
 ) -> tuple[float, float, int, float]:
     """Deterministically compute (bull_delta, bear_delta, sessions_elapsed, decay_factor)."""
     base_map = rules.get("event_type_strength") or rules.get("base_weights") or {}
     conf_map = rules.get("confirmation_multiplier") or {}
     unexp_map = rules.get("unexpected_multiplier") or {}
+    mag_map = rules.get("magnitude_multiplier") or {}
     link_map = rules.get("link_level_multiplier") or rules.get("link_multiplier") or {}
     scope_map = rules.get("impact_scope_multiplier") or {}
     asym_cfg = rules.get("polarity_asymmetry") or {}
     pol_split = rules.get("polarity_split") or {}
     ret_cfg = rules.get("session_retention") or {}
+    decay_cfg = rules.get("decay") or {}
+    fresh_cfg = rules.get("freshness") or {}
 
     base = float(base_map.get(fact.event_type, 10.0))
     conf_m = float(conf_map.get(fact.confirmation_level, 1.0))
@@ -633,14 +643,42 @@ def _score_single_event(
         else unexp_map.get("unexpected_false", 0.92)
     )
     if fact.key_numbers:
-        unexp_m *= float(unexp_map.get("has_key_numbers_bonus", 1.10))
+        unexp_m *= float(unexp_map.get("has_key_numbers_bonus", 1.08))
+    mag_m = (
+        assess_event_magnitude(
+            fact,
+            title=ev.title,
+            snippet=ev.snippet,
+            tier_multipliers=mag_map,
+        ).multiplier
+        if mag_map
+        else 1.0
+    )
     link_m = float(link_map.get(fact.a_share_link_level, 1.0))
     scope_m = float(scope_map.get(fact.impact_scope, 1.0))
-    weight = base * conf_m * unexp_m * link_m * scope_m
+    weight = base * conf_m * unexp_m * mag_m * link_m * scope_m
+
+    resolved_market = market or ("US" if fact.origin_market == "US_tech" else "A_share")
+    decay_mode = str(decay_cfg.get("mode", "continuous")).strip().lower()
+    open_dig = float(decay_cfg.get("open_auction_digestion", 0.25))
+    use_pub = bool(decay_cfg.get("use_published_anchor", True))
+    pub_lag_w = max(0.0, min(1.0, float(decay_cfg.get("published_lag_weight", 0.45))))
+    max_lag_h = float(fresh_cfg.get("max_publish_lag_hours", 48.0))
 
     cap_dt = parse_iso_utc8(ev.captured_at)
-    sessions_elapsed = count_completed_closes(cap_dt, as_of_utc8) if apply_decay else 0
-    if apply_decay and sessions_elapsed > 0:
+    info_dt = effective_info_timestamp(ev, max_publish_lag_hours=max_lag_h) if use_pub else cap_dt
+    sessions_elapsed = count_completed_closes(cap_dt, as_of_utc8, market=resolved_market) if apply_decay else 0
+    if apply_decay and decay_mode == "continuous":
+        post_cap = elapsed_trading_sessions(cap_dt, as_of_utc8, market=resolved_market, open_auction_digestion=open_dig)
+        pre_cap = (
+            elapsed_trading_sessions(info_dt, cap_dt, market=resolved_market, open_auction_digestion=open_dig)
+            if (use_pub and info_dt < cap_dt and pub_lag_w > 0.0)
+            else 0.0
+        )
+        trading_elapsed = round(post_cap + pub_lag_w * pre_cap, 6)
+    else:
+        trading_elapsed = float(sessions_elapsed)
+    if apply_decay and trading_elapsed > 0:
         if fact.event_type == "policy_macro":
             gamma_key = (
                 "policy_macro_official"
@@ -653,7 +691,7 @@ def _score_single_event(
         if fact.confirmation_level == "rumor_or_commentary":
             gamma *= float(ret_cfg.get("rumor_multiplier", 0.55))
         floor = float(ret_cfg.get("min_effective_weight", 0.10))
-        decay = gamma**sessions_elapsed
+        decay = max(0.0, min(1.0, gamma)) ** trading_elapsed
         if decay < floor:
             decay = 0.0
     else:

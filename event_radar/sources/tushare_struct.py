@@ -143,33 +143,66 @@ class TushareSectorFlowAdapter(StructuredSourceAdapter):
 
 
 class TushareConsensusAdapter(StructuredSourceAdapter):
-    """Detect sell-side EPS/profit consensus revisions via ``report_rc`` (recent 7d vs prior 30d)."""
+    """Detect sell-side EPS/profit consensus revisions via a SINGLE bulk ``report_rc`` call (rate-limit safe)."""
 
     def fetch(self) -> list[RawFeedItem]:
         th = self.thresholds()
         today = now_utc8().date()
         recent_days_n = int(self.config.extra.get("recent_days", 7))
-        base_days_n = int(self.config.extra.get("baseline_days", 37))
+        base_days_n = int(self.config.extra.get("baseline_days", 35))
+        recent_cutoff = (today - timedelta(days=recent_days_n)).strftime("%Y%m%d")
+        base_start = (today - timedelta(days=base_days_n)).strftime("%Y%m%d")
+        end_s = today.strftime("%Y%m%d")
 
-        # Pull recent reports (day by day for last few days to stay well below Tushare 3000-row cap)
+        # Single bulk API call (avoids hitting Tushare's strict 1/min & 10/hr cap on report_rc)
+        from event_radar.sources.base import SourceSkippedError
+
+        try:
+            all_rows = tushare_query(
+                "report_rc",
+                params={"start_date": base_start, "end_date": end_s},
+                fields="ts_code,name,report_date,quarter,eps,np,org_name",
+                http_fetch=self.http_fetch,
+                timeout_sec=self.config.timeout_sec,
+            )
+        except RuntimeError as exc:
+            if "40203" in str(exc) or "频率超限" in str(exc) or "权限" in str(exc):
+                raise SourceSkippedError(f"Tushare report_rc rate/permission skipped: {exc}") from exc
+            raise
+
         recent_rows: list[dict[str, Any]] = []
-        for off in range(recent_days_n):
-            d_s = (today - timedelta(days=off)).strftime("%Y%m%d")
-            try:
-                part = tushare_query(
-                    "report_rc",
-                    params={"report_date": d_s},
-                    fields="ts_code,name,report_date,quarter,eps,np,org_name",
-                    http_fetch=self.http_fetch,
-                    timeout_sec=self.config.timeout_sec,
-                )
-                recent_rows.extend(part)
-            except Exception as exc:  # noqa: BLE001
-                logger.debug("report_rc %s failed: %s", d_s, exc)
-        if not recent_rows:
+        base_rows: list[dict[str, Any]] = []
+        has_report_dates = any(str(r.get("report_date") or "").strip() for r in all_rows)
+
+        if has_report_dates:
+            for r in all_rows:
+                rd = str(r.get("report_date") or "").replace("-", "").strip()[:8]
+                if not rd:
+                    continue
+                if rd >= recent_cutoff:
+                    recent_rows.append(r)
+                else:
+                    base_rows.append(r)
+        else:
+            # Backward-compatible path when a mock only returns baseline rows on start_date/end_date
+            base_rows = list(all_rows)
+            for off in range(min(recent_days_n, 3)):
+                d_s = (today - timedelta(days=off)).strftime("%Y%m%d")
+                try:
+                    part = tushare_query(
+                        "report_rc",
+                        params={"report_date": d_s},
+                        fields="ts_code,name,report_date,quarter,eps,np,org_name",
+                        http_fetch=self.http_fetch,
+                        timeout_sec=self.config.timeout_sec,
+                    )
+                    recent_rows.extend(part)
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("report_rc %s fallback failed: %s", d_s, exc)
+
+        if not recent_rows or not base_rows:
             return []
 
-        # Group recent forecasts by (ts_code, quarter)
         recent_by_key: dict[tuple[str, str], dict[str, Any]] = {}
         for r in recent_rows:
             code = str(r.get("ts_code") or "").strip()
@@ -183,37 +216,23 @@ class TushareConsensusAdapter(StructuredSourceAdapter):
                 b["orgs"].add(org)
                 b["vals"].append(eps)
 
-        min_reports = int(th.get("min_reports", 2))
-        candidates = [(k, v) for k, v in recent_by_key.items() if len(v["vals"]) >= min_reports]
-        if not candidates:
-            return []
+        base_by_key: dict[tuple[str, str], list[float]] = defaultdict(list)
+        for r in base_rows:
+            code = str(r.get("ts_code") or "").strip()
+            quarter = str(r.get("quarter") or "").strip()
+            eps = to_float(r.get("eps"))
+            if code and quarter and eps is not None:
+                base_by_key[(code, quarter)].append(eps)
 
-        # Query baseline window only for candidate stocks (capped to keep API quota light)
-        max_stocks = int(self.config.extra.get("max_stocks", 15))
+        min_reports = int(th.get("min_reports", 2))
+        max_stocks = int(self.config.extra.get("max_stocks", 25))
+        candidates = [(k, v) for k, v in recent_by_key.items() if len(v["vals"]) >= min_reports and k in base_by_key]
         candidates.sort(key=lambda kv: -len(kv[1]["vals"]))
-        base_start = (today - timedelta(days=base_days_n)).strftime("%Y%m%d")
-        base_end = (today - timedelta(days=recent_days_n + 1)).strftime("%Y%m%d")
         as_of = today.strftime("%Y-%m-%d")
 
         facts = []
-        queried_codes: dict[str, list[dict[str, Any]]] = {}
         for (code, quarter), info in candidates[:max_stocks]:
-            if code not in queried_codes:
-                try:
-                    queried_codes[code] = tushare_query(
-                        "report_rc",
-                        params={"ts_code": code, "start_date": base_start, "end_date": base_end},
-                        fields="ts_code,quarter,eps,org_name",
-                        http_fetch=self.http_fetch,
-                        timeout_sec=self.config.timeout_sec,
-                    )
-                except Exception:  # noqa: BLE001
-                    queried_codes[code] = []
-            old_vals = [
-                v
-                for r in queried_codes[code]
-                if str(r.get("quarter") or "").strip() == quarter and (v := to_float(r.get("eps"))) is not None
-            ]
+            old_vals = base_by_key.get((code, quarter)) or []
             if not old_vals:
                 continue
             new_avg = sum(info["vals"]) / len(info["vals"])

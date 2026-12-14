@@ -1,0 +1,241 @@
+"""Deterministic zero-LLM objective magnitude parser for L1 facts & structured numeric events.
+
+Turns objective numbers already frozen in `L1Fact.key_numbers`, `title`, and `fact_summary` into
+a bounded `MagnitudeAssessment(tier, multiplier, reason, ...)` so a +300% earnings surge or a
+20-billion CNY contract receives higher weight than a +2% routine update, without any LLM call.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from event_radar.models import L1Fact
+
+DEFAULT_TIER_MULTIPLIERS: dict[str, float] = {
+    "minor": 0.85,
+    "normal": 1.00,
+    "significant": 1.25,
+    "blockbuster": 1.55,
+}
+
+# Patterns for objective monetary amounts (CNY & USD -> converted to approximate CNY 亿元 scale for tiering)
+_CNY_WANYI_RE = re.compile(r"(\d+(?:\.\d+)?)\s*万亿(?:元|人民币)?")
+_CNY_YI_RE = re.compile(r"(\d+(?:\.\d+)?)\s*亿(?:元|港元|港币|人民币)?")
+_CNY_WAN_RE = re.compile(r"(\d+(?:\.\d+)?)\s*万(?:元|人民币)")
+_USD_YI_RE = re.compile(r"(\d+(?:\.\d+)?)\s*亿美元")
+_USD_SHORT_RE = re.compile(r"(?:\$|USD\s*)(\d+(?:\.\d+)?)\s*(trillion|billion|million|T|B|M)\b", re.IGNORECASE)
+
+# Patterns for objective percentage changes & financial ratios
+_GROWTH_PCT_RE = re.compile(
+    r"(?:预增|预降|预减|同比(?:增长|上升|上涨|下降|下滑|减少|增幅|跌幅|扩)?|环比(?:增长|下降|下滑)?|"
+    r"净利(?:润)?(?:同比)?(?:增长|预增|下降|下滑)|上调|下调|折价|溢价|beat|miss|surge[sd]?|jump[sd]?|drop[ps]?|fall[s]?)"
+    r"[^\d+-]{0,6}([+-]?\d+(?:\.\d+)?)\s*%",
+    re.IGNORECASE,
+)
+_FIN_RATIO_RE = re.compile(
+    r"(?:占|相当于|达到).{0,14}(?:归母净利润|净利润|净利|营业收入|营收|总股本|流通股本)[^\d]{0,6}(\d+(?:\.\d+)?)\s*%"
+)
+_BP_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:bp|bps|个基点)", re.IGNORECASE)
+_SURVEY_ORG_RE = re.compile(r"获\s*(\d+)\s*家机构")
+_STREAK_RE = re.compile(r"最高\s*(\d+)\s*连板")
+_TURNAROUND_RE = re.compile(r"(扭亏为盈|实现扭亏|首亏|由盈转亏|净利润翻倍|业绩翻倍)")
+_ROUTINE_SMALL_PCT_RE = re.compile(r"([+-]?\d+(?:\.\d+)?)\s*%")
+
+
+@dataclass(frozen=True, slots=True)
+class MagnitudeAssessment:
+    tier: str  # "minor" | "normal" | "significant" | "blockbuster"
+    multiplier: float
+    reason: str = ""
+    max_pct: float | None = None
+    max_cny_yi: float | None = None
+    ratio_of_financials_pct: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tier": self.tier,
+            "multiplier": round(self.multiplier, 3),
+            "reason": self.reason,
+            "max_pct": None if self.max_pct is None else round(self.max_pct, 2),
+            "max_cny_yi": None if self.max_cny_yi is None else round(self.max_cny_yi, 2),
+            "ratio_of_financials_pct": None
+            if self.ratio_of_financials_pct is None
+            else round(self.ratio_of_financials_pct, 2),
+        }
+
+
+def _extract_max_cny_yi(text: str) -> float | None:
+    """Extract the largest monetary figure normalized to approximate 亿元 CNY (for tiering only)."""
+    vals: list[float] = []
+    for m in _CNY_WANYI_RE.finditer(text):
+        vals.append(float(m.group(1)) * 10000.0)
+    for m in _USD_YI_RE.finditer(text):
+        vals.append(float(m.group(1)) * 7.2)
+    for m in _CNY_YI_RE.finditer(text):
+        # Avoid double-counting '万亿' or '亿美元'
+        start = m.start()
+        prefix = text[max(0, start - 1) : start]
+        suffix = text[m.end() : m.end() + 2]
+        if prefix == "万" or suffix.startswith("美元"):
+            continue
+        vals.append(float(m.group(1)))
+    for m in _CNY_WAN_RE.finditer(text):
+        vals.append(float(m.group(1)) / 10000.0)
+    for m in _USD_SHORT_RE.finditer(text):
+        num = float(m.group(1))
+        unit = m.group(2).lower()
+        if unit in ("t", "trillion"):
+            vals.append(num * 72000.0)
+        elif unit in ("b", "billion"):
+            vals.append(num * 72.0)
+        elif unit in ("m", "million"):
+            vals.append(num * 0.072)
+    return max(vals) if vals else None
+
+
+def _extract_max_abs_pct(text: str, key_numbers: list[str]) -> float | None:
+    vals: list[float] = []
+    for m in _GROWTH_PCT_RE.finditer(text):
+        vals.append(abs(float(m.group(1))))
+    for num in key_numbers:
+        for m in _ROUTINE_SMALL_PCT_RE.finditer(num):
+            v = abs(float(m.group(1)))
+            # Guard against dates or noisy >10000% parsing glitches
+            if v <= 5000.0:
+                vals.append(v)
+    return max(vals) if vals else None
+
+
+def assess_event_magnitude(
+    fact: L1Fact,
+    *,
+    title: str = "",
+    snippet: str = "",
+    tier_multipliers: dict[str, float] | None = None,
+) -> MagnitudeAssessment:
+    """Deterministically assess objective event magnitude tier & multiplier from L1 fields + text."""
+    mults = dict(DEFAULT_TIER_MULTIPLIERS)
+    if tier_multipliers:
+        for k, v in tier_multipliers.items():
+            if k in mults and v is not None:
+                mults[k] = float(v)
+
+    text = " ".join(p for p in (title, fact.fact_summary, snippet, " ".join(fact.key_numbers)) if p)
+    et = fact.event_type
+
+    max_yi = _extract_max_cny_yi(text)
+    max_pct = _extract_max_abs_pct(text, fact.key_numbers)
+    fin_ratios = [float(m.group(1)) for m in _FIN_RATIO_RE.finditer(text)]
+    max_fin_ratio = max(fin_ratios) if fin_ratios else None
+    bps = [float(m.group(1)) for m in _BP_RE.finditer(text)]
+    max_bp = max(bps) if bps else None
+    surveys = [int(m.group(1)) for m in _SURVEY_ORG_RE.finditer(text)]
+    max_survey = max(surveys) if surveys else None
+    has_turnaround = bool(_TURNAROUND_RE.search(text))
+
+    tier = "normal"
+    reason = ""
+
+    # 1. Explicit high financial ratio (e.g., >= 30% of net profit/revenue -> blockbuster; >= 15% -> significant)
+    if max_fin_ratio is not None:
+        if max_fin_ratio >= 30.0:
+            tier, reason = "blockbuster", f"占比{max_fin_ratio:.0f}%"
+        elif max_fin_ratio >= 15.0:
+            tier, reason = "significant", f"占比{max_fin_ratio:.0f}%"
+
+    # 2. Event-type specific objective thresholds
+    if et == "earnings_surprise":
+        if (max_pct is not None and max_pct >= 100.0) or (has_turnaround and (max_pct is None or max_pct >= 50.0)):
+            tier, reason = "blockbuster", (f"业绩变动{max_pct:.0f}%" if max_pct is not None else "业绩拐点/翻倍")
+        elif (max_pct is not None and max_pct >= 40.0) or has_turnaround:
+            if tier != "blockbuster":
+                tier, reason = "significant", (f"业绩变动{max_pct:.0f}%" if max_pct is not None else "业绩拐点")
+        elif max_pct is not None and max_pct < 10.0 and not has_turnaround:
+            if tier == "normal":
+                tier, reason = "minor", f"小幅变动{max_pct:.1f}%"
+
+    elif et == "expectation_shift":
+        if max_pct is not None and max_pct >= 15.0:
+            tier, reason = "blockbuster", f"预期修正{max_pct:.1f}%"
+        elif (max_pct is not None and max_pct >= 8.0) or (max_survey is not None and max_survey >= 60):
+            if tier != "blockbuster":
+                tier, reason = "significant", (
+                    f"预期修正{max_pct:.1f}%" if max_pct is not None else f"{max_survey}家机构调研"
+                )
+
+    elif et == "major_order":
+        if max_yi is not None and max_yi >= 20.0:
+            tier, reason = "blockbuster", f"大单{max_yi:.1f}亿"
+        elif max_yi is not None and max_yi >= 5.0:
+            if tier != "blockbuster":
+                tier, reason = "significant", f"订单{max_yi:.1f}亿"
+        elif max_yi is not None and max_yi < 0.5 and tier == "normal":
+            tier, reason = "minor", f"小额{max_yi * 10000:.0f}万"
+
+    elif et == "capital_action":
+        # Block trade, holder trade, buyback, unlock, institutional top list
+        if (max_yi is not None and max_yi >= 10.0) or (max_pct is not None and max_pct >= 10.0):
+            tier, reason = "blockbuster", (
+                f"资本动作{max_yi:.1f}亿" if (max_yi is not None and max_yi >= 10.0) else f"幅度{max_pct:.1f}%"
+            )
+        elif (max_yi is not None and max_yi >= 2.0) or (max_pct is not None and max_pct >= 5.0):
+            if tier != "blockbuster":
+                tier, reason = "significant", (
+                    f"资本动作{max_yi:.1f}亿" if (max_yi is not None and max_yi >= 2.0) else f"幅度{max_pct:.1f}%"
+                )
+
+    elif et == "fund_flow":
+        # Market-wide flows are naturally larger (tens/hundreds of billions CNY)
+        if max_yi is not None and max_yi >= 100.0:
+            tier, reason = "blockbuster", f"大额资金{max_yi:.0f}亿"
+        elif (max_yi is not None and max_yi >= 20.0) or (max_pct is not None and max_pct >= 5.0):
+            if tier != "blockbuster":
+                tier, reason = "significant", (
+                    f"资金流{max_yi:.1f}亿" if (max_yi is not None and max_yi >= 20.0) else f"异动{max_pct:.1f}%"
+                )
+
+    elif et == "policy_macro":
+        if max_bp is not None and max_bp >= 50.0:
+            tier, reason = "blockbuster", f"政策{max_bp:.0f}bp"
+        elif max_yi is not None and max_yi >= 5000.0:
+            tier, reason = "blockbuster", f"宏观规模{max_yi:.0f}亿"
+        elif (max_bp is not None and max_bp >= 25.0) or (max_yi is not None and max_yi >= 500.0):
+            if tier != "blockbuster":
+                tier, reason = "significant", (f"政策{max_bp:.0f}bp" if max_bp else f"政策{max_yi:.0f}亿")
+
+    elif et == "industry_supply":
+        if (max_pct is not None and max_pct >= 15.0) or (max_yi is not None and max_yi >= 50.0):
+            tier, reason = "blockbuster", (
+                f"供需幅度{max_pct:.1f}%" if (max_pct is not None and max_pct >= 15.0) else f"扩产/规模{max_yi:.0f}亿"
+            )
+        elif (max_pct is not None and max_pct >= 5.0) or (max_yi is not None and max_yi >= 10.0):
+            if tier != "blockbuster":
+                tier, reason = "significant", (
+                    f"供需幅度{max_pct:.1f}%" if (max_pct is not None and max_pct >= 5.0) else f"规模{max_yi:.1f}亿"
+                )
+
+    elif et == "risk_negative":
+        if (
+            (max_pct is not None and max_pct >= 50.0)
+            or (max_yi is not None and max_yi >= 10.0)
+            or any(k in text for k in ("立案调查", "留置", "退市", "债务违约", "停产", "出口管制", "实体清单"))
+        ):
+            tier, reason = "blockbuster", "重大风险冲击"
+        elif (max_pct is not None and max_pct >= 20.0) or (max_yi is not None and max_yi >= 2.0):
+            if tier != "blockbuster":
+                tier, reason = "significant", "显著风险事件"
+
+    elif et == "other":
+        if not fact.key_numbers and tier == "normal":
+            tier, reason = "minor", "无量化数值"
+
+    return MagnitudeAssessment(
+        tier=tier,
+        multiplier=mults[tier],
+        reason=reason,
+        max_pct=max_pct,
+        max_cny_yi=max_yi,
+        ratio_of_financials_pct=max_fin_ratio,
+    )

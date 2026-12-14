@@ -330,3 +330,23 @@ flowchart LR
   - 首页 `dashboard.html` 首屏内嵌「🧭 A股宏观大板块轮动预测罗盘」，支持双周期切换（综合 / 短线脉冲 / 波段轮动）与**单板块聚焦模式**（下拉锁定任意 1 个大板块或通过 `?macro=<id>` 直达）；
   - 新增 `python3 -m event_radar macro-signals [--date] [--window] [--sector] [--format md|json]` 命令、`doctor` 校验 `rules/macro_rotation_v1.toml` 以及 MCP `get_macro_sector_signals` 工具。
 
+### 3.17 量化投研核心升级：交易日历连续衰减引擎、量级分档与打分 v2、高价值量化源、严格 PIT 日度因子导出与历史回填（`trading_calendar.toml`、`sessions.py`、`magnitude.py`、`scoring_v2.toml`、`scoring.py`、`factors.py`、`backfill.py`、`sources/market_regime.py`、`sources/eastmoney_reports.py`、`sources/interactive_qa.py`）
+- **法定节假日日历与零断崖连续交易时间衰减引擎（`rules/trading_calendar.toml`、`sessions.py`、`sentiment.py`、`dual_market.py`、`rules/sentiment_v1.toml`）**：
+  - 外置 2024–2027 年中国 A 股与美国 NYSE/NASDAQ 法定休市日历（`MarketCalendar`），替换简单周末判断，提供 `is_trading_day()`、`prev_trading_day()`、`next_trading_day()`、`iter_trading_days()` 与 `count_completed_closes(..., market=...)`；
+  - 引入严格可加、零断崖的连续交易时间时钟 `elapsed_trading_sessions(start_dt, end_dt, market=..., open_auction_digestion=0.25)`：盘前信息过集合竞价即吸收 `0.25` 个交易日等价衰减、盘中按交易分钟线性流逝至收盘满 `1.00`，午休/隔夜/周末/法定节假日流逝严格为 `0.0`，彻底消除 14:55→15:01 跨收盘断崖跳变；美股事件独立按 `America/New_York` 交易时钟衰减；
+  - 引入混合双锚点陈旧度 `effective_info_timestamp()`（`published_lag_weight = 0.45`，既抑制延迟抓取旧闻污染，又避免过度折损跨市场次日发酵催化）、自动回看窗口 `recommended_lookback_calendar_days()`（`rolling_lookback_days = 14` + `rolling_lookback_auto = true`，杜绝长尾政策因子被提前截断）、以及严格 PIT 市场消化率 `compute_priced_in_factor()`（仅用已收盘交易日行情动态折减已大涨/大跌兑现的事件权重）；
+  - 板块与市场情绪新增多周期快/慢指数（`fast_index` 半衰期 `0.5` 交易日 / `slow_index` 半衰期 `8.0` 交易日）与横截面标准化 `cs_zscore`。
+- **客观量级分档、确定性打分 v2、纯标准库 RankIC 与实证衰减曲线（`magnitude.py`、`rules/scoring_v2.toml`、`scoring.py`）**：
+  - `assess_event_magnitude()` 基于纯正则从标题、摘要与 `key_numbers` 提取客观同比百分比、亿元级金额、持股比例与重大监管/停产关键词，映射至 4 档量级（`minor` / `normal` / `significant` / `blockbuster`），供情绪加权与打分重放共用；
+  - 新增 `rules/scoring_v2.toml`，在 `scoring_v1` 基础上引入 `impact_scope`、`source_tier`、`magnitude_tier`、`is_structured_v1` 与严格 PIT 事前 5 日拥挤度防追高扣分/超跌赔率加分（`[weights.pre_5d_crowding]`）；
+  - `scoring.py` 新增纯标准库 `compute_ic_stats()`（自动输出 Pearson IC、Spearman RankIC 与 t 统计量）、`--group-by magnitude_tier|source_tier` 以及 `compute_empirical_decay_curves()`（CLI `score-replay --decay-curve` / MCP `score_replay(decay_curve=true)`），基于 PIT L2 实证 T+1→T+3→T+5 同向延续度自动建议各事件类型最优衰减参数 `γ`。
+- **量化数据源修复、3 路新结构化源与 L1 噪声压降（`sources/tushare_struct.py`、`sources/sse_data.py`、`sources/eastmoney_data.py`、`sources/market_regime.py`、`sources/eastmoney_reports.py`、`sources/interactive_qa.py`、`provenance.py`、`rules/l1_fallback_rules.toml`、`extractor.py`）**：
+  - 修复 `tushare:consensus_revision`（由 22 次/轮改为单次全市场批量 `report_rc` 并优雅跳过 `40203` 频控，定时 `active_hours_utc8 = [8, 20]`）、`sse:etf_share`（覆盖全部沪市申万行业 ETF 并增补 1 亿份变动兜底）、`em:margin_market`（每日连续产出含两融占比 `RZYEZB`）及 `em:earnings_preannounce`（回看扩至 7 天）；
+  - 新增 3 路零依赖高价值量化源：`sina:index_futures_basis`（IF/IC/IM/IH 升贴水基差与中小盘风格差）、`em:research_rating`（东方财富卖方评级上调/下调与多券商密集覆盖）、`cninfo:interactive_qa`（深市/北交所互动易官方实质确认，严格过滤套话否认）；
+  - 修正 `provenance.py` 结构化信源分层（`sse:`/`nbs:`/`us_treasury:`/`bls:`/`shfe:`/`sec:`/`backfill:cninfo:` 归入 `tier1_official`，`em:`/`tushare:`/`sina:`/`nasdaq:` 归入 `tier2_wire`），同步收紧 `rules/l1_fallback_rules.toml` 与 LLM System Prompt，拦截自媒体/SEO 市场报告/常规 IPO 中签号与外事礼节噪音并细化 `capital_action` / `expectation_shift` 识别。
+- **严格 PIT 日度量化因子面板导出与可验证时间戳历史回填（`factors.py`、`backfill.py`、`cli.py`、`mcp_server.py`）**：
+  - 新增 `event-radar export-factors` CLI 与 MCP `export_quant_factors` 工具：支持 `pre_open`（严格 `< D 09:25+08:00`，可直接用于 D 日开盘竞价交易）与 `post_close`（`<= D 15:00+08:00`）双 PIT 截断口径，导出 CSV / JSONL / 可选 Parquet 两张宽表：
+    - **行业因子表（`sector_factors.*`，28 列）**：平衡覆盖全量 31 个申万行业 + 宏观大盘，含多周期 `sent_fast`/`sent_med`/`sent_slow`、日变动 `sent_delta_1d`、动量 `sent_momentum`、横截面 `sent_cs_z`/`sent_cs_rank`、时序 `sent_ts_z`、`heat_ratio`、资金流/业绩惊喜/风险子因子、`priced_in_avg` 与严格 PIT `pre_5d_etf_ret_pct`；
+    - **个股因子表（`stock_factors.*`，21 列）**：个股直属事件恢复 `1.0×` 满权（消除行业聚合下的 0.24× 折扣），并拆出 `supply_chain_spillover`（标准 `ts_code` 归一化）、结构化业绩/预期/资本动作子因子与官方风控一票否决因子 `risk_veto_score` / `has_official_risk`；
+  - 新增 `event-radar backfill-history`（12 路可验证披露日东财/Tushare/巨潮源）：零 LLM 消耗，无精确披露时点的历史表统一保守打戳 `20:00:00+08:00`（两融 `21:00:00+08:00`），确保 T+1 严格对齐次一交易日、零未来函数，所有回填行携带 `backfill:` 前缀且重复执行 100% 幂等（通过规范 `er_fact` URL 自动与实盘采集去重），可立即构建数周至数月结构化事件因子研究样本。
+

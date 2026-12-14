@@ -499,6 +499,8 @@ class EastmoneyMarginAdapter(StructuredSourceAdapter):
             prev_balance_yuan=to_float(prev.get("RZYE")),
             scope="两市",
             th=th,
+            always_emit_daily=bool(self.config.extra.get("always_emit_daily", False)),
+            margin_ratio_pct=to_float(cur.get("RZYEZB")),
         )
         return self.emit([f] if f is not None else [])
 

@@ -25,22 +25,41 @@ python3 -m event_radar collect --data-dir /path/to/event-radar-data --dry-run
 # Render human-readable daily Markdown digest
 python3 -m event_radar digest --data-dir /path/to/event-radar-data --date 2026-12-09
 
-# Align one sector at a time against external daily bars (CSV / JSONL / Parquet)
+# Align against built-in views/price_history.json (A-share 6 benchmarks + US 5 benchmarks)
 python3 -m event_radar label-impulse \
   --data-dir /path/to/event-radar-data \
-  --market-data /path/to/etf_daily.csv \
-  --sector 半导体 \
+  --from-price-history \
   --write-l2
 
-# Zero-LLM deterministic scoring rule replay
+# Zero-LLM deterministic scoring v2 replay with RankIC & empirical T+1/T+3/T+5 decay curves
 python3 -m event_radar score-replay \
   --data-dir /path/to/event-radar-data \
-  --rules rules/scoring_v1.toml \
-  --group-by event_type
+  --rules rules/scoring_v2.toml \
+  --group-by score_bucket \
+  --decay-curve
+
+# Export strict PIT daily quantitative factor panels (31-sector + stock-level CSV/JSONL/Parquet)
+python3 -m event_radar export-factors \
+  --data-dir /path/to/event-radar-data \
+  --out-dir /tmp/er_factors \
+  --cutoff pre_open \
+  --format csv
+
+# Zero-LLM verifiable-timestamp historical structured backfill (strict PIT 20:00+08:00)
+python3 -m event_radar backfill-history \
+  --data-dir /path/to/event-radar-data \
+  --date-from 2026-10-01 \
+  --date-to 2026-12-14
 ```
 
 ## MCP Tools (via `python3 -m event_radar mcp`)
 - `list_events`: filter L0+L1 records by date range, sector, `event_type`, or `a_share_link_level`.
 - `render_digest`: generate Markdown daily/morning/evening digest.
-- `score_replay`: zero-recompute rule replay over L1+L2 archives.
+- `score_replay`: zero-recompute rule replay over L1+L2 archives with Spearman RankIC, multi-benchmark excess returns, `magnitude_tier`/`source_tier` grouping, and optional `decay_curve=true`.
+- `export_quant_factors`: build strict PIT daily 31-sector & stock-level factor panels (top bullish/bearish sectors, risk-vetoed stocks, optional CSV/JSONL/Parquet export).
+- `get_macro_sector_signals`: top-down A-share Macro Super-Sector rotation & dual-horizon signals (1~3d pulse + 3~10d swing).
+- `impact_report`: 31-sector sentiment vs live ETF alignment, supply-chain shock radar, and PIT empirical summary.
+- `source_scorecard`: per-source signal/noise and L2 excess hit-rate scorecard.
+- `daily_brief` / `live_quotes`: plain-language daily briefing and derived live market quotes snapshot.
 - `collect_now`: trigger a single collection cycle (defaults to `dry_run=true`).
+

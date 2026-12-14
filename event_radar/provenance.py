@@ -25,6 +25,7 @@ SOURCE_TIER_ORDER: dict[str, int] = {
 _TIER1_EXACT = {
     "rss:fed_monetary",
     "rss:fed_all",
+    "rss:fed_speeches",
     "rss:ecb_press",
     "rss:boj_whatsnew",
     "rss:boe_news",
@@ -40,7 +41,7 @@ _TIER1_EXACT = {
     "rss:apple",
 }
 
-_TIER1_PREFIXES = ("gov_cn:", "cninfo:", "sec_edgar:")
+_TIER1_PREFIXES = ("gov_cn:", "cninfo:", "sec_edgar:", "sec:", "sse:", "nbs:", "us_treasury:", "bls:", "shfe:", "backfill:cninfo:")
 
 _TIER2_EXACT = {
     "rss:bloomberg_markets",
@@ -53,7 +54,7 @@ _TIER2_EXACT = {
     "tushare:news",
 }
 
-_TIER2_PREFIXES = ("flash:",)
+_TIER2_PREFIXES = ("flash:", "em:", "tushare:", "sina:", "nasdaq:", "backfill:em:", "backfill:tushare:")
 
 _PUBLISHER_SUFFIX_RE = re.compile(r"\s+[-–—]\s+([^\-–—]{2,36})$")
 

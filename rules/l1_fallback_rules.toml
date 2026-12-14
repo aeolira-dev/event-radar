@@ -10,6 +10,10 @@ title_patterns = [
   "早报", "晚报", "午评", "收评", "早评", "盘前必读", "盘后复盘", "每日简讯",
   "早盘综述", "机构观点汇总", "券商晨会", "每日财经早餐", "一周要闻回顾",
   "广告", "推广", "赞助", "免责声明", "互动易答复汇总",
+  "财富号文章", "东方财富号", "IPO中签号", "中签结果公告", "网下初步配售",
+  "媒体交流研讨会", "致电祝贺", "慰问电", "贺电", "唁电",
+  "\\bindexbox\\b", "\\bresearchandmarkets\\b", "\\bgrand view research\\b", "\\bmordor intelligence\\b",
+  "市场展望.{0,20}至203\\d", "\\bmarket outlook\\b.{0,20}\\b203\\d\\b",
   "\\bsponsored\\b", "\\bdaily digest\\b", "\\bweekly roundup\\b",
   "\\bmorning briefing\\b", "\\bmarket wrap\\b", "\\blive updates\\b",
   "\\bwhat to watch\\b", "\\bnewsletter\\b",
@@ -30,7 +34,9 @@ priority = [
   "exec_change",
   "product_launch",
   "policy_macro",
-  "industry_supply"
+  "industry_supply",
+  "capital_action",
+  "expectation_shift"
 ]
 
 [event_types.patterns]
@@ -94,11 +100,25 @@ policy_macro = [
 
 industry_supply = [
   "涨价", "提价", "上调价格", "停产检修", "装置检修", "降负荷", "产能紧张", "供不应求", "缺货",
-  "扩产", "投产", "满产", "合约价上涨", "现货上涨", "出货量同比", "销量同比", "装机量",
+  "扩产", "投产", "满产", "合约价上涨", "现货上涨", "出货量同比", "销量同比", "销量.{0,6}突破", "装机量", "并网成功",
   "库存去化", "原油库存", "产能出清", "限产", "停工", "油煤价差", "裂解价差",
   "\\bprice hike\\b", "\\bsupply shortage\\b", "\\bcapacity expansion\\b",
   "\\bfab shutdown\\b", "\\bwafer pricing\\b", "\\boil stocks\\b", "\\brefiner(y|ies)\\b",
   "\\bshipment[s]? (jump|surge|drop|fall)\\b"
+]
+
+capital_action = [
+  "回购.{0,12}(?:亿|万股|股份)", "增持.{0,12}(?:亿|万股|股份)", "要约收购", "重大资产重组",
+  "收购.{0,14}(?:股权|资产|业务)", "出售.{0,14}(?:业务|资产|股权)", "定增预案", "举牌",
+  "\\bshare repurchase\\b", "\\bstock buyback\\b", "\\bto buy back\\b", "\\bacquisition\\b", "\\bmerger\\b"
+]
+
+expectation_shift = [
+  "上调.{0,10}(?:评级|目标价|盈利预测)", "下调.{0,10}(?:评级|目标价|盈利预测)",
+  "给予.{0,8}(?:买入|增持|跑赢行业|强烈推荐)评级", "列为.{0,10}首选",
+  "\\bupgrades?\\b.{0,20}\\b(buy|overweight|outperform)\\b",
+  "\\bdowngrades?\\b.{0,20}\\b(sell|underweight|neutral)\\b",
+  "\\braises? price target\\b", "\\bcuts? price target\\b"
 ]
 
 [unexpected]
@@ -152,7 +172,8 @@ negative_patterns = [
 
 [confirmation]
 official_sources = [
-  "cninfo:", "sec_edgar:", "gov_cn:", "rss:fed_", "rss:ecb_", "rss:boj_", "rss:eia_",
+  "cninfo:", "sec_edgar:", "sec:", "gov_cn:", "sse:", "nbs:", "us_treasury:", "bls:", "shfe:",
+  "rss:fed_", "rss:ecb_", "rss:boj_", "rss:eia_",
   "rss:sec_press", "rss:hkex_news", "rss:nvidia", "rss:openai", "rss:apple",
   "rss:google_deepmind", "rss:google_blog", "rss:anthropic"
 ]

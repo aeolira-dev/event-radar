@@ -16,7 +16,13 @@ from event_radar.extractor import L1Extractor, LlmConfig, RuleFallbackExtractor
 from event_radar.labeling import label_impulse_dataset
 from event_radar.models import L0Event, now_utc8, now_utc8_iso
 from event_radar.notifier import NotificationDispatcher, NotifierConfig
-from event_radar.scoring import VALID_GROUP_BY, format_replay_markdown, run_score_replay
+from event_radar.scoring import (
+    VALID_GROUP_BY,
+    compute_empirical_decay_curves,
+    format_decay_curve_markdown,
+    format_replay_markdown,
+    run_score_replay,
+)
 from event_radar.security import SecretLeakGuard
 from event_radar.sources import (
     build_source_adapter,
@@ -424,10 +430,98 @@ def _cmd_score_replay(args: argparse.Namespace) -> int:
         market_filter=getattr(args, "market", None),
         max_pre_5d_pct=getattr(args, "max_pre_5d", None),
     )
+    decay_curves: dict[str, Any] | None = None
+    if bool(getattr(args, "decay_curve", False)):
+        decay_curves = compute_empirical_decay_curves(
+            store=store,
+            benchmark=getattr(args, "benchmark", None),
+            market_filter=getattr(args, "market", None),
+            date_from=args.date_from,
+            date_to=args.date_to,
+        )
+        report["decay_curves"] = decay_curves
+
     if args.format == "json":
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
         print(format_replay_markdown(report), end="")
+        if decay_curves is not None:
+            print("\n" + format_decay_curve_markdown(decay_curves), end="")
+    return 0
+
+
+def _cmd_export_factors(args: argparse.Namespace) -> int:
+    from event_radar.factors import (
+        SECTOR_FACTOR_COLUMNS,
+        STOCK_FACTOR_COLUMNS,
+        build_quant_factor_panels,
+        write_factor_table,
+    )
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    sector_map = SectorMap.load(Path(args.sector_map) if args.sector_map else None)
+    panels = build_quant_factor_panels(
+        store=store,
+        date_from=args.date_from,
+        date_to=args.date_to,
+        cutoff=str(args.cutoff or "pre_open"),
+        rules_path=Path(args.rules) if args.rules else None,
+        sector_map=sector_map,
+        include_backfill=not bool(getattr(args, "no_backfill", False)),
+    )
+    out_dir = Path(args.out_dir)
+    fmt = str(args.format or "csv").strip().lower()
+    gran = str(args.granularity or "both").strip().lower()
+    written_files: dict[str, str] = {}
+
+    if gran in ("both", "sector"):
+        sec_path = out_dir / f"sector_factors.{fmt}"
+        write_factor_table(panels["sector_rows"], SECTOR_FACTOR_COLUMNS, sec_path, fmt=fmt)
+        written_files["sector"] = str(sec_path)
+    if gran in ("both", "stock"):
+        stk_path = out_dir / f"stock_factors.{fmt}"
+        write_factor_table(panels["stock_rows"], STOCK_FACTOR_COLUMNS, stk_path, fmt=fmt)
+        written_files["stock"] = str(stk_path)
+
+    tdates = panels.get("trade_dates") or []
+    summary = {
+        "cutoff": panels["cutoff"],
+        "format": fmt,
+        "granularity": gran,
+        "trade_dates_count": len(tdates),
+        "date_range": [tdates[0], tdates[-1]] if tdates else [],
+        "sector_rows": len(panels["sector_rows"]),
+        "stock_rows": len(panels["stock_rows"]),
+        "files": written_files,
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_backfill_history(args: argparse.Namespace) -> int:
+    from event_radar.backfill import VALID_BACKFILL_SOURCES, run_historical_backfill
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    sector_map = SectorMap.load(Path(args.sector_map) if args.sector_map else None)
+    raw_sources = str(args.sources or "").strip()
+    if not raw_sources:
+        selected: list[str] | None = None
+    elif raw_sources.lower() == "all":
+        selected = list(VALID_BACKFILL_SOURCES)
+    else:
+        selected = [s.strip() for s in raw_sources.split(",") if s.strip()]
+
+    date_to = args.date_to or now_utc8().strftime("%Y-%m-%d")
+    summary = run_historical_backfill(
+        store=store,
+        date_from=str(args.date_from),
+        date_to=str(date_to),
+        sources=selected,
+        sector_map=sector_map,
+        max_pages=int(args.max_pages),
+        dry_run=bool(args.dry_run),
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -585,11 +679,17 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/sector_etf_map.toml",
         "rules/supply_chain_entities.toml",
         "rules/l1_fallback_rules.toml",
+        "rules/trading_calendar.toml",
         "rules/scoring_v1.toml",
+        "rules/scoring_v2.toml",
         "rules/sentiment_v1.toml",
         "rules/macro_map.toml",
         "rules/macro_rotation_v1.toml",
     ]
+    sources_d = root / "config" / "sources.d"
+    if sources_d.is_dir():
+        for extra in sorted(sources_d.glob("*.toml")):
+            static_configs.append(f"config/sources.d/{extra.name}")
     rules_dir = root / "rules"
     if rules_dir.is_dir():
         for extra in sorted(rules_dir.glob("macro_topic_*.toml")):
@@ -821,8 +921,53 @@ def build_parser() -> argparse.ArgumentParser:
     p_score.add_argument("--date-from", default=None)
     p_score.add_argument("--date-to", default=None)
     p_score.add_argument("--min-score", type=float, default=None)
+    p_score.add_argument(
+        "--decay-curve",
+        action="store_true",
+        help="Also compute empirical T+1/T+3/T+5 directional decay curves and suggested per-type retention gammas",
+    )
     p_score.add_argument("--format", choices=["md", "json"], default="md")
     p_score.set_defaults(func=_cmd_score_replay)
+
+    # export-factors
+    p_fac = sub.add_parser(
+        "export-factors",
+        help="Export strict Point-in-Time daily quantitative factor panels (31-sector + stock-level) to CSV/JSONL/Parquet.",
+    )
+    p_fac.add_argument("--data-dir", default=default_data_dir)
+    p_fac.add_argument("--out-dir", required=True, help="Output directory for sector_factors.* / stock_factors.*")
+    p_fac.add_argument("--date-from", default=None, help="Start trade date YYYY-MM-DD (default archive start)")
+    p_fac.add_argument("--date-to", default=None, help="End trade date YYYY-MM-DD (default archive end)")
+    p_fac.add_argument(
+        "--cutoff",
+        choices=["pre_open", "post_close"],
+        default="pre_open",
+        help="Strict PIT visibility cutoff: pre_open (<09:25) or post_close (<=15:00)",
+    )
+    p_fac.add_argument("--granularity", choices=["both", "sector", "stock"], default="both")
+    p_fac.add_argument("--format", choices=["csv", "jsonl", "parquet"], default="csv")
+    p_fac.add_argument("--rules", default=None, help="Optional custom rules/sentiment_v1.toml")
+    p_fac.add_argument("--sector-map", default=None, help="Optional custom rules/sector_etf_map.toml")
+    p_fac.add_argument("--no-backfill", action="store_true", help="Exclude backfill:* historical records")
+    p_fac.set_defaults(func=_cmd_export_factors)
+
+    # backfill-history
+    p_bf = sub.add_parser(
+        "backfill-history",
+        help="Zero-LLM verifiable-timestamp historical structured & announcement backfill (strict PIT 20:00+08:00).",
+    )
+    p_bf.add_argument("--data-dir", default=default_data_dir)
+    p_bf.add_argument("--date-from", required=True, help="Start date YYYY-MM-DD (inclusive)")
+    p_bf.add_argument("--date-to", default=None, help="End date YYYY-MM-DD (inclusive, default today UTC+8)")
+    p_bf.add_argument(
+        "--sources",
+        default=None,
+        help="Comma-separated sources or 'all' (default: core Eastmoney structured suite)",
+    )
+    p_bf.add_argument("--max-pages", type=int, default=10, help="Max pagination pages per source (default 10)")
+    p_bf.add_argument("--sector-map", default=None, help="Optional custom rules/sector_etf_map.toml")
+    p_bf.add_argument("--dry-run", action="store_true", help="Fetch and report counts without appending to archive")
+    p_bf.set_defaults(func=_cmd_backfill_history)
 
     # build-views
     p_views = sub.add_parser(

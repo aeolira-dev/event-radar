@@ -1,0 +1,100 @@
+# 确定性事件打分重放配置（v2：量级分档 + 信源层级 + 影响范围 + 事前拥挤度防追高 + 结构化硬因子）
+# 严格零大模型主观打分、100% 确定性；修改后运行 `event-radar score-replay --rules rules/scoring_v2.toml` 即可零重算重放。
+
+version = "scoring-v2"
+exclude_noise = true
+
+# 高开见光死定义：next_open_gap_pct >= fade_gap_threshold_pct 且 open_to_close_t1_pct < 0
+fade_gap_threshold_pct = 2.0
+
+score_buckets = [
+  { name = "bearish (<0)", min = -999, max = 0 },
+  { name = "low (0-39)", min = 0, max = 40 },
+  { name = "mid (40-74)", min = 40, max = 75 },
+  { name = "high (75-104)", min = 75, max = 105 },
+  { name = "top (>=105)", min = 105, max = 999 }
+]
+
+[weights.event_type]
+earnings_surprise = 32
+expectation_shift = 28
+major_order = 28
+industry_supply = 24
+policy_macro = 20
+product_launch = 18
+capital_action = 16
+exec_change = 12
+fund_flow = 10
+other = 2
+risk_negative = -42
+
+[weights.a_share_link_level]
+direct_company = 28
+core_supply_chain = 22
+theme_only = -18
+
+[weights.origin_market]
+A_share = 10
+US_tech = 8
+Global_macro = 5
+
+[weights.fact_polarity]
+positive = 14
+neutral = 0
+mixed = -4
+negative = -24
+
+[weights.confirmation_level]
+official = 12
+media_reported = 0
+rumor_or_commentary = -12
+
+[weights.impact_scope]
+macro = 10
+industry = 12
+company = 4
+
+[weights.source_tier]
+tier1_official = 10
+tier2_wire = 4
+tier3_aggregator = -6
+
+[weights.magnitude_tier]
+blockbuster = 22
+significant = 10
+normal = 0
+minor = -8
+
+[weights.bonuses]
+is_unexpected_true = 18
+is_unexpected_false = -8
+has_key_numbers = 6
+is_structured_v1 = 10
+
+# 严格 PIT 事前 5 日透支惩罚（仅用 T1 前 5 个交易日收益，绝不偷窥 T1 当日）
+[weights.pre_5d_crowding]
+enabled = true
+runup_start_pct = 5.0          # 事前 5 日涨幅超过 5% 起算防追高扣分
+penalty_per_pct = 2.5          # 每多涨 1% 扣 2.5 分
+max_penalty = 25.0             # 最多扣 25 分
+oversold_bonus_below_pct = -4.0 # 事前超跌 <-4% 叠加正面催化给予赔率加分
+oversold_bonus = 8.0
+
+[weights.sector_bonus]
+"石油石化" = 0
+"基础化工" = 0
+"煤炭" = 0
+"有色金属" = 0
+"电子" = 0
+"通信" = 0
+"计算机" = 0
+"电力设备" = 0
+"机械设备" = 0
+"汽车" = 0
+"国防军工" = 0
+"医药生物" = 0
+"家用电器" = 0
+"银行" = 0
+"非银金融" = 0
+"交通运输" = 0
+"传媒" = 0

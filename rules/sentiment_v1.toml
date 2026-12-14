@@ -6,7 +6,8 @@ version = "sentiment-v2"
 # 1. 时效与滚动回看门禁（全部统一按 UTC+08:00 计算）
 [freshness]
 max_publish_lag_hours = 48.0   # published_at 早于 captured_at 超过 48h 的冷启动/历史旧稿自动不计入交易情绪
-rolling_lookback_days = 7      # 综合存续视图最多向前扫描 7 个自然日
+rolling_lookback_days = 14     # 综合存续默认回看 14 自然日（支持按最慢衰减自动扩窗，避免慢政策 7 日硬截断）
+rolling_lookback_auto = true
 
 # 2. 事件类型基础催化强度（多空对称基准，方向由 fact_polarity 决定）
 [event_type_strength]
@@ -44,7 +45,14 @@ company = 0.24
 [unexpected_multiplier]
 unexpected_true = 1.22
 unexpected_false = 0.92
-has_key_numbers_bonus = 1.10
+has_key_numbers_bonus = 1.08
+
+# 6.5 客观数值量级乘数（由 event_radar/magnitude.py 零大模型解析：+300%预增/20亿大单 vs routine 小幅更新）
+[magnitude_multiplier]
+minor = 0.88
+normal = 1.00
+significant = 1.22
+blockbuster = 1.48
 
 # 7. 多空对称校准（真实严重供应链停摆由 supply_chain.severity_mult 单独加权，不再叠加全局空头偏置）
 [polarity_asymmetry]
@@ -58,7 +66,22 @@ story_entity_jaccard_threshold = 0.20
 corroboration_step = 0.08
 corroboration_max_extra = 0.24
 
-# 9. 按「已收盘交易日次数 k」的开盘消化留存率 γ（休市/周末不衰减，k=0 保持 100%；有效权重 = γ^k）
+# 9. 交易时钟连续衰减 + 节假日冻结 + 多半衰期 + 行情已兑现折减（有效权重 = γ^τ × priced_in）
+[decay]
+mode = "continuous"            # continuous（交易时钟连续衰减，消除 14:55->15:01 悬崖）| session_step（旧整数阶跃）
+open_auction_digestion = 0.25  # 穿过开盘集合竞价/开盘瞬间吸收 0.25 个交易日，连续交易占 0.75，整日合计严格=1.0
+use_published_anchor = true    # 迟到抓取新闻按 published->captured 交易时段施加陈旧折损；PIT 可见性始终严守 captured_at
+published_lag_weight = 0.45    # 捕获前已流逝交易时段的折损权重（0=纯captured_at, 1=纯published_at, 0.45=部分消化）
+fast_half_life_sessions = 0.5  # 短脉冲半衰期（0.5 交易日）
+medium_half_life_sessions = 2.5 # 中期扩散半衰期（2.5 交易日）
+slow_half_life_sessions = 8.0  # 政策/产业趋势半衰期（8 交易日）
+
+[decay.priced_in]
+enabled = true                 # 传入 PIT 行情时，若标的已按事件方向大幅兑现，加速折减剩余催化权重
+threshold_pct = 1.5            # 方向性累计涨幅超过 1.5% 起算兑现折减
+sensitivity = 0.25             # 1 / (1 + sensitivity * (realized - threshold))
+min_factor = 0.35              # 最低保留 35% 残余权重
+
 [session_retention]
 policy_macro_official = 0.75   # 正式法案/央行决议/官宣管制清单：可持续发酵 3~5 个交易日
 policy_macro_media = 0.35      # 口头表态/官员喊话/媒体放风：容易变脸，1 个交易日后快速衰减

@@ -10,7 +10,12 @@ from typing import Any, BinaryIO
 from event_radar import __version__
 from event_radar.cli import run_collect_pipeline
 from event_radar.digest import render_daily_digest
-from event_radar.scoring import format_replay_markdown, run_score_replay
+from event_radar.scoring import (
+    compute_empirical_decay_curves,
+    format_decay_curve_markdown,
+    format_replay_markdown,
+    run_score_replay,
+)
 from event_radar.storage import JsonlArchiveStore
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -46,13 +51,14 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "name": "score_replay",
         "description": (
-            "Zero-LLM deterministic rule replay over L1+L2 archives with multi-benchmark excess returns "
-            "(CSI300/CSI500/CSI1000/CSI2000/CYB/STAR50 & US_SPY/US_QQQ/US_IWM) and pre-5d run-up filters."
+            "Zero-LLM deterministic rule replay over L1+L2 archives with Spearman RankIC/Pearson IC, "
+            "multi-benchmark excess returns (CSI300/CSI500/CSI1000/CSI2000/CYB/STAR50 & US_SPY/US_QQQ/US_IWM), "
+            "pre-5d crowding filters, and optional empirical T+1/T+3/T+5 decay curves."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "rules_path": {"type": "string", "description": "Optional path to rules/scoring_*.toml"},
+                "rules_path": {"type": "string", "description": "Optional path to rules/scoring_*.toml (e.g. rules/scoring_v2.toml)"},
                 "group_by": {
                     "type": "string",
                     "enum": [
@@ -66,6 +72,8 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                         "impact_scope",
                         "market",
                         "pre_5d_bucket",
+                        "magnitude_tier",
+                        "source_tier",
                     ],
                     "default": "event_type",
                 },
@@ -83,6 +91,11 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                 "max_pre_5d_pct": {
                     "type": "number",
                     "description": "Optional cap on pre-event 5d return % (e.g. 3.0 to exclude already-extended rallies)",
+                },
+                "decay_curve": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "If true, also compute empirical T+1/T+3/T+5 directional decay curves and suggested per-type gammas",
                 },
                 "format": {"type": "string", "enum": ["md", "json"], "default": "md"},
             },
@@ -179,6 +192,46 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                     "description": "Optional single macro super-sector id/name or SW sub-sector filter (e.g. cn_tech_ai, 汽车, 硬科技)",
                 },
                 "format": {"type": "string", "enum": ["md", "json"], "default": "md"},
+            },
+        },
+    },
+    {
+        "name": "export_quant_factors",
+        "description": (
+            "Generate strict Point-in-Time daily quantitative factor panels (31-sector + stock-level) with "
+            "multi-horizon decay, cross-sectional Z-scores, heat burst, and optional CSV/JSONL/Parquet file output."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date_from": {"type": "string", "description": "Start trade date YYYY-MM-DD (defaults to archive start)"},
+                "date_to": {"type": "string", "description": "End trade date YYYY-MM-DD (defaults to archive end)"},
+                "cutoff": {
+                    "type": "string",
+                    "enum": ["pre_open", "post_close"],
+                    "default": "pre_open",
+                    "description": "Strict PIT visibility cutoff: pre_open (<09:25) or post_close (<=15:00)",
+                },
+                "granularity": {
+                    "type": "string",
+                    "enum": ["both", "sector", "stock"],
+                    "default": "both",
+                },
+                "top_n": {
+                    "type": "integer",
+                    "default": 8,
+                    "description": "Number of top bullish/bearish sectors & stocks to return for latest trade_date",
+                },
+                "out_dir": {
+                    "type": "string",
+                    "description": "Optional output directory to write sector_factors.* / stock_factors.*",
+                },
+                "format": {
+                    "type": "string",
+                    "enum": ["csv", "jsonl", "parquet"],
+                    "default": "csv",
+                },
+                "include_backfill": {"type": "boolean", "default": True},
             },
         },
     },
@@ -300,9 +353,20 @@ class EventRadarMcpServer:
                 market_filter=args.get("market"),
                 max_pre_5d_pct=None if max_pre is None else float(max_pre),
             )
+            decay_curves: dict[str, Any] | None = None
+            if bool(args.get("decay_curve", False)):
+                decay_curves = compute_empirical_decay_curves(
+                    store=store,
+                    benchmark=args.get("benchmark"),
+                    market_filter=args.get("market"),
+                )
+                report["decay_curves"] = decay_curves
             if args.get("format") == "json":
                 return json.dumps(report, ensure_ascii=False, indent=2)
-            return format_replay_markdown(report)
+            md_out = format_replay_markdown(report)
+            if decay_curves is not None:
+                md_out = md_out + "\n" + format_decay_curve_markdown(decay_curves)
+            return md_out
 
         if name == "collect_now":
             summary = run_collect_pipeline(
@@ -437,6 +501,76 @@ class EventRadarMcpServer:
                     ]
                 return json.dumps(out_report, ensure_ascii=False, indent=2)
             return render_macro_signals_markdown(report, sector_filter=sector_filter)
+
+        if name == "export_quant_factors":
+            from event_radar.factors import (
+                SECTOR_FACTOR_COLUMNS,
+                STOCK_FACTOR_COLUMNS,
+                build_quant_factor_panels,
+                write_factor_table,
+            )
+            from event_radar.sentiment import MACRO_FALLBACK_SECTOR
+
+            store = JsonlArchiveStore(data_dir=self.data_dir)
+            cutoff = str(args.get("cutoff") or "pre_open").strip().lower()
+            gran = str(args.get("granularity") or "both").strip().lower()
+            top_n = max(1, int(args.get("top_n", 8)))
+            fmt = str(args.get("format") or "csv").strip().lower()
+            include_bf = bool(args.get("include_backfill", True))
+
+            panels = build_quant_factor_panels(
+                store=store,
+                date_from=args.get("date_from"),
+                date_to=args.get("date_to"),
+                cutoff=cutoff,
+                include_backfill=include_bf,
+            )
+            written_files: dict[str, str] = {}
+            out_dir_raw = str(args.get("out_dir") or "").strip()
+            if out_dir_raw:
+                out_dir = Path(out_dir_raw)
+                if gran in ("both", "sector"):
+                    sec_p = out_dir / f"sector_factors.{fmt}"
+                    write_factor_table(panels["sector_rows"], SECTOR_FACTOR_COLUMNS, sec_p, fmt=fmt)
+                    written_files["sector"] = str(sec_p)
+                if gran in ("both", "stock"):
+                    stk_p = out_dir / f"stock_factors.{fmt}"
+                    write_factor_table(panels["stock_rows"], STOCK_FACTOR_COLUMNS, stk_p, fmt=fmt)
+                    written_files["stock"] = str(stk_p)
+
+            tdates = panels.get("trade_dates") or []
+            latest_td = tdates[-1] if tdates else None
+            latest_secs = [
+                r
+                for r in panels["sector_rows"]
+                if r.get("trade_date") == latest_td and r.get("sector") != MACRO_FALLBACK_SECTOR
+            ]
+            latest_stks = [r for r in panels["stock_rows"] if r.get("trade_date") == latest_td]
+
+            top_sec_bull = sorted(latest_secs, key=lambda r: (-float(r["sent_cs_z"]), -float(r["sent_index"])))[:top_n]
+            top_sec_bear = sorted(latest_secs, key=lambda r: (float(r["sent_cs_z"]), float(r["sent_index"])))[:top_n]
+            top_stk_bull = sorted(
+                [r for r in latest_stks if float(r["direct_event_score"]) > 0],
+                key=lambda r: (-float(r["direct_event_score"]), -float(r["stock_sent_med"])),
+            )[:top_n]
+            risk_stks = sorted(
+                [r for r in latest_stks if int(r["has_official_risk"]) == 1 or float(r["risk_veto_score"]) > 0],
+                key=lambda r: (-int(r["has_official_risk"]), -float(r["risk_veto_score"])),
+            )[:top_n]
+
+            result: dict[str, Any] = {
+                "cutoff": panels["cutoff"],
+                "trade_dates_count": len(tdates),
+                "latest_trade_date": latest_td,
+                "sector_rows": len(panels["sector_rows"]),
+                "stock_rows": len(panels["stock_rows"]),
+                "written_files": written_files,
+                "latest_top_sectors_bull": top_sec_bull if gran in ("both", "sector") else [],
+                "latest_top_sectors_bear": top_sec_bear if gran in ("both", "sector") else [],
+                "latest_top_stocks_bull": top_stk_bull if gran in ("both", "stock") else [],
+                "latest_risk_vetoed_stocks": risk_stks if gran in ("both", "stock") else [],
+            }
+            return json.dumps(result, ensure_ascii=False, indent=2)
 
         raise ValueError(f"Unknown MCP tool: {name!r}")
 

@@ -29,3 +29,20 @@ python3 -m event_radar collect --data-dir /tmp/er_data --state-dir /tmp/er_state
 # 3. 渲染当日可读 Markdown 日报
 python3 -m event_radar digest --data-dir /tmp/er_data
 ```
+
+## 量化投研闭环（零未来函数 PIT）
+
+```bash
+# 1. 可验证时间戳历史结构化回填（保守 20:00+08:00 截断，打破冷启动等待）
+python3 -m event_radar backfill-history --data-dir /path/to/event-radar-data --date-from 2026-11-01
+
+# 2. 中美多基准严格 PIT 行情脉冲对齐（CSI300/500/1000/2000 & US_SPY/QQQ/IWM + 事前5日涨跌）
+python3 -m event_radar label-impulse --data-dir /path/to/event-radar-data --from-price-history --write-l2
+
+# 3. 零重算打分 v2 重放 + Spearman RankIC + 实证 T+1→T+3→T+5 衰减曲线
+python3 -m event_radar score-replay --data-dir /path/to/event-radar-data --rules rules/scoring_v2.toml --group-by score_bucket --decay-curve
+
+# 4. 导出严格 PIT 日度因子宽表（31 申万行业 + 个股 ts_code，支持 pre_open/post_close 与 CSV/JSONL/Parquet）
+python3 -m event_radar export-factors --data-dir /path/to/event-radar-data --out-dir /tmp/er_factors --cutoff pre_open
+```
+

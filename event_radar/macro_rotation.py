@@ -940,11 +940,28 @@ def compute_macro_signals_from_store(
         compute_sector_heat_baselines,
         load_sentiment_rules,
     )
-    from event_radar.sessions import build_session_window_spec, filter_pairs_for_window
+    from event_radar.sessions import (
+        build_session_window_spec,
+        filter_pairs_for_window,
+        recommended_lookback_calendar_days,
+    )
 
     smap = sector_map or SectorMap.load()
     sent_rules = load_sentiment_rules(sentiment_rules_path)
-    lookback_days = int(sent_rules.get("freshness", {}).get("rolling_lookback_days", 7))
+    fresh_cfg = sent_rules.get("freshness") or {}
+    ret_cfg = sent_rules.get("session_retention") or {}
+    lookback_days = int(fresh_cfg.get("rolling_lookback_days", 14))
+    if bool(fresh_cfg.get("rolling_lookback_auto", True)):
+        gammas = [
+            float(v)
+            for k, v in ret_cfg.items()
+            if k not in ("rumor_multiplier", "min_effective_weight") and isinstance(v, (int, float))
+        ]
+        if gammas:
+            lookback_days = max(
+                lookback_days,
+                recommended_lookback_calendar_days(max(gammas), float(ret_cfg.get("min_effective_weight", 0.10))),
+            )
 
     dates = store.list_dates("l0")
     target_date = date_str or (dates[-1] if dates else now_utc8_iso()[:10])
@@ -969,6 +986,8 @@ def compute_macro_signals_from_store(
         lookback_days=lookback_days,
     )
     win_pairs = filter_pairs_for_window(recent_pairs, spec)
+    quotes = load_macro_quotes_snapshot(store)
+    price_history = load_price_history_snapshot(store)
     snap = compute_market_sentiment(
         pairs=win_pairs,
         date_str=target_date,
@@ -978,9 +997,9 @@ def compute_macro_signals_from_store(
         as_of_utc8=spec.as_of_utc8,
         apply_decay=spec.apply_decay,
         target_session_label=spec.target_session_label,
+        price_history=price_history,
+        quotes=quotes,
     )
-    quotes = load_macro_quotes_snapshot(store)
-    price_history = load_price_history_snapshot(store)
 
     imp = build_market_impact_report(
         store=store,

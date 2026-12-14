@@ -449,6 +449,8 @@ def build_html_dashboard(
                 as_of_utc8=spec.as_of_utc8,
                 apply_decay=spec.apply_decay,
                 target_session_label=spec.target_session_label,
+                price_history=price_history,
+                quotes=raw_quotes,
             )
             if date_idx == 0 and win == "rolling":
                 latest_rolling_snap = snap

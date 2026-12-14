@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from event_radar.config import SectorMap, load_toml, project_root
+from event_radar.magnitude import assess_event_magnitude
 from event_radar.models import L0Event, L1Fact, now_utc8_iso, parse_iso_utc8
 from event_radar.provenance import (
     classify_source_tier,
@@ -26,8 +27,13 @@ from event_radar.provenance import (
 )
 from event_radar.sessions import (
     build_session_window_spec,
+    compute_priced_in_factor,
     count_completed_closes,
+    effective_info_timestamp,
+    effective_open_date,
+    elapsed_trading_sessions,
     publish_lag_hours,
+    recommended_lookback_calendar_days,
 )
 from event_radar.supply_chain import analyze_supply_chain_context
 
@@ -104,6 +110,10 @@ class SectorEventContribution:
     source_count: int = 1
     sessions_elapsed: int = 0
     decay_factor: float = 1.0
+    trading_sessions_elapsed: float = 0.0
+    priced_in_factor: float = 1.0
+    magnitude_tier: str = "normal"
+    magnitude_multiplier: float = 1.0
     superseded: bool = False
     superseded_by: str = ""
     entities: list[str] = field(default_factory=list)
@@ -122,6 +132,8 @@ class SectorEventContribution:
 
     @property
     def is_fresh(self) -> bool:
+        if self.trading_sessions_elapsed > 0.0:
+            return self.trading_sessions_elapsed < 0.05
         return self.sessions_elapsed == 0
 
     def to_dict(self) -> dict[str, Any]:
@@ -149,7 +161,11 @@ class SectorEventContribution:
             "bear_delta": round(self.bear_delta, 1),
             "source_count": self.source_count,
             "sessions_elapsed": self.sessions_elapsed,
-            "decay_factor": round(self.decay_factor, 2),
+            "trading_sessions_elapsed": round(self.trading_sessions_elapsed, 3),
+            "decay_factor": round(self.decay_factor, 3),
+            "priced_in_factor": round(self.priced_in_factor, 3),
+            "magnitude_tier": self.magnitude_tier,
+            "magnitude_multiplier": round(self.magnitude_multiplier, 2),
             "is_fresh": self.is_fresh,
             "superseded": self.superseded,
             "superseded_by": self.superseded_by,
@@ -186,6 +202,10 @@ class SectorSentimentRow:
     etf_name: str = ""
     etf_is_proxy: bool = False
     sentiment_index: float = 0.0
+    fast_index: float = 0.0
+    slow_index: float = 0.0
+    cs_zscore: float = 0.0
+    cs_rank_pct: float = 50.0
 
     def to_dict(self, max_events: int = 35) -> dict[str, Any]:
         return {
@@ -197,6 +217,10 @@ class SectorSentimentRow:
             "bear_score": round(self.bear_score, 1),
             "net_score": round(self.net_score, 1),
             "sentiment_index": round(self.sentiment_index, 1),
+            "fast_index": round(self.fast_index, 1),
+            "slow_index": round(self.slow_index, 1),
+            "cs_zscore": round(self.cs_zscore, 3),
+            "cs_rank_pct": round(self.cs_rank_pct, 1),
             "pos_count": self.pos_count,
             "neg_count": self.neg_count,
             "mixed_count": self.mixed_count,
@@ -853,10 +877,10 @@ def _resolve_sentiment_sectors(
 
 def _compute_session_decay(
     fact: L1Fact,
-    sessions_elapsed: int,
+    sessions_elapsed: float,
     retention_cfg: dict[str, Any],
 ) -> float:
-    """Compute session-step decay gamma^k (k=0 during overnight/weekend closures -> 1.0)."""
+    """Compute trading-session exponential decay gamma^tau (tau=0 during closed markets -> 1.0)."""
     if sessions_elapsed <= 0:
         return 1.0
 
@@ -871,7 +895,7 @@ def _compute_session_decay(
     if fact.confirmation_level == "rumor_or_commentary":
         gamma *= float(retention_cfg.get("rumor_multiplier", 0.55))
 
-    return max(0.0, min(1.0, gamma)) ** sessions_elapsed
+    return max(0.0, min(1.0, gamma)) ** float(sessions_elapsed)
 
 
 def _match_topic_anchors(text: str, topic_anchors: list[tuple[str, list[str]]]) -> list[str]:
@@ -998,15 +1022,29 @@ def compute_market_sentiment(
     as_of_utc8: datetime | None = None,
     apply_decay: bool | None = None,
     target_session_label: str | None = None,
+    price_history: dict[str, list[dict[str, Any]]] | None = None,
+    quotes: dict[str, dict[str, Any]] | None = None,
+    market: str = "A_share",
 ) -> MarketSentimentSnapshot:
-    """Deterministically aggregate L1 objective facts with UTC+8 alignment, session decay & topic reversal."""
+    """Deterministically aggregate L1 objective facts with continuous trading-time decay, magnitude & topic reversal."""
     rules = load_sentiment_rules(rules_path)
     smap = sector_map or SectorMap.load()
     rules_version = str(rules.get("version", "sentiment-v2"))
 
     fresh_cfg = rules.get("freshness", {})
     max_publish_lag_hours = float(fresh_cfg.get("max_publish_lag_hours", 48.0))
-    lookback_days = int(fresh_cfg.get("rolling_lookback_days", 7))
+    lookback_days = int(fresh_cfg.get("rolling_lookback_days", 14))
+    retention_cfg = rules.get("session_retention", {})
+    min_eff_weight = float(retention_cfg.get("min_effective_weight", 0.10))
+
+    if bool(fresh_cfg.get("rolling_lookback_auto", True)) and retention_cfg:
+        gammas = [
+            float(v)
+            for k, v in retention_cfg.items()
+            if k not in ("rumor_multiplier", "min_effective_weight") and isinstance(v, (int, float))
+        ]
+        if gammas:
+            lookback_days = max(lookback_days, recommended_lookback_calendar_days(max(gammas), min_eff_weight))
 
     spec = build_session_window_spec(date_str=date_str, window=window, lookback_days=lookback_days)
     resolved_as_of = as_of_utc8 or spec.as_of_utc8
@@ -1018,14 +1056,28 @@ def compute_market_sentiment(
     link_mults = rules.get("link_level_multiplier", {})
     scope_mults = rules.get("impact_scope_multiplier", {})
     unexp_cfg = rules.get("unexpected_multiplier", {})
+    mag_mults = rules.get("magnitude_multiplier", {})
     asym_cfg = rules.get("polarity_asymmetry", {})
     dedup_cfg = rules.get("dedup", {})
-    retention_cfg = rules.get("session_retention", {})
+    decay_cfg = rules.get("decay", {})
+    priced_in_cfg = decay_cfg.get("priced_in") or {}
     rev_cfg = rules.get("reversal", {})
     pol_split = rules.get("polarity_split", {})
     sec_mults = rules.get("sector_multipliers", {})
     boiler_cfg = rules.get("boilerplate", {})
     sat_cfg = rules.get("saturation", {})
+
+    decay_mode = str(decay_cfg.get("mode", "continuous")).strip().lower()
+    open_digestion = float(decay_cfg.get("open_auction_digestion", 0.25))
+    use_pub_anchor = bool(decay_cfg.get("use_published_anchor", True))
+    pub_lag_weight = max(0.0, min(1.0, float(decay_cfg.get("published_lag_weight", 0.45))))
+    fast_hl = max(0.1, float(decay_cfg.get("fast_half_life_sessions", 0.5)))
+    slow_hl = max(1.0, float(decay_cfg.get("slow_half_life_sessions", 8.0)))
+
+    priced_in_enabled = bool(priced_in_cfg.get("enabled", True)) and bool(price_history)
+    priced_in_th = float(priced_in_cfg.get("threshold_pct", 1.5))
+    priced_in_sens = float(priced_in_cfg.get("sensitivity", 0.25))
+    priced_in_min = float(priced_in_cfg.get("min_factor", 0.35))
 
     bull_bias = float(asym_cfg.get("bull_bias", 1.0))
     bear_bias = float(asym_cfg.get("bear_bias", 1.08))
@@ -1033,7 +1085,6 @@ def compute_market_sentiment(
     story_ent_th = float(dedup_cfg.get("story_entity_jaccard_threshold", 0.22))
     corrob_step = float(dedup_cfg.get("corroboration_step", 0.08))
     corrob_max = float(dedup_cfg.get("corroboration_max_extra", 0.24))
-    min_eff_weight = float(retention_cfg.get("min_effective_weight", 0.10))
 
     routine_policy_mult = float(boiler_cfg.get("routine_policy_multiplier", 0.42))
     spray_exp = float(boiler_cfg.get("multi_sector_spray_exponent", 0.72))
@@ -1092,15 +1143,43 @@ def compute_market_sentiment(
     for ev, fact, source_count in clustered:
         cap_utc8 = parse_iso_utc8(ev.captured_at)
         pub_utc8 = parse_iso_utc8(ev.published_at)
-        sessions_elapsed = (
-            count_completed_closes(cap_utc8, resolved_as_of) if resolved_apply_decay else 0
+        # Dual-anchor: PIT visibility strictly uses captured_at; pre-capture lag receives partial staleness weight
+        info_dt = (
+            effective_info_timestamp(ev, max_publish_lag_hours=max_publish_lag_hours)
+            if use_pub_anchor
+            else cap_utc8
         )
+        sessions_elapsed = (
+            count_completed_closes(cap_utc8, resolved_as_of, market=market)
+            if resolved_apply_decay
+            else 0
+        )
+        if resolved_apply_decay and decay_mode == "continuous":
+            post_cap_elapsed = elapsed_trading_sessions(
+                cap_utc8,
+                resolved_as_of,
+                market=market,
+                open_auction_digestion=open_digestion,
+            )
+            pre_cap_elapsed = (
+                elapsed_trading_sessions(
+                    info_dt,
+                    cap_utc8,
+                    market=market,
+                    open_auction_digestion=open_digestion,
+                )
+                if (use_pub_anchor and info_dt < cap_utc8 and pub_lag_weight > 0.0)
+                else 0.0
+            )
+            trading_elapsed = round(post_cap_elapsed + pub_lag_weight * pre_cap_elapsed, 6)
+        else:
+            trading_elapsed = float(sessions_elapsed)
         decay_factor = (
-            _compute_session_decay(fact, sessions_elapsed, retention_cfg)
+            _compute_session_decay(fact, trading_elapsed, retention_cfg)
             if resolved_apply_decay
             else 1.0
         )
-        if resolved_apply_decay and sessions_elapsed > 0 and decay_factor < min_eff_weight:
+        if resolved_apply_decay and trading_elapsed > 0 and decay_factor < min_eff_weight:
             continue
 
         headline = fact.fact_summary.strip() or ev.title
@@ -1112,7 +1191,7 @@ def compute_market_sentiment(
         if not sectors:
             continue
 
-        if sessions_elapsed == 0:
+        if trading_elapsed < 0.05:
             fresh_events += 1
         else:
             carried_events += 1
@@ -1171,11 +1250,11 @@ def compute_market_sentiment(
             # Blockbuster profit/subsidy/order catalyst (>=20% profit or >=10亿) moves its sector ETF
             base = max(base, float(et_weights.get("earnings_surprise", 28.0)))
             sc_mul = max(sc_mul, 0.85)
-            if resolved_apply_decay and sessions_elapsed > 0:
+            if resolved_apply_decay and trading_elapsed > 0:
                 earn_gamma = float(retention_cfg.get("earnings_surprise", 0.58))
                 if fact.confirmation_level == "rumor_or_commentary":
                     earn_gamma *= float(retention_cfg.get("rumor_multiplier", 0.55))
-                decay_factor = max(decay_factor, max(0.0, min(1.0, earn_gamma)) ** sessions_elapsed)
+                decay_factor = max(decay_factor, max(0.0, min(1.0, earn_gamma)) ** trading_elapsed)
         elif not is_it_recovery_or_patch and fact.event_type == "risk_negative" and eff_impact_scope == "company":
             if fact.confirmation_level == "official" and eff_link_level == "direct_company":
                 sc_mul = max(sc_mul, 0.52)
@@ -1187,7 +1266,14 @@ def compute_market_sentiment(
             if fact.is_unexpected
             else unexp_cfg.get("unexpected_false", 0.92)
         )
-        n_mul = float(unexp_cfg.get("has_key_numbers_bonus", 1.10)) if fact.key_numbers else 1.0
+        n_mul = float(unexp_cfg.get("has_key_numbers_bonus", 1.08)) if fact.key_numbers else 1.0
+        mag_assess = assess_event_magnitude(
+            fact,
+            title=ev.title,
+            snippet=ev.snippet,
+            tier_multipliers=mag_mults or None,
+        )
+        mag_mul = mag_assess.multiplier if mag_mults else 1.0
         corrob_mul = 1.0 + min(corrob_max, corrob_step * max(0, source_count - 1))
 
         local_incident_mul = 0.28 if is_non_financial_local_incident(f"{ev.title} {headline}") else 1.0
@@ -1218,6 +1304,7 @@ def compute_market_sentiment(
             * sc_mul
             * u_mul
             * n_mul
+            * mag_mul
             * corrob_mul
             * decay_factor
             * local_incident_mul
@@ -1257,6 +1344,10 @@ def compute_market_sentiment(
             source_count=source_count,
             sessions_elapsed=sessions_elapsed,
             decay_factor=decay_factor,
+            trading_sessions_elapsed=trading_elapsed,
+            priced_in_factor=1.0,
+            magnitude_tier=mag_assess.tier,
+            magnitude_multiplier=mag_mul,
             entities=list(fact.entities),
             topics=topics,
             source_tier=src_tier,
@@ -1269,7 +1360,7 @@ def compute_market_sentiment(
             supply_chain_role=primary_sc.role_zh if primary_sc else "",
             a_share_stocks=list(sc_ctx.inferred_stocks),
             reverse_sectors=list(sc_ctx.reverse_sectors),
-            materiality_label=sc_ctx.materiality_label,
+            materiality_label=sc_ctx.materiality_label or mag_assess.reason,
         )
         base_entries.append((base_contrib, sectors))
 
@@ -1281,6 +1372,8 @@ def compute_market_sentiment(
         contested_factor=contested_override,
     )
 
+    ph_map = price_history or {}
+    q_map = quotes or {}
     buckets: dict[str, list[SectorEventContribution]] = defaultdict(list)
     for base_c, sectors in base_entries:
         ind_sector_cnt = sum(1 for s in sectors if s != MACRO_FALLBACK_SECTOR)
@@ -1294,11 +1387,33 @@ def compute_market_sentiment(
             )
         ):
             spray_mul = 1.0 / (ind_sector_cnt**spray_exp)
+        ev_open_d = effective_open_date(parse_iso_utc8(base_c.captured_at), market=market) if priced_in_enabled else None
         for sec in sectors:
             sec_cfg = sec_mults.get(sec, {})
             eff_spray = spray_mul if sec != MACRO_FALLBACK_SECTOR else 1.0
-            s_bull = base_c.bull_delta * float(sec_cfg.get("bull", 1.0)) * eff_spray
-            s_bear = base_c.bear_delta * float(sec_cfg.get("bear", 1.0)) * eff_spray
+            pi_factor = 1.0
+            if priced_in_enabled and ev_open_d is not None and resolved_apply_decay:
+                sec_def_pi = smap.by_name.get(sec)
+                series_key = (
+                    "CSI300"
+                    if sec == MACRO_FALLBACK_SECTOR
+                    else (f"ETF_{sec_def_pi.etf_symbol}" if (sec_def_pi and sec_def_pi.etf_symbol) else "")
+                )
+                sec_bars = ph_map.get(series_key) if series_key else None
+                if sec_bars:
+                    pi_factor = compute_priced_in_factor(
+                        base_c.fact_polarity,
+                        ev_open_d,
+                        resolved_as_of,
+                        sec_bars,
+                        market=market,
+                        live_quote=q_map.get(series_key),
+                        threshold_pct=priced_in_th,
+                        sensitivity=priced_in_sens,
+                        min_factor=priced_in_min,
+                    )
+            s_bull = base_c.bull_delta * float(sec_cfg.get("bull", 1.0)) * eff_spray * pi_factor
+            s_bear = base_c.bear_delta * float(sec_cfg.get("bear", 1.0)) * eff_spray * pi_factor
             buckets[sec].append(
                 SectorEventContribution(
                     event_id=base_c.event_id,
@@ -1321,6 +1436,10 @@ def compute_market_sentiment(
                     source_count=base_c.source_count,
                     sessions_elapsed=base_c.sessions_elapsed,
                     decay_factor=base_c.decay_factor,
+                    trading_sessions_elapsed=base_c.trading_sessions_elapsed,
+                    priced_in_factor=pi_factor,
+                    magnitude_tier=base_c.magnitude_tier,
+                    magnitude_multiplier=base_c.magnitude_multiplier,
                     superseded=base_c.superseded,
                     superseded_by=base_c.superseded_by,
                     entities=list(base_c.entities),
@@ -1341,7 +1460,6 @@ def compute_market_sentiment(
 
     sector_rows: list[SectorSentimentRow] = []
     for sec, contribs in buckets.items():
-
         # Active high-impact events first with fresh-session/target-day display lift (aggregation math unchanged)
         contribs.sort(
             key=lambda c: (
@@ -1351,7 +1469,7 @@ def compute_market_sentiment(
                     * (
                         1.55
                         if (
-                            (c.sessions_elapsed == 0 or (date_str and c.captured_at.startswith(date_str)))
+                            (c.is_fresh or (date_str and c.captured_at.startswith(date_str)))
                             and (c.bull_delta + c.bear_delta) >= 5.0
                         )
                         else 1.0
@@ -1366,6 +1484,39 @@ def compute_market_sentiment(
         net = bull - bear
         denom = max(1.0, index_scale + balance_scale * (bull + bear))
         s_index = 100.0 * math.tanh(net / denom)
+
+        # Multi-horizon fast (impulse) and slow (trend) indices derived cleanly from continuous trading age
+        if resolved_apply_decay:
+            fast_bull_deltas = [
+                (c.bull_delta / max(1e-6, c.decay_factor)) * (0.5 ** (c.trading_sessions_elapsed / fast_hl))
+                for c in contribs
+                if c.bull_delta > 0.0
+            ]
+            fast_bear_deltas = [
+                (c.bear_delta / max(1e-6, c.decay_factor)) * (0.5 ** (c.trading_sessions_elapsed / fast_hl))
+                for c in contribs
+                if c.bear_delta > 0.0
+            ]
+            slow_bull_deltas = [
+                (c.bull_delta / max(1e-6, c.decay_factor)) * (0.5 ** (c.trading_sessions_elapsed / slow_hl))
+                for c in contribs
+                if c.bull_delta > 0.0
+            ]
+            slow_bear_deltas = [
+                (c.bear_delta / max(1e-6, c.decay_factor)) * (0.5 ** (c.trading_sessions_elapsed / slow_hl))
+                for c in contribs
+                if c.bear_delta > 0.0
+            ]
+            fb = _saturate_side_sum(fast_bull_deltas, slope)
+            fr = _saturate_side_sum(fast_bear_deltas, slope)
+            sb = _saturate_side_sum(slow_bull_deltas, slope)
+            sr = _saturate_side_sum(slow_bear_deltas, slope)
+            fast_idx = 100.0 * math.tanh((fb - fr) / max(1.0, index_scale + balance_scale * (fb + fr)))
+            slow_idx = 100.0 * math.tanh((sb - sr) / max(1.0, index_scale + balance_scale * (sb + sr)))
+        else:
+            fast_idx = s_index
+            slow_idx = s_index
+
         pos_c = sum(1 for c in contribs if c.fact_polarity == "positive" and not c.superseded)
         neg_c = sum(1 for c in contribs if c.fact_polarity == "negative" and not c.superseded)
         mix_c = sum(1 for c in contribs if c.fact_polarity == "mixed" and not c.superseded)
@@ -1384,6 +1535,8 @@ def compute_market_sentiment(
                 bear_score=round(bear, 1),
                 net_score=round(net, 1),
                 sentiment_index=round(s_index, 1),
+                fast_index=round(fast_idx, 1),
+                slow_index=round(slow_idx, 1),
                 pos_count=pos_c,
                 neg_count=neg_c,
                 mixed_count=mix_c,
@@ -1393,6 +1546,20 @@ def compute_market_sentiment(
                 events=contribs,
             )
         )
+
+    # Cross-sectional standardization (Z-score & percentile rank) across industry sectors (market-neutral)
+    ind_sector_rows = [r for r in sector_rows if r.sector != MACRO_FALLBACK_SECTOR]
+    if len(ind_sector_rows) >= 2:
+        vals = [r.sentiment_index for r in ind_sector_rows]
+        mu = sum(vals) / len(vals)
+        var = sum((v - mu) ** 2 for v in vals) / len(vals)
+        sd = math.sqrt(var)
+        n_ind = len(ind_sector_rows)
+        for r in ind_sector_rows:
+            r.cs_zscore = round((r.sentiment_index - mu) / sd, 3) if sd > 1e-6 else 0.0
+            less = sum(1 for v in vals if v < r.sentiment_index)
+            equal = sum(1 for v in vals if v == r.sentiment_index)
+            r.cs_rank_pct = round(((less + 0.5 * equal) / n_ind) * 100.0, 1)
 
     # Pin macro/market-wide overview first, then order industry sectors by net impact prominence
     sector_rows.sort(

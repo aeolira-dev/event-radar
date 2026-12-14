@@ -604,7 +604,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             source="rss:sec_press",
             title="央行官宣降准50bp",
             summary="央行官宣全面降准释放长期流动性",
-            captured_at="2026-12-09T10:00:00+08:00",
+            captured_at="2026-12-09T08:30:00+08:00",
             event_type="policy_macro",
             confirm="official",
             sectors=["非银金融"],
@@ -615,7 +615,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             source="flash:eastmoney",
             title="媒体评论称流动性有望改善",
             summary="财经媒体分析流动性边际改善",
-            captured_at="2026-12-09T10:15:00+08:00",
+            captured_at="2026-12-09T08:35:00+08:00",
             event_type="policy_macro",
             confirm="media_reported",
             sectors=["家用电器"],
@@ -626,7 +626,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             source="flash:sina",
             title="行业协会常规交流活动",
             summary="行业论坛常规交流分享",
-            captured_at="2026-12-09T10:20:00+08:00",
+            captured_at="2026-12-09T08:40:00+08:00",
             event_type="other",
             confirm="media_reported",
             sectors=["医药生物"],
@@ -639,8 +639,8 @@ class TestDigestMcpAndCli(unittest.TestCase):
             window="rolling",
         )
         self.assertEqual(snap_decay.stale_skipped, 1)
-        self.assertEqual(snap_decay.fresh_events, 1)  # p_post after 15:00 -> k=0
-        self.assertEqual(snap_decay.carried_events, 3)  # p_pol_off, p_pol_med, p_other -> k=1
+        self.assertEqual(snap_decay.fresh_events, 1)  # p_post after 15:00 -> tau=0.0
+        self.assertEqual(snap_decay.carried_events, 3)  # pre-open events traded 1 full session -> tau=1.0
         by_sec_decay = {r.sector: r for r in snap_decay.sectors}
         self.assertAlmostEqual(by_sec_decay["非银金融"].events[0].decay_factor, 0.75, places=2)
         self.assertAlmostEqual(by_sec_decay["家用电器"].events[0].decay_factor, 0.35, places=2)

@@ -168,11 +168,19 @@ class SseEtfShareAdapter(StructuredSourceAdapter):
         return out
 
     def fetch(self) -> list[RawFeedItem]:
-        watch_codes = {
-            str(c).split(".")[0].strip()
-            for c in (self.config.extra.get("etf_codes") or DEFAULT_SSE_ETFS)
-            if str(c).strip()
-        }
+        explicit_codes = self.config.extra.get("etf_codes")
+        if explicit_codes:
+            watch_codes = {str(c).split(".")[0].strip() for c in explicit_codes if str(c).strip()}
+        else:
+            watch_codes = set(DEFAULT_SSE_ETFS)
+            try:
+                from event_radar.config import SectorMap
+
+                for etf_code in SectorMap.load().by_etf:
+                    if etf_code.endswith(".SH"):
+                        watch_codes.add(etf_code.split(".")[0])
+            except Exception:  # noqa: BLE001
+                pass
         th = self.thresholds()
 
         # First call without STAT_DATE to learn the latest published date, then probe recent dates for prior day.

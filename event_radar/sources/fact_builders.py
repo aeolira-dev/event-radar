@@ -44,9 +44,11 @@ DEFAULTS: dict[str, dict[str, float]] = {
     "survey": {"min_org_count": 30},
     "consensus_revision": {"min_change_pct": 5.0, "min_reports": 2},
     "margin_market": {"min_change_pct": 1.0, "min_change_yuan": 1e10},
-    "etf_share_change": {"min_change_pct": 5.0, "min_amount_yuan": 2e8, "huge_amount_yuan": 2e9},
+    "etf_share_change": {"min_change_pct": 5.0, "min_amount_yuan": 2e8, "huge_amount_yuan": 2e9, "min_abs_shares": 1e8},
     "etf_flow_summary": {"min_abs_net_yuan": 5e9},
     "futures_move": {"min_abs_pct": 3.0},
+    "futures_basis": {"deep_discount_pct": -0.8, "premium_pct": 0.35},
+    "research_rating": {"min_brokers": 3},
     "treasury_auction": {"btc_dev_pct": 10.0, "indirect_dev_pp": 5.0},
     "insider_trade": {"min_buy_usd": 5e5, "min_sell_usd": 1e7},
     "earnings_surprise_us": {"surprise_pct": 5.0},
@@ -527,6 +529,8 @@ def build_margin_market(
     prev_balance_yuan: float | None,
     scope: str = "两市",
     th: dict[str, float] | None = None,
+    always_emit_daily: bool = False,
+    margin_ratio_pct: float | None = None,
 ) -> StructuredFact | None:
     """Financing balance (融资余额) daily change; ``scope`` e.g. 两市 / 沪市 / 深市."""
     t = merged("margin_market", th)
@@ -536,25 +540,29 @@ def build_margin_market(
         return None
     delta = bal - prev
     pct = delta / prev * 100.0
-    if abs(pct) < t["min_change_pct"] and abs(delta) < t["min_change_yuan"]:
+    is_surge = abs(pct) >= t["min_change_pct"] or abs(delta) >= t["min_change_yuan"]
+    if not is_surge and not always_emit_daily:
         return None
-    word = "增加" if delta > 0 else "减少"
+    word = "增加" if delta >= 0 else "减少"
+    ratio_val = to_float(margin_ratio_pct)
+    ratio_txt = f"，占流通市值{ratio_val:.2f}%" if ratio_val is not None else ""
+    pol = ("positive" if delta > 0 else "negative") if is_surge else "neutral"
     return StructuredFact(
         source=source,
         fact_kind="margin_market",
         fact_key=f"{scope}:{trade_date}",
         title=f"{trade_date} {scope}融资余额{word}{fmt_cny(abs(delta))}（{fmt_pct(pct)}）至{fmt_cny(bal)}",
-        snippet=f"{trade_date}{scope}融资余额{fmt_cny(bal)}，较前一交易日{word}{fmt_cny(abs(delta))}（{fmt_pct(pct)}），杠杆资金{'加仓' if delta > 0 else '撤离'}。",
+        snippet=f"{trade_date}{scope}融资余额{fmt_cny(bal)}{ratio_txt}，较前一交易日{word}{fmt_cny(abs(delta))}（{fmt_pct(pct)}），杠杆资金{'加仓' if delta > 0 else '撤离' if delta < 0 else '平稳'}。",
         event_type="fund_flow",
         origin_market="A_share",
         published_at=f"{trade_date} 21:00:00",
-        fact_polarity="positive" if delta > 0 else "negative",
-        is_unexpected=True,
+        fact_polarity=pol,
+        is_unexpected=is_surge,
         impact_scope="macro",
         sectors=[MARKET_WIDE_SECTOR],
         tags=["两融", "杠杆资金", "融资加仓" if delta > 0 else "融资撤离"],
-        key_numbers=[fmt_cny(bal), fmt_cny(delta), fmt_pct(pct)],
-        numbers={"balance_yuan": bal, "delta_yuan": delta, "pct": pct},
+        key_numbers=[fmt_cny(bal), fmt_cny(delta), fmt_pct(pct)] + ([f"占比{ratio_val:.2f}%"] if ratio_val is not None else []),
+        numbers={"balance_yuan": bal, "delta_yuan": delta, "pct": pct, "margin_ratio_pct": ratio_val},
     )
 
 
@@ -579,7 +587,8 @@ def build_etf_share_change(
     px = to_float(price)
     amount = delta * px if px else None
     big = amount is not None and abs(amount) >= t["huge_amount_yuan"]
-    if not big:
+    big_shares = amount is None and abs(delta) >= t["min_abs_shares"] and abs(pct) >= 1.0
+    if not (big or big_shares):
         if abs(pct) < t["min_change_pct"]:
             return None
         if amount is not None and abs(amount) < t["min_amount_yuan"]:
@@ -601,7 +610,7 @@ def build_etf_share_change(
         stock_codes=[code],
         tags=["ETF申赎", f"ETF{word}"],
         entities=[name] if name else [],
-        key_numbers=[x for x in (fmt_pct(pct), fmt_cny(amount) if amount is not None else "") if x],
+        key_numbers=[x for x in (fmt_pct(pct), fmt_cny(amount) if amount is not None else fmt_shares(abs(delta)).replace("股", "份")) if x],
         numbers={"delta_shares": delta, "pct": pct, "amount_yuan": amount},
     )
 
@@ -1167,3 +1176,189 @@ def build_earnings_calendar_us(
         tags=["美股财报", "财报日历", "前瞻"],
         key_numbers=[],
     )
+
+
+# ======================================================================================
+# A-share derivatives basis, broker rating shifts & official interactive Q&A
+# ======================================================================================
+
+
+def build_futures_basis(
+    source: str,
+    trade_date: str,
+    basis_map: dict[str, dict[str, float]],
+    *,
+    small_minus_large_pct: float | None = None,
+    total_index_turnover_yuan: float | None = None,
+    th: dict[str, float] | None = None,
+) -> StructuredFact | None:
+    """Daily A-share index futures basis (IF/IC/IM/IH) & size-style spread summary."""
+    if not basis_map:
+        return None
+    t = merged("futures_basis", th)
+    parts: list[str] = []
+    nums: list[str] = []
+    num_dict: dict[str, Any] = {}
+    for sym in ("IF", "IC", "IM", "IH"):
+        entry = basis_map.get(sym)
+        if not entry or entry.get("basis_pct") is None:
+            continue
+        bp = float(entry["basis_pct"])
+        parts.append(f"{sym}{bp:+.2f}%")
+        nums.append(f"{sym}基差{bp:+.2f}%")
+        num_dict[f"{sym.lower()}_basis_pct"] = round(bp, 3)
+    if not parts:
+        return None
+
+    ic_im_vals = [float(basis_map[k]["basis_pct"]) for k in ("IC", "IM") if k in basis_map and basis_map[k].get("basis_pct") is not None]
+    avg_small_basis = (sum(ic_im_vals) / len(ic_im_vals)) if ic_im_vals else float(next(iter(basis_map.values()))["basis_pct"])
+    is_deep_disc = avg_small_basis <= t["deep_discount_pct"]
+    is_prem = avg_small_basis >= t["premium_pct"]
+    pol = "negative" if is_deep_disc else ("positive" if is_prem else "neutral")
+    regime = "深度贴水(对冲承压)" if is_deep_disc else ("升水偏强(风险偏好回暖)" if is_prem else "基差平稳")
+
+    spread_txt = ""
+    if small_minus_large_pct is not None:
+        spread_txt = f"，中小盘-大盘剪刀差{small_minus_large_pct:+.2f}%"
+        nums.append(f"IM-IH {small_minus_large_pct:+.2f}%")
+        num_dict["small_minus_large_pct"] = round(small_minus_large_pct, 3)
+    tov_txt = ""
+    if total_index_turnover_yuan is not None and total_index_turnover_yuan > 0:
+        tov_txt = f"，核心宽基成交{fmt_cny(total_index_turnover_yuan)}"
+        num_dict["core_index_turnover_yuan"] = round(total_index_turnover_yuan, 2)
+
+    title = f"{trade_date} 股指期货基差({regime})：{' / '.join(parts)}"
+    snippet = f"{trade_date}中金所主力股指期货升贴水：{'、'.join(parts)}{spread_txt}{tov_txt}。"
+    return StructuredFact(
+        source=source,
+        fact_kind="futures_basis",
+        fact_key=trade_date,
+        title=title,
+        snippet=snippet,
+        event_type="fund_flow",
+        origin_market="A_share",
+        published_at=f"{trade_date} 15:15:00",
+        fact_polarity=pol,
+        is_unexpected=is_deep_disc or is_prem,
+        impact_scope="macro",
+        sectors=[MARKET_WIDE_SECTOR],
+        tags=["股指期货", "升贴水基差", "中小盘风格" if (small_minus_large_pct or 0) > 0.5 else "期指情绪"],
+        key_numbers=nums[:6],
+        numbers=num_dict,
+    )
+
+
+def build_research_rating(
+    source: str,
+    code: str,
+    name: str,
+    as_of: str,
+    *,
+    action: str,  # "upgrade" | "downgrade" | "dense_buy"
+    broker_count: int,
+    brokers: list[str],
+    rating_label: str = "买入",
+    eps_this_year: float | None = None,
+    eps_next_year: float | None = None,
+    sample_title: str = "",
+    th: dict[str, float] | None = None,
+) -> StructuredFact | None:
+    """Broker rating upgrade/downgrade or dense multi-broker positive coverage."""
+    t = merged("research_rating", th)
+    if action == "dense_buy" and broker_count < int(t["min_brokers"]):
+        return None
+    label = _label(name, code)
+    org_txt = "、".join(brokers[:4])
+    eps_bits: list[str] = []
+    nums: list[str] = [f"{broker_count}家券商"]
+    if eps_this_year is not None:
+        eps_bits.append(f"今年预期EPS {eps_this_year:.2f}")
+        nums.append(f"EPS {eps_this_year:.2f}")
+    if eps_next_year is not None:
+        eps_bits.append(f"明年预期EPS {eps_next_year:.2f}")
+        nums.append(f"次年EPS {eps_next_year:.2f}")
+    eps_str = f"（{'，'.join(eps_bits)}）" if eps_bits else ""
+
+    if action == "upgrade":
+        verb = f"获券商上调评级至{rating_label}"
+        pol = "positive"
+        unexp = True
+        tags = ["卖方评级", "评级上调", "预期修正"]
+    elif action == "downgrade":
+        verb = f"遭券商下调评级至{rating_label}"
+        pol = "negative"
+        unexp = True
+        tags = ["卖方评级", "评级下调", "预期修正"]
+    else:
+        verb = f"近5日获{broker_count}家券商密集覆盖({rating_label})"
+        pol = "positive"
+        unexp = broker_count >= 5
+        tags = ["卖方研报", "机构密集覆盖", "一致预期"]
+
+    title = f"{label} {verb}{eps_str}"
+    snippet = f"{as_of}：{label}{verb}，覆盖机构包括{org_txt}{eps_str}" + (f"；代表报告《{sample_title[:36]}》" if sample_title else "") + "。"
+    return StructuredFact(
+        source=source,
+        fact_kind="research_rating",
+        fact_key=f"{normalize_ashare_code(code)}:{as_of}:{action}",
+        title=title,
+        snippet=snippet,
+        event_type="expectation_shift",
+        origin_market="A_share",
+        published_at=f"{as_of} 08:30:00",
+        fact_polarity=pol,
+        is_unexpected=unexp,
+        impact_scope="company",
+        stock_codes=[code],
+        tags=tags,
+        entities=[e for e in (name, *brokers[:2]) if e],
+        key_numbers=nums[:4],
+        numbers={
+            "broker_count": broker_count,
+            "eps_this_year": eps_this_year,
+            "eps_next_year": eps_next_year,
+            "action": action,
+        },
+    )
+
+
+def build_interactive_qa(
+    source: str,
+    code: str,
+    name: str,
+    reply_time: str,
+    qa_id: str,
+    matched_signals: list[str],
+    reply_excerpt: str,
+    question_excerpt: str = "",
+) -> StructuredFact | None:
+    """High-signal official company confirmation from SZSE 互动易 / SSE e互动."""
+    if not code or not matched_signals or not reply_excerpt:
+        return None
+    label = _label(name, code)
+    sig_txt = "、".join(matched_signals[:3])
+    clean_reply = " ".join(reply_excerpt.split())[:160]
+    is_order = any(k in sig_txt for k in ("订单", "中标", "供货", "供应商", "交付"))
+    is_supply = any(k in sig_txt for k in ("产能", "满产", "涨价", "量产", "扩产"))
+    ev_type = "major_order" if is_order else ("industry_supply" if is_supply else "product_launch")
+    title = f"{label} 互动易确认【{sig_txt}】：{clean_reply[:48]}"
+    snippet = f"{label}在官方互动易回复（{sig_txt}）：{clean_reply}" + (f"（问：{question_excerpt[:40]}）" if question_excerpt else "")
+    return StructuredFact(
+        source=source,
+        fact_kind="interactive_qa",
+        fact_key=f"{normalize_ashare_code(code)}:{qa_id}",
+        title=title,
+        snippet=snippet,
+        event_type=ev_type,
+        origin_market="A_share",
+        published_at=reply_time,
+        fact_polarity="positive",
+        is_unexpected=True,
+        impact_scope="company",
+        stock_codes=[code],
+        tags=["互动易确认", *matched_signals[:3]],
+        entities=[name] if name else [],
+        key_numbers=[],
+        numbers={"signals": matched_signals[:4]},
+    )
+

@@ -40,7 +40,7 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 50
-lookback_days = 4
+lookback_days = 7
 active_hours_utc8 = [7, 8, 9, 12, 16, 17, 18, 19, 20, 21, 22, 23]
 
 [[sources]]
@@ -117,6 +117,7 @@ lang = "zh"
 timeout_sec = 12
 max_items = 5
 lookback_days = 5
+always_emit_daily = true
 active_hours_utc8 = [8, 9, 10, 17, 18, 19]
 active_weekdays = [1, 2, 3, 4, 5]
 
@@ -158,6 +159,46 @@ lookback_days = 5
 active_hours_utc8 = [16, 17, 18, 19, 20, 21]
 active_weekdays = [1, 2, 3, 4, 5]
 
+[[sources]]
+id = "em:research_rating"
+type = "em_research_rating"
+adapter = "eastmoney_reports:EastmoneyResearchAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 25
+lookback_days = 5
+active_hours_utc8 = [8, 9, 13, 18, 19, 20]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "sina:index_futures_basis"
+type = "index_futures_basis"
+adapter = "market_regime:IndexFuturesBasisAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 10
+max_items = 2
+active_hours_utc8 = [15, 16, 17, 18]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "cninfo:interactive_qa"
+type = "interactive_qa"
+adapter = "interactive_qa:CninfoInteractiveQaAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 20
+lookback_days = 2
+page_size = 50
+max_pages = 5
+active_hours_utc8 = [8, 9, 12, 15, 17, 19, 21]
+active_weekdays = [1, 2, 3, 4, 5]
+
 # ==================== 3. Tushare 独家因子与跨源兜底（无 Token 自动跳过） ====================
 
 [[sources]]
@@ -194,9 +235,9 @@ lang = "zh"
 timeout_sec = 15
 max_items = 25
 recent_days = 7
-baseline_days = 37
-max_stocks = 15
-active_hours_utc8 = [8, 9, 19, 20, 21]
+baseline_days = 35
+max_stocks = 25
+active_hours_utc8 = [8, 20]
 active_weekdays = [1, 2, 3, 4, 5]
 
 [[sources]]
