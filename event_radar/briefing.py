@@ -661,8 +661,12 @@ def _quote_num(quotes: dict[str, dict[str, Any]], *keys: str) -> tuple[float | N
 
 def _clean_plain_reason(reason: str) -> str:
     s = str(reason or "").strip()
-    s = re.sub(r"\([^)]*(?:分|z=|idx=)[^)]*\)", "", s)
-    s = re.sub(r"\s{2,}", " ", s).strip()
+    s = re.sub(r"[（(][^）)]*(?:分|z=|idx=|净分)[^）)]*[）)]", "", s)
+    s = re.sub(r"大板块综合催化\s*[+-]?\d+(?:\.\d+)?", "板块消息与产业催化较活跃", s)
+    s = re.sub(r"持续催化\s*[+-]?\d+(?:\.\d+)?", "中线逻辑与政策催化延续", s)
+    s = re.sub(r"催化偏暖[：:]\s*", "", s)
+    s = re.sub(r"催化偏冷[：:]\s*", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip(" ：:，,；;")
     return _trim_zh_clause(s, 72)
 
 
@@ -763,7 +767,7 @@ def build_market_report(
 
     if super_rows:
         is_bear_tape = stance_code in ("mild_bear", "bearish")
-        # Sort candidates: prefer non-crowded, strong pulse_score; on bear days give defensive edge
+
         def _fav_rank(r: dict[str, Any]) -> float:
             sc = float(r.get("pulse_score") or 0.0) * 0.72 + float(r.get("swing_score") or 0.0) * 0.28
             if r.get("crowded"):
@@ -783,7 +787,7 @@ def build_market_report(
                 break
             us_sp = float(r.get("us_spillover") or 0.0)
             pos60 = r.get("pos_60d")
-            if is_bear_tape and str(r.get("style") or "") == "defensive":
+            if is_bear_tape and is_def:
                 tag = "避险防守"
             elif us_sp >= 15.0:
                 tag = "外盘顺风"
@@ -795,7 +799,11 @@ def build_market_report(
                 tag = "相对占优"
             reasons = r.get("reasons") or []
             ev0 = (r.get("top_events") or [{}])[0]
-            r_text = _clean_plain_reason(reasons[0]) if reasons else _trim_zh_clause(str(ev0.get("summary") or r.get("macro_drivers") or "板块景气与关注度相对居前"), 64)
+            ev_sum = _trim_zh_clause(str(ev0.get("summary") or ""), 58)
+            r_clean = _clean_plain_reason(reasons[0]) if reasons else ""
+            r_text = ev_sum if (ev_sum and ("板块消息与产业催化较活跃" in r_clean or not r_clean)) else (
+                r_clean or _trim_zh_clause(str(r.get("macro_drivers") or "板块景气与关注度相对居前"), 64)
+            )
             favored.append(
                 {
                     "name": str(r.get("name") or ""),
@@ -866,7 +874,6 @@ def build_market_report(
                 }
             )
 
-    # Supplement caution with negative shock sector if still empty
     if not caution and impact_report:
         neg_shocks = [sh for sh in (impact_report.get("top_shocks") or []) if sh.get("fact_polarity") == "negative"]
         if neg_shocks:
@@ -881,8 +888,8 @@ def build_market_report(
             )
 
     # 3. Build punchy 1-sentence newspaper headline ("先一句话说清看多/看空 + 看好哪些 + 谨慎哪些")
-    fav_label_str = "、".join(f["name"] for f in favored[:2])
-    caut_label_str = "、".join(c["name"] for c in caution[:2])
+    fav_label_str = "」与「".join(f["name"] for f in favored[:2])
+    caut_label_str = "」与「".join(c["name"] for c in caution[:2])
     time_prefix = "今日盘前定调" if is_pre_open else ("当前定调" if edition["edition_code"] == "us_live_evening" else "今日定调")
     h_parts = [f"{time_prefix}【{stance_label}】：{stance_phrase}"]
     if fav_label_str:
@@ -894,7 +901,6 @@ def build_market_report(
     rule_headline = "".join(h_parts)
 
     # 4. Build 3 natural, everyday-Chinese newspaper paragraphs
-    # Paragraph 1: Overnight US & Global Macro backdrop
     p1_bits: list[str] = []
     if edition["us_session_status"] == "open_live":
         p1_bits.append("今晚美股仍在交易中，尚未最终收盘（明早 08:30 收盘定稿后会自动刷新早报）。")
@@ -937,7 +943,6 @@ def build_market_report(
         p1_bits.append(f"海外头号消息可留意「{_trim_zh_clause(gm_lead, 44)}」。")
     overseas_para = "".join(p1_bits)
 
-    # Paragraph 2: Plain-language logic behind favored & caution directions
     p2_bits: list[str] = []
     if csi_chg is not None:
         cn_lbl = (cn_weather or {}).get("label") or "震荡整理"
@@ -956,7 +961,6 @@ def build_market_report(
         p2_bits.append(f"反过来，「{c0['name']}」属于{c0['tag']}方向：{c0['reason'].rstrip('。')}，短期宜多看少动、耐心等企稳。")
     logic_para = "".join(p2_bits)
 
-    # Paragraph 3: Today's opening/trading watchpoints + nearest calendar event
     p3_bits: list[str] = []
     if is_pre_open:
         if stance_code in ("bullish", "mild_bull"):
@@ -972,11 +976,21 @@ def build_market_report(
     else:
         p3_bits.append("盘后重点留意晚间重磅政策与外盘开盘表现，明早 08:30 前会自动汇合隔夜美股结果刷新盘前早报。")
 
+    now_mmdd = (as_of_utc8 or now_utc8()).strftime("%m-%d")
     cal_items = list(calendar_entries or [])
-    if cal_items:
-        c_first = cal_items[0]
-        c_dt = str(c_first.get("date_label") or "").strip()
-        c_title = _trim_zh_clause(str(c_first.get("title") or ""), 44)
+    c_pick = None
+    for item in cal_items:
+        dt_s = str(item.get("date_label") or "").strip()
+        m_dt = re.match(r"^(\d{2}-\d{2})", dt_s)
+        if m_dt and m_dt.group(1) < now_mmdd:
+            continue
+        c_pick = item
+        break
+    if c_pick is None and cal_items:
+        c_pick = cal_items[0]
+    if c_pick is not None:
+        c_dt = str(c_pick.get("date_label") or "").strip()
+        c_title = _trim_zh_clause(str(c_pick.get("title") or ""), 44)
         if c_title:
             dt_pre = f"{c_dt} " if c_dt else ""
             p3_bits.append(f"近期日程重点盯住「{dt_pre}{c_title}」，数据公布值与市场预期的差值往往决定下一步节奏。")
