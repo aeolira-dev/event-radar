@@ -175,6 +175,74 @@ class TestSentimentCalibrationAndSupplyChain(unittest.TestCase):
         )
         self.assertIn("coherent_lumentum", {e.id for e in coh_ctx.matched_entities})
 
+    def test_non_financial_noise_geo_collision_it_recovery_and_overlap_dedup(self) -> None:
+        from event_radar.dual_market import _match_us_keyword
+        from event_radar.provenance import (
+            is_non_financial_local_incident,
+            is_routine_it_patch_or_recovery,
+        )
+
+        # 1. Battlefield dispatches, routine weather/earthquake alerts, and frontier-bank takeovers are filtered
+        self.assertTrue(
+            is_non_financial_local_incident("俄罗斯国防部通报，俄军使用无人机打击乌克兰交通、能源设施并拦截摧毁892架乌军无人机")
+        )
+        self.assertTrue(
+            is_non_financial_local_incident("中央气象台12月14日06时发布冰冻黄色预警，局地冻雨量6毫米以上")
+        )
+        self.assertTrue(
+            is_non_financial_local_incident("甘肃白银市会宁县发生5.8级地震，甘肃财政预拨2000万元用于抗震应急救灾")
+        )
+        self.assertTrue(
+            is_non_financial_local_incident("肯尼亚央行指定KDIC为非洲银行公司接管人，期限12个月")
+        )
+        # Major central banks & genuine market shocks MUST NOT be filtered
+        self.assertFalse(is_non_financial_local_incident("高盛将英国央行加息预期提前至2026年12月，预计加息25个基点"))
+        self.assertFalse(is_non_financial_local_incident("鸿海精密公告部分信息系统遭暗网组织网络攻击，影响A股供应链"))
+
+        # 2. Routine CVE patch advisories & outage recovery updates are flagged for damping
+        self.assertTrue(is_routine_it_patch_or_recovery("微软称Azure存储问题恢复推进，超99.99%受影响虚拟机已恢复正常"))
+        self.assertTrue(is_routine_it_patch_or_recovery("国家互联网应急中心提醒Microsoft .NET Framework存在远程代码执行漏洞"))
+        self.assertFalse(is_routine_it_patch_or_recovery("英伟达转向海外GPU只租不卖模式，预计下财年营收减少约246亿美元"))
+
+        # 3. Geographic & word-boundary collision guards in US sector matching
+        quake_txt = "甘肃白银市会宁县发生5.8级地震"
+        self.assertFalse(_match_us_keyword(quake_txt, quake_txt.lower(), "白银"))
+        self.assertTrue(_match_us_keyword("COMEX现货白银大涨3%", "comex现货白银大涨3%", "白银"))
+        self.assertFalse(_match_us_keyword("Global tech sector second quarter", "global tech sector second quarter", "sec"))
+        self.assertTrue(_match_us_keyword("SEC approves spot ETF rule", "sec approves spot etf rule", "sec"))
+        diplo_txt = "外交部回应美国限制汽车法案称该保护主义措施损害美国消费者利益"
+        self.assertFalse(_match_us_keyword(diplo_txt, diplo_txt.lower(), "美国消费"))
+        self.assertTrue(_match_us_keyword("美国消费零售销售超预期回暖", "美国消费零售销售超预期回暖", "美国消费"))
+
+        # 4. Short-vs-long rephrased coverage of the exact same trade bill collapses via selective shingle overlap
+        rephrased = [
+            _make_pair(
+                201,
+                "flash:cls",
+                "商务部反对美国限制中国网联汽车进口",
+                "商务部表示反对美国众议院限制中国网联汽车进口法案措施",
+                event_type="policy_macro",
+                polarity="negative",
+                sector="汽车",
+                entities=["商务部"],
+                captured_at="2026-12-12T18:00:00+08:00",
+            ),
+            _make_pair(
+                202,
+                "flash:eastmoney",
+                "中国机电商会声明反对美国众议院通过网联汽车安全法案",
+                "中国机电商会声明反对美国众议院通过2026年网联汽车安全法案，禁止中国网联汽车进口",
+                event_type="policy_macro",
+                polarity="negative",
+                sector="汽车",
+                entities=["中国机电商会"],
+                captured_at="2026-12-12T20:00:00+08:00",
+            ),
+        ]
+        clustered = dedupe_story_pairs(rephrased)
+        self.assertEqual(len(clustered), 1)
+        self.assertEqual(clustered[0][2], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

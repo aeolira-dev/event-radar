@@ -20,6 +20,7 @@ from event_radar.provenance import (
     extract_origin_publisher,
     is_non_financial_local_incident,
     is_non_market_entertainment_noise,
+    is_routine_it_patch_or_recovery,
     source_tier_label,
     source_tier_rank,
 )
@@ -616,10 +617,19 @@ def _jaccard(a: set[str], b: set[str]) -> float:
     return inter / len(a | b)
 
 
+_GENERIC_ASCII_ENTITIES: frozenset[str] = frozenset(
+    {
+        "news", "data", "year", "time", "china", "report", "market", "stock", "price",
+        "share", "bond", "rate", "fund", "bank", "corp", "group", "tech", "global",
+        "world", "trade", "plan", "bill", "deal", "high", "growth", "sales", "index",
+    }
+)
+
+
 def _cluster_pairs_cross_source(
     pairs: list[tuple[L0Event, L1Fact]],
-    jaccard_threshold: float = 0.36,
-    story_entity_threshold: float = 0.22,
+    jaccard_threshold: float = 0.34,
+    story_entity_threshold: float = 0.20,
 ) -> tuple[list[tuple[L0Event, L1Fact, int]], int]:
     """Merge multi-source re-posts & rephrased same-story articles via inverted token/entity index."""
     conf_order = {"official": 0, "media_reported": 1, "rumor_or_commentary": 2}
@@ -642,13 +652,18 @@ def _cluster_pairs_cross_source(
     for ev, fact in ordered:
         text = fact.fact_summary.strip() or ev.title
         shingles = _text_shingles(text)
-        index_shingles = [sh for sh in shingles if sh not in _COMMON_STOP_SHINGLES] or list(shingles)
+        sel_shingles = {sh for sh in shingles if sh not in _COMMON_STOP_SHINGLES} or set(shingles)
+        index_shingles = list(sel_shingles)
         pol = _effective_polarity(fact)
         entities_lc = {
             e.strip().lower()
             for e in (*fact.entities, *(t for t in fact.linked_targets if t and t[0].isdigit()))
             if e and e.strip()
         }
+        # Also harvest distinctive ASCII brand/product tokens (e.g. nscale, blackwell, azure)
+        for tok in _ALNUM_RE.findall(text.lower()):
+            if len(tok) >= 4 and tok.isalpha() and tok not in _COMMON_STOP_SHINGLES and tok not in _GENERIC_ASCII_ENTITIES:
+                entities_lc.add(tok)
         nums_lc = {n.strip().lower() for n in fact.key_numbers if n.strip()}
         ev_pub_dt = parse_iso_utc8(ev.published_at)
         ev_cap_dt = parse_iso_utc8(ev.captured_at)
@@ -672,19 +687,30 @@ def _cluster_pairs_cross_source(
             c_shingles: set[str] = cl[2]
             c_entities: set[str] = cl[3]
             c_nums: set[str] = cl[4]
+            c_sel_shingles: set[str] = cl[9]
             sim = _jaccard(shingles, c_shingles)
             if sim >= jaccard_threshold:
+                matched_idx = idx
+                break
+            time_gap_h = abs((ev_cap_dt - cl[7]).total_seconds()) / 3600.0
+            shared_sel = len(sel_shingles & c_sel_shingles)
+            min_sel = min(len(sel_shingles), len(c_sel_shingles))
+            overlap_sel = (shared_sel / min_sel) if min_sel > 0 else 0.0
+            # Rephrased short-vs-long coverage of the same story within 48h (e.g. 6 agencies condemning same bill)
+            if time_gap_h <= 48.0 and min_sel >= 5 and shared_sel >= 4 and overlap_sel >= 0.48:
                 matched_idx = idx
                 break
             shared_ent = entities_lc & c_entities if (entities_lc and c_entities) else set()
             if shared_ent:
                 # Within 36h: same company/entity + shared number OR same event_type with moderate overlap
-                time_gap_h = abs((ev_cap_dt - cl[7]).total_seconds()) / 3600.0
                 if nums_lc and (nums_lc & c_nums) and sim >= 0.14:
                     matched_idx = idx
                     break
                 if time_gap_h <= 36.0:
-                    if sim >= story_entity_threshold and (
+                    if (
+                        sim >= story_entity_threshold
+                        or (shared_sel >= 3 and overlap_sel >= 0.30)
+                    ) and (
                         c_fact.event_type == fact.event_type
                         or len(shared_ent) >= 2
                         or fact.event_type in ("risk_negative", "policy_macro", "major_order")
@@ -715,7 +741,9 @@ def _cluster_pairs_cross_source(
             merged_count += 1
         else:
             new_idx = len(clusters)
-            clusters.append([ev, fact, shingles, entities_lc, nums_lc, {ev.source}, ev_pub_dt, ev_cap_dt, 1])
+            clusters.append(
+                [ev, fact, shingles, entities_lc, nums_lc, {ev.source}, ev_pub_dt, ev_cap_dt, 1, sel_shingles]
+            )
             for sh in index_shingles:
                 posting = shingle_index[(pol, sh)]
                 if len(posting) < 64:
@@ -1091,6 +1119,7 @@ def compute_market_sentiment(
         else:
             neu_total += 1
 
+        is_it_recovery_or_patch = is_routine_it_patch_or_recovery(text_for_sc)
         sc_ctx = analyze_supply_chain_context(
             text_for_sc,
             is_unexpected=fact.is_unexpected,
@@ -1102,35 +1131,47 @@ def compute_market_sentiment(
         c_mul = float(conf_mults.get(fact.confirmation_level, 1.0))
         eff_link_level = fact.a_share_link_level
         l_mul = float(link_mults.get(eff_link_level, 1.0))
+        has_industry_sectors = any(s != MACRO_FALLBACK_SECTOR for s in sectors)
         if fact.impact_scope == "macro":
-            # Global/domestic macro decisions (FOMC, PBOC, CPI, tariffs) are market-wide pricing anchors
-            # and must never be crushed by the A-share stock-level `theme_only=0.40` penalty.
+            # Global/domestic macro decisions keep full authority on macro view,
+            # while avoiding overpowering direct industry catalysts when sprayed into industry buckets.
             if fact.confirmation_level == "official":
-                l_mul = max(l_mul, 1.0)
+                l_mul = max(l_mul, 0.85 if has_industry_sectors else 1.0)
             elif fact.confirmation_level == "media_reported":
-                l_mul = max(l_mul, 0.85)
-        elif eff_link_level == "theme_only" and sc_ctx.matched_entities:
+                l_mul = max(l_mul, 0.72 if has_industry_sectors else 0.85)
+        elif not is_it_recovery_or_patch and eff_link_level == "theme_only" and sc_ctx.matched_entities:
             # Read-only supply-chain fixup for historical frozen L1 rows (e.g. Foxconn -> 601138.SH)
             eff_link_level = "core_supply_chain" if sc_ctx.inferred_stocks else eff_link_level
             l_mul = max(l_mul, float(link_mults.get("core_supply_chain", 1.15)))
 
         eff_impact_scope = fact.impact_scope
         sc_mul = float(scope_mults.get(eff_impact_scope, 1.0))
-        if sc_ctx.matched_entities and sc_ctx.is_major_supply_chain_shock and eff_impact_scope == "company":
+        if (
+            not is_it_recovery_or_patch
+            and sc_ctx.matched_entities
+            and sc_ctx.is_major_supply_chain_shock
+            and eff_impact_scope == "company"
+        ):
             eff_impact_scope = "industry"
             sc_mul = max(sc_mul, float(scope_mults.get("industry", 1.0)))
-        elif fact.event_type == "risk_negative" and eff_impact_scope == "company":
-            sc_mul = max(sc_mul, 0.38)
+        elif not is_it_recovery_or_patch and fact.event_type == "risk_negative" and eff_impact_scope == "company":
+            if fact.confirmation_level == "official" and eff_link_level == "direct_company":
+                sc_mul = max(sc_mul, 0.52)
+            else:
+                sc_mul = max(sc_mul, 0.34)
 
         u_mul = float(
-            unexp_cfg.get("unexpected_true", 1.35)
+            unexp_cfg.get("unexpected_true", 1.22)
             if fact.is_unexpected
-            else unexp_cfg.get("unexpected_false", 0.85)
+            else unexp_cfg.get("unexpected_false", 0.92)
         )
-        n_mul = float(unexp_cfg.get("has_key_numbers_bonus", 1.1)) if fact.key_numbers else 1.0
+        n_mul = float(unexp_cfg.get("has_key_numbers_bonus", 1.10)) if fact.key_numbers else 1.0
         corrob_mul = 1.0 + min(corrob_max, corrob_step * max(0, source_count - 1))
 
         local_incident_mul = 0.28 if is_non_financial_local_incident(f"{ev.title} {headline}") else 1.0
+        if is_it_recovery_or_patch:
+            # Routine CVE patches & "99.99% recovered" IT outage updates are not fresh bearish equity shocks
+            local_incident_mul = min(local_incident_mul, 0.12)
         policy_boiler_mul = 1.0
         if (
             fact.event_type in ("policy_macro", "other")
@@ -1139,7 +1180,14 @@ def compute_market_sentiment(
             and any(rx.search(text_for_sc) for rx in routine_policy_res)
         ):
             policy_boiler_mul = routine_policy_mult
-        shock_mul = sc_ctx.shock_severity_mult if sc_ctx.shock_category else 1.0
+        shock_mul = 1.0
+        if not is_it_recovery_or_patch and sc_ctx.shock_category:
+            if pol == "positive" and sc_ctx.shock_category in ("capex_order", "price_hike_tight"):
+                shock_mul = sc_ctx.shock_severity_mult
+            elif sc_ctx.matched_entities or sc_ctx.materiality_status == "operational_halt":
+                shock_mul = sc_ctx.shock_severity_mult
+                if pol == "negative":
+                    shock_mul = min(shock_mul, 1.22)
 
         magnitude = (
             base
@@ -1217,9 +1265,11 @@ def compute_market_sentiment(
         spray_mul = 1.0
         if (
             ind_sector_cnt >= 3
-            and base_c.event_type in ("policy_macro", "other")
-            and not base_c.key_numbers
             and spray_exp > 0
+            and (
+                (base_c.event_type in ("policy_macro", "other") and not base_c.key_numbers)
+                or (base_c.event_type == "risk_negative" and base_c.a_share_link_level != "direct_company")
+            )
         ):
             spray_mul = 1.0 / (ind_sector_cnt**spray_exp)
         for sec in sectors:

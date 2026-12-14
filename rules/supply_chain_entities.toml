@@ -8,6 +8,7 @@ version = "supply-chain-v1"
 contained_patterns = [
   "未对财务", "未对.*财务状况", "未对业务造成重大影响", "运营正常", "生产正常",
   "未影响生产", "未影响交付", "恢复发货", "替代系统已建立", "已隔离", "修补.*漏洞",
+  "发布补丁", "官方已发布修复", "明显恢复", "恢复正常", "基本恢复", "几乎所有.*已恢复",
   "影响有限", "总体可控", "no material financial impact", "no material impact",
   "operations remain normal", "operations normal", "contained"
 ]

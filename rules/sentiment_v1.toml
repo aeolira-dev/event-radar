@@ -8,14 +8,14 @@ version = "sentiment-v2"
 max_publish_lag_hours = 48.0   # published_at 早于 captured_at 超过 48h 的冷启动/历史旧稿自动不计入交易情绪
 rolling_lookback_days = 7      # 综合存续视图最多向前扫描 7 个自然日
 
-# 2. 事件类型基础催化强度（与方向无关，方向由 fact_polarity 决定）
+# 2. 事件类型基础催化强度（多空对称基准，方向由 fact_polarity 决定）
 [event_type_strength]
 earnings_surprise = 28.0
 major_order = 24.0
-risk_negative = 28.0
+risk_negative = 24.0
 policy_macro = 24.0
-industry_supply = 22.0
-product_launch = 18.0
+industry_supply = 24.0
+product_launch = 20.0
 exec_change = 16.0
 expectation_shift = 24.0      # 结构化：业绩/一致预期差（数值客观，方向由 fact_polarity 决定）
 capital_action = 18.0         # 结构化：大宗/增减持/回购/解禁/龙虎榜机构
@@ -36,25 +36,25 @@ theme_only = 0.40
 
 # 5. 影响范围乘数（重宏观、重各行各业，大幅弱化单家个股日常公告对行业情绪的干扰）
 [impact_scope_multiplier]
-macro = 1.40
+macro = 1.35
 industry = 1.25
-company = 0.22
+company = 0.24
 
-# 6. 突发意外度乘数 & 含客观数值加成
+# 6. 突发意外度乘数 & 含客观数值加成（收敛比值，防止大模型把负面常标 unexpected 造成系统性偏空）
 [unexpected_multiplier]
-unexpected_true = 1.35
-unexpected_false = 0.85
-has_key_numbers_bonus = 1.1
+unexpected_true = 1.22
+unexpected_false = 0.92
+has_key_numbers_bonus = 1.10
 
-# 7. 多空非对称校正（适度抬高负面敏感度，同时避免多重空头乘数叠加把正常分化行业压死到 -100）
+# 7. 多空对称校准（真实严重供应链停摆由 supply_chain.severity_mult 单独加权，不再叠加全局空头偏置）
 [polarity_asymmetry]
 bull_bias = 1.0
-bear_bias = 1.08
+bear_bias = 1.0
 
 # 8. 跨源同事件聚类去重参数（同一新闻被多家快讯转发时只计一次，仅给微量多源印证加成）
 [dedup]
-jaccard_threshold = 0.36
-story_entity_jaccard_threshold = 0.22
+jaccard_threshold = 0.34
+story_entity_jaccard_threshold = 0.20
 corroboration_step = 0.08
 corroboration_max_extra = 0.24
 
@@ -63,7 +63,7 @@ corroboration_max_extra = 0.24
 policy_macro_official = 0.75   # 正式法案/央行决议/官宣管制清单：可持续发酵 3~5 个交易日
 policy_macro_media = 0.35      # 口头表态/官员喊话/媒体放风：容易变脸，1 个交易日后快速衰减
 industry_supply = 0.75         # 全行业供需/缺货涨价：中周期主线
-risk_negative = 0.65           # 立案/暴雷/处罚：负向压制常延续 2~4 个交易日
+risk_negative = 0.55           # 立案/暴雷/处罚：与业绩/大单保持对称衰减周期
 earnings_surprise = 0.55       # 业绩超预期：通常走 1~3 个交易日趋势
 major_order = 0.55             # 重大订单：通常走 1~3 个交易日趋势
 product_launch = 0.25          # 新品/展会：开盘 1 天基本定价完毕

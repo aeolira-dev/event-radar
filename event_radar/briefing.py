@@ -229,6 +229,8 @@ def build_sector_cloud_data(dual_market: dict[str, Any]) -> dict[str, Any]:
                 "etf_symbol": str(s.get("etf_symbol") or ""),
                 "idx": round(float(s.get("sentiment_index") or 0.0), 1),
                 "regime": str(s.get("regime") or "中性观望"),
+                "align": str(s.get("alignment_status") or "neutral"),
+                "align_lbl": str(s.get("alignment_label") or ""),
                 "total": tot,
                 "pos": int(s.get("pos_count") or 0),
                 "neg": int(s.get("neg_count") or 0),
@@ -263,6 +265,8 @@ def build_sector_cloud_data(dual_market: dict[str, Any]) -> dict[str, Any]:
                 "etf_name": str(s.get("etf_label") or ""),
                 "idx": round(float(s.get("sentiment_index") or 0.0), 1),
                 "regime": str(s.get("regime") or "中性观望"),
+                "align": str(s.get("alignment_status") or "neutral"),
+                "align_lbl": str(s.get("alignment_label") or ""),
                 "total": tot,
                 "pos": int(s.get("pos_count") or 0),
                 "neg": int(s.get("neg_count") or 0),
@@ -561,8 +565,10 @@ def build_plain_briefing(
     parts.append("。")
 
     # Second sentence: overseas / macro pricing anchors
+    from event_radar.provenance import is_non_financial_local_incident
+
     _MKT_MACRO_RE = re.compile(
-        r"美联储|央行|利率|美债|通胀|关税|贸易|原油|油价|黄金|美元|降息|加息|"
+        r"美联储|人民银行|中国央行|欧央行|欧洲央行|日央行|日本央行|英国央行|利率|美债|通胀|关税|贸易|原油|油价|黄金|美元|降息|加息|"
         r"GDP|CPI|PPI|PMI|非农|制裁|芯片|科技|股市|纳指|财报|OPEC|能源|财政|汇率|人民币",
         re.IGNORECASE,
     )
@@ -581,13 +587,17 @@ def build_plain_briefing(
 
     gm_events = gm.get("events") or []
     gm_lead = ""
-    for g_ev in gm_events[:8]:
+    for g_ev in gm_events[:12]:
         cand = str(g_ev.get("summary") or "").strip()
-        if cand and _MKT_MACRO_RE.search(cand):
+        if cand and not is_non_financial_local_incident(cand) and _MKT_MACRO_RE.search(cand):
             gm_lead = cand
             break
     if not gm_lead and gm_events:
-        gm_lead = str(gm_events[0].get("summary") or "").strip()
+        for g_ev in gm_events[:8]:
+            cand = str(g_ev.get("summary") or "").strip()
+            if cand and not is_non_financial_local_incident(cand):
+                gm_lead = cand
+                break
 
     macro_bits: list[str] = []
     if ndx_chg is not None:

@@ -10,6 +10,7 @@ breakdowns from immutable L0 + L1 JSONL archives, separating:
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime
 from typing import Any
 
@@ -21,15 +22,18 @@ from event_radar.provenance import (
     extract_origin_publisher,
     is_non_financial_local_incident,
     is_non_market_entertainment_noise,
+    is_routine_it_patch_or_recovery,
     source_tier_label,
 )
 from event_radar.sentiment import (
     _CN_EXPLICIT_ANCHORS,
+    _COMMON_STOP_SHINGLES,
     _FOREIGN_FIN_EXCLUSIONS,
     MarketSentimentSnapshot,
     _classify_macro_regime,
     _classify_regime,
     _saturate_side_sum,
+    _text_shingles,
     load_sentiment_rules,
 )
 from event_radar.sessions import count_completed_closes
@@ -565,6 +569,45 @@ _GLOBAL_CROSS_MACRO_KEYWORDS: tuple[str, ...] = (
 )
 
 
+_ASCII_KW_CACHE: dict[str, re.Pattern[str]] = {}
+_GEO_SILVER_RE = re.compile(r"白银(?:市|区|县|会宁|靖远|景泰)|甘肃白银")
+_NON_GOLD_RE = re.compile(r"黄金(?:周|时代|时期|法则|时段|档|比例|分割|联赛)")
+_APPLE_FRUIT_RE = re.compile(r"苹果(?:期货|主力|合约|现货)|红富士|郑商所苹果")
+_DIPLO_US_CONSUMER_RE = re.compile(r"(?:损害|伤害|危及)美国消费者(?:利益|权益)")
+_US_GLOBAL_ANCHOR_RE = re.compile(
+    r"美股|纳斯达克|标普500|道指|华尔街|美联储|FOMC|美债|美元指数|美国商务部|美国贸易代表|美国财政部|白宫|特朗普|五角大楼|FDA|"
+    r"英伟达|NVIDIA|台积电|TSMC|ASML|阿斯麦|博通|Broadcom|AMD|美光|Micron|微软|Microsoft|Meta|谷歌|Google|Alphabet|亚马逊|Amazon|AWS|"
+    r"苹果公司|Apple|特斯拉|Tesla|马斯克|SpaceX|Starlink|星链|波音|Boeing|甲骨文|Oracle|OpenAI|Anthropic|维谛|Vertiv|"
+    r"礼来|Eli Lilly|诺和诺德|Novo Nordisk|辉瑞|默沙东|沃尔玛|Walmart|Costco|摩根大通|高盛|贝莱德|伯克希尔|"
+    r"布伦特|WTI|OPEC|EIA|COMEX|LME|国际油价|伦铜|霍尔木兹|埃克森|雪佛龙|洛克希德|雷神|北约|NATO",
+    re.IGNORECASE,
+)
+
+
+def _match_us_keyword(blob: str, blob_lower: str, kw: str) -> bool:
+    """Boundary-aware & geo-collision-safe US sector keyword matcher."""
+    k = kw.lower().strip()
+    if not k:
+        return False
+    if k == "白银":
+        return "白银" in blob and not bool(_GEO_SILVER_RE.search(blob))
+    if k == "黄金":
+        return "黄金" in blob and not bool(_NON_GOLD_RE.search(blob))
+    if k == "苹果":
+        return "苹果" in blob and not bool(_APPLE_FRUIT_RE.search(blob))
+    if k == "美国消费":
+        return "美国消费" in blob and not bool(_DIPLO_US_CONSUMER_RE.search(blob))
+    if all(ord(ch) < 128 for ch in k):
+        if k not in blob_lower:
+            return False
+        rx = _ASCII_KW_CACHE.get(k)
+        if rx is None:
+            rx = re.compile(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", re.IGNORECASE)
+            _ASCII_KW_CACHE[k] = rx
+        return rx.search(blob_lower) is not None
+    return k in blob_lower
+
+
 def _score_single_event(
     ev: L0Event,
     fact: L1Fact,
@@ -585,12 +628,12 @@ def _score_single_event(
     base = float(base_map.get(fact.event_type, 10.0))
     conf_m = float(conf_map.get(fact.confirmation_level, 1.0))
     unexp_m = float(
-        unexp_map.get("unexpected_true", 1.35)
+        unexp_map.get("unexpected_true", 1.22)
         if fact.is_unexpected
-        else unexp_map.get("unexpected_false", 0.85)
+        else unexp_map.get("unexpected_false", 0.92)
     )
     if fact.key_numbers:
-        unexp_m *= float(unexp_map.get("has_key_numbers_bonus", 1.1))
+        unexp_m *= float(unexp_map.get("has_key_numbers_bonus", 1.10))
     link_m = float(link_map.get(fact.a_share_link_level, 1.0))
     scope_m = float(scope_map.get(fact.impact_scope, 1.0))
     weight = base * conf_m * unexp_m * link_m * scope_m
@@ -618,7 +661,7 @@ def _score_single_event(
     weight *= decay
 
     bull_bias = float(asym_cfg.get("bull_bias", 1.0))
-    bear_bias = float(asym_cfg.get("bear_bias", 1.25))
+    bear_bias = float(asym_cfg.get("bear_bias", 1.0))
     split = pol_split.get(fact.fact_polarity)
     if isinstance(split, (list, tuple)) and len(split) == 2:
         b_share, s_share = float(split[0]), float(split[1])
@@ -668,19 +711,38 @@ def _event_card_dict(
     }
 
 
-def _dedup_and_sort_events(items: list[dict[str, Any]], cap: int = 16) -> list[dict[str, Any]]:
+def _dedup_and_sort_events(
+    items: list[dict[str, Any]],
+    cap: int = 16,
+    *,
+    prefer_impact: bool = False,
+) -> list[dict[str, Any]]:
     seen_titles: set[str] = set()
     out: list[dict[str, Any]] = []
-    # Sort strictly by recency first with impact tie-breaker for readable live feed
-    ranked = sorted(
-        items,
-        key=lambda x: (
-            x.get("captured_at", ""),
-            1 if x.get("is_unexpected") else 0,
-            max(float(x.get("bull_delta", 0.0)), float(x.get("bear_delta", 0.0))),
-        ),
-        reverse=True,
-    )
+    if prefer_impact:
+        # Macro headline feed: prioritize fresh high-impact official/market catalysts over minor chatter
+        ranked = sorted(
+            items,
+            key=lambda x: (
+                1 if int(x.get("sessions_elapsed", 0)) == 0 else 0,
+                1 if x.get("confirmation_level") == "official" else 0,
+                round(max(float(x.get("bull_delta", 0.0)), float(x.get("bear_delta", 0.0))), 1),
+                x.get("captured_at", ""),
+            ),
+            reverse=True,
+        )
+    else:
+        # Sector live feed: real catalysts (>= 3.0 weight) ahead of damped IT recovery/patch cards, then recency
+        ranked = sorted(
+            items,
+            key=lambda x: (
+                1 if max(float(x.get("bull_delta", 0.0)), float(x.get("bear_delta", 0.0))) >= 3.0 else 0,
+                x.get("captured_at", ""),
+                1 if x.get("is_unexpected") else 0,
+                max(float(x.get("bull_delta", 0.0)), float(x.get("bear_delta", 0.0))),
+            ),
+            reverse=True,
+        )
     for it in ranked:
         key = "".join(ch for ch in str(it.get("summary", "")).lower() if ch.isalnum())[:24]
         if key and key in seen_titles:
@@ -694,30 +756,109 @@ def _dedup_and_sort_events(items: list[dict[str, Any]], cap: int = 16) -> list[d
 
 
 def _dedup_for_gauge(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Collapse cross-wire duplicate headlines before diminishing-return aggregation."""
-    by_key: dict[str, dict[str, Any]] = {}
-    counts: dict[str, int] = {}
-    passthrough: list[dict[str, Any]] = []
-    for it in items:
-        prefix = "".join(ch for ch in str(it.get("summary", "")).lower() if ch.isalnum())[:24]
-        if not prefix:
-            passthrough.append(it)
-            continue
-        k = f"{it.get('fact_polarity', '')}:{prefix}"
-        counts[k] = counts.get(k, 0) + 1
-        cur = by_key.get(k)
-        if cur is None or max(float(it["bull_delta"]), float(it["bear_delta"])) > max(
-            float(cur["bull_delta"]), float(cur["bear_delta"])
-        ):
-            by_key[k] = it
-    out = list(passthrough)
-    for k, rep in by_key.items():
-        extra = min(0.24, 0.08 * max(0, counts[k] - 1))
+    """Collapse cross-wire & rephrased duplicate headlines before diminishing-return aggregation."""
+    if not items:
+        return []
+    # Sort strongest impact first so cluster representatives keep the highest-quality card
+    ordered = sorted(
+        items,
+        key=lambda x: (
+            max(float(x.get("bull_delta", 0.0)), float(x.get("bear_delta", 0.0))),
+            1 if x.get("confirmation_level") == "official" else 0,
+            x.get("captured_at", ""),
+        ),
+        reverse=True,
+    )
+    clusters: list[list[Any]] = []  # [rep_dict, count, prefix, sel_shingles, nums, brands]
+    prefix_idx: dict[tuple[str, str], int] = {}
+    shingle_idx: dict[tuple[str, str], list[int]] = {}
+    num_re = re.compile(r"\d+(?:\.\d+)?")
+    ascii_brand_re = re.compile(r"[a-z]{4,}")
+    generic_ascii = frozenset(
+        {
+            "news",
+            "corp",
+            "tech",
+            "data",
+            "rate",
+            "bank",
+            "fund",
+            "plan",
+            "more",
+            "with",
+            "from",
+            "that",
+            "this",
+            "will",
+            "over",
+            "after",
+            "says",
+            "said",
+            "usdt",
+            "reuters",
+            "bloomberg",
+        }
+    )
+
+    for it in ordered:
+        pol = str(it.get("fact_polarity") or "")
+        summary = str(it.get("summary") or "")
+        prefix = "".join(ch for ch in summary.lower() if ch.isalnum())[:24]
+        raw_sh = _text_shingles(summary)
+        sel_sh = {s for s in raw_sh if s not in _COMMON_STOP_SHINGLES} or raw_sh
+        nums = set(num_re.findall(summary))
+        brands = {
+            tok
+            for tok in ascii_brand_re.findall(summary.lower())
+            if tok not in _COMMON_STOP_SHINGLES and tok not in generic_ascii
+        }
+
+        matched: int | None = None
+        if prefix and (pol, prefix) in prefix_idx:
+            matched = prefix_idx[(pol, prefix)]
+        elif len(sel_sh) >= 4:
+            cand_hits: dict[int, int] = {}
+            for sh in sel_sh:
+                for ci in shingle_idx.get((pol, sh), ()):
+                    cand_hits[ci] = cand_hits.get(ci, 0) + 1
+            for ci, shared in cand_hits.items():
+                if shared < 3:
+                    continue
+                other_nums = clusters[ci][4]
+                # Never collapse distinct numbered/numeric releases with disjoint figures (e.g. Q1 vs Q2, 4.1% vs 4.5%)
+                if nums and other_nums and not (nums & other_nums):
+                    continue
+                other_sh = clusters[ci][3]
+                min_len = min(len(sel_sh), len(other_sh))
+                if min_len < 4:
+                    continue
+                overlap = shared / min_len
+                shared_brand = bool(brands and (brands & clusters[ci][5]))
+                if (shared >= 4 and overlap >= 0.50) or (shared_brand and shared >= 3 and overlap >= 0.25):
+                    matched = ci
+                    break
+
+        if matched is not None:
+            clusters[matched][1] += 1
+        else:
+            ci = len(clusters)
+            clusters.append([it, 1, prefix, sel_sh, nums, brands])
+            if prefix:
+                prefix_idx[(pol, prefix)] = ci
+            for sh in sel_sh:
+                bucket = shingle_idx.setdefault((pol, sh), [])
+                if len(bucket) < 48:
+                    bucket.append(ci)
+
+    out: list[dict[str, Any]] = []
+    for rep, cnt, _pref, _sh, _nums, _brands in clusters:
+        extra = min(0.24, 0.08 * max(0, cnt - 1))
         if extra > 0:
             rep = {
                 **rep,
                 "bull_delta": round(float(rep["bull_delta"]) * (1.0 + extra), 1),
                 "bear_delta": round(float(rep["bear_delta"]) * (1.0 + extra), 1),
+                "source_count": max(int(rep.get("source_count", 1)), cnt),
             }
         out.append(rep)
     return out
@@ -758,7 +899,7 @@ def _aggregate_gauge(
         "neutral_count": neu_cnt,
         "total_count": len(deduped),
         "unexpected_count": unexp_cnt,
-        "events": _dedup_and_sort_events(deduped, cap=18),
+        "events": _dedup_and_sort_events(deduped, cap=18, prefer_impact=is_macro),
     }
 
 
@@ -892,6 +1033,9 @@ def build_dual_market_summary(
             continue
         blob_lower = blob.lower()
         bull_d, bear_d, sess_el, dec = _score_single_event(ev, fact, rules, as_of_utc8, apply_decay)
+        if is_routine_it_patch_or_recovery(blob):
+            bull_d *= 0.12
+            bear_d *= 0.08
         card = _event_card_dict(ev, fact, bull_d, bear_d, sess_el, dec)
 
         if _is_global_macro_event(ev, fact, blob_lower):
@@ -902,12 +1046,14 @@ def build_dual_market_summary(
             us_macro_items.append(card)
 
         # Match into US/Global Market Sectors (right column)
-        # Skip pure domestic A-share routine announcements unless they mention global leaders/commodities
-        is_us_relevant = fact.origin_market in ("US_tech", "Global_macro") or not ev.source.startswith("cninfo:")
+        # Only route US_tech / Global_macro items OR domestic headlines with explicit US/global anchors
+        is_us_relevant = fact.origin_market in ("US_tech", "Global_macro") or (
+            not ev.source.startswith("cninfo:") and bool(_US_GLOBAL_ANCHOR_RE.search(blob))
+        )
         if is_us_relevant:
             scored_us: list[tuple[int, str]] = []
             for spec in US_SECTOR_SPECS:
-                hits = sum(1 for kw in spec["keywords"] if kw in blob_lower)
+                hits = sum(1 for kw in spec["keywords"] if _match_us_keyword(blob, blob_lower, kw))
                 if hits > 0:
                     scored_us.append((hits, spec["id"]))
             if scored_us:

@@ -305,3 +305,7 @@ flowchart LR
 - **零重算多基准超额重放与数据源超额记分卡（`scoring.py`、`scorecard.py`、`cli.py`、`mcp_server.py`）**：
   - `label-impulse` 新增 `--benchmark`（默认 `CSI300`）、`--us-benchmark`（默认 `US_SPY`）与 `--no-us`；
   - `score-replay`（及 MCP `score_replay`）新增 `--benchmark`（如 `CSI1000`/`CSI500`/`CSI2000`/`US_QQQ`/`US_IWM` 一键切换超额基准）、`--market`（`A_share`/`US`）、`--max-pre-5d`（过滤事前已透支样本）及 `--group-by market` / `pre_5d_bucket`，Markdown 报表同步输出 `T1超额%`、`T1超额胜率%`、`T3超额%` 与 `事前5日%`；`source-scorecard` 同步增加 `avg_excess_t1_pct` 与 `excess_hit_rate_pct`。
+- **多空情绪再平衡、非金融噪声清洗与小白热力图共振/温差提示（`sentiment_v1.toml`、`provenance.py`、`sentiment.py`、`dual_market.py`、`briefing.py`、`dashboard.html`）**：
+  - 将 `rules/sentiment_v1.toml` 调整为多空对称基准（`risk_negative = industry_supply = major_order = policy_macro = 24.0`、`bear_bias = 1.0`、收敛 `unexpected_true/false = 1.22/0.92`、限制负面供应链冲击叠加倍率上限），彻底消除系统性偏空失衡；
+  - `provenance.py` 扩展 `_HARD_NON_MARKET_RE` 与 `is_routine_it_patch_or_recovery()`，过滤无金融锚点的战报/气象预警/地震救灾/局部疫情/非洲小国银行接管，并对常规 CVE 软件补丁与云服务「已恢复」通知大幅降权；`dual_market.py` 增加词边界与地名防撞词（屏蔽「甘肃白银市」误命中白银、「黄金周」误命中黄金、「苹果期货」误命中苹果）、要求 `A_share` 文本具备显式美股/全球锚点才进入美股板块，并将美股/宏观去重升级为 2-gram 重合率折叠；
+  - `sentiment.py` 跨源故事聚类新增选择性 2-gram 重合率（`overlap >= 0.48`）与显著英文专名提取，折叠同事件长短改写稿；`dashboard.html` 小白热力图图例明确区分「今日实盘涨跌」与「近 1~3 日存续消息温度」，并在板块色块及点击抽屉标注 `🔥 共振` / `⚡温差`（背离）提示。
