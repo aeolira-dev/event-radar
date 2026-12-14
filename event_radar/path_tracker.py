@@ -34,7 +34,7 @@ import json
 import math
 import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -135,6 +135,42 @@ def _compile_pattern_list(keywords: list[str]) -> list[re.Pattern[str]]:
     return out
 
 
+_BOUNDED_PAT_RE = re.compile(r"^\(\?<!\[a-z0-9\]\)(.+)\(\?!\[a-z0-9\]\)$")
+_UNESCAPE_RE = re.compile(r"\\(.)")
+
+
+def _build_node_fast_plan(
+    patterns: list[re.Pattern[str]],
+) -> tuple[tuple[str, ...], tuple[tuple[str, re.Pattern[str]], ...]]:
+    direct_subs: list[str] = []
+    gated_res: list[tuple[str, re.Pattern[str]]] = []
+    for pat in patterns:
+        raw_p = pat.pattern
+        m = _BOUNDED_PAT_RE.match(raw_p)
+        if m:
+            lit = _UNESCAPE_RE.sub(r"\1", m.group(1)).lower()
+            gated_res.append((lit, pat))
+        else:
+            lit = _UNESCAPE_RE.sub(r"\1", raw_p).lower()
+            direct_subs.append(lit)
+    return tuple(direct_subs), tuple(gated_res)
+
+
+def _match_node_plan(
+    text: str,
+    text_low: str,
+    plan: tuple[tuple[str, ...], tuple[tuple[str, re.Pattern[str]], ...]],
+) -> bool:
+    direct_subs, gated_res = plan
+    for s in direct_subs:
+        if s in text_low:
+            return True
+    for s, pat in gated_res:
+        if s in text_low and pat.search(text):
+            return True
+    return False
+
+
 @dataclass(slots=True)
 class NodeMatcher:
     node_id: str
@@ -146,16 +182,35 @@ class NodeMatcher:
     codes: frozenset[str] = frozenset()
     etf_code: str = ""
     futures_products: frozenset[str] = frozenset()
+    _direct_plan: tuple[tuple[str, ...], tuple[tuple[str, re.Pattern[str]], ...]] = field(
+        init=False, repr=False
+    )
+    _context_plan: tuple[tuple[str, ...], tuple[tuple[str, re.Pattern[str]], ...]] = field(
+        init=False, repr=False
+    )
+    _req_plan: tuple[tuple[str, ...], tuple[tuple[str, re.Pattern[str]], ...]] = field(
+        init=False, repr=False
+    )
+    _exclude_plan: tuple[tuple[str, ...], tuple[tuple[str, re.Pattern[str]], ...]] = field(
+        init=False, repr=False
+    )
 
-    def matches(self, text: str) -> bool:
-        if any(p.search(text) for p in self.exclude_patterns):
+    def __post_init__(self) -> None:
+        self._direct_plan = _build_node_fast_plan(self.direct_patterns)
+        self._context_plan = _build_node_fast_plan(self.context_patterns)
+        self._req_plan = _build_node_fast_plan(self.required_context_patterns)
+        self._exclude_plan = _build_node_fast_plan(self.exclude_patterns)
+
+    def matches(self, text: str, text_low: str | None = None) -> bool:
+        tl = text.lower() if text_low is None else text_low
+        if self.exclude_patterns and _match_node_plan(text, tl, self._exclude_plan):
             return False
-        if any(p.search(text) for p in self.direct_patterns):
+        if self.direct_patterns and _match_node_plan(text, tl, self._direct_plan):
             return True
-        if self.context_patterns and any(p.search(text) for p in self.context_patterns):
+        if self.context_patterns and _match_node_plan(text, tl, self._context_plan):
             if not self.required_context_patterns:
                 return True
-            return any(p.search(text) for p in self.required_context_patterns)
+            return _match_node_plan(text, tl, self._req_plan)
         return False
 
     def match_event(
@@ -163,6 +218,7 @@ class NodeMatcher:
         text: str,
         linked_codes: set[str] | frozenset[str] = frozenset(),
         futures_product: str = "",
+        text_low: str | None = None,
     ) -> list[str]:
         """Return the list of match channels (`code` / `etf` / `futures` / `keyword`); empty = no match.
 
@@ -176,7 +232,7 @@ class NodeMatcher:
                 via.append("etf")
         if futures_product and futures_product in self.futures_products:
             via.append("futures")
-        if self.matches(text):
+        if self.matches(text, text_low=text_low):
             via.append("keyword")
         return via
 
@@ -4020,7 +4076,9 @@ def build_path_tracker(
 ) -> dict[str, Any]:
     """Generate standalone zero-CDN World Macro Star-Map, Macro Topic Sub-Maps (`docs/tracker.html`) & chain pages."""
     from event_radar.chain_pages import build_chain_catalog_meta, build_chain_pages
+    from event_radar.storage import ReadOnlyCachedStore
 
+    store = ReadOnlyCachedStore.wrap(store)
     quotes = load_macro_quotes_snapshot(store)
     price_history = load_price_history_snapshot(store)
     macro_ds = collect_macro_map_dataset(

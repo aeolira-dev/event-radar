@@ -148,6 +148,74 @@ def load_market_bars(market_path: Path, use_adjusted: bool = False) -> dict[str,
     return _rows_to_bars(all_rows, use_adjusted=use_adjusted)
 
 
+def load_bars_from_price_history(price_history_path: Path) -> dict[str, list[DailyBar]]:
+    """Load A-share ETF & chain-stock daily OHLC bars directly from derived views/price_history.json.
+
+    Reads ``ETF_<CODE>`` and ``STK_<CODE>`` entries (pure stdlib JSON) and computes ``pre_close``
+    strictly from the prior trading day's close so ``label-impulse`` can auto-backfill L2 without
+    external market files.
+    """
+    path = Path(price_history_path)
+    if not path.is_file():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    series = raw.get("series") if isinstance(raw, dict) else None
+    if not isinstance(series, dict):
+        return {}
+
+    by_symbol: dict[str, list[DailyBar]] = {}
+    for key, entries in series.items():
+        if not isinstance(entries, list) or not entries:
+            continue
+        raw_code = ""
+        if key.startswith(("ETF_", "STK_")):
+            raw_code = key.split("_", 1)[1]
+        else:
+            continue
+        symbol = normalize_ashare_code(raw_code)
+        if not symbol:
+            continue
+
+        bars: list[DailyBar] = []
+        seen_dates: set[str] = set()
+        for row in entries:
+            if not isinstance(row, dict):
+                continue
+            d_raw = row.get("d") or row.get("date") or row.get("trade_date")
+            c_raw = row.get("c") if row.get("c") is not None else row.get("close")
+            if not d_raw or c_raw is None:
+                continue
+            try:
+                tdate = _normalize_trade_date(d_raw)
+                close_v = float(c_raw)
+                open_v = float(row["o"]) if row.get("o") is not None else close_v
+                high_v = float(row["h"]) if row.get("h") is not None else max(open_v, close_v)
+                low_v = float(row["l"]) if row.get("l") is not None else min(open_v, close_v)
+            except (TypeError, ValueError):
+                continue
+            if tdate in seen_dates or close_v <= 0 or open_v <= 0:
+                continue
+            seen_dates.add(tdate)
+            bars.append(
+                DailyBar(
+                    symbol=symbol,
+                    trade_date=tdate,
+                    open=open_v,
+                    high=high_v,
+                    low=low_v,
+                    close=close_v,
+                    pre_close=None,
+                )
+            )
+        if not bars:
+            continue
+        bars.sort(key=lambda b: b.trade_date)
+        for i in range(1, len(bars)):
+            bars[i].pre_close = bars[i - 1].close
+        by_symbol[symbol] = bars
+    return by_symbol
+
+
 def find_t1_index(bars: list[DailyBar], captured_at_iso: str) -> int | None:
     """Strictly PIT index of T1 trading day using ONLY `captured_at` (UTC+08:00).
 
@@ -237,17 +305,24 @@ def compute_impulse_for_event(
 
 def label_impulse_dataset(
     store: JsonlArchiveStore,
-    market_path: Path,
+    market_path: Path | None = None,
     sector_map: SectorMap | None = None,
     sector_filter: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
     use_adjusted: bool = False,
     write_l2: bool = False,
+    from_price_history: bool = False,
 ) -> tuple[list[L2ImpulseRecord], dict[str, int]]:
-    """Align L0+L1 events to external daily bars and optionally append L2 JSONL records."""
+    """Align L0+L1 events to external daily bars (or views/price_history.json) and optionally append L2 JSONL."""
     smap = sector_map or SectorMap.load()
-    bars_by_symbol = load_market_bars(market_path, use_adjusted=use_adjusted)
+    if from_price_history or (market_path is not None and market_path.suffix.lower() == ".json"):
+        ph_path = market_path or (store.data_dir / "views" / "price_history.json")
+        bars_by_symbol = load_bars_from_price_history(ph_path)
+    else:
+        if market_path is None:
+            raise ValueError("Either market_path or from_price_history=True is required.")
+        bars_by_symbol = load_market_bars(market_path, use_adjusted=use_adjusted)
 
     l0_by_id = {ev.event_id: ev for ev in store.iter_l0(date_from=date_from, date_to=date_to)}
     l1_by_id: dict[str, L1Fact] = {}

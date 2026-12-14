@@ -728,13 +728,15 @@ def _aggregate_gauge(
     slope: float,
     *,
     index_scale: float = 85.0,
+    balance_scale: float = 0.42,
     is_macro: bool = True,
 ) -> dict[str, Any]:
     deduped = _dedup_for_gauge(items)
     bull = round(_saturate_side_sum([float(x["bull_delta"]) for x in deduped], slope), 1)
     bear = round(_saturate_side_sum([float(x["bear_delta"]) for x in deduped], slope), 1)
     net = round(bull - bear, 1)
-    sent_idx = round(100.0 * math.tanh(net / max(1.0, index_scale)), 1) if (bull + bear) > 0 else 0.0
+    denom = max(1.0, index_scale + balance_scale * (bull + bear))
+    sent_idx = round(100.0 * math.tanh(net / denom), 1) if (bull + bear) > 0 else 0.0
     if is_macro:
         regime = _classify_macro_regime(bull, bear, net)
     else:
@@ -852,9 +854,10 @@ def build_dual_market_summary(
     """Build complete Dual-Market (Global + CN A-Share + US Market) payload."""
     rules = load_sentiment_rules(rules_path)
     sat_cfg = rules.get("saturation") or {}
-    sector_slope = float(sat_cfg.get("sector_rank_slope", 0.14))
+    sector_slope = float(sat_cfg.get("sector_rank_slope", 0.16))
     macro_slope = float(sat_cfg.get("macro_rank_slope", 0.30))
     index_scale = float(sat_cfg.get("index_scale", 85.0))
+    balance_scale = float(sat_cfg.get("balance_scale", 0.42))
 
     # Map plugin chains by CN sector and US sector automatically from tracker_*.toml
     chains_by_cn_sector: dict[str, list[dict[str, str]]] = {}
@@ -915,7 +918,11 @@ def build_dual_market_summary(
                         us_sector_buckets[sid].append(card)
 
     global_macro = _aggregate_gauge(
-        global_macro_items, macro_slope, index_scale=index_scale * 1.35, is_macro=True
+        global_macro_items,
+        macro_slope,
+        index_scale=index_scale * 1.35,
+        balance_scale=balance_scale,
+        is_macro=True,
     )
     global_macro["quotes"] = [
         _pack_quote_tile(qk, lbl, node_id, quotes, price_history)
@@ -925,12 +932,20 @@ def build_dual_market_summary(
     global_macro["geo_url"] = "./tracker.html?view=macro_topic_geopolitics"
 
     cn_macro = _aggregate_gauge(
-        cn_macro_items, macro_slope * 0.85, index_scale=index_scale * 1.15, is_macro=True
+        cn_macro_items,
+        macro_slope * 0.85,
+        index_scale=index_scale * 1.15,
+        balance_scale=balance_scale,
+        is_macro=True,
     )
     cn_macro["drilldown_url"] = "./tracker.html?view=macro_topic_cn_policy"
 
     us_macro = _aggregate_gauge(
-        us_macro_items, macro_slope * 0.85, index_scale=index_scale * 1.15, is_macro=True
+        us_macro_items,
+        macro_slope * 0.85,
+        index_scale=index_scale * 1.15,
+        balance_scale=balance_scale,
+        is_macro=True,
     )
     us_macro["drilldown_url"] = "./tracker.html?view=macro_topic_us_liquidity"
 
@@ -981,7 +996,11 @@ def build_dual_market_summary(
         sec_items.sort(key=lambda x: (-abs(x["net_score"]), -x["total_count"], x["sector"]))
         g_denom = grp_bull + grp_bear
         g_net = round(grp_bull - grp_bear, 1)
-        g_idx = round(100.0 * math.tanh(g_net / max(1.0, index_scale * 1.4)), 1) if g_denom > 0 else 0.0
+        g_idx = (
+            round(100.0 * math.tanh(g_net / max(1.0, index_scale * 1.4 + balance_scale * g_denom)), 1)
+            if g_denom > 0
+            else 0.0
+        )
         cn_groups_out.append(
             {
                 "id": grp["id"],
@@ -1010,7 +1029,11 @@ def build_dual_market_summary(
     for spec in US_SECTOR_SPECS:
         sid = spec["id"]
         gauge = _aggregate_gauge(
-            us_sector_buckets[sid], sector_slope, index_scale=index_scale, is_macro=False
+            us_sector_buckets[sid],
+            sector_slope,
+            index_scale=index_scale,
+            balance_scale=balance_scale,
+            is_macro=False,
         )
         primary_key = spec["etf_key"] if quotes.get(spec["etf_key"]) else spec["etf_fallback"]
         etf_price, etf_1d, etf_5d, etf_as_of = _quote_1d_and_5d(primary_key, quotes, price_history)

@@ -46,14 +46,15 @@ unexpected_true = 1.35
 unexpected_false = 0.85
 has_key_numbers_bonus = 1.1
 
-# 7. 多空非对称校正（财经快讯天然偏“报喜不报忧”，适度抬高负面事实权重）
+# 7. 多空非对称校正（适度抬高负面敏感度，同时避免多重空头乘数叠加把正常分化行业压死到 -100）
 [polarity_asymmetry]
 bull_bias = 1.0
-bear_bias = 1.25
+bear_bias = 1.08
 
 # 8. 跨源同事件聚类去重参数（同一新闻被多家快讯转发时只计一次，仅给微量多源印证加成）
 [dedup]
-jaccard_threshold = 0.38
+jaccard_threshold = 0.36
+story_entity_jaccard_threshold = 0.22
 corroboration_step = 0.08
 corroboration_max_extra = 0.24
 
@@ -125,9 +126,10 @@ routine_policy_patterns = [
 ]
 
 [saturation]
-sector_rank_slope = 0.14
+sector_rank_slope = 0.16
 macro_rank_slope = 0.30
 index_scale = 85.0
+balance_scale = 0.42           # 动态均衡分母：denom = index_scale + balance_scale * (bull + bear)，杜绝活跃行业扎堆钉死 ±100
 
 # 13. 申万一级行业校准系数（未显式列出者默认 1.0，可按需针对单行业微调）
 [sector_multipliers]

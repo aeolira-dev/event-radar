@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import io
+import re
 from pathlib import Path
 from typing import Any
 
@@ -51,7 +52,9 @@ _BG_OUTER = (11, 18, 32)
 _BG_CARD = (17, 24, 39)
 _BORDER_CARD = (31, 45, 69)
 _BG_PINNED = (23, 34, 54)
+_BG_BRIEF = (21, 31, 49)
 _ACCENT_BLUE = (59, 130, 246)
+_ACCENT_AMBER = (217, 119, 6)
 _TRACK_BG = (30, 41, 59)
 _TRACK_BORDER = (44, 58, 82)
 _AXIS_COLOR = (100, 116, 139)
@@ -61,19 +64,61 @@ _TEXT_MAIN = (248, 250, 252)
 _TEXT_SUB = (148, 163, 184)
 _TEXT_MUTED = (100, 116, 139)
 
-_BULL = (34, 197, 94)
-_BULL_TEXT = (74, 222, 128)
-_BULL_BG = (20, 56, 38)
+_GREEN = (34, 197, 94)
+_GREEN_TEXT = (74, 222, 128)
+_GREEN_BG = (20, 56, 38)
 
-_BEAR = (239, 68, 68)
-_BEAR_TEXT = (248, 113, 113)
-_BEAR_BG = (66, 26, 33)
+_RED = (239, 68, 68)
+_RED_TEXT = (248, 113, 113)
+_RED_BG = (66, 26, 33)
+
+# Backwards-compatible aliases
+_BULL = _GREEN
+_BULL_TEXT = _GREEN_TEXT
+_BULL_BG = _GREEN_BG
+_BEAR = _RED
+_BEAR_TEXT = _RED_TEXT
+_BEAR_BG = _RED_BG
 
 _WARN = (245, 158, 11)
 _WARN_TEXT = (251, 191, 36)
 _WARN_BG = (64, 48, 20)
 
 _NEU_BG = (30, 41, 59)
+_CHIP_BG = (30, 45, 68)
+_CHIP_TEXT = (186, 214, 247)
+
+# Strip supplementary-plane emojis / variation selectors so Linux NotoSansCJK never draws tofu boxes
+_NON_BMP_RE = re.compile(r"[\U00010000-\U0010FFFF\u2600-\u27BF\uFE0E\uFE0F]")
+
+
+def _clean_font_text(text: str) -> str:
+    return re.sub(r"\s+", " ", _NON_BMP_RE.sub("", text or "")).strip()
+
+
+def _palette_for_scheme(color_scheme: str) -> dict[str, tuple[int, int, int]]:
+    """Return semantic bull/bear colors ('cn' = red-up/green-down default; 'intl' = green-up/red-down)."""
+    if (color_scheme or "cn").strip().lower() == "intl":
+        return {
+            "bull": _GREEN,
+            "bull_text": _GREEN_TEXT,
+            "bull_bg": _GREEN_BG,
+            "bull_bar_txt": _BG_OUTER,
+            "bear": _RED,
+            "bear_text": _RED_TEXT,
+            "bear_bg": _RED_BG,
+            "bear_bar_txt": _TEXT_MAIN,
+        }
+    return {
+        "bull": _RED,
+        "bull_text": _RED_TEXT,
+        "bull_bg": _RED_BG,
+        "bull_bar_txt": _TEXT_MAIN,
+        "bear": _GREEN,
+        "bear_text": _GREEN_TEXT,
+        "bear_bg": _GREEN_BG,
+        "bear_bar_txt": _BG_OUTER,
+    }
 
 
 def _load_font(image_font_mod: Any, size: int, bold: bool = False) -> Any:
@@ -90,22 +135,69 @@ def _load_font(image_font_mod: Any, size: int, bold: bool = False) -> Any:
     return image_font_mod.load_default()
 
 
-def _regime_style(regime: str) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
-    if regime in ("多头主线", "偏多催化"):
-        return _BULL_BG, _BULL_TEXT
-    if regime in ("风险密集", "偏空承压"):
-        return _BEAR_BG, _BEAR_TEXT
-    if regime == "多空分歧":
+def _regime_style(
+    regime: str,
+    palette: dict[str, tuple[int, int, int]] | None = None,
+) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+    pal = palette or _palette_for_scheme("cn")
+    if regime in ("多头主线", "偏多催化", "暖风偏多"):
+        return pal["bull_bg"], pal["bull_text"]
+    if regime in ("风险密集", "偏空承压", "偏冷承压", "风险偏多"):
+        return pal["bear_bg"], pal["bear_text"]
+    if regime in ("多空分歧", "结构分化", "多空拉锯"):
         return _WARN_BG, _WARN_TEXT
     return _NEU_BG, _TEXT_SUB
 
 
-def _net_color(net: float) -> tuple[int, int, int]:
+def _net_color(
+    net: float,
+    palette: dict[str, tuple[int, int, int]] | None = None,
+) -> tuple[int, int, int]:
+    pal = palette or _palette_for_scheme("cn")
     if net >= 10.0:
-        return _BULL_TEXT
+        return pal["bull_text"]
     if net <= -10.0:
-        return _BEAR_TEXT
+        return pal["bear_text"]
     return _WARN_TEXT
+
+
+def _wrap_cjk_lines(
+    draw: Any,
+    text: str,
+    font: Any,
+    max_width: float,
+    max_lines: int = 3,
+) -> list[str]:
+    """Wrap CJK + ASCII plain text cleanly within pixel budget."""
+    clean = _clean_font_text(text)
+    if not clean:
+        return []
+    lines: list[str] = []
+    cur = ""
+    for ch in clean:
+        cand = cur + ch
+        if draw.textlength(cand, font=font) <= max_width:
+            cur = cand
+        else:
+            if cur:
+                lines.append(cur)
+            if len(lines) >= max_lines:
+                # Truncate last line neatly with ellipsis
+                last = lines[-1]
+                while last and draw.textlength(last + "…", font=font) > max_width:
+                    last = last[:-1]
+                lines[-1] = last + "…"
+                return lines
+            cur = ch
+    if cur:
+        if len(lines) < max_lines:
+            lines.append(cur)
+        else:
+            last = lines[-1]
+            while last and draw.textlength(last + "…", font=font) > max_width:
+                last = last[:-1]
+            lines[-1] = last + "…"
+    return lines
 
 
 def _draw_pill(
@@ -134,9 +226,15 @@ def _draw_pill(
 def render_sentiment_card_png(
     snapshot: MarketSentimentSnapshot,
     max_industries: int = 11,
+    *,
+    color_scheme: str = "cn",
+    one_liner: str = "",
+    weather_label: str = "",
+    hot_words: list[str] | None = None,
 ) -> bytes | None:
     """Render a 2x Retina dark-terminal diverging bar chart card into in-memory PNG bytes.
 
+    Defaults to A-share ``cn`` convention (红多绿空); pass ``color_scheme="intl"`` for green-up/red-down.
     Returns None gracefully if optional Pillow (`PIL`) is unavailable or no active sectors exist.
     """
     try:
@@ -153,6 +251,8 @@ def render_sentiment_card_png(
     if macro_row is None and not industry_rows:
         return None
 
+    pal = _palette_for_scheme(color_scheme)
+
     # Fonts (2x Retina scale on 1200px canvas)
     f_title = _load_font(ImageFont, 34, bold=True)
     f_sub = _load_font(ImageFont, 21, bold=False)
@@ -163,22 +263,44 @@ def render_sentiment_card_png(
     f_pill = _load_font(ImageFont, 19, bold=True)
     f_pin = _load_font(ImageFont, 16, bold=True)
     f_bar_val = _load_font(ImageFont, 16, bold=True)
+    f_brief = _load_font(ImageFont, 20, bold=False)
+    f_chip = _load_font(ImageFont, 16, bold=True)
     f_footer = _load_font(ImageFont, 18, bold=False)
 
     # Layout constants
     width = 1200
     outer_pad = 24
     inner_pad = 34
-    header_h = 148
+    header_h = 144
     col_head_h = 44
     macro_h = 84 if macro_row is not None else 0
     divider_h = 22 if (macro_row is not None and industry_rows) else 0
     row_h = 68
     footer_h = 54
 
+    # Pre-measure optional plain-language briefing & hot-words banner
+    clean_one_liner = _clean_font_text(one_liner)
+    clean_weather = _clean_font_text(weather_label)
+    clean_words = [_clean_font_text(w) for w in (hot_words or []) if _clean_font_text(w)][:6]
+
+    probe_img = Image.new("RGB", (10, 10), _BG_OUTER)
+    probe_draw = ImageDraw.Draw(probe_img)
+    brief_inner_w = (width - outer_pad * 2 - inner_pad * 2) - 44
+    brief_lines = _wrap_cjk_lines(probe_draw, clean_one_liner, f_brief, brief_inner_w, max_lines=3)
+    has_brief_banner = bool(brief_lines or clean_words)
+    brief_banner_h = 0
+    if has_brief_banner:
+        brief_banner_h = 48  # top label row + padding
+        if brief_lines:
+            brief_banner_h += len(brief_lines) * 30 + 6
+        if clean_words:
+            brief_banner_h += 38
+        brief_banner_h += 14  # bottom gap before table header
+
     card_h = (
         inner_pad
         + header_h
+        + brief_banner_h
         + col_head_h
         + macro_h
         + divider_h
@@ -213,11 +335,9 @@ def render_sentiment_card_png(
     title_text = f"Event Radar · {snapshot.date}（{win_zh}）"
     draw.text((x_left, y), title_text, font=f_title, fill=_TEXT_MAIN)
 
-    # Row 2 left: explicit target trading session (fits cleanly left of polarity counters)
-    target_txt = snapshot.target_session_label or f"规则 {snapshot.rules_version}"
+    target_txt = _clean_font_text(snapshot.target_session_label) or f"规则 {snapshot.rules_version}"
     draw.text((x_left, y + 48), f"目标：{target_txt}", font=f_sub, fill=_TEXT_SUB)
 
-    # Row 3 full-width subtle stats strip (zero collision risk)
     meta_parts = [f"新增 {snapshot.fresh_events}"]
     if snapshot.carried_events:
         meta_parts.append(f"存续 {snapshot.carried_events}")
@@ -231,7 +351,7 @@ def render_sentiment_card_png(
     draw.text((x_left, y + 84), "  ·  ".join(meta_parts), font=f_meta, fill=_TEXT_MUTED)
 
     # Top-right market regime pill + polarity breakdown
-    r_bg, r_fg = _regime_style(snapshot.market_regime)
+    r_bg, r_fg = _regime_style(snapshot.market_regime, pal)
     _draw_pill(
         draw,
         x=x_right,
@@ -245,11 +365,10 @@ def render_sentiment_card_png(
         right_align=True,
     )
 
-    # Colored polarity counters aligned right under the regime pill (Row 2 right)
     pol_parts = [
-        (f"利多 {snapshot.pos_total}", _BULL_TEXT),
+        (f"利多 {snapshot.pos_total}", pal["bull_text"]),
         ("  ·  ", _TEXT_MUTED),
-        (f"利空 {snapshot.neg_total}", _BEAR_TEXT),
+        (f"利空 {snapshot.neg_total}", pal["bear_text"]),
         ("  ·  ", _TEXT_MUTED),
         (f"混合 {snapshot.mixed_total}", _WARN_TEXT),
     ]
@@ -260,9 +379,65 @@ def render_sentiment_card_png(
         px += draw.textlength(txt, font=f_sub)
 
     # Header bottom rule
-    y += header_h - 14
+    y += header_h - 16
     draw.line((x_left, y, x_right, y), fill=_DIVIDER, width=2)
     y += 16
+
+    # ---- Optional Plain-Language Briefing + Hot Words Banner ----
+    if has_brief_banner:
+        box_h = brief_banner_h - 14
+        draw.rounded_rectangle(
+            (x_left, y, x_right, y + box_h),
+            radius=14,
+            fill=_BG_BRIEF,
+            outline=_BORDER_CARD,
+            width=1,
+        )
+        draw.rounded_rectangle(
+            (x_left, y + 10, x_left + 6, y + box_h - 10),
+            radius=3,
+            fill=_ACCENT_AMBER,
+        )
+        bx = x_left + 22
+        by = y + 12
+        tag_w = _draw_pill(
+            draw,
+            x=bx,
+            y=by,
+            text="一眼看懂今日大白话",
+            font=f_pin,
+            bg=_WARN_BG,
+            fg=_WARN_TEXT,
+            pad_x=10,
+            pad_y=4,
+        )
+        if clean_weather:
+            draw.text((bx + tag_w + 14, by + 3), clean_weather, font=f_meta, fill=_TEXT_SUB)
+        by += 36
+        for ln in brief_lines:
+            draw.text((bx, by), ln, font=f_brief, fill=_TEXT_MAIN)
+            by += 30
+        if clean_words:
+            by += 4
+            cx = bx
+            for w in clean_words:
+                chip_txt = f"#{w}"
+                est_w = int(draw.textlength(chip_txt, font=f_chip)) + 24
+                if cx + est_w > x_right - 16:
+                    break
+                drawn_w = _draw_pill(
+                    draw,
+                    x=cx,
+                    y=by,
+                    text=chip_txt,
+                    font=f_chip,
+                    bg=_CHIP_BG,
+                    fg=_CHIP_TEXT,
+                    pad_x=10,
+                    pad_y=4,
+                )
+                cx += drawn_w + 10
+        y += brief_banner_h
 
     # ---- Column Geometry ----
     col_label_x = x_left
@@ -275,13 +450,13 @@ def render_sentiment_card_png(
 
     # Column headings
     draw.text((col_label_x + 4, y + 6), "行业 / 真实场内 ETF", font=f_head, fill=_TEXT_MUTED)
-    draw.text((track_left + 4, y + 6), "← 利空风险", font=f_head, fill=_BEAR_TEXT)
+    draw.text((track_left + 4, y + 6), "← 利空风险", font=f_head, fill=pal["bear_text"])
     bull_h = "利多催化 →"
     draw.text(
         (track_right - draw.textlength(bull_h, font=f_head) - 4, y + 6),
         bull_h,
         font=f_head,
-        fill=_BULL_TEXT,
+        fill=pal["bull_text"],
     )
     net_h = "净值"
     draw.text((net_right_x - draw.textlength(net_h, font=f_head), y + 6), net_h, font=f_head, fill=_TEXT_MUTED)
@@ -357,20 +532,20 @@ def render_sentiment_card_png(
             bear_w = max(8, min(half_track_w, int(round((row.bear_score / row_scale) * half_track_w))))
             bx1 = track_mid - 2 - bear_w
             bx2 = track_mid - 2
-            draw.rounded_rectangle((bx1, bar_top + 2, bx2, bar_bot - 2), radius=5, fill=_BEAR)
+            draw.rounded_rectangle((bx1, bar_top + 2, bx2, bar_bot - 2), radius=5, fill=pal["bear"])
             if bear_w >= 62:
                 btxt = f"-{int(round(row.bear_score))}"
-                draw.text((bx1 + 9, cy), btxt, font=f_bar_val, fill=_TEXT_MAIN, anchor="lm")
+                draw.text((bx1 + 9, cy), btxt, font=f_bar_val, fill=pal["bear_bar_txt"], anchor="lm")
 
         # Bull bar (right of center axis)
         if row.bull_score > 0:
             bull_w = max(8, min(half_track_w, int(round((row.bull_score / row_scale) * half_track_w))))
             gx1 = track_mid + 2
             gx2 = track_mid + 2 + bull_w
-            draw.rounded_rectangle((gx1, bar_top + 2, gx2, bar_bot - 2), radius=5, fill=_BULL)
+            draw.rounded_rectangle((gx1, bar_top + 2, gx2, bar_bot - 2), radius=5, fill=pal["bull"])
             if bull_w >= 62:
                 gtxt = f"+{int(round(row.bull_score))}"
-                draw.text((gx2 - 9, cy), gtxt, font=f_bar_val, fill=_BG_OUTER, anchor="rm")
+                draw.text((gx2 - 9, cy), gtxt, font=f_bar_val, fill=pal["bull_bar_txt"], anchor="rm")
 
         # Crisp center axis
         draw.line((track_mid, bar_top - 4, track_mid, bar_bot + 4), fill=_AXIS_COLOR, width=2)
@@ -378,10 +553,10 @@ def render_sentiment_card_png(
         # Net score right-aligned and vertically centered
         net_i = int(round(row.net_score))
         net_txt = f"{net_i:+d}" if net_i != 0 else "0"
-        draw.text((net_right_x, cy), net_txt, font=f_num, fill=_net_color(row.net_score), anchor="rm")
+        draw.text((net_right_x, cy), net_txt, font=f_num, fill=_net_color(row.net_score, pal), anchor="rm")
 
         # Status badge pill right-aligned
-        p_bg, p_fg = _regime_style(row.regime)
+        p_bg, p_fg = _regime_style(row.regime, pal)
         _draw_pill(
             draw,
             x=badge_right_x,
@@ -411,8 +586,9 @@ def render_sentiment_card_png(
     # ---- Footer ----
     y += 22
     draw.line((x_left, y, x_right, y), fill=_DIVIDER, width=1)
-    footer_left = "零大模型主观打分 · L1 客观事实去重 + 交易日衰减 & 反转覆盖（宏观行独立缩放）"
-    footer_right = "点击下方按钮下钻逐条事件明细"
+    scheme_lbl = "红多绿空(A股配色)" if (color_scheme or "cn").lower() != "intl" else "绿多红空(国际配色)"
+    footer_left = f"{scheme_lbl} · L1 客观事实去重 + 交易日衰减（不构成投资建议）"
+    footer_right = "点击下方按钮打开双云图与逐条明细"
     draw.text((x_left + 4, y + 16), footer_left, font=f_footer, fill=_TEXT_MUTED)
     draw.text(
         (x_right - draw.textlength(footer_right, font=f_footer) - 4, y + 16),
@@ -424,3 +600,4 @@ def render_sentiment_card_png(
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
+

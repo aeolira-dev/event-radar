@@ -184,6 +184,22 @@ lang = "en"
 timeout_sec = 12
 max_items = 15
 
+# 美联储官员演讲与国会证词（仅保留利率/通胀/就业/缩表等影响市场的讲话）
+[[sources]]
+id = "rss:fed_speeches"
+type = "rss"
+enabled = true
+url = "https://www.federalreserve.gov/feeds/speeches.xml"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 12
+max_items = 10
+max_age_hours = 48
+include_keywords = [
+  "inflation", "interest rate", "monetary policy", "economic outlook",
+  "labor market", "balance sheet", "financial stability", "tariff", "bank", "liquidity"
+]
+
 # 欧洲央行（ECB）官方新闻稿 RSS
 [[sources]]
 id = "rss:ecb_press"
@@ -372,7 +388,8 @@ companies = [
   { name = "Micron", ticker = "MU", cik = "0000723125", form = "8-K" },
   { name = "Vertiv", ticker = "VRT", cik = "0001674101", form = "8-K" },
   { name = "Super Micro", ticker = "SMCI", cik = "0001375365", form = "8-K" },
-  { name = "Coinbase", ticker = "COIN", cik = "0001679788", form = "8-K" }
+  { name = "Oracle", ticker = "ORCL", cik = "0001341439", form = "8-K" },
+  { name = "Arista Networks", ticker = "ANET", cik = "0001596532", form = "8-K" }
 ]
 
 # ==================== 5. 海外顶级财经与免费定向搜索 RSS ====================
@@ -608,17 +625,18 @@ include_keywords = [
 ]
 exclude_keywords = ["打赏", "美食", "穿搭", "旅游攻略", "综艺"]
 
-# Google News 中文黄金与有色金属资源定向聚合（黄金/白银/铜价/电解铝/碳酸锂/稀土）
+# Google News 中文黄金与有色金属资源定向聚合（黄金/现货白银/铜价/电解铝/碳酸锂/稀土；严排“白银市/地震/白银之城”）
 [[sources]]
 id = "rss:gnews_metals_gold"
 type = "rss"
 enabled = true
-url = "https://news.google.com/rss/search?q=(%E9%BB%84%E9%87%91+OR+%E7%99%BD%E9%93%B6+OR+%E6%B2%AA%E9%93%9C+OR+%E9%93%9C%E4%BB%B7+OR+%E7%94%B5%E8%A7%A3%E9%93%9D+OR+%E7%A2%B3%E9%85%B8%E9%94%82+OR+%E7%A8%80%E5%9C%9F)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+url = "https://news.google.com/rss/search?q=(%E9%BB%84%E9%87%91%E4%BB%B7%E6%A0%BC+OR+%E7%8E%B0%E8%B4%A7%E9%BB%84%E9%87%91+OR+%E7%8E%B0%E8%B4%A7%E7%99%BD%E9%93%B6+OR+%E7%99%BD%E9%93%B6%E6%9C%9F%E8%B4%A7+OR+%E6%B2%AA%E9%93%9C+OR+%E9%93%9C%E4%BB%B7+OR+%E7%94%B5%E8%A7%A3%E9%93%9D+OR+%E7%A2%B3%E9%85%B8%E9%94%82+OR+%E7%A8%80%E5%9C%9F)+-%E7%99%BD%E9%93%B6%E5%B8%82+-%E5%9C%B0%E9%9C%87+-%E7%99%BD%E9%93%B6%E4%B9%8B%E5%9F%8E+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "Global_macro"
 lang = "zh"
 timeout_sec = 12
-max_items = 15
+max_items = 12
 max_age_hours = 24
+exclude_keywords = ["白银市", "会宁", "地震", "白银之城", "公测", "手游", "端游", "金饰回收"]
 
 # Google News 中文新能源、储能、智能驾驶与人形机器人定向聚合
 [[sources]]
@@ -632,11 +650,23 @@ timeout_sec = 12
 max_items = 15
 max_age_hours = 24
 
-# Google News 中文合成树脂与化工中游定向聚合（聚乙烯PE/PVC/ABS/EVA/涤纶长丝/改性塑料）
+# Google News 中文港股科技与中概核心定向聚合（腾讯/阿里/美团/小米/比亚迪/中芯/恒生科技）
+[[sources]]
+id = "rss:gnews_hk_tech"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E8%85%BE%E8%AE%AF+OR+%E9%98%BF%E9%87%8C%E5%B7%B4%E5%B7%B4+OR+%E7%BE%8E%E5%9B%A2+OR+%E5%B0%8F%E7%B1%B3%E9%9B%86%E5%9B%A2+OR+%E6%81%92%E7%94%9F%E7%A7%91%E6%8A%80+OR+%E6%B8%AF%E8%82%A1%E9%80%9A)+(%E4%B8%9A%E7%BB%A9+OR+%E5%9B%9E%E8%B4%AD+OR+%E8%B4%A2%E6%8A%A5+OR+%E5%8F%91%E5%B8%83+OR+%E6%B6%A8+OR+%E8%B7%8C+OR+AI)+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+max_age_hours = 24
+
+# 已停用：与 rss:gnews_crude_petrochem 高度重叠且噪音率 56.7%，由原油石化聚合+国内商品期货一手源覆盖
 [[sources]]
 id = "rss:gnews_plastics_chem"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E8%81%9A%E4%B9%99%E7%83%AF+OR+PVC+OR+ABS%E5%A1%91%E6%96%99+OR+EVA%E8%83%B6%E8%86%9C+OR+%E6%B6%A4%E7%BA%B6%E9%95%BF%E4%B8%9D+OR+%E6%94%B9%E6%80%A7%E5%A1%91%E6%96%99+OR+%E4%B8%87%E5%8D%8E%E5%8C%96%E5%AD%A6+OR+%E5%AE%9D%E4%B8%B0%E8%83%BD%E6%BA%90)+when:3d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
@@ -644,25 +674,26 @@ timeout_sec = 12
 max_items = 12
 max_age_hours = 36
 
-# Google News 中文消费家电医药地产与基建定向聚合（补全其余申万一级行业催化）
+# Google News 中文消费/医药/地产/金融/基建/电力硬催化聚合（合并原多条高噪行业聚合，聚焦政策与价格/销量/订单）
 [[sources]]
 id = "rss:gnews_cn_sectors"
 type = "rss"
 enabled = true
-url = "https://news.google.com/rss/search?q=(%E5%AE%B6%E7%94%B5%E5%9B%BD%E8%A1%A5+OR+%E5%88%9B%E6%96%B0%E8%8D%AF+OR+%E6%88%BF%E5%9C%B0%E4%BA%A7%E6%94%BF%E7%AD%96+OR+%E7%99%BD%E9%85%92+OR+%E5%8A%A8%E5%8A%9B%E7%85%A4+OR+%E7%94%B5%E7%BD%91%E6%8A%95%E8%B5%84+OR+%E7%A4%BE%E9%9B%B6)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+url = "https://news.google.com/rss/search?q=(%E5%AE%B6%E7%94%B5%E5%9B%BD%E8%A1%A5+OR+%E6%88%BF%E5%9C%B0%E4%BA%A7%E6%94%BF%E7%AD%96+OR+%E7%99%BD%E9%85%92+OR+%E5%8A%A8%E5%8A%9B%E7%85%A4+OR+%E7%94%B5%E7%BD%91%E6%8A%95%E8%B5%84+OR+%E8%88%AA%E8%BF%90%E8%BF%90%E4%BB%B7+OR+%E9%93%B6%E8%A1%8C%E5%87%80%E6%81%AF%E5%B7%AE+OR+%E5%88%B8%E5%95%86%E5%B9%B6%E8%B4%AD)+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
-max_items = 15
+max_items = 12
 max_age_hours = 24
+exclude_keywords = ["攻略", "旅游指南", "美食", "穿搭", "优惠券"]
 
-# ==================== 6.5 民生菜篮子、消费科技与家庭物价（价格墙与全景民生专线）====================
+# ==================== 6.5 消费电子与 AI 终端（已归档的价格墙民生源已停用，保留高关联消费科技）====================
 
-# 民生农副与油价物价（生猪/猪肉/牛肉/鸡蛋/玉米豆粕/成品油调价/CPI）
+# 已停用：归属已归档的 archive/price-wall-v1 民生价格墙，投资关联度仅 6.2% 且占用 Google News 配额
 [[sources]]
 id = "rss:gnews_livelihood_agri"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E7%8C%AA%E4%BB%B7+OR+%E7%8C%AA%E8%82%89%E4%BB%B7%E6%A0%BC+OR+%E7%89%9B%E8%82%89%E4%BB%B7%E6%A0%BC+OR+%E9%B8%A1%E8%9B%8B%E4%BB%B7%E6%A0%BC+OR+%E6%88%90%E5%93%81%E6%B2%B9%E8%B0%83%E4%BB%B7+OR+%E5%B1%85%E6%B0%91%E6%B6%88%E8%B4%B9%E4%BB%B7%E6%A0%BC)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
@@ -670,23 +701,24 @@ timeout_sec = 12
 max_items = 15
 max_age_hours = 36
 
-# 消费电子与 AI 定价（DeepSeek/OpenAI/Gemini 降价定价 + 智能手机/内存闪存涨价）
+# 消费电子与 AI 大模型动态（DeepSeek/OpenAI/Gemini + 智能手机/内存闪存涨价，历史关联度 56.9%）
 [[sources]]
 id = "rss:gnews_consumer_tech"
 type = "rss"
 enabled = true
-url = "https://news.google.com/rss/search?q=(DeepSeek+OR+ChatGPT+OR+Gemini+OR+%E5%A4%A7%E6%A8%A1%E5%9E%8B%E9%99%8D%E4%BB%B7+OR+%E6%99%BA%E8%83%BD%E6%89%8B%E6%9C%BA+OR+%E5%AD%98%E5%82%A8%E8%8A%AF%E7%89%87%E6%B6%A8%E4%BB%B7+OR+iPhone+OR+%E5%8D%8E%E4%B8%BAMate+OR+%E5%B0%8F%E7%B1%B3%E6%89%8B%E6%9C%BA)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+url = "https://news.google.com/rss/search?q=(DeepSeek+OR+ChatGPT+OR+Gemini+OR+%E5%A4%A7%E6%A8%A1%E5%9E%8B%E9%99%8D%E4%BB%B7+OR+%E5%AD%98%E5%82%A8%E8%8A%AF%E7%89%87%E6%B6%A8%E4%BB%B7+OR+iPhone%E9%94%80%E9%87%8F+OR+%E5%8D%8E%E4%B8%BAMate+OR+%E5%B0%8F%E7%B1%B3%E6%89%8B%E6%9C%BA)+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "Global_macro"
 lang = "zh"
 timeout_sec = 12
-max_items = 15
-max_age_hours = 36
+max_items = 12
+max_age_hours = 24
+exclude_keywords = ["优惠券", "立减", "到手价", "评测", "开箱", "壁纸", "手游"]
 
-# 家庭钱袋子与医疗文旅（房贷利率/存款利率/金饰克价/医保集采/文旅消费）
+# 已停用：归属已归档的 archive/price-wall-v1 民生价格墙，投资关联度仅 3.6%、噪音 45%
 [[sources]]
 id = "rss:gnews_household_services"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E6%88%BF%E8%B4%B7%E5%88%A9%E7%8E%87+OR+%E5%AD%98%E6%AC%BE%E5%88%A9%E7%8E%87+OR+%E9%BB%84%E9%87%91%E9%A6%96%E9%A5%B0+OR+%E5%8C%BB%E4%BF%9D%E9%9B%86%E9%87%87+OR+%E6%96%87%E6%97%85%E6%B6%88%E8%B4%B9)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
@@ -694,9 +726,9 @@ timeout_sec = 12
 max_items = 15
 max_age_hours = 36
 
-# ==================== 7. DeepSeek 官方 Search API（低频定时门控 · 约 $0.4/月）====================
+# ==================== 7. DeepSeek 官方 Search API（低频定时门控 · 噪音仅 11.4% · 约 $0.4/月）====================
 # 复用 LLM_API_KEY（或 DEEPSEEK_SEARCH_API_KEY），仅在每日 5 个关键北京时间整点窗内触发，
-# 其余 15 分钟轮次自动静默跳过（零额外费用），专补无官方 RSS 的重点催化、部委政策与能源化工涨价线索。
+# 其余 15 分钟轮次自动静默跳过（零额外费用），专补无官方 RSS 的重点催化、部委政策、涨价检修与科技财报。
 
 [[sources]]
 id = "deepseek_search:focus"
@@ -714,12 +746,12 @@ schedule_hours_utc8 = [6, 8, 12, 17, 21]
 schedule_max_minute = 30
 queries = [
   "国务院 OR 国常会 OR 发改委 OR 工信部 OR 央行 OR 证监会 政策 发布 lang:zh after:{today}",
-  "原油 OR OPEC OR 炼化 OR 煤化工 OR 聚丙烯 OR 塑胶 涨价 检修 报价 lang:zh after:{today}",
-  "半导体 晶圆 存储 涨价 订单 lang:zh after:{today}",
-  "AI算力 光模块 CPO 液冷 订单 发布 lang:zh after:{today}",
-  "鸿海 OR 工业富联 OR 广达 OR 台积电 服务器代工 网络攻击 OR 停产 OR 订单 lang:zh after:{today}",
-  "Anthropic Claude OR Google Gemini release OR launch lang:en after:{today}",
-  "比特币 现货ETF 稳定币 SEC 监管 美联储 lang:zh after:{today}"
+  "原油 OR 化工 OR 铜 OR 碳酸锂 OR 存储芯片 涨价 检修 减产 报价 lang:zh after:{today}",
+  "国产算力 OR 华为昇腾 OR 寒武纪 OR 中芯国际 OR 半导体设备 订单 突破 lang:zh after:{today}",
+  "AI算力 光模块 CPO 液冷 服务器电源 订单 Capex lang:zh after:{today}",
+  "台积电 OR 鸿海 OR 工业富联 OR 广达 月度营收 OR 停产 OR 重大订单 lang:zh after:{today}",
+  "NVIDIA OR OpenAI OR Anthropic OR Google Gemini OR Apple earnings OR launch OR capex lang:en after:{today}",
+  "A股 并购重组 OR 反内卷限产 OR 龙头业绩快报 OR 重大中标 lang:zh after:{today}"
 ]
 
 # ==================== 8. 默认关闭的备选源（按需手动开启）====================
@@ -747,97 +779,90 @@ lang = "zh"
 timeout_sec = 15
 tushare_src = "cls"
 
-# ==================== 7. 政策与行业补全层（Google News 聚合，官方一手源之外的广覆盖兜底）====================
+# ==================== 7. 政策与行业补全层（精简后仅保留不可替代的高信噪比 Google News，避免 429 限流）====================
 
-# 金融货币政策：央行/金融监管总局/证监会/外汇局
+# 以下 8 个细分部委政策 GNews 已停用：均已由下方 gov_cn:pbc/ndrc/mof/mofcom/csrc/miit/safe/nhsa/most 官方一手直爬 + rss:gnews_cn_policy + 7x24 快讯全覆盖，停用可彻底消灭 Google 429 限流。
 [[sources]]
 id = "rss:gnews_cn_pol_finance"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E5%A4%AE%E8%A1%8C+OR+%E4%BA%BA%E6%B0%91%E9%93%B6%E8%A1%8C+OR+%E9%87%91%E8%9E%8D%E7%9B%91%E7%AE%A1%E6%80%BB%E5%B1%80+OR+%E8%AF%81%E7%9B%91%E4%BC%9A+OR+%E5%A4%96%E6%B1%87%E5%B1%80+OR+%E9%99%8D%E5%87%86+OR+%E9%99%8D%E6%81%AF+OR+LPR+OR+%E5%86%8D%E8%9E%8D%E8%B5%84+OR+%E6%B3%A8%E5%86%8C%E5%88%B6)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 财政发改政策：发改委/财政部/税务总局/国资委
 [[sources]]
 id = "rss:gnews_cn_pol_fiscal"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E5%8F%91%E6%94%B9%E5%A7%94+OR+%E8%B4%A2%E6%94%BF%E9%83%A8+OR+%E7%A8%8E%E5%8A%A1%E6%80%BB%E5%B1%80+OR+%E5%9B%BD%E8%B5%84%E5%A7%94+OR+%E4%B8%93%E9%A1%B9%E5%80%BA+OR+%E7%89%B9%E5%88%AB%E5%9B%BD%E5%80%BA+OR+%E5%87%8F%E7%A8%8E+OR+%E8%B4%A2%E6%94%BF%E8%B4%B4%E6%81%AF)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 产业政策：工信部/科技部/商务部/市场监管总局
 [[sources]]
 id = "rss:gnews_cn_pol_industry"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E5%B7%A5%E4%BF%A1%E9%83%A8+OR+%E7%A7%91%E6%8A%80%E9%83%A8+OR+%E5%95%86%E5%8A%A1%E9%83%A8+OR+%E5%B8%82%E5%9C%BA%E7%9B%91%E7%AE%A1%E6%80%BB%E5%B1%80+OR+%E6%96%B0%E8%B4%A8%E7%94%9F%E4%BA%A7%E5%8A%9B+OR+%E4%BA%A7%E4%B8%9A%E6%94%BF%E7%AD%96+OR+%E4%B8%93%E7%B2%BE%E7%89%B9%E6%96%B0+OR+%E5%87%BA%E5%8F%A3%E7%AE%A1%E5%88%B6)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 能源环保政策：能源局/生态环境部/双碳
 [[sources]]
 id = "rss:gnews_cn_pol_energy_env"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E5%9B%BD%E5%AE%B6%E8%83%BD%E6%BA%90%E5%B1%80+OR+%E7%94%9F%E6%80%81%E7%8E%AF%E5%A2%83%E9%83%A8+OR+%E7%A2%B3%E5%B8%82%E5%9C%BA+OR+%E5%8F%8C%E7%A2%B3+OR+%E6%96%B0%E5%9E%8B%E7%94%B5%E5%8A%9B%E7%B3%BB%E7%BB%9F+OR+%E5%85%89%E4%BC%8F+%E6%94%BF%E7%AD%96+OR+%E5%82%A8%E8%83%BD+%E6%94%BF%E7%AD%96)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 地产基建政策：住建部/自然资源部/交通运输部
 [[sources]]
 id = "rss:gnews_cn_pol_property"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E4%BD%8F%E5%BB%BA%E9%83%A8+OR+%E8%87%AA%E7%84%B6%E8%B5%84%E6%BA%90%E9%83%A8+OR+%E6%88%BF%E5%9C%B0%E4%BA%A7+%E6%94%BF%E7%AD%96+OR+%E5%9F%8E%E4%B8%AD%E6%9D%91%E6%94%B9%E9%80%A0+OR+%E4%BF%9D%E9%9A%9C%E6%88%BF+OR+%E4%BA%A4%E9%80%9A%E8%BF%90%E8%BE%93%E9%83%A8+OR+%E6%96%B0%E5%9F%BA%E5%BB%BA)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 医药医疗政策：卫健委/医保局/药监局
 [[sources]]
 id = "rss:gnews_cn_pol_health"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E5%9B%BD%E5%AE%B6%E5%8C%BB%E4%BF%9D%E5%B1%80+OR+%E8%8D%AF%E7%9B%91%E5%B1%80+OR+%E5%9B%BD%E5%AE%B6%E5%8D%AB%E5%81%A5%E5%A7%94+OR+%E9%9B%86%E9%87%87+OR+%E5%88%9B%E6%96%B0%E8%8D%AF+%E6%94%BF%E7%AD%96+OR+%E5%8C%BB%E4%BF%9D%E7%9B%AE%E5%BD%95)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 数字科技政策：网信办/数据局/工信部AI
 [[sources]]
 id = "rss:gnews_cn_pol_digital"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E5%9B%BD%E5%AE%B6%E6%95%B0%E6%8D%AE%E5%B1%80+OR+%E7%BD%91%E4%BF%A1%E5%8A%9E+OR+%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD+%E6%94%BF%E7%AD%96+OR+%E7%AE%97%E5%8A%9B+%E6%94%BF%E7%AD%96+OR+%E6%95%B0%E6%8D%AE%E8%A6%81%E7%B4%A0+OR+%E4%BD%8E%E7%A9%BA%E7%BB%8F%E6%B5%8E+%E6%94%BF%E7%AD%96+OR+%E4%BA%BA%E5%BD%A2%E6%9C%BA%E5%99%A8%E4%BA%BA+%E6%94%BF%E7%AD%96)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 农业消费政策：农业农村部/消费刺激
 [[sources]]
 id = "rss:gnews_cn_pol_agri_consume"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E5%86%9C%E4%B8%9A%E5%86%9C%E6%9D%91%E9%83%A8+OR+%E7%B2%AE%E9%A3%9F+%E6%94%BF%E7%AD%96+OR+%E7%94%9F%E7%8C%AA+%E4%BA%A7%E8%83%BD+OR+%E6%B6%88%E8%B4%B9%E5%88%BA%E6%BF%80+OR+%E4%BB%A5%E6%97%A7%E6%8D%A2%E6%96%B0+OR+%E6%B1%BD%E8%BD%A6+%E6%B6%88%E8%B4%B9+%E6%94%BF%E7%AD%96+OR+%E5%85%8D%E7%A8%8E)+when:7d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 科技硬件行业景气：半导体/电子/通信/计算机
+# 科技硬件行业景气：半导体/电子/通信/计算机（高信噪比保留）
 [[sources]]
 id = "rss:gnews_cn_ind_tech"
 type = "rss"
@@ -847,19 +872,20 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
+max_age_hours = 24
 
-# 新能源链行业景气：光伏/锂电/储能/风电
+# 已停用：与 rss:gnews_new_energy_ev 高度重叠
 [[sources]]
 id = "rss:gnews_cn_ind_newenergy"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E5%85%89%E4%BC%8F+OR+%E9%94%82%E7%94%B5%E6%B1%A0+OR+%E5%82%A8%E8%83%BD+OR+%E9%A3%8E%E7%94%B5+OR+%E7%A2%B3%E9%85%B8%E9%94%82+OR+%E7%A1%85%E6%96%99)+%E8%A1%8C%E4%B8%9A+%E4%BB%B7%E6%A0%BC+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 汽车机械国防行业：汽车/机器人/军工/航空航天
+# 汽车机械国防行业：汽车/机器人/军工/商业航天（保留）
 [[sources]]
 id = "rss:gnews_cn_ind_auto_machine"
 type = "rss"
@@ -869,96 +895,100 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
+max_age_hours = 24
 
-# 周期资源行业：煤炭/有色/钢铁/化工/石油
+# 已停用：与 gnews_metals_gold / gnews_crude_petrochem / 商品期货一手源重叠
 [[sources]]
 id = "rss:gnews_cn_ind_resource"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E7%85%A4%E7%82%AD+%E4%BB%B7%E6%A0%BC+OR+%E6%9C%89%E8%89%B2%E9%87%91%E5%B1%9E+OR+%E9%92%A2%E9%93%81+%E9%99%90%E4%BA%A7+OR+%E5%8C%96%E5%B7%A5+%E6%B6%A8%E4%BB%B7+OR+%E7%A8%80%E5%9C%9F+OR+%E9%BB%84%E9%87%91+OR+%E5%8E%9F%E6%B2%B9)+%E8%A1%8C%E4%B8%9A+when:7d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 消费行业景气：食品饮料/家电/纺服/农林牧渔/社服
+# 已停用：历史噪音率 73.6%，消费核心硬催化已并入 rss:gnews_cn_sectors
 [[sources]]
 id = "rss:gnews_cn_ind_consumer"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E7%99%BD%E9%85%92+OR+%E9%A3%9F%E5%93%81%E9%A5%AE%E6%96%99+OR+%E5%AE%B6%E7%94%B5+OR+%E6%97%85%E6%B8%B8+OR+%E5%85%8D%E7%A8%8E+OR+%E7%8C%AA%E4%BB%B7+OR+%E7%BE%8E%E5%AE%B9%E6%8A%A4%E7%90%86+OR+%E9%A4%90%E9%A5%AE)+%E8%A1%8C%E4%B8%9A+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 医药生物行业：创新药/器械/CXO
+# 医药生物行业：创新药/FDA审批/器械/CXO（收紧至研发审批与集采硬催化）
 [[sources]]
 id = "rss:gnews_cn_ind_pharma"
 type = "rss"
 enabled = true
-url = "https://news.google.com/rss/search?q=(%E5%88%9B%E6%96%B0%E8%8D%AF+OR+%E5%8C%BB%E7%96%97%E5%99%A8%E6%A2%B0+OR+CXO+OR+%E7%96%AB%E8%8B%97+OR+%E4%B8%AD%E8%8D%AF+OR+%E9%9B%86%E9%87%87)+%E8%A1%8C%E4%B8%9A+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+url = "https://news.google.com/rss/search?q=(%E5%88%9B%E6%96%B0%E8%8D%AF+OR+FDA%E6%89%B9%E5%87%86+OR+GLP-1+OR+CXO+OR+%E5%8C%BB%E7%96%97%E5%99%A8%E6%A2%B0+OR+%E5%8C%BB%E4%BF%9D%E9%9B%86%E9%87%87)+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
+max_age_hours = 24
+exclude_keywords = ["养生", "偏方", "减肥食谱"]
 
-# 金融地产建筑建材行业：银行/券商/保险/地产/建材
+# 已停用：并入 rss:gnews_cn_sectors 与国内7x24快讯
 [[sources]]
 id = "rss:gnews_cn_ind_finance_prop"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E9%93%B6%E8%A1%8C+%E5%87%80%E6%81%AF%E5%B7%AE+OR+%E5%88%B8%E5%95%86+OR+%E4%BF%9D%E9%99%A9+OR+%E6%88%BF%E5%9C%B0%E4%BA%A7+%E9%94%80%E5%94%AE+OR+%E6%B0%B4%E6%B3%A5+OR+%E5%BB%BA%E7%AD%91+%E8%AE%A2%E5%8D%95+OR+REITs)+%E8%A1%8C%E4%B8%9A+when:7d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 公用事业交运传媒环保行业：电力/港口/航运/传媒/环保
+# 已停用：历史噪音率 60.7%，电价/航运硬催化已并入 rss:gnews_cn_sectors
 [[sources]]
 id = "rss:gnews_cn_ind_infra_util"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(%E7%94%B5%E5%8A%9B+OR+%E6%B0%B4%E7%94%B5+OR+%E8%88%AA%E8%BF%90+OR+%E6%B8%AF%E5%8F%A3+OR+%E8%88%AA%E7%A9%BA+OR+%E5%BF%AB%E9%80%92+OR+%E6%B8%B8%E6%88%8F+%E7%89%88%E5%8F%B7+OR+%E5%BD%B1%E8%A7%86+OR+%E7%8E%AF%E4%BF%9D)+%E8%A1%8C%E4%B8%9A+when:1d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 12
 
-# 美国贸易政策：关税/出口管制/制裁/USTR/BIS
+# 美国贸易与产业政策：关税/出口管制/制裁/芯片法案/FDA/能源监管（合并原3条美国政策GNews，大幅降噪且省配额）
 [[sources]]
 id = "rss:gnews_us_pol_tariff_trade"
 type = "rss"
 enabled = true
-url = "https://news.google.com/rss/search?q=(tariff+OR+USTR+OR+%22export+controls%22+OR+%22Commerce+Department%22+OR+sanctions+OR+%22Section+301%22)+(China+OR+chips)+when:1d&hl=en-US&gl=US&ceid=US:en"
+url = "https://news.google.com/rss/search?q=(tariff+OR+USTR+OR+%22export+controls%22+OR+%22Commerce+Department%22+OR+sanctions+OR+%22Section+301%22+OR+%22CHIPS+Act%22+OR+%22FDA+approval%22)+when:1d&hl=en-US&gl=US&ceid=US:en"
 origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
 max_items = 12
+max_age_hours = 24
 
-# 美国财政监管：财政部/SEC/国债发行/监管
+# 已停用：历史噪音 42.3%、关联度仅 1.7%，美债/财政由 TreasuryDirect + Bloomberg + CNBC 覆盖
 [[sources]]
 id = "rss:gnews_us_pol_fiscal_treasury"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(Treasury+OR+Bessent+OR+%22debt+ceiling%22+OR+%22SEC+chair%22+OR+%22CFTC%22+OR+stablecoin+regulation)+when:1d&hl=en-US&gl=US&ceid=US:en"
 origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
 max_items = 12
 
-# 美国产业政策：芯片法案/IRA/能源/医药定价
+# 已停用：高频触发 429，核心关键词已合并入 rss:gnews_us_pol_tariff_trade
 [[sources]]
 id = "rss:gnews_us_pol_industry"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://news.google.com/rss/search?q=(CHIPS+Act+OR+%22Inflation+Reduction+Act%22+OR+%22drug+pricing%22+OR+FDA+approval+OR+%22executive+order%22+energy+OR+AI+regulation)+when:7d&hl=en-US&gl=US&ceid=US:en"
 origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
 max_items = 12
 
-# 美国白宫总统行政令/公告（一手）
+# 美国白宫总统行政令/公告（一手；加经贸/能源/科技白名单过滤礼节性纪念日公告，噪音由69%降至<15%）
 [[sources]]
 id = "rss:whitehouse_actions"
 type = "rss"
@@ -968,23 +998,28 @@ origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
 max_items = 10
+include_keywords = [
+  "tariff", "trade", "sanction", "china", "semiconductor", "chip", "energy",
+  "oil", "gas", "ai", "artificial intelligence", "economy", "economic",
+  "tax", "treasury", "supply chain", "export", "import", "drug", "manufacturing"
+]
 
-# 美国 FDA 新闻稿（医药监管一手）
+# 美国 FDA 医药新闻稿（原 URL 持续返回 HTTP 401，暂停用；FDA 批准催化由 rss:gnews_cn_ind_pharma 与 rss:gnews_us_pol_tariff_trade 兜底）
 [[sources]]
 id = "rss:fda_press"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml"
 origin_market = "Global_macro"
 lang = "en"
 timeout_sec = 12
 max_items = 10
 
-# 美国能源部（能源政策一手）
+# 美国能源部（已停用：14 天历史样本 100% 为非市场公关通稿，能源供给由 EIA 官方 RSS + 期货行情覆盖）
 [[sources]]
 id = "rss:doe_news"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://www.energy.gov/rss.xml"
 origin_market = "Global_macro"
 lang = "en"

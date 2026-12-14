@@ -112,6 +112,63 @@ def _compile_alias(raw: str) -> re.Pattern[str]:
     return re.compile(re.escape(text), re.IGNORECASE)
 
 
+_REGEX_META_RE = re.compile(r"[.*+?^$()\[\]{}|\\]")
+
+
+def _build_fast_matchers(
+    raw_terms: tuple[str, ...],
+    compiled_patterns: tuple[re.Pattern[str], ...],
+    *,
+    is_alias: bool,
+) -> tuple[tuple[str, ...], tuple[tuple[str, re.Pattern[str]], ...], tuple[re.Pattern[str], ...]]:
+    """Split matchers into:
+    1) exact lowercase substrings (Chinese/non-ASCII literals -> zero regex needed),
+    2) ASCII literals gated by `sub in raw_low` before running boundary regex,
+    3) true regex patterns (containing metacharacters like `.*` or `?`).
+    """
+    direct_subs: list[str] = []
+    gated_res: list[tuple[str, re.Pattern[str]]] = []
+    regex_only: list[re.Pattern[str]] = []
+    for raw_t, pat in zip(raw_terms, compiled_patterns, strict=False):
+        t = raw_t.strip()
+        if not t:
+            continue
+        if is_alias:
+            if _ASCII_BOUNDARY_RE.match(t):
+                gated_res.append((t.lower(), pat))
+            else:
+                direct_subs.append(t.lower())
+        else:
+            if _REGEX_META_RE.search(t):
+                regex_only.append(pat)
+            elif _ASCII_BOUNDARY_RE.match(t) and len(t) <= 12:
+                gated_res.append((t.lower(), pat))
+            else:
+                direct_subs.append(t.lower())
+    return tuple(direct_subs), tuple(gated_res), tuple(regex_only)
+
+
+def _match_fast(
+    raw: str,
+    raw_low: str,
+    fast: tuple[tuple[str, ...], tuple[tuple[str, re.Pattern[str]], ...], tuple[re.Pattern[str], ...]],
+) -> bool:
+    direct_subs, gated_res, regex_only = fast
+    for s in direct_subs:
+        if s in raw_low:
+            return True
+    for s, rx in gated_res:
+        if s in raw_low and rx.search(raw):
+            return True
+    for rx in regex_only:
+        if rx.search(raw):
+            return True
+    return False
+
+
+FastMatcher = tuple[tuple[str, ...], tuple[tuple[str, re.Pattern[str]], ...], tuple[re.Pattern[str], ...]]
+
+
 @dataclass(frozen=True, slots=True)
 class SupplyChainRegistry:
     version: str
@@ -119,6 +176,10 @@ class SupplyChainRegistry:
     shock_patterns: tuple[ShockPatternSpec, ...]
     contained_res: tuple[re.Pattern[str], ...]
     severe_res: tuple[re.Pattern[str], ...]
+    entity_fast: tuple[FastMatcher, ...] = ()
+    shock_fast: tuple[FastMatcher, ...] = ()
+    contained_fast: FastMatcher | None = None
+    severe_fast: FastMatcher | None = None
 
 
 @lru_cache(maxsize=4)
@@ -126,8 +187,11 @@ def load_supply_chain_registry(path_str: str | None = None) -> SupplyChainRegist
     target = Path(path_str) if path_str else (project_root() / "rules" / "supply_chain_entities.toml")
     data = load_toml(target)
     entities: list[SupplyChainEntitySpec] = []
+    entity_fast: list[FastMatcher] = []
     for raw in data.get("entities", []):
         aliases = tuple(str(a).strip() for a in raw.get("aliases", []) if str(a).strip())
+        pats = tuple(_compile_alias(a) for a in aliases)
+        entity_fast.append(_build_fast_matchers(aliases, pats, is_alias=True))
         entities.append(
             SupplyChainEntitySpec(
                 id=str(raw["id"]),
@@ -141,13 +205,16 @@ def load_supply_chain_registry(path_str: str | None = None) -> SupplyChainRegist
                 us_anchors=tuple(str(s).strip() for s in raw.get("us_anchors", []) if str(s).strip()),
                 etf_symbols=tuple(str(s).strip() for s in raw.get("etf_symbols", []) if str(s).strip()),
                 alert_on_shock=bool(raw.get("alert_on_shock", False)),
-                patterns=tuple(_compile_alias(a) for a in aliases),
+                patterns=pats,
             )
         )
 
     shocks: list[ShockPatternSpec] = []
+    shock_fast: list[FastMatcher] = []
     for raw in data.get("shock_patterns", []):
-        pats = tuple(_compile_pattern(str(p)) for p in raw.get("patterns", []) if str(p).strip())
+        raw_pats = tuple(str(p).strip() for p in raw.get("patterns", []) if str(p).strip())
+        pats = tuple(_compile_pattern(p) for p in raw_pats)
+        shock_fast.append(_build_fast_matchers(raw_pats, pats, is_alias=False))
         shocks.append(
             ShockPatternSpec(
                 id=str(raw["id"]),
@@ -162,12 +229,10 @@ def load_supply_chain_registry(path_str: str | None = None) -> SupplyChainRegist
         )
 
     mat = data.get("materiality", {})
-    contained_res = tuple(
-        re.compile(str(p), re.IGNORECASE) for p in mat.get("contained_patterns", []) if str(p).strip()
-    )
-    severe_res = tuple(
-        re.compile(str(p), re.IGNORECASE) for p in mat.get("severe_patterns", []) if str(p).strip()
-    )
+    raw_contained = tuple(str(p).strip() for p in mat.get("contained_patterns", []) if str(p).strip())
+    raw_severe = tuple(str(p).strip() for p in mat.get("severe_patterns", []) if str(p).strip())
+    contained_res = tuple(re.compile(p, re.IGNORECASE) for p in raw_contained)
+    severe_res = tuple(re.compile(p, re.IGNORECASE) for p in raw_severe)
 
     return SupplyChainRegistry(
         version=str(data.get("version", "supply-chain-v1")),
@@ -175,6 +240,10 @@ def load_supply_chain_registry(path_str: str | None = None) -> SupplyChainRegist
         shock_patterns=tuple(shocks),
         contained_res=contained_res,
         severe_res=severe_res,
+        entity_fast=tuple(entity_fast),
+        shock_fast=tuple(shock_fast),
+        contained_fast=_build_fast_matchers(raw_contained, contained_res, is_alias=False),
+        severe_fast=_build_fast_matchers(raw_severe, severe_res, is_alias=False),
     )
 
 
@@ -184,7 +253,8 @@ def _analyze_uncached(
     event_type: str,
     reg: SupplyChainRegistry,
 ) -> SupplyChainContext:
-    """Internal worker resolving supply-chain context against a loaded registry."""
+    """Internal worker resolving supply-chain context against a loaded registry (C-speed substring prefilter)."""
+    raw_low = raw.lower()
 
     matched_entities: list[SupplyChainEntitySpec] = []
     inferred_sectors: list[str] = []
@@ -196,8 +266,14 @@ def _analyze_uncached(
     seen_us: set[str] = set()
     seen_etf: set[str] = set()
 
-    for ent in reg.entities:
-        if any(p.search(raw) for p in ent.patterns):
+    ent_fast = reg.entity_fast
+    for idx, ent in enumerate(reg.entities):
+        hit = (
+            _match_fast(raw, raw_low, ent_fast[idx])
+            if idx < len(ent_fast)
+            else any(p.search(raw) for p in ent.patterns)
+        )
+        if hit:
             matched_entities.append(ent)
             for s in ent.sectors:
                 if s not in seen_sec:
@@ -217,13 +293,27 @@ def _analyze_uncached(
                     etf_symbols.append(etf)
 
     matched_shock: ShockPatternSpec | None = None
-    for sp in reg.shock_patterns:
-        if any(p.search(raw) for p in sp.patterns):
+    sh_fast = reg.shock_fast
+    for idx, sp in enumerate(reg.shock_patterns):
+        hit = (
+            _match_fast(raw, raw_low, sh_fast[idx])
+            if idx < len(sh_fast)
+            else any(p.search(raw) for p in sp.patterns)
+        )
+        if hit:
             matched_shock = sp
             break
 
-    has_contained = any(p.search(raw) for p in reg.contained_res)
-    has_severe = any(p.search(raw) for p in reg.severe_res)
+    has_contained = (
+        _match_fast(raw, raw_low, reg.contained_fast)
+        if reg.contained_fast is not None
+        else any(p.search(raw) for p in reg.contained_res)
+    )
+    has_severe = (
+        _match_fast(raw, raw_low, reg.severe_fast)
+        if reg.severe_fast is not None
+        else any(p.search(raw) for p in reg.severe_res)
+    )
     if has_contained and not has_severe:
         mat_status = "contained_or_immaterial"
         mat_label = "可控扰动（公司称运营/财务未受重大影响）"
@@ -276,7 +366,7 @@ def _analyze_uncached(
     )
 
 
-@lru_cache(maxsize=8192)
+@lru_cache(maxsize=65536)
 def _analyze_default_cached(
     raw: str,
     is_unexpected: bool,

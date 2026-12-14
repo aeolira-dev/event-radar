@@ -8,10 +8,20 @@ from collections import defaultdict
 from datetime import date, timedelta
 from typing import Any
 
+from event_radar.briefing import (
+    build_plain_briefing,
+    build_topic_word_cloud,
+    load_cached_daily_brief,
+    polish_briefing_with_llm,
+)
+from event_radar.config import SectorMap
+from event_radar.dual_market import build_dual_market_summary
 from event_radar.models import L0Event, L1Fact, now_utc8, parse_iso_utc8
-from event_radar.quotes import load_macro_quotes_snapshot
+from event_radar.quotes import load_macro_quotes_snapshot, load_price_history_snapshot
 from event_radar.sentiment import (
+    MarketSentimentSnapshot,
     compute_market_sentiment,
+    dedupe_story_pairs,
     load_sentiment_rules,
     render_sentiment_markdown_table,
     render_telegram_sentiment_bar_html,
@@ -130,6 +140,147 @@ def _rank_pair(pair: tuple[L0Event, L1Fact]) -> tuple[int, int, int, str]:
     )
 
 
+def _dedupe_ranked_pairs(
+    items: list[tuple[L0Event, L1Fact]],
+) -> list[tuple[L0Event, L1Fact, int]]:
+    """Collapse cross-source duplicate reports of the same story while preserving priority ranking."""
+    if not items:
+        return []
+    clustered = dedupe_story_pairs(items)
+    clustered.sort(key=lambda item: (0 if item[2] >= 2 else 1, _rank_pair((item[0], item[1]))))
+    return clustered
+
+
+def _build_etf_lookup_from_quotes(
+    sector_map: SectorMap,
+    raw_quotes: dict[str, dict[str, Any]],
+    price_history: dict[str, list[dict[str, Any]]],
+) -> dict[str, dict[str, Any]]:
+    """Build lightweight sector -> ETF 1d/5d move lookup from local snapshots (zero network)."""
+    lookup: dict[str, dict[str, Any]] = {}
+    for sec_name, sec_def in sector_map.by_name.items():
+        sym = sec_def.etf_symbol
+        if not sym:
+            continue
+        qkey = f"ETF_{sym}"
+        qv = raw_quotes.get(qkey) or {}
+        chg_1d = qv.get("change_pct")
+        price = qv.get("price")
+        chg_5d = None
+        bars = price_history.get(qkey) or []
+        if bars:
+            last_c = bars[-1].get("c")
+            if chg_1d is None and len(bars) >= 2 and bars[-2].get("c"):
+                prev_c = float(bars[-2]["c"])
+                if prev_c > 0 and last_c is not None:
+                    chg_1d = round((float(last_c) - prev_c) / prev_c * 100.0, 2)
+            if len(bars) >= 6 and bars[-6].get("c") and last_c is not None:
+                c5 = float(bars[-6]["c"])
+                if c5 > 0:
+                    chg_5d = round((float(last_c) - c5) / c5 * 100.0, 2)
+        lookup[sec_name] = {
+            "symbol": sym,
+            "name": sec_def.etf_name,
+            "is_proxy": bool(sec_def.etf_is_proxy),
+            "price": price,
+            "change_1d_pct": chg_1d,
+            "change_5d_pct": chg_5d,
+        }
+    return lookup
+
+
+def _build_digest_briefing(
+    *,
+    store: JsonlArchiveStore,
+    filtered_pairs: list[tuple[L0Event, L1Fact | None]],
+    sentiment: MarketSentimentSnapshot,
+    raw_quotes: dict[str, dict[str, Any]],
+    target_date: str,
+    window: str,
+    spec: SessionWindowSpec,
+) -> dict[str, Any]:
+    """Build deterministic 10-second plain briefing + hot word cloud for digests and photo cards."""
+    smap = SectorMap.load()
+    price_history = load_price_history_snapshot(store)
+    etf_lookup = _build_etf_lookup_from_quotes(smap, raw_quotes, price_history)
+    dm = build_dual_market_summary(
+        pairs=filtered_pairs,
+        cn_snapshot=sentiment,
+        quotes=raw_quotes,
+        price_history=price_history,
+        etf_lookup=etf_lookup,
+        chain_cfgs=[],
+        as_of_utc8=spec.as_of_utc8,
+        apply_decay=spec.apply_decay,
+    )
+    word_cloud = build_topic_word_cloud(filtered_pairs, target_date=target_date, max_words=16)
+    cached_polish = load_cached_daily_brief(store, target_date)
+    return build_plain_briefing(
+        dual_market=dm,
+        snapshot=sentiment,
+        quotes=raw_quotes,
+        impact_report=None,
+        date_str=target_date,
+        window=window,
+        word_cloud=word_cloud,
+        cached_polish=cached_polish,
+    )
+
+
+def maybe_polish_daily_brief(
+    store: JsonlArchiveStore,
+    date_str: str | None = None,
+    window: str = "rolling",
+    llm_config: Any = None,
+    http_post: Any = None,
+) -> dict[str, Any] | None:
+    """Optionally run 1 guarded LLM call during morning/evening digest to polish plain summary.
+
+    Writes ``views/daily_brief.json`` on success; returns None cleanly when LLM is disabled or fails.
+    """
+    target_date, filtered_pairs, spec = _load_window_pairs(store, date_str=date_str, window=window)
+    raw_quotes = load_macro_quotes_snapshot(store)
+    sentiment = compute_market_sentiment(
+        filtered_pairs,
+        date_str=target_date,
+        window=window,
+        as_of_utc8=spec.as_of_utc8,
+        apply_decay=spec.apply_decay,
+        target_session_label=spec.target_session_label,
+    )
+    briefing = _build_digest_briefing(
+        store=store,
+        filtered_pairs=filtered_pairs,
+        sentiment=sentiment,
+        raw_quotes=raw_quotes,
+        target_date=target_date,
+        window=window,
+        spec=spec,
+    )
+    rules = load_sentiment_rules()
+    max_lag_h = float(rules.get("freshness", {}).get("max_publish_lag_hours", 48.0))
+    headline_pairs = _filter_fresh_highlights(
+        filtered_pairs,
+        target_date=target_date,
+        window=window,
+        max_publish_lag_hours=max_lag_h,
+    )
+    valid_l1 = [(ev, f) for ev, f in headline_pairs if f is not None and not f.is_noise]
+    clustered = _dedupe_ranked_pairs(valid_l1)
+    top_headlines = [_headline_for_display(ev, fact) for ev, fact, _cnt in clustered[:6]]
+
+    return polish_briefing_with_llm(
+        briefing=briefing,
+        store=store,
+        date_str=target_date,
+        window=window,
+        top_headlines=top_headlines,
+        llm_config=llm_config,
+        http_post=http_post,
+        write_cache=True,
+    )
+
+
 def _group_struct_panels(
     pairs: list[tuple[L0Event, L1Fact | None]],
 ) -> list[tuple[str, list[tuple[L0Event, L1Fact]]]]:
@@ -181,8 +332,8 @@ def render_daily_digest(
     noise_count = sum(1 for _ev, f in day_pairs if f is not None and f.is_noise)
     valid_pairs = [(ev, f) for ev, f in headline_pairs if f is None or not f.is_noise]
 
-    high_signal: list[tuple[L0Event, L1Fact]] = []
-    risk_items: list[tuple[L0Event, L1Fact]] = []
+    high_signal_raw: list[tuple[L0Event, L1Fact]] = []
+    risk_items_raw: list[tuple[L0Event, L1Fact]] = []
     by_sector: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
     other_items: list[tuple[L0Event, L1Fact | None]] = []
 
@@ -191,13 +342,13 @@ def render_daily_digest(
             other_items.append((ev, None))
             continue
         if fact.event_type == "risk_negative":
-            risk_items.append((ev, fact))
+            risk_items_raw.append((ev, fact))
         elif (
             fact.is_unexpected
             and fact.a_share_link_level != "theme_only"
             and fact.model_version != STRUCT_MODEL_VERSION  # structured facts get their own panel
         ):
-            high_signal.append((ev, fact))
+            high_signal_raw.append((ev, fact))
         keys = _sector_keys(fact)
         if keys:
             for k in keys:
@@ -205,8 +356,8 @@ def render_daily_digest(
         else:
             other_items.append((ev, fact))
 
-    high_signal.sort(key=_rank_pair)
-    risk_items.sort(key=_rank_pair)
+    high_signal = _dedupe_ranked_pairs(high_signal_raw)
+    risk_items = _dedupe_ranked_pairs(risk_items_raw)
 
     raw_quotes = load_macro_quotes_snapshot(store)
     sentiment = compute_market_sentiment(
@@ -217,7 +368,21 @@ def render_daily_digest(
         apply_decay=spec.apply_decay,
         target_session_label=spec.target_session_label,
     )
+    briefing = _build_digest_briefing(
+        store=store,
+        filtered_pairs=filtered_pairs,
+        sentiment=sentiment,
+        raw_quotes=raw_quotes,
+        target_date=target_date,
+        window=window,
+        spec=spec,
+    )
     sentiment_table = render_sentiment_markdown_table(sentiment, quotes=raw_quotes)
+
+    cn_w = briefing.get("cn_weather") or {}
+    us_w = briefing.get("us_weather") or {}
+    hot_words = briefing.get("top_hot_words") or []
+    brief_tag = "✨ 智能润色版" if briefing.get("is_polished") else "⚡ 规则实时版"
 
     lines: list[str] = [
         f"# Event Radar · {target_date}（{spec.display_label}）",
@@ -225,7 +390,17 @@ def render_daily_digest(
         f"> 🎯 **{spec.target_session_label}** | 统一时区 `UTC+08:00`",
         f"> 当期归档: **{total}** | 新鲜有效: **{len(valid_pairs)}** | 噪点过滤: **{noise_count}** | 突发线索: **{len(high_signal)}** | 风险排雷: **{len(risk_items)}**",
         "",
+        f"## 🌤️ 一眼看懂今日市场（{brief_tag}）",
+        "",
+        f"- **市场天气**：A股 {cn_w.get('icon', '☁️')} **{cn_w.get('label', '震荡观望')}** ｜ 美股与全球 {us_w.get('icon', '☁️')} **{us_w.get('label', '震荡观望')}**",
+        f"- **一句话总评**：{briefing.get('active_summary', '')}",
     ]
+    for tk in briefing.get("takeaways", [])[:3]:
+        lines.append(f"- {tk.get('icon', '•')} **{tk.get('title', '')}**：{tk.get('sub', '')}")
+    if hot_words:
+        lines.append("- ☁️ **今日热词**：" + " · ".join(f"`#{w}`" for w in hot_words[:8]))
+    lines.append("")
+
     if sentiment_table:
         lines.append(sentiment_table)
 
@@ -246,12 +421,13 @@ def render_daily_digest(
     if not high_signal:
         lines.append("- 今日暂无触发突发高关联门禁的事件。")
     else:
-        for ev, fact in high_signal[:max_items_per_section]:
+        for ev, fact, dup_cnt in high_signal[:max_items_per_section]:
             icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
             conf = _CONFIRM_ZH.get(fact.confirmation_level, "媒体")
             targets = ", ".join(fact.linked_targets) if fact.linked_targets else "-"
             tags = " ".join(f"#{t}" for t in fact.tags) if fact.tags else ""
             nums = f" | 数值: {', '.join(fact.key_numbers)}" if fact.key_numbers else ""
+            dup_badge = f" 🔥 {dup_cnt}家报道" if dup_cnt >= 2 else ""
             headline = _headline_for_display(ev, fact)
             cap_hm = parse_iso_utc8(ev.captured_at).strftime("%H:%M:%S")
             sc_ctx = analyze_supply_chain_context(
@@ -268,7 +444,7 @@ def render_daily_digest(
                 if sc_ctx.shock_label:
                     sc_note += f" [{sc_ctx.shock_label}]"
             lines.append(
-                f"- {icon} **[{fact.event_type} · {conf}]** [{headline}]({ev.url}) "
+                f"- {icon} **[{fact.event_type} · {conf}]** [{headline}]({ev.url}){dup_badge} "
                 f"（行业/标的: {targets}{sc_note}{nums} {tags} · `{cap_hm}`）"
             )
     lines.append("")
@@ -277,12 +453,13 @@ def render_daily_digest(
     if not risk_items:
         lines.append("- 今日暂无风险类事件。")
     else:
-        for ev, fact in risk_items[:max_items_per_section]:
+        for ev, fact, dup_cnt in risk_items[:max_items_per_section]:
             targets = ", ".join(fact.linked_targets) if fact.linked_targets else "-"
             headline = _headline_for_display(ev, fact)
+            dup_badge = f" 🔥 {dup_cnt}家报道" if dup_cnt >= 2 else ""
             cap_hm = parse_iso_utc8(ev.captured_at).strftime("%H:%M:%S")
             lines.append(
-                f"- ⚠️ [{headline}]({ev.url})（标的/行业: {targets} · `{ev.source}` · `{cap_hm}`）"
+                f"- ⚠️ [{headline}]({ev.url}){dup_badge}（标的/行业: {targets} · `{ev.source}` · `{cap_hm}`）"
             )
     lines.append("")
 
@@ -454,26 +631,26 @@ def render_telegram_digest_html(
     noise_count = sum(1 for _ev, f in day_pairs if f is not None and f.is_noise)
     valid_pairs = [(ev, f) for ev, f in headline_pairs if f is None or not f.is_noise]
 
-    high_signal: list[tuple[L0Event, L1Fact]] = []
-    risk_items: list[tuple[L0Event, L1Fact]] = []
+    high_signal_raw: list[tuple[L0Event, L1Fact]] = []
+    risk_items_raw: list[tuple[L0Event, L1Fact]] = []
     by_sector: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
 
     for ev, fact in valid_pairs:
         if fact is None:
             continue
         if fact.event_type == "risk_negative":
-            risk_items.append((ev, fact))
+            risk_items_raw.append((ev, fact))
         elif (
             fact.is_unexpected
             and fact.a_share_link_level != "theme_only"
             and fact.model_version != STRUCT_MODEL_VERSION
         ):
-            high_signal.append((ev, fact))
+            high_signal_raw.append((ev, fact))
         for sec in _sector_keys(fact):
             by_sector[sec].append((ev, fact))
 
-    high_signal.sort(key=_rank_pair)
-    risk_items.sort(key=_rank_pair)
+    high_signal = _dedupe_ranked_pairs(high_signal_raw)
+    risk_items = _dedupe_ranked_pairs(risk_items_raw)
 
     raw_quotes = load_macro_quotes_snapshot(store)
     sentiment = compute_market_sentiment(
@@ -484,7 +661,21 @@ def render_telegram_digest_html(
         apply_decay=spec.apply_decay,
         target_session_label=spec.target_session_label,
     )
+    briefing = _build_digest_briefing(
+        store=store,
+        filtered_pairs=filtered_pairs,
+        sentiment=sentiment,
+        raw_quotes=raw_quotes,
+        target_date=target_date,
+        window=window,
+        spec=spec,
+    )
     ranked_sectors = sorted(by_sector.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+
+    cn_w = briefing.get("cn_weather") or {}
+    us_w = briefing.get("us_weather") or {}
+    one_liner_esc = html.escape(str(briefing.get("active_summary") or ""))
+    hot_words = briefing.get("top_hot_words") or []
 
     def _compose(
         lim_high: int,
@@ -492,6 +683,7 @@ def render_telegram_digest_html(
         lim_sec: int,
         lim_per_sec: int,
         lim_sent_bars: int,
+        include_hot_words: bool = True,
     ) -> str:
         blocks: list[str] = [
             (
@@ -501,6 +693,20 @@ def render_telegram_digest_html(
                 f"突发 <b>{len(high_signal)}</b> · 风险 <b>{len(risk_items)}</b> · 滤噪 {noise_count}"
             )
         ]
+
+        if one_liner_esc:
+            b_lines = [
+                (
+                    f"<b>🌤️ 一眼看懂今日市场</b> · "
+                    f"A股 {cn_w.get('icon', '☁️')}{html.escape(str(cn_w.get('label', '震荡')))} ｜ "
+                    f"海外 {us_w.get('icon', '☁️')}{html.escape(str(us_w.get('label', '震荡')))}"
+                ),
+                one_liner_esc,
+            ]
+            if include_hot_words and hot_words:
+                tags_line = " ".join(f"<code>#{html.escape(w)}</code>" for w in hot_words[:6])
+                b_lines.append(f"☁️ 热词：{tags_line}")
+            blocks.append("<blockquote>" + "\n".join(b_lines) + "</blockquote>")
 
         if include_sentiment_block and lim_sent_bars > 0:
             bar_block = render_telegram_sentiment_bar_html(
@@ -531,7 +737,7 @@ def render_telegram_digest_html(
             lead_lines = [
                 f"<b>⚡ 核心突发线索（精选 {min(len(high_signal), lim_high)}/{len(high_signal)}）</b>"
             ]
-            for ev, fact in high_signal[:lim_high]:
+            for ev, fact, dup_cnt in high_signal[:lim_high]:
                 icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
                 conf = _CONFIRM_ZH.get(fact.confirmation_level, "媒体")
                 headline = _headline_for_display(ev, fact)
@@ -539,6 +745,7 @@ def render_telegram_digest_html(
                 url_esc = html.escape(ev.url, quote=True)
                 sec_str = html.escape(" / ".join(fact.sectors or fact.linked_targets[:2]) or "综合")
                 tag_str = " ".join(f"#{html.escape(t)}" for t in fact.tags[:2])
+                dup_str = f" · 🔥{dup_cnt}家" if dup_cnt >= 2 else ""
                 num_str = (
                     f" · <code>{html.escape(', '.join(fact.key_numbers[:2]))}</code>"
                     if fact.key_numbers
@@ -556,7 +763,7 @@ def render_telegram_digest_html(
                         f"→<code>{html.escape(stk0)}</code>" if stk0 else ""
                     )
                 cap_hm = parse_iso_utc8(ev.captured_at).strftime("%H:%M")
-                meta = f"└ [{sec_str}·{conf}·{cap_hm}]{sc_str}{num_str} {tag_str} · <a href=\"{url_esc}\">原文</a>"
+                meta = f"└ [{sec_str}·{conf}·{cap_hm}]{dup_str}{sc_str}{num_str} {tag_str} · <a href=\"{url_esc}\">原文</a>"
                 lead_lines.append(f"{icon} <b>{summary}</b>\n{meta.strip()}")
             blocks.append("\n".join(lead_lines))
         else:
@@ -566,11 +773,12 @@ def render_telegram_digest_html(
             risk_lines = [
                 f"<b>⚠️ 风险与排雷（精选 {min(len(risk_items), lim_risk)}/{len(risk_items)}）</b>"
             ]
-            for ev, fact in risk_items[:lim_risk]:
+            for ev, fact, dup_cnt in risk_items[:lim_risk]:
                 summary = html.escape(_headline_for_display(ev, fact)[:60])
                 url_esc = html.escape(ev.url, quote=True)
                 tgt = html.escape(", ".join(fact.linked_targets[:2]) or "-")
-                risk_lines.append(f"🔴 {summary}（<code>{tgt}</code> · <a href=\"{url_esc}\">原文</a>）")
+                dup_str = f" 🔥{dup_cnt}家" if dup_cnt >= 2 else ""
+                risk_lines.append(f"🔴 {summary}{dup_str}（<code>{tgt}</code> · <a href=\"{url_esc}\">原文</a>）")
             blocks.append("\n".join(risk_lines))
 
         chosen_sectors = ranked_sectors[:lim_sec]
@@ -593,13 +801,14 @@ def render_telegram_digest_html(
 
     single_message = ""
     tiers = [
-        (max_high_signal, max_risk, max_sectors, max_per_sector, max_sentiment_bars),
+        (max_high_signal, max_risk, max_sectors, max_per_sector, max_sentiment_bars, True),
         (
             min(max_high_signal, 5),
             min(max_risk, 3),
             min(max_sectors, 4),
             min(max_per_sector, 2),
             min(max_sentiment_bars, 5),
+            True,
         ),
         (
             min(max_high_signal, 4),
@@ -607,6 +816,7 @@ def render_telegram_digest_html(
             min(max_sectors, 3),
             2,
             min(max_sentiment_bars, 4),
+            True,
         ),
         (
             min(max_high_signal, 3),
@@ -614,12 +824,13 @@ def render_telegram_digest_html(
             min(max_sectors, 2),
             1,
             min(max_sentiment_bars, 3),
+            True,
         ),
-        (min(max_high_signal, 3), 1, 0, 0, min(max_sentiment_bars, 3)),
-        (min(max_high_signal, 2), 1, 0, 0, 0),
+        (min(max_high_signal, 3), 1, 0, 0, min(max_sentiment_bars, 3), False),
+        (min(max_high_signal, 2), 1, 0, 0, 0, False),
     ]
-    for lim_h, lim_r, lim_s, lim_ps, lim_sb in tiers:
-        candidate = _compose(lim_h, lim_r, lim_s, lim_ps, lim_sb)
+    for lim_h, lim_r, lim_s, lim_ps, lim_sb, inc_hw in tiers:
+        candidate = _compose(lim_h, lim_r, lim_s, lim_ps, lim_sb, include_hot_words=inc_hw)
         single_message = candidate
         if len(candidate) <= max_chars:
             break
@@ -686,11 +897,13 @@ def render_telegram_sentiment_photo(
     data_repo: str | None = None,
     dashboard_url: str | None = None,
     use_webapp: bool | None = None,
+    color_scheme: str = "cn",
 ) -> tuple[bytes | None, str, dict[str, Any] | None]:
-    """Render optional in-memory HD diverging bar card PNG + concise caption + dashboard button."""
+    """Render optional in-memory HD diverging bar card PNG + plain-language caption + dashboard button."""
     from event_radar.chart_card import render_sentiment_card_png
 
     target_date, filtered_pairs, spec = _load_window_pairs(store, date_str=date_str, window=window)
+    raw_quotes = load_macro_quotes_snapshot(store)
     sentiment = compute_market_sentiment(
         filtered_pairs,
         date_str=target_date,
@@ -699,16 +912,49 @@ def render_telegram_sentiment_photo(
         apply_decay=spec.apply_decay,
         target_session_label=spec.target_session_label,
     )
-    png_bytes = render_sentiment_card_png(sentiment)
+    briefing = _build_digest_briefing(
+        store=store,
+        filtered_pairs=filtered_pairs,
+        sentiment=sentiment,
+        raw_quotes=raw_quotes,
+        target_date=target_date,
+        window=window,
+        spec=spec,
+    )
+    cn_w = briefing.get("cn_weather") or {}
+    us_w = briefing.get("us_weather") or {}
+    weather_lbl = f"A股：{cn_w.get('label', '震荡观望')} ｜ 美股与全球：{us_w.get('label', '震荡观望')}"
+    one_liner = str(briefing.get("active_summary") or "")
+    hot_words = list(briefing.get("top_hot_words") or [])[:6]
+
+    png_bytes = render_sentiment_card_png(
+        sentiment,
+        color_scheme=color_scheme,
+        one_liner=one_liner,
+        weather_label=weather_lbl,
+        hot_words=hot_words,
+    )
     if not png_bytes:
         return None, "", None
 
-    caption = (
-        f"<b>📊 Event Radar · {html.escape(target_date)}（{html.escape(spec.display_label)}）</b>\n"
-        f"🎯 {html.escape(spec.target_session_label)}\n"
+    one_liner_short = html.escape(one_liner[:260])
+    caption_parts = [
+        f"<b>📊 Event Radar · {html.escape(target_date)}（{html.escape(spec.display_label)}）</b>",
+        f"🎯 {html.escape(spec.target_session_label)}",
+        (
+            f"🌤️ A股 {cn_w.get('icon', '☁️')}<b>{html.escape(str(cn_w.get('label', '')))}</b> ｜ "
+            f"海外 {us_w.get('icon', '☁️')}<b>{html.escape(str(us_w.get('label', '')))}</b>"
+        ),
+    ]
+    if one_liner_short:
+        caption_parts.append(f"💬 {one_liner_short}")
+    caption_parts.append(
         f"状态：<b>{html.escape(sentiment.market_regime)}</b> · "
-        f"🟢 利多 {sentiment.pos_total} · 🔴 利空 {sentiment.neg_total} · 🟡 混合 {sentiment.mixed_total}"
+        f"利多 {sentiment.pos_total} · 利空 {sentiment.neg_total} · 混合 {sentiment.mixed_total}"
     )
+    caption = "\n".join(caption_parts)
+    if len(caption) > 1000:
+        caption = caption[:997] + "…"
 
     repo = (data_repo if data_repo is not None else os.environ.get("DATA_REPO", "")).strip()
     resolved_url = _resolve_dashboard_url(
@@ -725,9 +971,9 @@ def render_telegram_sentiment_photo(
     markup: dict[str, Any] | None = None
     if resolved_url:
         btn = (
-            {"text": "📊 打开交互情绪面板（点击行业下钻明细）", "web_app": {"url": resolved_url}}
+            {"text": "📊 打开交互双云图面板（点击板块/热词下钻）", "web_app": {"url": resolved_url}}
             if webapp_flag
-            else {"text": "📊 打开交互情绪面板（点击行业下钻明细）", "url": resolved_url}
+            else {"text": "📊 打开交互双云图面板（点击板块/热词下钻）", "url": resolved_url}
         )
         markup = {"inline_keyboard": [[btn]]}
     return png_bytes, caption, markup

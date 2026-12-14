@@ -253,6 +253,24 @@ flowchart LR
   - 向后兼容 `tracker-v2`：节点新增 `companies = [{name, code, note}]` 与 `cn_codes` / `hk_codes` / `us_tickers` / `futures_products`，匹配引擎优先按精确股票/ETF 代码与期货 `er_fact` 归集结构化事实（不被 `exclude_keywords` 否决、不折为常规公司噪点、并在子页卡片展示结构化数值与代码表）；连线保留 v1 传导枚举 `relation`，扩展商业关系 `biz_relation`、公开来源依据 `evidence` 与置信度徽章 `confidence`（`official` / `media_reported` / `inferred`）；
   - 新增 `rules/tracker_cn_ai.toml`（24 节点、12 条公司级路由、66 条带证据上下游边、143 个实盘核验 A/H/美股代码，涵盖 DeepSeek、阿里通义、字节豆包、腾讯混元、华为昇腾/盘古、百度文心、Kimi、智谱 `2513.HK`、MiniMax `0100.HK`、阶跃星辰、科大讯飞 `002230.SZ`、商汤 `0020.HK` 的国产芯片/光铜/服务器/AIDC/液冷供电上游与 Agent/多模态/端侧/政企/智驾下游），并同步将 `tracker_ai_tech.toml` 与 `tracker_nvidia_ai.toml` 升级至 v2。
 
+### 3.13 信源并发治理、零外部文件自动 L2 回填、白话一眼看懂与双云图轻量化（`briefing.py`、`labeling.py`、`dashboard.py`、`digest.py`、`chart_card.py`）
+- **按域名分桶并发采集、XML 容错与信源净化（`sources/base.py`、`sources/rss.py`、`sources/eastmoney_data.py`、`config/sources.toml`）**：
+  - `collect_all_sources()` 升级为按 `host` 分桶的 `ThreadPoolExecutor` 并发（默认 `6` 线程，支持 `EVENT_RADAR_COLLECT_WORKERS`），不同域名并行拉取、同域名串行并自动礼貌节流（`news.google.com` 间隔 `1.1s` 消除 `HTTP 429`，`sec.gov` 间隔 `0.25s`），同时严格保持返回顺序确定性与单源隔离；
+  - `parse_rss_or_atom()` 内置 `_sanitize_xml_bytes()` 兜底（清洗非法控制字符并转义裸 `&`），修复国内科技源（如 `rss:36kr_tech`）XML 解析中断；`RssSourceAdapter` 新增 `exclude_regex` 支持；
+  - 新增港股通南向资金成交额（`em:southbound`，走东方财富 `RPT_MUTUAL_DEAL_HISTORY` `MUTUAL_TYPE=002/004/006`，归入 `struct-v1` 资金流向面板）、美联储高官演讲（`rss:fed_speeches`）与港股核心科技动态（`rss:gnews_hk_tech`）；停用已归档生活单品源、401 失效源及 17 条高重叠 Google News 重复查询，并将 `sec_edgar:bigtech` 中与股票主线无关的 `COIN` 替换为 `ORCL` 与 `ANET`，`deepseek_search:focus` 聚焦 7 路高价值盲区查询。
+- **零外部文件自动 L2 PIT 回填（`labeling.py` & `cli.py` & `collect.yml`）**：
+  - 新增 `load_bars_from_price_history()` 与 CLI 参数 `event-radar label-impulse --from-price-history --write-l2`，纯标准库直接读取数据仓 `views/price_history.json` 中已持续采集的 31 申万行业 ETF 与核心链上股 180 日 OHLC 日线，按严格 PIT（`L0.captured_at` 09:25 截断）自动落盘 `data/l2/`，彻底打通 `source-scorecard` 命中率与 `score-replay` 实证闭环；
+  - `.github/workflows/collect.yml` 在每日早晚 `digest` / `both` 任务自动执行 `--from-price-history --write-l2`，并在常规 15 分钟 `collect` 后跳过 `build-views --refresh-quotes` 重复拉行情（节省约 45 秒/次）。
+- **情绪刻度防饱和校准、同事件故事聚类与产业链匹配提速（`sentiment.py`、`dual_market.py`、`supply_chain.py`、`rules/sentiment_v1.toml`、`rules/supply_chain_entities.toml`）**：
+  - `rules/sentiment_v1.toml` 引入动态均衡分母 `balance_scale = 0.42`（`denom = max(1.0, index_scale + balance_scale * (bull + bear))`）与校准后的 `bear_bias = 1.08`，彻底解决活跃窗口大量板块情绪指数锁死 `-100` / `+100` 的量程饱和问题；
+  - 跨源聚类增加高频停用 2-gram 剪枝（防倒排桶爆炸）及「同实体 + 同事件/同股票代码（24~36h）」故事折叠，导出公共 `dedupe_story_pairs()` 供 `digest.py` 折叠同条新闻并标注 `🔥 N家报道`；
+  - `supply_chain.py` 以 C 级小写子串短路过滤前置替代全量正则循环（全量情绪计算提速 >2×），并将 `DeepSeek` 拆分为独立节点 `domestic_ai_labs`、收紧 `coherent_lumentum` 别名消除机器人融资误匹配。
+- **「一眼看懂」白话结论、双交互云图与轻量化首页（`briefing.py`、`dashboard.py`、`chart_card.py`、`views.py`）**：
+  - **纯规则实时层（0 LLM，每 15 分钟随 `build-views` 更新）**：`event_radar/briefing.py` 提供 31 申万行业与美股板块日常白话词典（`SECTOR_PLAIN_NAMES` / `US_SECTOR_PLAIN_NAMES`）、16 项宏观术语白话提示（`PLAIN_GLOSSARY`）、5 档市场天气（`☀️ 暖风偏多` / `⛅ 结构分化` / `☁️ 震荡观望` / `🌧️ 偏冷承压` / `⛈️ 风险偏多`）、一句话大白话总评、3 张速览胶囊（`🔥 最热主线` / `🛡️ 避雷焦点` / `🔀 最大反差`）、双市场板块热力云图数据（`build_sector_cloud_data`）、今日热词云图（`build_topic_word_cloud`）及结构化数据 4-Tab 面板（`build_structured_signals_panel`）；
+  - **早晚 1 次可选轻量润色（`digest` 专属，可通过 `--no-polish` 关闭）**：当配置 `LLM_API_KEY` 时，早晚 `digest` 额外触发至多 1 次轻量调用将当日规则摘要润色为更自然的白话总评，强制校验禁止买卖建议/预测正则与 `SecretLeakGuard` 后缓存至 `views/daily_brief.json`；无 Key 或异常时静默回退至规则白话总评，绝不修改历史 L1 JSONL；
+  - **首页视觉重构与 >85% 体积瘦身（`dashboard.py` & `views.py`）**：首页默认采用 **🎓 小白白话模式** + **🔴 红涨绿跌（A股惯例，一键可切 🟢 绿涨红跌与 🧠 专业投研）**，首屏内嵌零 CDN 纯原生 JS **Squarified Treemap 板块热力云图**（支持按今日涨跌 / 按消息冷暖切换，点击板块弹出明细抽屉）与 **互动热词云图**（点击热词筛选相关事实）；通过共享 `events_pool` 消除重复事件对象、精简历史多窗口矩阵及将 `docs/dashboard.html` / `views/dashboard.html` 改为 ~450B 自动跳转桩，将单次构建产出从 ~40 MB 压缩至 ~2 MB，且 `build-views` 默认增量仅重绘最近 2 天每日 Markdown（传 `--rebuild-all` 可全量重生成）；
+  - **Telegram 高清卡片升级（`chart_card.py`）**：默认采用 A 股红多绿空配色（`color_scheme="cn"`，可选 `"intl"`），顶部新增白话总评横幅与 `#热词` 标签栏，便于忙碌投资者 3 秒掌握大势。
+
 
 
 

@@ -74,6 +74,18 @@ def _local_name(tag: str) -> str:
     return tag.lower()
 
 
+_XML_INVALID_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_XML_BARE_AMP_RE = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)")
+
+
+def _sanitize_xml_bytes(xml_bytes: bytes) -> bytes:
+    """Repair common RSS/Atom XML defects (control chars, bare `&`, BOM) using pure stdlib."""
+    text = xml_bytes.lstrip(b"\xef\xbb\xbf").decode("utf-8", errors="replace").strip()
+    text = _XML_INVALID_CTRL_RE.sub("", text)
+    text = _XML_BARE_AMP_RE.sub("&amp;", text)
+    return text.encode("utf-8")
+
+
 def parse_rss_or_atom(
     xml_bytes: bytes,
     source_id: str,
@@ -82,7 +94,10 @@ def parse_rss_or_atom(
 ) -> list[RawFeedItem]:
     """Parse RSS 2.0 or Atom XML bytes into RawFeedItems using pure stdlib ElementTree."""
     cleaned_xml = xml_bytes.lstrip(b"\xef\xbb\xbf").strip()
-    root = ET.fromstring(cleaned_xml)
+    try:
+        root = ET.fromstring(cleaned_xml)
+    except ET.ParseError:
+        root = ET.fromstring(_sanitize_xml_bytes(cleaned_xml))
     root_name = _local_name(root.tag)
     items: list[RawFeedItem] = []
 
@@ -269,12 +284,20 @@ class RssSourceAdapter(BaseSourceAdapter):
             for k in self.config.extra.get("exclude_keywords", [])
             if str(k).strip()
         ]
-        if not include_kws and not exclude_kws:
+        exclude_res = [
+            re.compile(str(pat), re.IGNORECASE)
+            for pat in self.config.extra.get("exclude_regex", [])
+            if str(pat).strip()
+        ]
+        if not include_kws and not exclude_kws and not exclude_res:
             return items
         kept: list[RawFeedItem] = []
         for item in items:
-            hay = f"{item.title} {item.snippet}".lower()
+            raw_hay = f"{item.title} {item.snippet}"
+            hay = raw_hay.lower()
             if exclude_kws and any(kw in hay for kw in exclude_kws):
+                continue
+            if exclude_res and any(rx.search(raw_hay) for rx in exclude_res):
                 continue
             if include_kws and not any(kw in hay for kw in include_kws):
                 continue

@@ -275,7 +275,7 @@ alert_on_shock = false
 [[entities]]
 id = "coherent_lumentum"
 name = "Coherent / Lumentum (光芯片/光通信)"
-aliases = ["Coherent", "Lumentum", "Fabrinet", "光模块", "800G", "1.6T", "CPO"]
+aliases = ["Coherent", "Lumentum", "Fabrinet", "800G", "1.6T", "CPO", "光芯片", "高速光模块", "数通光模块", "光模块订单", "光模块出货", "光模块涨价", "中际旭创", "新易盛"]
 role_zh = "北美光通信模块与上游 EML 光芯片核心锚点"
 chain_stage = "光模块与高速光互联"
 plain_explainer = "光芯片交期紧缺与 800G/1.6T 光模块出货指引是 A 股通信光模块板块业绩兑现度最高的风向标。"
@@ -301,7 +301,7 @@ alert_on_shock = true
 [[entities]]
 id = "hyperscalers_labs"
 name = "北美云厂 / 前沿AI实验室 (Capex买单方)"
-aliases = ["微软", "Microsoft", "Meta", "谷歌", "Google", "亚马逊", "Amazon", "AWS", "Oracle", "甲骨文", "OpenAI", "Anthropic", "Nscale", "DeepSeek"]
+aliases = ["微软", "Microsoft", "Meta", "谷歌", "Google", "亚马逊", "Amazon", "AWS", "Oracle", "甲骨文", "OpenAI", "Anthropic", "Nscale"]
 role_zh = "全球 AI 算力资本开支 (Capex) 与大模型集群最终买单方"
 chain_stage = "下游算力资本开支与模型需求"
 plain_explainer = "云厂商与大模型实验室的融资顺畅度、数据中心停建/暂停与 Capex 上下修，决定整条算力硬件链的景气周期与估值锚。"
@@ -309,6 +309,19 @@ sectors = ["计算机", "电子", "通信"]
 a_share_stocks = ["300308.SZ 中际旭创", "601138.SH 工业富联", "000977.SZ 浪潮信息"]
 us_anchors = ["MSFT", "META", "GOOGL", "NDX"]
 etf_symbols = ["512720.SH", "515880.SH", "159997.SZ"]
+alert_on_shock = true
+
+[[entities]]
+id = "domestic_ai_labs"
+name = "国产前沿大模型 / 国内算力链"
+aliases = ["DeepSeek", "深度求索", "通义千问", "豆包大模型", "智谱AI", "月之暗面", "华为昇腾", "昇腾"]
+role_zh = "国内 AI 大模型迭代与国产算力集群核心需求引擎"
+chain_stage = "国产 AI 大模型与应用生态"
+plain_explainer = "国产开源大模型迭代与云厂算力招标直接拉动国产 AI 芯片（昇腾/寒武纪/海光）与国内算力服务器、液冷基建需求。"
+sectors = ["计算机", "电子", "通信"]
+a_share_stocks = ["688256.SH 寒武纪", "688041.SH 海光信息", "000977.SZ 浪潮信息", "603019.SH 中科曙光"]
+us_anchors = ["NDX"]
+etf_symbols = ["512720.SH", "159997.SZ"]
 alert_on_shock = true
 
 [[entities]]

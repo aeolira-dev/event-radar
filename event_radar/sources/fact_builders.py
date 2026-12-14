@@ -748,6 +748,53 @@ def build_northbound(
     )
 
 
+def build_southbound(
+    source: str,
+    trade_date: str,
+    net_buy_hkd: float | None = None,
+    turnover_hkd: float | None = None,
+) -> StructuredFact | None:
+    """Southbound (港股通南向资金) daily summary: net buy & turnover in HKD."""
+    net = to_float(net_buy_hkd)
+    tov = to_float(turnover_hkd)
+    if net is None and tov is None:
+        return None
+
+    def _fmt_hkd(val: float) -> str:
+        sign = "-" if val < 0 else ""
+        a = abs(val)
+        if a >= 1e8:
+            return f"{sign}{a / 1e8:.2f}亿港元"
+        if a >= 1e4:
+            return f"{sign}{a / 1e4:.0f}万港元"
+        return f"{sign}{a:.0f}港元"
+
+    parts: list[str] = []
+    if net is not None:
+        parts.append(f"净买入{_fmt_hkd(net)}" if net >= 0 else f"净卖出{_fmt_hkd(abs(net))}")
+    if tov is not None:
+        parts.append(f"成交{_fmt_hkd(tov)}")
+    body = "，".join(parts)
+    is_big = net is not None and abs(net) >= 1e10  # >= 100亿港元视为显著单日异动
+    return StructuredFact(
+        source=source,
+        fact_kind="southbound",
+        fact_key=trade_date,
+        title=f"{trade_date} 南向资金（港股通）{body}",
+        snippet=f"{trade_date}港股通（南向资金）{body}，反映内地资金布局港股科技与红利资产动向。",
+        event_type="fund_flow",
+        origin_market="A_share",
+        published_at=f"{trade_date} 16:30:00",
+        fact_polarity="neutral" if net is None else ("positive" if net > 0 else "negative"),
+        is_unexpected=is_big,
+        impact_scope="macro",
+        sectors=[MARKET_WIDE_SECTOR],
+        tags=["南向资金", "港股通", "港股科技"],
+        key_numbers=parts,
+        numbers={"net_hkd": net, "turnover_hkd": tov},
+    )
+
+
 # ======================================================================================
 # Macro
 # ======================================================================================

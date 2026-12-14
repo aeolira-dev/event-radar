@@ -153,10 +153,27 @@ jobs:
             --state-dir ./.cache/event-radar-state \
             $DRY_FLAG
 
-      - name: Build zero-LLM Markdown views, quotes snapshot, sentiment dashboard & chain pages
+      - name: Auto-backfill PIT L2 impulse records from price_history.json (digest / both mode)
+        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
+        run: |
+          if [ -f "./_data_repo/views/price_history.json" ]; then
+            python3 -m event_radar label-impulse \
+              --data-dir ./_data_repo \
+              --from-price-history \
+              --write-l2 || true
+          else
+            echo "views/price_history.json not present yet; skipping auto L2 backfill."
+          fi
+
+      - name: Build zero-LLM Markdown views, sentiment dashboard, dual clouds & chain pages
         if: steps.check_cfg.outputs.ready == 'true'
         run: |
-          python3 -m event_radar build-views --data-dir ./_data_repo --refresh-quotes
+          # collect already refreshed quotes & price_history; only refresh here on standalone digest runs
+          QUOTE_FLAG=""
+          if [ "${{ steps.mode.outputs.run_mode }}" = "digest" ]; then
+            QUOTE_FLAG="--refresh-quotes"
+          fi
+          python3 -m event_radar build-views --data-dir ./_data_repo $QUOTE_FLAG
 
       - name: Commit and push append-only JSONL + derived views/dashboard to data repository (only if changed)
         if: steps.check_cfg.outputs.ready == 'true'
@@ -182,7 +199,7 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
           python3 -m pip install --quiet pillow
 
-      - name: Run morning/evening digest (after views pushed so Telegram buttons open live pages)
+      - name: Run morning/evening digest (optional 1-call brief polish + Telegram HD card & HTML)
         if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
         run: |
           DRY_FLAG=""
@@ -194,3 +211,19 @@ jobs:
             --window "${{ steps.mode.outputs.digest_window }}" \
             --notify \
             $DRY_FLAG
+
+      - name: Sync polished daily_brief.json to GitHub Pages dashboard (only if updated)
+        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both')
+        run: |
+          if [ -z "$(git -C _data_repo status --porcelain views/daily_brief.json)" ]; then
+            echo "No daily_brief.json update; skipping post-digest view sync."
+            exit 0
+          fi
+          python3 -m event_radar build-views --data-dir ./_data_repo
+          if [ -n "$(git -C _data_repo status --porcelain views/ docs/)" ]; then
+            git -C _data_repo add views/ docs/
+            TS_UTC8=$(TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S +0800")
+            git -C _data_repo commit -m "chore(views): publish polished daily brief (${TS_UTC8})"
+            git -C _data_repo pull --rebase origin main
+            git -C _data_repo push origin main
+          fi

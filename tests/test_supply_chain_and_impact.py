@@ -380,7 +380,10 @@ class TestSupplyChainAndImpactEngine(unittest.TestCase):
             # Verify dual-market cockpit homepage builds cleanly with embedded impact + contract strings intact
             dash_info = build_html_dashboard(store=store)
             self.assertEqual(dash_info["pit_aligned_count"], 1)
-            html_txt = Path(dash_info["views_dashboard"]).read_text(encoding="utf-8")
+            html_txt = Path(dash_info["views_index"]).read_text(encoding="utf-8")
+            stub_txt = Path(dash_info["views_dashboard"]).read_text(encoding="utf-8")
+            self.assertLess(len(stub_txt), 1024)
+            self.assertIn("./index.html", stub_txt)
             for required in (
                 "clock-cn",
                 "clock-us",

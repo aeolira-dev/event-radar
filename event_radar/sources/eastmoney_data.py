@@ -23,6 +23,7 @@ from event_radar.sources.fact_builders import (
     build_holder_trade,
     build_margin_market,
     build_northbound,
+    build_southbound,
     build_survey,
     build_top_list_inst,
     build_unlock,
@@ -31,7 +32,7 @@ from event_radar.sources.fact_builders import (
 from event_radar.sources.structured import (
     StructuredSourceAdapter,
     norm_date,
-        to_float,
+    to_float,
     within_days,
 )
 
@@ -601,6 +602,60 @@ class EastmoneyNorthboundAdapter(StructuredSourceAdapter):
                 trade_date=tdate,
                 net_buy_yuan=net_yuan,
                 turnover_yuan=tov_yuan,
+            )
+            if f is not None:
+                facts.append(f)
+            break  # emit latest trading day only
+        return self.emit(facts)
+
+
+class EastmoneySouthboundAdapter(StructuredSourceAdapter):
+    """Fetch Stock Connect southbound daily net buy & turnover (港股通南向资金)."""
+
+    def fetch(self) -> list[RawFeedItem]:
+        rows = _em_query(
+            self.http_fetch,
+            "RPT_MUTUAL_DEAL_HISTORY",
+            sort_columns="TRADE_DATE",
+            page_size=24,
+            ua=self.config.user_agent,
+            timeout_sec=self.config.timeout_sec,
+        )
+        by_date: dict[str, dict[str, Any]] = defaultdict(dict)
+        for r in rows:
+            tdate = norm_date(r.get("TRADE_DATE"))
+            mtype = str(r.get("MUTUAL_TYPE") or "").strip()
+            if tdate and mtype in ("002", "004", "006"):
+                by_date[tdate][mtype] = r
+
+        facts = []
+        for tdate in sorted(by_date.keys(), reverse=True):
+            if not within_days(tdate, max(self.lookback_days, 5)):
+                continue
+            bucket = by_date[tdate]
+            # 006 is combined southbound (沪+深港股通); amounts in 百万元 (1e6 HKD)
+            row_all = bucket.get("006")
+            tov_hkd = None
+            net_hkd = None
+            if row_all:
+                d_amt = to_float(row_all.get("DEAL_AMT"))
+                if d_amt is not None and d_amt > 0:
+                    tov_hkd = d_amt * 1e6
+                n_amt = to_float(row_all.get("NET_DEAL_AMT"))
+                if n_amt is not None:
+                    net_hkd = n_amt * 1e6
+            elif "002" in bucket or "004" in bucket:
+                t_vals = [to_float(bucket[k].get("DEAL_AMT")) for k in ("002", "004") if k in bucket]
+                n_vals = [to_float(bucket[k].get("NET_DEAL_AMT")) for k in ("002", "004") if k in bucket]
+                if any(v is not None for v in t_vals):
+                    tov_hkd = sum(v or 0.0 for v in t_vals) * 1e6
+                if any(v is not None for v in n_vals):
+                    net_hkd = sum(v or 0.0 for v in n_vals) * 1e6
+            f = build_southbound(
+                source=self.source_id,
+                trade_date=tdate,
+                net_buy_hkd=net_hkd,
+                turnover_hkd=tov_hkd,
             )
             if f is not None:
                 facts.append(f)

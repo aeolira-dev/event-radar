@@ -366,3 +366,85 @@ class NotificationStateStore:
             fh.write(json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n")
         self._event_ids.add(event_id)
         self._title_fps.add(title_fingerprint)
+
+
+class ReadOnlyCachedStore:
+    """In-memory shard cache over JsonlArchiveStore for read-only multi-view builds (build-views / build-tracker).
+
+    Reads and validates each L0/L1/L2 JSONL date shard at most once per build, cutting redundant disk I/O
+    and JSON parsing by ~10x without mutating or caching across runs.
+    """
+
+    def __init__(self, inner: JsonlArchiveStore) -> None:
+        self._inner = inner
+        self.data_dir = inner.data_dir
+        self.guard = inner.guard
+        self._dates_cache: dict[str, list[str]] = {}
+        self._l0_by_date: dict[str, list[L0Event]] = {}
+        self._l1_by_date: dict[str, list[L1Fact]] = {}
+        self._l2_by_date: dict[str, list[L2ImpulseRecord]] = {}
+
+    @classmethod
+    def wrap(cls, store: Any) -> Any:
+        if isinstance(store, cls):
+            return store
+        return cls(store)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    def list_dates(self, layer: str) -> list[str]:
+        cached = self._dates_cache.get(layer)
+        if cached is None:
+            cached = self._inner.list_dates(layer)
+            self._dates_cache[layer] = cached
+        return list(cached)
+
+    def iter_l0(
+        self,
+        date_from: str | None = None,
+        date_to: str | None = None,
+    ) -> Iterator[L0Event]:
+        for d in self.list_dates("l0"):
+            if date_from and d < date_from:
+                continue
+            if date_to and d > date_to:
+                continue
+            rows = self._l0_by_date.get(d)
+            if rows is None:
+                rows = list(self._inner.iter_l0(date_from=d, date_to=d))
+                self._l0_by_date[d] = rows
+            yield from rows
+
+    def iter_l1(
+        self,
+        date_from: str | None = None,
+        date_to: str | None = None,
+    ) -> Iterator[L1Fact]:
+        for d in self.list_dates("l1"):
+            if date_from and d < date_from:
+                continue
+            if date_to and d > date_to:
+                continue
+            rows = self._l1_by_date.get(d)
+            if rows is None:
+                rows = list(self._inner.iter_l1(date_from=d, date_to=d))
+                self._l1_by_date[d] = rows
+            yield from rows
+
+    def iter_l2(
+        self,
+        date_from: str | None = None,
+        date_to: str | None = None,
+    ) -> Iterator[L2ImpulseRecord]:
+        for d in self.list_dates("l2"):
+            if date_from and d < date_from:
+                continue
+            if date_to and d > date_to:
+                continue
+            rows = self._l2_by_date.get(d)
+            if rows is None:
+                rows = list(self._inner.iter_l2(date_from=d, date_to=d))
+                self._l2_by_date[d] = rows
+            yield from rows
+

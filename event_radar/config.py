@@ -188,11 +188,21 @@ class SectorMap:
         }
         self.stock_to_sector: dict[str, str] = dict(stock_to_sector or {})
 
+    _load_cache: dict[tuple[str, float, str, float], SectorMap] = {}
+
     @classmethod
     def load(cls, path: Path | None = None, stock_map_path: Path | None = None) -> SectorMap:
         import json
 
-        target = path or (project_root() / "rules" / "sector_etf_map.toml")
+        target = (path or (project_root() / "rules" / "sector_etf_map.toml")).resolve()
+        smap_file = (stock_map_path or (target.parent / "sw_l1_stock_map.json")).resolve()
+        t_mtime = target.stat().st_mtime if target.is_file() else -1.0
+        s_mtime = smap_file.stat().st_mtime if smap_file.is_file() else -1.0
+        cache_key = (str(target), t_mtime, str(smap_file), s_mtime)
+        cached = cls._load_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
         data = load_toml(target)
         sectors: list[SectorDefinition] = []
         for entry in data.get("sectors", []):
@@ -223,7 +233,6 @@ class SectorMap:
                     legacy_aliases[str(k).strip()] = [vals.strip()]
 
         stock_to_sector: dict[str, str] = {}
-        smap_file = stock_map_path or (target.parent / "sw_l1_stock_map.json")
         if smap_file.is_file():
             try:
                 raw_map = json.loads(smap_file.read_text(encoding="utf-8"))
@@ -237,12 +246,16 @@ class SectorMap:
             except (OSError, ValueError):
                 stock_to_sector = {}
 
-        return cls(
+        inst = cls(
             sectors=sectors,
             version=str(data.get("version", "sw2021-l1-v2")),
             legacy_aliases=legacy_aliases,
             stock_to_sector=stock_to_sector,
         )
+        if len(cls._load_cache) > 8:
+            cls._load_cache.clear()
+        cls._load_cache[cache_key] = inst
+        return inst
 
     def lookup_stock_sector(self, code: str) -> str | None:
         """Look up official Shenwan 2021 Level-1 industry for an A-share stock code."""

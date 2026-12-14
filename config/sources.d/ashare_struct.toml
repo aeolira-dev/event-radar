@@ -116,7 +116,7 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 5
-lookback_days = 4
+lookback_days = 5
 active_hours_utc8 = [8, 9, 10, 17, 18, 19]
 active_weekdays = [1, 2, 3, 4, 5]
 
@@ -141,7 +141,20 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 5
-lookback_days = 4
+lookback_days = 5
+active_hours_utc8 = [16, 17, 18, 19, 20, 21]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "em:southbound"
+type = "em_southbound"
+adapter = "eastmoney_data:EastmoneySouthboundAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 5
+lookback_days = 5
 active_hours_utc8 = [16, 17, 18, 19, 20, 21]
 active_weekdays = [1, 2, 3, 4, 5]
 

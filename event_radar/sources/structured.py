@@ -52,6 +52,7 @@ FACT_BASE_PAGES: dict[str, str] = {
     "market_sentiment": "https://quote.eastmoney.com/ztb/",
     "sector_flow": "https://data.10jqka.com.cn/funds/hyzjl/",
     "northbound": "https://www.hkex.com.hk/Mutual-Market/Stock-Connect/Statistics/Historical-Daily",
+    "southbound": "https://www.hkex.com.hk/Mutual-Market/Stock-Connect/Statistics/Historical-Daily",
     "macro_release": "https://www.stats.gov.cn/sj/zxfb/",
     "macro_calendar": "https://www.stats.gov.cn/sj/fbrc/",
     "futures_move": "https://www.shfe.com.cn/reports/tradedata/dailyandweeklydata/",
@@ -227,7 +228,7 @@ def fact_kind_from_url(url: str) -> str:
 # Digest / views panel grouping of structured fact kinds (display-only; unknown kinds fall into "其他结构化").
 STRUCT_PANELS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("预期差", ("earnings_preannounce", "consensus_revision", "earnings_surprise_us", "macro_release")),
-    ("资金流向", ("northbound", "margin_market", "etf_share_change", "etf_flow_summary", "sector_flow", "market_sentiment", "top_list_inst")),
+    ("资金流向", ("northbound", "southbound", "margin_market", "etf_share_change", "etf_flow_summary", "sector_flow", "market_sentiment", "top_list_inst")),
     ("股东与资本动作", ("block_trade", "holder_trade", "buyback", "insider_trade", "unlock", "survey")),
     ("日历前瞻", ("unlock_calendar", "macro_calendar", "earnings_calendar_us", "treasury_auction")),
     ("商品期货", ("futures_move",)),

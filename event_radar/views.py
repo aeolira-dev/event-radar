@@ -143,17 +143,48 @@ def _render_category_markdown(
     return "\n".join(lines).strip() + "\n"
 
 
+_DAILY_HEADER_STATS_RE = (
+    r"当期归档:\s*\*\*(\d+)\*\*\s*\|\s*新鲜有效:\s*\*\*(\d+)\*\*"
+    r".*?突发线索:\s*\*\*(\d+)\*\*\s*\|\s*风险排雷:\s*\*\*(\d+)\*\*"
+)
+
+
+def _parse_existing_daily_stats(path: Path) -> dict[str, int] | None:
+    import re
+
+    try:
+        head = path.read_text(encoding="utf-8")[:1200]
+    except OSError:
+        return None
+    m = re.search(_DAILY_HEADER_STATS_RE, head, flags=re.S)
+    if not m:
+        return None
+    return {
+        "total": int(m.group(1)),
+        "valid": int(m.group(2)),
+        "high_signal": int(m.group(3)),
+        "risk": int(m.group(4)),
+    }
+
+
 def build_archive_views(
     store: JsonlArchiveStore,
     sector_map: SectorMap | None = None,
     max_items_per_category: int = 200,
     max_daily_index: int = 60,
+    incremental_days: int = 2,
+    rebuild_all: bool = False,
 ) -> dict[str, Any]:
     """Generate read-only Markdown views under `<data_dir>/views/` strictly from L0+L1 JSONL.
 
     - Zero LLM API calls, zero network calls.
     - Never touches or mutates immutable `data/l0/`, `data/l1/`, or `data/l2/` files.
+    - By default rebuilds only the latest `incremental_days` daily Markdown files (unless an older
+      file is missing or `rebuild_all=True`) so 15-min runs stay fast even at 100+ archived days.
     """
+    from event_radar.storage import ReadOnlyCachedStore
+
+    store = ReadOnlyCachedStore.wrap(store)
     smap = sector_map or SectorMap.load()
     views_root = store.data_dir / "views"
 
@@ -163,17 +194,25 @@ def build_archive_views(
         l1_by_id[fact.event_id] = fact
 
     all_dates = store.list_dates("l0")
+    recent_dates = set(sorted(all_dates, reverse=True)[: max(1, incremental_days)])
     by_sector: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
     by_type: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
     daily_counts: dict[str, dict[str, int]] = {}
 
     # 1. Generate daily Markdown digests under views/daily/YYYY/YYYY-MM-DD.md
     daily_files_written = 0
+    daily_files_skipped = 0
     for date_str in all_dates:
-        md, stats = render_daily_digest(store=store, date_str=date_str, window="full")
-        daily_counts[date_str] = stats
         year = date_str[:4]
         out_path = views_root / "daily" / year / f"{date_str}.md"
+        if not rebuild_all and date_str not in recent_dates and out_path.is_file():
+            parsed = _parse_existing_daily_stats(out_path)
+            if parsed is not None:
+                daily_counts[date_str] = parsed
+                daily_files_skipped += 1
+                continue
+        md, stats = render_daily_digest(store=store, date_str=date_str, window="full")
+        daily_counts[date_str] = stats
         nav_header = "[⬅️ 返回分类总导航](../../README.md)\n\n"
         _write_clean_file(store, out_path, nav_header + md)
         daily_files_written += 1
@@ -384,6 +423,7 @@ def build_archive_views(
     return {
         "updated_at": updated_at,
         "daily_files": daily_files_written,
+        "daily_files_skipped": daily_files_skipped,
         "sector_files": len(sector_summary),
         "type_files": len(type_summary),
         "valid_events": valid_total,

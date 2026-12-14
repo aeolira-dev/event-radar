@@ -245,6 +245,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertTrue((data_dir / "views" / "daily" / dates[0][:4] / f"{dates[0]}.md").is_file())
 
             # Zero-CDN standalone Dual-Market Cockpit homepage (`docs/index.html` + compat `docs/dashboard.html`) + Star-Map (`docs/tracker.html`)
+            views_index = data_dir / "views" / "index.html"
             views_html = data_dir / "views" / "dashboard.html"
             views_meta = data_dir / "views" / "meta.json"
             pages_dash = data_dir / "docs" / "dashboard.html"
@@ -252,6 +253,7 @@ class TestDigestMcpAndCli(unittest.TestCase):
             pages_tracker = data_dir / "docs" / "tracker.html"
             pages_meta = data_dir / "docs" / "meta.json"
             nojekyll = data_dir / "docs" / ".nojekyll"
+            self.assertTrue(views_index.is_file())
             self.assertTrue(views_html.is_file())
             self.assertTrue(views_meta.is_file())
             self.assertTrue(pages_dash.is_file())
@@ -260,8 +262,12 @@ class TestDigestMcpAndCli(unittest.TestCase):
             self.assertTrue(pages_meta.is_file())
             self.assertTrue(nojekyll.is_file())
             html_text = pages_index.read_text(encoding="utf-8")
-            self.assertEqual(views_html.read_text(encoding="utf-8"), html_text)
-            self.assertEqual(pages_dash.read_text(encoding="utf-8"), html_text)
+            self.assertEqual(views_index.read_text(encoding="utf-8"), html_text)
+            # dashboard.html is now a lightweight redirect stub (<1KB) pointing to ./index.html
+            stub_text = pages_dash.read_text(encoding="utf-8")
+            self.assertEqual(views_html.read_text(encoding="utf-8"), stub_text)
+            self.assertLess(len(stub_text), 1024)
+            self.assertIn("./index.html", stub_text)
             meta_obj = json.loads(pages_meta.read_text(encoding="utf-8"))
             self.assertEqual(meta_obj["rules_version"], "sentiment-v2")
             self.assertEqual(meta_obj["latest_date"], dates[0])

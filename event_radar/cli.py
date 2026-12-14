@@ -268,6 +268,14 @@ def _cmd_extract(args: argparse.Namespace) -> int:
 
 def _cmd_digest(args: argparse.Namespace) -> int:
     store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    if not bool(getattr(args, "no_polish", False)):
+        from event_radar.digest import maybe_polish_daily_brief
+
+        maybe_polish_daily_brief(
+            store=store,
+            date_str=args.date,
+            window=args.window,
+        )
     markdown, stats = render_daily_digest(
         store=store,
         date_str=args.date,
@@ -321,15 +329,24 @@ def _cmd_digest(args: argparse.Namespace) -> int:
 def _cmd_label_impulse(args: argparse.Namespace) -> int:
     store = JsonlArchiveStore(data_dir=Path(args.data_dir))
     sector_map = SectorMap.load(Path(args.sector_map) if args.sector_map else None)
+    from_ph = bool(getattr(args, "from_price_history", False))
+    market_path = Path(args.market_data) if args.market_data else None
+    if not from_ph and market_path is None:
+        print(
+            "Error: provide either --market-data <path> or --from-price-history",
+            file=sys.stderr,
+        )
+        return 2
     records, stats = label_impulse_dataset(
         store=store,
-        market_path=Path(args.market_data),
+        market_path=market_path,
         sector_map=sector_map,
         sector_filter=args.sector,
         date_from=args.date_from,
         date_to=args.date_to,
         use_adjusted=bool(args.use_adjusted),
         write_l2=bool(args.write_l2),
+        from_price_history=from_ph,
     )
     if args.format == "json":
         print(
@@ -402,6 +419,7 @@ def _cmd_build_views(args: argparse.Namespace) -> int:
         store=store,
         sector_map=sector_map,
         max_items_per_category=int(args.max_items_per_category),
+        rebuild_all=bool(getattr(args, "rebuild_all", False)),
     )
     if refreshed:
         summary["quotes_refreshed"] = refreshed
@@ -627,12 +645,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_digest.add_argument("--out", default=None, help="Optional output Markdown file path")
     p_digest.add_argument("--notify", action="store_true", help="Also push digest to configured channels")
     p_digest.add_argument("--dry-run", action="store_true", help="Dry-run mode when --notify is set")
+    p_digest.add_argument(
+        "--no-polish",
+        action="store_true",
+        help="Skip optional 1-call LLM plain-language summary polish (use pure rule summary only)",
+    )
     p_digest.set_defaults(func=_cmd_digest)
 
     # label-impulse
     p_label = sub.add_parser("label-impulse", help="Read-only PIT alignment with external daily market bars.")
     p_label.add_argument("--data-dir", default=default_data_dir)
-    p_label.add_argument("--market-data", required=True, help="CSV / JSONL / Parquet file or directory")
+    p_label.add_argument("--market-data", default=None, help="CSV / JSONL / Parquet file or directory")
+    p_label.add_argument(
+        "--from-price-history",
+        action="store_true",
+        help="Read A-share ETF & chain-stock daily bars directly from views/price_history.json (zero external files)",
+    )
     p_label.add_argument("--sector-map", default=None, help="Optional custom sector_etf_map.toml")
     p_label.add_argument("--sector", default=None, help="Filter to a single sector (e.g. 半导体)")
     p_label.add_argument("--date-from", default=None)
@@ -667,6 +695,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--refresh-quotes",
         action="store_true",
         help="Best-effort refresh of derived public macro/ETF/futures quotes snapshot (views/quotes.json)",
+    )
+    p_views.add_argument(
+        "--rebuild-all",
+        action="store_true",
+        help="Rebuild all historical daily Markdown files instead of incremental latest 2 days",
     )
     p_views.set_defaults(func=_cmd_build_views)
 

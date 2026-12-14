@@ -539,17 +539,19 @@ def _build_macro_overview(
 
 
 def _classify_regime(bull: float, bear: float, net: float) -> str:
-    if bull < 1.0 and bear < 1.0:
+    peak = max(bull, bear)
+    if peak < 1.0:
         return "中性观望"
-    if bull >= 18.0 and bear >= 18.0 and abs(net) < max(bull, bear) * 0.25:
+    ratio = net / peak
+    if bull >= 18.0 and bear >= 18.0 and abs(ratio) < 0.25:
         return "多空分歧"
-    if net >= 45.0:
+    if net >= 45.0 and ratio >= 0.40:
         return "多头主线"
-    if net >= 15.0:
+    if net >= 15.0 and ratio >= 0.18:
         return "偏多催化"
-    if net <= -45.0:
+    if net <= -45.0 and ratio <= -0.40:
         return "风险密集"
-    if net <= -15.0:
+    if net <= -15.0 and ratio <= -0.18:
         return "偏空承压"
     return "震荡平衡"
 
@@ -581,6 +583,16 @@ def _effective_polarity(fact: L1Fact) -> str:
     return "neutral"
 
 
+_COMMON_STOP_SHINGLES: frozenset[str] = frozenset(
+    {
+        "公司", "公告", "表示", "市场", "中国", "美国", "今日", "今年", "预计", "同比",
+        "增长", "下降", "发布", "目前", "行业", "相关", "进行", "开展", "推动", "发展",
+        "企业", "平台", "数据", "消息", "亿元", "万元", "股份", "集团", "银行", "基金",
+        "the", "and", "for", "with", "that", "from", "this", "will", "says", "said",
+    }
+)
+
+
 def _text_shingles(text: str) -> set[str]:
     """Build deterministic CJK bigram + ASCII word token set for cross-source story clustering."""
     cleaned = _TOKEN_CLEAN_RE.sub("", text.lower())
@@ -606,9 +618,10 @@ def _jaccard(a: set[str], b: set[str]) -> float:
 
 def _cluster_pairs_cross_source(
     pairs: list[tuple[L0Event, L1Fact]],
-    jaccard_threshold: float = 0.38,
+    jaccard_threshold: float = 0.36,
+    story_entity_threshold: float = 0.22,
 ) -> tuple[list[tuple[L0Event, L1Fact, int]], int]:
-    """Merge multi-source re-posts via inverted token/entity index (O(N) scalable across months)."""
+    """Merge multi-source re-posts & rephrased same-story articles via inverted token/entity index."""
     conf_order = {"official": 0, "media_reported": 1, "rumor_or_commentary": 2}
     ordered = sorted(
         pairs,
@@ -622,7 +635,6 @@ def _cluster_pairs_cross_source(
     )
 
     clusters: list[list[Any]] = []
-    # Inverted posting lists keyed by (polarity, token) for fast candidate retrieval
     shingle_index: dict[tuple[str, str], list[int]] = defaultdict(list)
     entity_index: dict[tuple[str, str], list[int]] = defaultdict(list)
     merged_count = 0
@@ -630,43 +642,70 @@ def _cluster_pairs_cross_source(
     for ev, fact in ordered:
         text = fact.fact_summary.strip() or ev.title
         shingles = _text_shingles(text)
+        index_shingles = [sh for sh in shingles if sh not in _COMMON_STOP_SHINGLES] or list(shingles)
         pol = _effective_polarity(fact)
-        entities_lc = {e.strip().lower() for e in fact.entities if e.strip()}
+        entities_lc = {
+            e.strip().lower()
+            for e in (*fact.entities, *(t for t in fact.linked_targets if t and t[0].isdigit()))
+            if e and e.strip()
+        }
         nums_lc = {n.strip().lower() for n in fact.key_numbers if n.strip()}
         ev_pub_dt = parse_iso_utc8(ev.published_at)
         ev_cap_dt = parse_iso_utc8(ev.captured_at)
 
-        # Gather candidate clusters sharing >=2 shingles (or >=1 when short text) or shared entity
+        # Gather candidate clusters via selective shingles + shared entity posting lists
         cand_hits: dict[int, int] = defaultdict(int)
-        for sh in shingles:
+        for sh in index_shingles:
             for cidx in shingle_index.get((pol, sh), ()):
                 cand_hits[cidx] += 1
-        min_overlap = 1 if len(shingles) <= 5 else 2
-        candidate_ids = [cidx for cidx, cnt in cand_hits.items() if cnt >= min_overlap]
-        if entities_lc and nums_lc:
+        min_overlap = 1 if len(index_shingles) <= 5 else 2
+        cand_set = {cidx for cidx, cnt in cand_hits.items() if cnt >= min_overlap}
+        if entities_lc:
             for ent in entities_lc:
                 for cidx in entity_index.get((pol, ent), ()):
-                    if cand_hits.get(cidx, 0) < min_overlap:
-                        candidate_ids.append(cidx)
+                    cand_set.add(cidx)
 
         matched_idx: int | None = None
-        for idx in sorted(set(candidate_ids)):
+        for idx in sorted(cand_set):
             cl = clusters[idx]
-            c_shingles = cl[2]
-            c_entities = cl[3]
-            c_nums = cl[4]
+            c_fact: L1Fact = cl[1]
+            c_shingles: set[str] = cl[2]
+            c_entities: set[str] = cl[3]
+            c_nums: set[str] = cl[4]
             sim = _jaccard(shingles, c_shingles)
             if sim >= jaccard_threshold:
                 matched_idx = idx
                 break
-            if entities_lc and nums_lc and (entities_lc & c_entities) and (nums_lc & c_nums) and sim >= 0.18:
-                matched_idx = idx
-                break
+            shared_ent = entities_lc & c_entities if (entities_lc and c_entities) else set()
+            if shared_ent:
+                # Within 36h: same company/entity + shared number OR same event_type with moderate overlap
+                time_gap_h = abs((ev_cap_dt - cl[7]).total_seconds()) / 3600.0
+                if nums_lc and (nums_lc & c_nums) and sim >= 0.14:
+                    matched_idx = idx
+                    break
+                if time_gap_h <= 36.0:
+                    if sim >= story_entity_threshold and (
+                        c_fact.event_type == fact.event_type
+                        or len(shared_ent) >= 2
+                        or fact.event_type in ("risk_negative", "policy_macro", "major_order")
+                    ):
+                        matched_idx = idx
+                        break
+                    # Same stock code + same risk_negative within 24h (e.g. 5 headlines on CSRC investigation)
+                    if (
+                        time_gap_h <= 24.0
+                        and fact.event_type == "risk_negative"
+                        and c_fact.event_type == "risk_negative"
+                        and any(e[0].isdigit() for e in shared_ent)
+                        and sim >= 0.12
+                    ):
+                        matched_idx = idx
+                        break
 
         if matched_idx is not None:
             cl = clusters[matched_idx]
             cl[5].add(ev.source)
-            # Preserve earliest origin published_at and earliest PIT captured_at across duplicates
+            cl[8] += 1
             if ev_pub_dt < cl[6]:
                 cl[6] = ev_pub_dt
                 cl[0] = replace(cl[0], published_at=ev.published_at)
@@ -676,19 +715,31 @@ def _cluster_pairs_cross_source(
             merged_count += 1
         else:
             new_idx = len(clusters)
-            clusters.append([ev, fact, shingles, entities_lc, nums_lc, {ev.source}, ev_pub_dt, ev_cap_dt])
-            for sh in shingles:
+            clusters.append([ev, fact, shingles, entities_lc, nums_lc, {ev.source}, ev_pub_dt, ev_cap_dt, 1])
+            for sh in index_shingles:
                 posting = shingle_index[(pol, sh)]
-                # Cap ultra-common boilerplate shingle postings to keep O(1) lookup bounded
-                if len(posting) < 120:
+                if len(posting) < 64:
                     posting.append(new_idx)
             for ent in entities_lc:
                 ent_posting = entity_index[(pol, ent)]
-                if len(ent_posting) < 120:
+                if len(ent_posting) < 64:
                     ent_posting.append(new_idx)
 
-    result = [(cl[0], cl[1], max(1, len(cl[5]))) for cl in clusters]
+    result = [(cl[0], cl[1], max(len(cl[5]), cl[8])) for cl in clusters]
     return result, merged_count
+
+
+def dedupe_story_pairs(
+    pairs: list[tuple[L0Event, L1Fact]],
+    jaccard_threshold: float = 0.34,
+) -> list[tuple[L0Event, L1Fact, int]]:
+    """Public helper to collapse same-story multi-source duplicates for digests & views."""
+    clustered, _ = _cluster_pairs_cross_source(
+        pairs,
+        jaccard_threshold=jaccard_threshold,
+        story_entity_threshold=0.20,
+    )
+    return clustered
 
 
 def _resolve_sentiment_sectors(
@@ -941,8 +992,9 @@ def compute_market_sentiment(
     sat_cfg = rules.get("saturation", {})
 
     bull_bias = float(asym_cfg.get("bull_bias", 1.0))
-    bear_bias = float(asym_cfg.get("bear_bias", 1.25))
-    jaccard_th = float(dedup_cfg.get("jaccard_threshold", 0.38))
+    bear_bias = float(asym_cfg.get("bear_bias", 1.08))
+    jaccard_th = float(dedup_cfg.get("jaccard_threshold", 0.36))
+    story_ent_th = float(dedup_cfg.get("story_entity_jaccard_threshold", 0.22))
     corrob_step = float(dedup_cfg.get("corroboration_step", 0.08))
     corrob_max = float(dedup_cfg.get("corroboration_max_extra", 0.24))
     min_eff_weight = float(retention_cfg.get("min_effective_weight", 0.10))
@@ -954,9 +1006,10 @@ def compute_market_sentiment(
         for pat in boiler_cfg.get("routine_policy_patterns", [])
         if str(pat).strip()
     ]
-    sector_slope = float(sat_cfg.get("sector_rank_slope", 0.14))
+    sector_slope = float(sat_cfg.get("sector_rank_slope", 0.16))
     macro_slope = float(sat_cfg.get("macro_rank_slope", 0.30))
     index_scale = float(sat_cfg.get("index_scale", 85.0))
+    balance_scale = float(sat_cfg.get("balance_scale", 0.42))
 
     rev_keywords = [str(k).strip().lower() for k in rev_cfg.get("keywords", []) if str(k).strip()]
     rev_anchors: list[tuple[str, list[str]]] = [
@@ -985,7 +1038,11 @@ def compute_market_sentiment(
             continue
         fresh_valid_pairs.append((ev, fact))
 
-    clustered, dedup_merged = _cluster_pairs_cross_source(fresh_valid_pairs, jaccard_threshold=jaccard_th)
+    clustered, dedup_merged = _cluster_pairs_cross_source(
+        fresh_valid_pairs,
+        jaccard_threshold=jaccard_th,
+        story_entity_threshold=story_ent_th,
+    )
 
     pos_total = 0
     neg_total = 0
@@ -1063,7 +1120,7 @@ def compute_market_sentiment(
             eff_impact_scope = "industry"
             sc_mul = max(sc_mul, float(scope_mults.get("industry", 1.0)))
         elif fact.event_type == "risk_negative" and eff_impact_scope == "company":
-            sc_mul = max(sc_mul, 0.45)
+            sc_mul = max(sc_mul, 0.38)
 
         u_mul = float(
             unexp_cfg.get("unexpected_true", 1.35)
@@ -1225,7 +1282,8 @@ def compute_market_sentiment(
         bull = _saturate_side_sum([c.bull_delta for c in contribs], slope)
         bear = _saturate_side_sum([c.bear_delta for c in contribs], slope)
         net = bull - bear
-        s_index = 100.0 * math.tanh(net / max(1.0, index_scale))
+        denom = max(1.0, index_scale + balance_scale * (bull + bear))
+        s_index = 100.0 * math.tanh(net / denom)
         pos_c = sum(1 for c in contribs if c.fact_polarity == "positive" and not c.superseded)
         neg_c = sum(1 for c in contribs if c.fact_polarity == "negative" and not c.superseded)
         mix_c = sum(1 for c in contribs if c.fact_polarity == "mixed" and not c.superseded)
@@ -1268,7 +1326,8 @@ def compute_market_sentiment(
     bull_total = round(sum(r.bull_score for r in sector_rows), 1)
     bear_total = round(sum(r.bear_score for r in sector_rows), 1)
     net_total = round(bull_total - bear_total, 1)
-    market_s_index = 100.0 * math.tanh(net_total / max(1.0, index_scale * 2.5))
+    market_denom = max(1.0, index_scale * 2.5 + balance_scale * (bull_total + bear_total))
+    market_s_index = 100.0 * math.tanh(net_total / market_denom)
     macro_overview = _build_macro_overview(
         base_entries=base_entries,
         sector_rows=sector_rows,

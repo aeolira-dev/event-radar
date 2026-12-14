@@ -206,76 +206,159 @@ def outside_active_window(config: SourceConfig, now_dt: Any = None) -> str:
     return ""
 
 
+_DEFAULT_HOST_DELAY_SEC: dict[str, float] = {
+    "news.google.com": 1.1,
+    "data.sec.gov": 0.25,
+    "www.sec.gov": 0.25,
+}
+
+
+def _adapter_host_key(cfg: SourceConfig) -> str:
+    """Group adapters sharing the same upstream hostname into a single polite bucket."""
+    from urllib.parse import urlparse
+
+    url = (cfg.url or "").strip()
+    if url:
+        host = (urlparse(url).hostname or "").lower()
+        if host:
+            return host
+    return f"type:{cfg.type}"
+
+
+def _run_single_adapter(
+    adapter: BaseSourceAdapter,
+) -> tuple[list[RawFeedItem], SourceDiagnostics]:
+    cfg = adapter.config
+    if not cfg.enabled:
+        return [], SourceDiagnostics(
+            source_id=cfg.id,
+            source_type=cfg.type,
+            status="skipped",
+            message="disabled in config",
+        )
+
+    window_reason = outside_active_window(cfg)
+    if window_reason:
+        return [], SourceDiagnostics(
+            source_id=cfg.id,
+            source_type=cfg.type,
+            status="skipped",
+            message=window_reason,
+        )
+
+    started = time.monotonic()
+    try:
+        items = adapter.fetch()
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        capped = items[: cfg.max_items]
+        return capped, SourceDiagnostics(
+            source_id=cfg.id,
+            source_type=cfg.type,
+            status="ok",
+            items_fetched=len(capped),
+            duration_ms=elapsed_ms,
+        )
+    except SourceSkippedError as exc:
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        return [], SourceDiagnostics(
+            source_id=cfg.id,
+            source_type=cfg.type,
+            status="skipped",
+            duration_ms=elapsed_ms,
+            message=str(exc),
+        )
+    except Exception as exc:  # noqa: BLE001 — strict source isolation by design
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        logger.warning("Source %s failed cleanly: %s", cfg.id, exc)
+        return [], SourceDiagnostics(
+            source_id=cfg.id,
+            source_type=cfg.type,
+            status="error",
+            duration_ms=elapsed_ms,
+            message=f"{type(exc).__name__}: {exc}",
+        )
+
+
 def collect_all_sources(
     adapters: Sequence[BaseSourceAdapter],
+    *,
+    max_workers: int | None = None,
+    host_delays: dict[str, float] | None = None,
 ) -> tuple[list[RawFeedItem], list[SourceDiagnostics]]:
-    """Fetch all enabled sources with strict per-source exception isolation."""
+    """Fetch all enabled sources with domain-bucketed concurrency and strict failure isolation.
+
+    Different hosts run concurrently via ``ThreadPoolExecutor`` to cut total wall time, while
+    requests to the same host run sequentially with a polite delay (e.g. ``news.google.com``
+    1.1s) to prevent HTTP 429 rate-limiting. Final items and diagnostics always preserve the
+    deterministic input adapter ordering.
+    """
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+
+    n = len(adapters)
+    if n == 0:
+        return [], []
+
+    delays = dict(_DEFAULT_HOST_DELAY_SEC)
+    if host_delays is not None:
+        delays.update(host_delays)
+
+    if max_workers is None:
+        raw_env = os.environ.get("EVENT_RADAR_COLLECT_WORKERS", "").strip()
+        try:
+            workers = int(raw_env) if raw_env else 6
+        except ValueError:
+            workers = 6
+    else:
+        workers = int(max_workers)
+    workers = max(1, min(workers, n))
+
+    # Partition adapter indices by host so same-host requests stay serialized and polite
+    host_buckets: dict[str, list[int]] = {}
+    for idx, adapter in enumerate(adapters):
+        host = _adapter_host_key(adapter.config)
+        host_buckets.setdefault(host, []).append(idx)
+
+    results: list[tuple[list[RawFeedItem], SourceDiagnostics] | None] = [None] * n
+
+    def _run_bucket(host: str, indices: list[int]) -> list[tuple[int, list[RawFeedItem], SourceDiagnostics]]:
+        bucket_out: list[tuple[int, list[RawFeedItem], SourceDiagnostics]] = []
+        base_delay = float(delays.get(host, 0.0))
+        executed_network = 0
+        for idx in indices:
+            adapter = adapters[idx]
+            cfg = adapter.config
+            # Only sleep between consecutive live network fetches to the same host
+            per_src_delay = cfg.extra.get("domain_delay_sec")
+            eff_delay = float(per_src_delay) if per_src_delay is not None else base_delay
+            if executed_network > 0 and eff_delay > 0.0 and cfg.enabled and not outside_active_window(cfg):
+                time.sleep(eff_delay)
+            items, diag = _run_single_adapter(adapter)
+            if diag.status in ("ok", "error"):
+                executed_network += 1
+            bucket_out.append((idx, items, diag))
+        return bucket_out
+
+    if workers == 1 or len(host_buckets) <= 1:
+        for host, indices in host_buckets.items():
+            for idx, items, diag in _run_bucket(host, indices):
+                results[idx] = (items, diag)
+    else:
+        eff_workers = min(workers, len(host_buckets))
+        with ThreadPoolExecutor(max_workers=eff_workers) as pool:
+            futs = [pool.submit(_run_bucket, host, indices) for host, indices in host_buckets.items()]
+            for fut in futs:
+                for idx, items, diag in fut.result():
+                    results[idx] = (items, diag)
+
     all_items: list[RawFeedItem] = []
     diagnostics: list[SourceDiagnostics] = []
-
-    for adapter in adapters:
-        cfg = adapter.config
-        if not cfg.enabled:
-            diagnostics.append(
-                SourceDiagnostics(
-                    source_id=cfg.id,
-                    source_type=cfg.type,
-                    status="skipped",
-                    message="disabled in config",
-                )
-            )
+    for entry in results:
+        if entry is None:
             continue
-
-        window_reason = outside_active_window(cfg)
-        if window_reason:
-            diagnostics.append(
-                SourceDiagnostics(
-                    source_id=cfg.id,
-                    source_type=cfg.type,
-                    status="skipped",
-                    message=window_reason,
-                )
-            )
-            continue
-
-        started = time.monotonic()
-        try:
-            items = adapter.fetch()
-            elapsed_ms = int((time.monotonic() - started) * 1000)
-            capped = items[: cfg.max_items]
-            all_items.extend(capped)
-            diagnostics.append(
-                SourceDiagnostics(
-                    source_id=cfg.id,
-                    source_type=cfg.type,
-                    status="ok",
-                    items_fetched=len(capped),
-                    duration_ms=elapsed_ms,
-                )
-            )
-        except SourceSkippedError as exc:
-            elapsed_ms = int((time.monotonic() - started) * 1000)
-            diagnostics.append(
-                SourceDiagnostics(
-                    source_id=cfg.id,
-                    source_type=cfg.type,
-                    status="skipped",
-                    duration_ms=elapsed_ms,
-                    message=str(exc),
-                )
-            )
-        except Exception as exc:  # noqa: BLE001 — strict source isolation by design
-            elapsed_ms = int((time.monotonic() - started) * 1000)
-            logger.warning("Source %s failed cleanly: %s", cfg.id, exc)
-            diagnostics.append(
-                SourceDiagnostics(
-                    source_id=cfg.id,
-                    source_type=cfg.type,
-                    status="error",
-                    duration_ms=elapsed_ms,
-                    message=f"{type(exc).__name__}: {exc}",
-                )
-            )
+        items, diag = entry
+        all_items.extend(items)
+        diagnostics.append(diag)
 
     return all_items, diagnostics
 
