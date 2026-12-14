@@ -1,0 +1,28 @@
+# 国内五大商品期货交易所日度主力合约异动源配置
+# 上期所/INE 一手直爬（www.shfe.com.cn）与 Tushare 5 大交易所兜底共享规范 er_fact URL，自动去重。
+# 注：大商所/郑商所/广期所官网在海外 GitHub Actions Runner 存在拦截或超时，由 Tushare fut_daily 无缝兜底。
+
+[[sources]]
+id = "shfe:futures_daily"
+type = "shfe_futures"
+adapter = "futures_cn:ShfeFuturesAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 25
+active_hours_utc8 = [15, 16, 17, 18, 19, 20]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "tushare:futures_daily"
+type = "tushare_futures"
+adapter = "futures_cn:TushareFuturesAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 35
+exchanges = ["GFEX", "DCE", "CZCE", "SHFE", "INE"]
+active_hours_utc8 = [15, 16, 17, 18, 19, 20]
+active_weekdays = [1, 2, 3, 4, 5]

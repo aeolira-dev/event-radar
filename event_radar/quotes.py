@@ -78,6 +78,11 @@ _SINA_CORE_SPECS: list[tuple[str, str, str, str, str]] = [
     ("GLASS_FUT", "玻璃连续", "nf_FG0", "nf", "元/吨"),
     ("SODA_FUT", "纯碱连续", "nf_SA0", "nf", "元/吨"),
     ("RB_FUT", "螺纹钢连续", "nf_RB0", "nf", "元/吨"),
+    ("PS_FUT", "多晶硅连续", "nf_PS0", "nf", "元/吨"),
+    ("AG_FUT", "沪银连续", "nf_AG0", "nf", "元/千克"),
+    ("I_FUT", "铁矿石连续", "nf_I0", "nf", "元/吨"),
+    ("EG_FUT", "乙二醇连续", "nf_EG0", "nf", "元/吨"),
+    ("MA_FUT", "甲醇连续", "nf_MA0", "nf", "元/吨"),
     # ---- Additional Domestic Macro Hub Anchors ----
     ("BANK_ETF", "银行 ETF", "sh512800", "ashare", "元"),
     ("MED_ETF", "医药 ETF", "sh512010", "ashare", "元"),

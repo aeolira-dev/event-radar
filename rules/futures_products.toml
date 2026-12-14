@@ -1,0 +1,424 @@
+# 中国五大商品期货交易所核心品种注册表（46 个主力品种，全部经实盘合约核验）
+# 用于上期所/INE 一手直爬（kxYYYYMMDD.dat）与 Tushare fut_daily 全交易所兜底。
+# sectors 严格使用 rules/sector_etf_map.toml 中的申万 2021 一级行业规范名。
+
+schema_version = "futures_products.v1"
+
+# ==================== 上期所 SHFE ====================
+[[products]]
+code = "CU"
+name = "沪铜"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 2.5
+sectors = ["有色金属", "电力设备"]
+tags = ["工业金属", "AI电力铜"]
+
+[[products]]
+code = "AL"
+name = "沪铝"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 2.5
+sectors = ["有色金属"]
+tags = ["工业金属", "电解铝"]
+
+[[products]]
+code = "ZN"
+name = "沪锌"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.0
+sectors = ["有色金属"]
+tags = ["工业金属"]
+
+[[products]]
+code = "NI"
+name = "沪镍"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.5
+sectors = ["有色金属", "电力设备"]
+tags = ["工业金属", "新能源金属"]
+
+[[products]]
+code = "SN"
+name = "沪锡"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.5
+sectors = ["有色金属", "电子"]
+tags = ["半导体焊料", "小金属"]
+
+[[products]]
+code = "AU"
+name = "沪金"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 2.0
+sectors = ["有色金属"]
+tags = ["贵金属", "避险"]
+
+[[products]]
+code = "AG"
+name = "沪银"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.5
+sectors = ["有色金属", "电力设备"]
+tags = ["贵金属", "光伏银浆"]
+
+[[products]]
+code = "RB"
+name = "螺纹钢"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.0
+sectors = ["钢铁", "建筑材料"]
+tags = ["黑色金属", "基建地产"]
+
+[[products]]
+code = "HC"
+name = "热轧卷板"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.0
+sectors = ["钢铁", "机械设备"]
+tags = ["黑色金属", "板材"]
+
+[[products]]
+code = "AO"
+name = "氧化铝"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.5
+sectors = ["有色金属"]
+tags = ["铝产业链"]
+
+[[products]]
+code = "SP"
+name = "纸浆"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.0
+sectors = ["轻工制造"]
+tags = ["造纸"]
+
+[[products]]
+code = "RU"
+name = "天然橡胶"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.0
+sectors = ["基础化工", "汽车"]
+tags = ["轮胎橡胶"]
+
+[[products]]
+code = "BR"
+name = "丁二烯橡胶"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.5
+sectors = ["基础化工", "石油石化"]
+tags = ["合成橡胶"]
+
+[[products]]
+code = "FU"
+name = "燃料油"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.5
+sectors = ["石油石化", "交通运输"]
+tags = ["成品油"]
+
+[[products]]
+code = "BU"
+name = "石油沥青"
+exchange = "SHFE"
+ts_suffix = ".SHF"
+threshold_pct = 3.0
+sectors = ["石油石化", "建筑装饰"]
+tags = ["石化基建"]
+
+# ==================== 上期能源 INE ====================
+[[products]]
+code = "SC"
+name = "原油"
+exchange = "INE"
+ts_suffix = ".INE"
+threshold_pct = 3.0
+sectors = ["石油石化", "基础化工", "交通运输"]
+tags = ["原油", "能化上游"]
+
+[[products]]
+code = "LU"
+name = "低硫燃料油"
+exchange = "INE"
+ts_suffix = ".INE"
+threshold_pct = 3.5
+sectors = ["石油石化", "交通运输"]
+tags = ["船燃"]
+
+[[products]]
+code = "NR"
+name = "20号胶"
+exchange = "INE"
+ts_suffix = ".INE"
+threshold_pct = 3.0
+sectors = ["基础化工", "汽车"]
+tags = ["轮胎橡胶"]
+
+[[products]]
+code = "EC"
+name = "集运欧线"
+exchange = "INE"
+ts_suffix = ".INE"
+threshold_pct = 5.0
+sectors = ["交通运输"]
+tags = ["集运运价", "航运"]
+
+# ==================== 广期所 GFEX ====================
+[[products]]
+code = "LC"
+name = "碳酸锂"
+exchange = "GFEX"
+ts_suffix = ".GFE"
+threshold_pct = 4.5
+sectors = ["有色金属", "电力设备"]
+tags = ["锂电材料", "新能源"]
+
+[[products]]
+code = "SI"
+name = "工业硅"
+exchange = "GFEX"
+ts_suffix = ".GFE"
+threshold_pct = 4.0
+sectors = ["电力设备", "基础化工"]
+tags = ["光伏硅料", "有机硅"]
+
+[[products]]
+code = "PS"
+name = "多晶硅"
+exchange = "GFEX"
+ts_suffix = ".GFE"
+threshold_pct = 4.5
+sectors = ["电力设备"]
+tags = ["光伏硅料", "新能源"]
+
+# ==================== 大商所 DCE ====================
+[[products]]
+code = "I"
+name = "铁矿石"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.5
+sectors = ["钢铁"]
+tags = ["黑色金属"]
+
+[[products]]
+code = "J"
+name = "焦炭"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.5
+sectors = ["煤炭", "钢铁"]
+tags = ["煤焦钢"]
+
+[[products]]
+code = "JM"
+name = "焦煤"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 4.0
+sectors = ["煤炭", "钢铁"]
+tags = ["煤焦钢"]
+
+[[products]]
+code = "PP"
+name = "聚丙烯"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.0
+sectors = ["基础化工", "石油石化"]
+tags = ["烯烃化工"]
+
+[[products]]
+code = "L"
+name = "塑料LLDPE"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.0
+sectors = ["基础化工", "石油石化"]
+tags = ["烯烃化工"]
+
+[[products]]
+code = "V"
+name = "PVC"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.0
+sectors = ["基础化工", "建筑材料"]
+tags = ["氯碱化工"]
+
+[[products]]
+code = "EB"
+name = "苯乙烯"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.5
+sectors = ["基础化工", "石油石化"]
+tags = ["芳烃化工"]
+
+[[products]]
+code = "EG"
+name = "乙二醇"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.0
+sectors = ["基础化工", "石油石化"]
+tags = ["聚酯化工"]
+
+[[products]]
+code = "M"
+name = "豆粕"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.0
+sectors = ["农林牧渔"]
+tags = ["饲料养殖"]
+
+[[products]]
+code = "Y"
+name = "豆油"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.0
+sectors = ["农林牧渔", "食品饮料"]
+tags = ["油脂油料"]
+
+[[products]]
+code = "P"
+name = "棕榈油"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.0
+sectors = ["农林牧渔", "食品饮料"]
+tags = ["油脂油料"]
+
+[[products]]
+code = "C"
+name = "玉米"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 2.5
+sectors = ["农林牧渔"]
+tags = ["粮食饲料"]
+
+[[products]]
+code = "LH"
+name = "生猪"
+exchange = "DCE"
+ts_suffix = ".DCE"
+threshold_pct = 3.5
+sectors = ["农林牧渔"]
+tags = ["猪周期"]
+
+# ==================== 郑商所 CZCE ====================
+[[products]]
+code = "TA"
+name = "PTA"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 3.0
+sectors = ["石油石化", "基础化工", "纺织服饰"]
+tags = ["聚酯化纤"]
+
+[[products]]
+code = "PX"
+name = "对二甲苯"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 3.0
+sectors = ["石油石化", "基础化工"]
+tags = ["芳烃聚酯"]
+
+[[products]]
+code = "PF"
+name = "短纤"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 3.0
+sectors = ["基础化工", "纺织服饰"]
+tags = ["化纤"]
+
+[[products]]
+code = "MA"
+name = "甲醇"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 3.0
+sectors = ["基础化工", "煤炭"]
+tags = ["煤化工"]
+
+[[products]]
+code = "SA"
+name = "纯碱"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 4.0
+sectors = ["基础化工", "建筑材料"]
+tags = ["光伏玻璃", "纯碱"]
+
+[[products]]
+code = "FG"
+name = "玻璃"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 4.0
+sectors = ["建筑材料", "房地产"]
+tags = ["地产竣工"]
+
+[[products]]
+code = "UR"
+name = "尿素"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 3.5
+sectors = ["基础化工", "农林牧渔"]
+tags = ["化肥农资"]
+
+[[products]]
+code = "CF"
+name = "棉花"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 3.0
+sectors = ["纺织服饰", "农林牧渔"]
+tags = ["纺织原料"]
+
+[[products]]
+code = "SR"
+name = "白糖"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 3.0
+sectors = ["农林牧渔", "食品饮料"]
+tags = ["软商品"]
+
+[[products]]
+code = "AP"
+name = "苹果"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 4.0
+sectors = ["农林牧渔"]
+tags = ["农产品"]
+
+[[products]]
+code = "SH"
+name = "烧碱"
+exchange = "CZCE"
+ts_suffix = ".ZCE"
+threshold_pct = 3.5
+sectors = ["基础化工"]
+tags = ["氯碱化工"]
