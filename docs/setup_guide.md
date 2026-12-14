@@ -151,7 +151,7 @@ npx wrangler deploy \
 ```
 
 随后在 Cloudflare Dashboard 中为该 Worker 绑定自有子域名（如 `radar.<your-domain>`），即可直接通过：
-- `https://radar.<your-domain>/outlook.html`（《宏观与趋势前瞻》移动端优先专页）
+- `https://radar.<your-domain>/outlook.html`（《宏观经济导读与趋势前瞻》移动端优先专页）
 - `https://radar.<your-domain>/`（《双市场总览》首页）
 
 ### 方案 2：Vercel 静态托管备用

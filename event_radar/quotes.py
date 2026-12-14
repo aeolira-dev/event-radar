@@ -86,17 +86,6 @@ _SINA_CORE_SPECS: list[tuple[str, str, str, str, str]] = [
     ("I_FUT", "铁矿石连续", "nf_I0", "nf", "元/吨"),
     ("EG_FUT", "乙二醇连续", "nf_EG0", "nf", "元/吨"),
     ("MA_FUT", "甲醇连续", "nf_MA0", "nf", "元/吨"),
-    # ---- China Agricultural & Fertilizer Futures (Live Farm/Livestock/Food Anchors) ----
-    ("LH_FUT", "生猪期货连续", "nf_LH0", "nf", "元/吨"),
-    ("JD_FUT", "鸡蛋期货连续", "nf_JD0", "nf", "元/500千克"),
-    ("C_FUT", "玉米期货连续", "nf_C0", "nf", "元/吨"),
-    ("M_FUT", "豆粕期货连续", "nf_M0", "nf", "元/吨"),
-    ("Y_FUT", "豆油期货连续", "nf_Y0", "nf", "元/吨"),
-    ("P_FUT", "棕榈油期货连续", "nf_P0", "nf", "元/吨"),
-    ("SR_FUT", "白糖期货连续", "nf_SR0", "nf", "元/吨"),
-    ("CF_FUT", "棉花期货连续", "nf_CF0", "nf", "元/吨"),
-    ("AP_FUT", "苹果期货连续", "nf_AP0", "nf", "元/吨"),
-    ("UR_FUT", "尿素期货连续", "nf_UR0", "nf", "元/吨"),
     # ---- Additional Domestic Macro Hub Anchors ----
     ("BANK_ETF", "银行 ETF", "sh512800", "ashare", "元"),
     ("MED_ETF", "医药 ETF", "sh512010", "ashare", "元"),
