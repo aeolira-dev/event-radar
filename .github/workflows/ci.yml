@@ -28,7 +28,7 @@ jobs:
         run: |
           pytest -v
           python3 -m unittest discover -s tests -v
-          node --test tests/test_cf_worker_cron.mjs
+          node --test tests/test_cf_worker_cron.mjs tests/test_cf_worker_mirror.mjs
 
       - name: Run offline CLI doctor & smoke test
         run: |

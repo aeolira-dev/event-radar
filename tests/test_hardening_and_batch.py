@@ -529,7 +529,7 @@ class TestProductionHardening(unittest.TestCase):
 
     def test_mcp_newest_first_and_new_tools_plus_templates_loader(self) -> None:
         # Bundled HTML templates load cleanly
-        for tpl in ("dashboard.html", "tracker.html", "chains_index.html", "chain_subpage.html"):
+        for tpl in ("dashboard.html", "outlook.html", "tracker.html", "chains_index.html", "chain_subpage.html"):
             self.assertIn("<!DOCTYPE html>", load_template(tpl))
 
         with tempfile.TemporaryDirectory() as tmp:

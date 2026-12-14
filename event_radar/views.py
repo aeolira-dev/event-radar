@@ -302,9 +302,16 @@ def build_archive_views(
         type_summary.append((et_zh, et_key, len(items)))
 
     from event_radar.dashboard import build_html_dashboard
+    from event_radar.outlook_page import build_outlook_page
     from event_radar.path_tracker import build_path_tracker
 
-    dashboard_info = build_html_dashboard(store=store, sector_map=smap)
+    outlook_ctx: dict[str, Any] = {}
+    dashboard_info = build_html_dashboard(store=store, sector_map=smap, outlook_context_out=outlook_ctx)
+    outlook_info = build_outlook_page(
+        store=store,
+        sector_map=smap,
+        precomputed=outlook_ctx if outlook_ctx else None,
+    )
     tracker_info = build_path_tracker(store=store)
 
     # 5. Generate master navigation README under views/README.md
@@ -332,6 +339,7 @@ def build_archive_views(
         "",
         f"> 更新时间: `{updated_at}` | 归档总天数: **{len(all_dates)}** | 有效事件总数: **{valid_total}**",
         "> 本目录全部由纯本地规则从不可篡改底稿 `data/l0 + data/l1` 自动派生，**0 大模型调用、随时可重生成**。",
+        "> 🔭 宏观与趋势前瞻（四支柱 + 近中远三步推演 + 农牧大宗周期，`docs/outlook.html`）：本地打开 [`views/outlook.html`](outlook.html)。",
         "> 🧭 双市场投研总览（GitHub Pages 首页 `docs/index.html` / 兼容 `docs/dashboard.html`）：本地打开 [`views/index.html`](index.html)。",
         "> 🌍 世界宏观全景星图 & 多专题子图（`docs/tracker.html`）：本地打开 [`views/tracker.html`](tracker.html)。",
         "> 🧬 跨市场深度产业链手册库（`docs/chains.html` & `docs/chains/<id>.html`）：本地打开 [`views/chains.html`](chains.html)。",
@@ -447,6 +455,7 @@ def build_archive_views(
         "type_files": len(type_summary),
         "valid_events": valid_total,
         "dashboard": dashboard_info,
+        "outlook": outlook_info,
         "tracker": tracker_info,
     }
     if api_v1_info is not None:

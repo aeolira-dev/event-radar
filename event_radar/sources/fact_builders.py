@@ -895,7 +895,10 @@ def build_macro_calendar(
     """Forward macro calendar: items = [(date 'MM-DD HH:MM', country, event)]. One fact per day."""
     if not items:
         return None
-    lines = [f"{d} {c}{e}" for d, c, e in items]
+    lines = [
+        f"{d} {e if (c and str(e).startswith(str(c))) else f'{c}{e}'}"
+        for d, c, e in items
+    ]
     body = "；".join(lines)
     return StructuredFact(
         source=source,

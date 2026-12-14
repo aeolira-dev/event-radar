@@ -487,8 +487,21 @@ def build_structured_signals_panel(
     return {"total": total, "tabs": tabs}
 
 
+_TERMINAL_PUNCT = ("。", "！", "？", ".", "!", "?", "”", "」", "》")
+
+
+def _is_valid_polished_brief(text: str) -> bool:
+    """Ensure cached or LLM-polished plain brief is complete, clean, and advice-free."""
+    s = (text or "").strip()
+    if not s or len(s) < 20 or len(s) > 280:
+        return False
+    if _FORBIDDEN_ADVICE_RE.search(s):
+        return False
+    return s.endswith(_TERMINAL_PUNCT)
+
+
 def load_cached_daily_brief(store: JsonlArchiveStore, target_date: str) -> dict[str, Any] | None:
-    """Read optional derived views/daily_brief.json if it matches target_date and has valid text."""
+    """Read optional derived views/daily_brief.json if it matches target_date and has complete valid text."""
     path = store.data_dir / _DAILY_BRIEF_REL
     if not path.is_file():
         return None
@@ -501,7 +514,7 @@ def load_cached_daily_brief(store: JsonlArchiveStore, target_date: str) -> dict[
     if str(data.get("date") or "") != target_date:
         return None
     text = str(data.get("polished_text") or "").strip()
-    if not text or _FORBIDDEN_ADVICE_RE.search(text):
+    if not _is_valid_polished_brief(text):
         return None
     return data
 
@@ -742,7 +755,7 @@ def build_plain_briefing(
     polished_meta = ""
     if cached_polish and str(cached_polish.get("date") or "") == date_str:
         cand = str(cached_polish.get("polished_text") or "").strip()
-        if cand and not _FORBIDDEN_ADVICE_RE.search(cand):
+        if _is_valid_polished_brief(cand):
             polished_text = cand
             polished_meta = f"{cached_polish.get('window', '')} · {str(cached_polish.get('generated_at', ''))[11:16]}".strip(" ·")
 
@@ -815,7 +828,7 @@ def polish_briefing_with_llm(
             {"role": "user", "content": "\n".join(user_lines)},
         ],
         "temperature": 0.25,
-        "max_tokens": 280,
+        "max_tokens": 420,
     }
     url = f"{cfg.base_url.rstrip('/')}/chat/completions"
     headers = {
@@ -830,12 +843,13 @@ def polish_briefing_with_llm(
             min(cfg.timeout_sec, 18),
         )
         data = json.loads(raw_resp.decode("utf-8"))
-        msg = data["choices"][0]["message"]
+        choice0 = data["choices"][0]
+        if str(choice0.get("finish_reason") or "").lower() == "length":
+            return None
+        msg = choice0["message"]
         text = str(msg.get("content") or "").strip()
         text = re.sub(r"\s+", " ", text).strip()
-        if not text or len(text) < 20 or len(text) > 260:
-            return None
-        if _FORBIDDEN_ADVICE_RE.search(text):
+        if not _is_valid_polished_brief(text):
             return None
     except Exception:  # noqa: BLE001
         return None

@@ -133,3 +133,30 @@ python3 -m event_radar score-replay \
   }
 }
 ```
+
+---
+
+## 五、解决国内访问 GitHub Pages 不稳定：Cloudflare 自定义域名镜像 / Vercel 托管
+
+由于国内直连 `*.github.io` 或默认的 `*.pages.dev` / `*.workers.dev` 偶发丢包或超时，推荐用以下任一 **0 元方案**挂载自有域名或备用镜像（且不受 Cloudflare Pages 每月 500 次构建上限限制）：
+
+### 方案 1：Cloudflare Worker 边缘镜像（推荐 · 零构建额度限制 · 3 分钟自动同步）
+仓库内置了通用镜像 Worker（`scripts/cf_worker_mirror.js` + `workers/site-mirror/wrangler.jsonc`），从 Cloudflare 全球边缘节点拉取你的公开数据仓 Pages（并在主源抖动时自动回退至 `raw.githubusercontent.com`），配合 **Custom Domain** 即可在手机和桌面端秒开：
+
+```bash
+npx wrangler deploy \
+  --config workers/site-mirror/wrangler.jsonc \
+  --var UPSTREAM_PAGES_BASE:https://<your-owner>.github.io/<your-data-repo> \
+  --var UPSTREAM_RAW_BASE:https://raw.githubusercontent.com/<your-owner>/<your-data-repo>/main/docs
+```
+
+随后在 Cloudflare Dashboard 中为该 Worker 绑定自有子域名（如 `radar.<your-domain>`），即可直接通过：
+- `https://radar.<your-domain>/outlook.html`（《宏观与趋势前瞻》移动端优先专页）
+- `https://radar.<your-domain>/`（《双市场总览》首页）
+
+### 方案 2：Vercel 静态托管备用
+登录 Vercel，选择导入你的公开数据仓 `event-radar-data`：
+- **Framework Preset**：`Other`
+- **Root Directory**：`docs`（或直接保留仓库根目录并放置 `vercel.json` 将根路径映射至 `docs`）
+- 绑定自定义域名后即可作为第二条稳定访问线路（建议对高频采集仓开启 Vercel Ignored Build Step 或按小时构建，以节省免费部署额度）。
+

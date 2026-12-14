@@ -361,6 +361,7 @@ def build_html_dashboard(
     rules_path: Path | None = None,
     max_days: int = 7,
     max_events_per_sector: int = 10,
+    outlook_context_out: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate standalone zero-CDN Dual-Market Cockpit (`docs/index.html`) + lightweight redirect stubs."""
     smap = sector_map or SectorMap.load()
@@ -564,6 +565,17 @@ def build_html_dashboard(
                 sector_map=smap,
                 date_str=date_str,
             )
+            if outlook_context_out is not None and date_idx == 0 and win == "rolling":
+                outlook_context_out.update(
+                    {
+                        "latest_date": date_str,
+                        "quotes": raw_quotes,
+                        "price_history": price_history,
+                        "briefing": br_win_map[win],
+                        "macro_signals": ms_full,
+                        "recent_pairs": all_pairs,
+                    }
+                )
             ms_win_map[win] = _compact_macro_signals(ms_full, events_pool)
         dual_market_by_date[date_str] = dm_win_map
         briefing_by_date[date_str] = br_win_map
@@ -618,6 +630,17 @@ def build_html_dashboard(
             date_str=today_str,
         )
         macro_signals_by_date[today_str] = {"rolling": _compact_macro_signals(empty_ms, events_pool)}
+        if outlook_context_out is not None:
+            outlook_context_out.update(
+                {
+                    "latest_date": today_str,
+                    "quotes": raw_quotes,
+                    "price_history": price_history,
+                    "briefing": briefing_by_date[today_str]["rolling"],
+                    "macro_signals": empty_ms,
+                    "recent_pairs": [],
+                }
+            )
 
     # Structured signals panel from recent 4 days
     recent_pairs_struct = [

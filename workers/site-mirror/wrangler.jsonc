@@ -1,0 +1,21 @@
+// Generic Cloudflare Worker config for Event Radar Edge Site Mirror.
+// Zero personal domains or secrets are hardcoded here. Deploy with runtime vars:
+//   npx wrangler deploy --config workers/site-mirror/wrangler.jsonc \
+//     --var UPSTREAM_PAGES_BASE:https://<your-owner>.github.io/<your-data-repo> \
+//     --var UPSTREAM_RAW_BASE:https://raw.githubusercontent.com/<your-owner>/<your-data-repo>/main/docs
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "event-radar-mirror",
+  "main": "../../scripts/cf_worker_mirror.js",
+  "compatibility_date": "2026-12-14",
+  "workers_dev": true,
+  "vars": {
+    "CACHE_TTL_SEC": "180"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
+}

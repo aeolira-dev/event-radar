@@ -364,4 +364,16 @@ flowchart LR
   - `RadarApiReader` 支持**本地导出目录（`--api-dir` / `<data_dir>/views|docs/api/v1`）优先、公开静态基址 URL（`--api-base-url` / `EVENT_RADAR_API_BASE_URL`）纯标准库只读兜底**（内置短 TTL 内存缓存与路径穿越校验）；
   - `event-radar mcp` 新增 `--read-only` 模式（屏蔽 `collect_now` 写入工具，仅暴露 6 个标准化只读工具）：`radar_get_snapshot`、`radar_get_industry_heat`、`radar_query_chains`、`radar_screen_portfolio_risk`（一次性输出跨申万行业隐性产业链拥挤穿透统计 + 近 N 日直属与链上排雷事件 + 海外风险总闸门与未来 7 日高重要性日历）、`radar_query_events_pit`（严格校验 `captured_at <= as_of_cutoff` 自动截断防未来函数）与 `radar_get_pit_stats`。
 
+### 3.19 宏观与趋势前瞻专页、农牧化肥实时期货回归与 Cloudflare 国内访问镜像（`outlook_page.py`、`templates/outlook.html`、`quotes.py`、`briefing.py`、`scripts/cf_worker_mirror.js`、`workers/site-mirror/`）
+- **独立移动端优先专页（`views/outlook.html` & `docs/outlook.html`）**：
+  - 严格零 LLM、零外部 CDN、零硬编码过时价格与观点，随 `build-views` 共享 `dashboard.py` 当日预计算上下文自动派生，并在全站顶栏（`index.html` / `tracker.html` / `chains.html` / `chains/*.html`）与 `views/README.md` 统一挂载直达入口；
+  - 提供舒适阅读字号一键切换（`标准字号 / A+ 舒适大字`）、中国红涨绿跌/国际配色切换、浅深主题同步与移动端底部 5 键快捷停靠栏；
+  - 包含 5 大确定性实时模块：① 今日大势速览；② 宏观四支柱观察框架（利率资金面 / 能源上游成本 / 实体农牧民生 / 避险与风险偏好，每柱同步规律与实时读数）；③ 近（1~3天）/ 中（1~2周）/ 周期（1~3个月）三步趋势推演与未来 7 日宏观日程看点拆解；④ 农业农村部每日 14 时全国批发监测公报直提（自动折算元/斤）+ 农牧粮油/化肥与能源大类资产 60 日区间分位与 45 日折线图；⑤ 近期去重精选要闻与全站/现实观察渠道地图。
+- **农牧与化肥实时期货回归及简报截断防护（`quotes.py`、`briefing.py`、`sources/fact_builders.py`）**：
+  - 将 10 个核心国内农副与化肥期货（生猪 `LH_FUT`、鸡蛋 `JD_FUT`、玉米 `C_FUT`、豆粕 `M_FUT`、豆油 `Y_FUT`、棕榈油 `P_FUT`、白糖 `SR_FUT`、棉花 `CF_FUT`、苹果 `AP_FUT`、尿素 `UR_FUT`）纳入 `_SINA_CORE_SPECS`，自动同步 15 分钟实时快照与 180 天日线历史；
+  - `briefing.py` 提高每日润色 `max_tokens` 至 `420` 并增加句末完整度与 `finish_reason != "length"` 守卫，彻底拦截截断缓存回退至完整确定性摘要；`fact_builders.build_macro_calendar()` 修复重复国家前缀拼接。
+- **通用无状态 Cloudflare Worker 静态镜像模板（`scripts/cf_worker_mirror.js`、`workers/site-mirror/wrangler.jsonc`）**：
+  - 面向国内直连 GitHub Pages 不稳定的部署场景，支持通过自有域名绑定零构建上限的 Cloudflare Edge 镜像代理：双源自动容灾（GitHub Pages 主源 + `raw.githubusercontent.com` 备源）、3 分钟边缘缓存（`caches.default`）、路径白名单校验与 `/health` 健康检查，零私有域名硬编码。
+
+
 
