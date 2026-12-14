@@ -17,6 +17,9 @@ policy_macro = 24.0
 industry_supply = 22.0
 product_launch = 18.0
 exec_change = 16.0
+expectation_shift = 24.0      # 结构化：业绩/一致预期差（数值客观，方向由 fact_polarity 决定）
+capital_action = 18.0         # 结构化：大宗/增减持/回购/解禁/龙虎榜机构
+fund_flow = 14.0              # 结构化：北向/两融/ETF 申赎/行业资金流（多为全市场/行业级）
 other = 10.0
 
 # 3. 信息确认度乘数（官宣公告权重最高，传闻降权）
@@ -64,6 +67,9 @@ earnings_surprise = 0.55       # 业绩超预期：通常走 1~3 个交易日趋
 major_order = 0.55             # 重大订单：通常走 1~3 个交易日趋势
 product_launch = 0.25          # 新品/展会：开盘 1 天基本定价完毕
 exec_change = 0.25
+expectation_shift = 0.55       # 预期差：与业绩超预期同周期
+capital_action = 0.45          # 股东/资本动作：1~2 个交易日
+fund_flow = 0.30               # 资金流：次日即大幅消化
 other = 0.20
 rumor_multiplier = 0.55        # 传闻类额外折损留存率
 min_effective_weight = 0.10    # 低于 10% 自动退场

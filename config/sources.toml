@@ -218,10 +218,11 @@ timeout_sec = 12
 max_items = 10
 
 # 国际清算银行（BIS）全球央行行长演讲 RSS（一手央行源）
+# 已停用：各国央行官员演讲汇编，历史样本 100% theme_only、零 A股关联；Fed/PBoC/BOJ/ECB 一手源已覆盖关键表态。
 [[sources]]
 id = "rss:bis_speeches"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://www.bis.org/doclist/cbspeeches.rss"
 origin_market = "Global_macro"
 lang = "en"
@@ -991,10 +992,11 @@ timeout_sec = 12
 max_items = 10
 
 # 美联储全部新闻稿（含监管/银行压力测试）
+# 已停用：与 rss:fed_all 为同一 press_all.xml 源，100% 被 URL 去重吸收，纯浪费请求。
 [[sources]]
 id = "rss:fed_press_all"
 type = "rss"
-enabled = true
+enabled = false
 url = "https://www.federalreserve.gov/feeds/press_all.xml"
 origin_market = "Global_macro"
 lang = "en"

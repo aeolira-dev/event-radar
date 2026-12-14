@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 
 from event_radar.config import SectorMap, load_toml, project_root
 from event_radar.models import L0Event, L1Fact, L2ImpulseRecord, now_utc8_iso, parse_iso_utc8
@@ -141,6 +142,10 @@ class NodeMatcher:
     context_patterns: list[re.Pattern[str]]
     required_context_patterns: list[re.Pattern[str]]
     exclude_patterns: list[re.Pattern[str]]
+    # tracker-v2 exact identifiers (normalized upper-case codes / futures product codes)
+    codes: frozenset[str] = frozenset()
+    etf_code: str = ""
+    futures_products: frozenset[str] = frozenset()
 
     def matches(self, text: str) -> bool:
         if any(p.search(text) for p in self.exclude_patterns):
@@ -153,14 +158,160 @@ class NodeMatcher:
             return any(p.search(text) for p in self.required_context_patterns)
         return False
 
+    def match_event(
+        self,
+        text: str,
+        linked_codes: set[str] | frozenset[str] = frozenset(),
+        futures_product: str = "",
+    ) -> list[str]:
+        """Return the list of match channels (`code` / `etf` / `futures` / `keyword`); empty = no match.
+
+        Identifier channels are exact and are never vetoed by `exclude_keywords`.
+        """
+        via: list[str] = []
+        if linked_codes:
+            if self.codes and (self.codes & linked_codes):
+                via.append("code")
+            if self.etf_code and self.etf_code in linked_codes:
+                via.append("etf")
+        if futures_product and futures_product in self.futures_products:
+            via.append("futures")
+        if self.matches(text):
+            via.append("keyword")
+        return via
+
+
+# ---------------------------------------------------------------------------------------------
+# tracker-v2 identifier helpers (company codes / futures products / structured-fact references)
+# ---------------------------------------------------------------------------------------------
+_CN_CODE_RE = re.compile(r"^(\d{6})\.(SH|SZ|BJ)$")
+_HK_CODE_RE = re.compile(r"^(\d{1,5})\.HK$")
+_US_TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,6}$")
+_VALID_EDGE_RELATIONS = frozenset(_RELATION_LABEL_MAP)
+_VALID_EDGE_CONFIDENCE = ("official", "media_reported", "inferred")
+STRUCT_L1_MODEL_PREFIX = "struct-"
+
+
+def normalize_identifier(raw: Any) -> str:
+    """Normalize a security identifier: A-share `300308.SZ`, HK `0700.HK` (≥4 digits), US `NVDA`."""
+    code = str(raw or "").strip().upper()
+    if not code:
+        return ""
+    m = _HK_CODE_RE.match(code)
+    if m:
+        return f"{int(m.group(1)):04d}.HK"
+    return code
+
+
+def classify_identifier(code: str) -> str:
+    """Return `cn` / `hk` / `us` / `` for a normalized identifier."""
+    if _CN_CODE_RE.match(code):
+        return "cn"
+    if _HK_CODE_RE.match(code):
+        return "hk"
+    if _US_TICKER_RE.match(code):
+        return "us"
+    return ""
+
+
+def node_identifiers(node_cfg: dict[str, Any]) -> dict[str, Any]:
+    """Resolve v2 identifier fields of one tracker node (merging `companies` with explicit lists)."""
+    buckets: dict[str, list[str]] = {"cn": [], "hk": [], "us": []}
+    companies: list[dict[str, str]] = []
+    for item in node_cfg.get("companies", []) or []:
+        if not isinstance(item, dict):
+            continue
+        code = normalize_identifier(item.get("code", ""))
+        market = classify_identifier(code) if code else ""
+        name = str(item.get("name", "")).strip()
+        if not name and not code:
+            continue
+        companies.append(
+            {"name": name or code, "code": code, "market": market, "note": str(item.get("note", "")).strip()}
+        )
+        if market and code not in buckets[market]:
+            buckets[market].append(code)
+    for key, market in (("cn_codes", "cn"), ("hk_codes", "hk"), ("us_tickers", "us")):
+        for raw in node_cfg.get(key, []) or []:
+            code = normalize_identifier(raw)
+            if code and code not in buckets[market]:
+                buckets[market].append(code)
+    known = {c["code"] for c in companies if c["code"]}
+    for market in ("cn", "hk", "us"):
+        for code in buckets[market]:
+            if code not in known:
+                companies.append({"name": code, "code": code, "market": market, "note": ""})
+                known.add(code)
+    futures = []
+    for raw in node_cfg.get("futures_products", []) or []:
+        p = str(raw or "").strip().upper()
+        if p and p not in futures:
+            futures.append(p)
+    return {
+        "companies": companies,
+        "cn_codes": buckets["cn"],
+        "hk_codes": buckets["hk"],
+        "us_tickers": buckets["us"],
+        "futures_products": futures,
+    }
+
+
+def parse_fact_ref(url: str) -> tuple[str, str]:
+    """Extract (`fact_kind`, `fact_key`) from a structured-fact canonical URL (`...er_fact=<kind>:<key>`)."""
+    if not url or "er_fact=" not in url:
+        return "", ""
+    try:
+        for k, v in parse_qsl(urlsplit(url).query):
+            if k == "er_fact" and ":" in v:
+                kind, key = v.split(":", 1)
+                return kind.strip(), key.strip()
+    except ValueError:
+        return "", ""
+    return "", ""
+
+
+def futures_product_from_fact(fact_kind: str, fact_key: str) -> str:
+    """`futures_move` + `SHFE:CU:2026-12-10` → `CU` (any `futures*` kind with `<EX>:<PRODUCT>:...` keys)."""
+    if not fact_kind.startswith("futures") or not fact_key:
+        return ""
+    parts = fact_key.split(":")
+    if len(parts) >= 2 and re.fullmatch(r"[A-Za-z]{1,4}", parts[1].strip()):
+        return parts[1].strip().upper()
+    return ""
+
+
+def normalize_edge_cfg(e: dict[str, Any]) -> dict[str, Any]:
+    """Split v1 transmission enum `relation` from v2 commercial `biz_relation` (+ evidence/confidence)."""
+    raw_rel = str(e.get("relation", "cost_push") or "cost_push").strip()
+    biz = str(e.get("biz_relation", "") or "").strip()
+    if raw_rel not in _VALID_EDGE_RELATIONS:
+        if not biz:
+            biz = raw_rel
+        raw_rel = "cost_push"
+    conf = str(e.get("confidence", "") or "").strip()
+    if conf and conf not in _VALID_EDGE_CONFIDENCE:
+        conf = "inferred"
+    return {
+        "relation": raw_rel,
+        "biz_relation": biz,
+        "evidence": str(e.get("evidence", "") or "").strip()[:120],
+        "evidence_url": str(e.get("evidence_url", "") or "").strip(),
+        "confidence": conf,
+    }
+
 
 def compile_node_matcher(node_cfg: dict[str, Any]) -> NodeMatcher:
+    ids = node_identifiers(node_cfg)
+    codes = frozenset([*ids["cn_codes"], *ids["hk_codes"], *ids["us_tickers"]])
     return NodeMatcher(
         node_id=str(node_cfg["id"]),
         direct_patterns=_compile_pattern_list(list(node_cfg.get("keywords", []))),
         context_patterns=_compile_pattern_list(list(node_cfg.get("context_keywords", []))),
         required_context_patterns=_compile_pattern_list(list(node_cfg.get("context_required", []))),
         exclude_patterns=_compile_pattern_list(list(node_cfg.get("exclude_keywords", []))),
+        codes=codes,
+        etf_code=normalize_identifier(node_cfg.get("etf_symbol", "")),
+        futures_products=frozenset(ids["futures_products"]),
     )
 
 
@@ -172,9 +323,10 @@ def discover_tracker_rule_files(rules_dir: Path | None = None) -> list[Path]:
     priority = {
         "tracker_crude_oil.toml": 0,
         "tracker_ai_tech.toml": 1,
-        "tracker_nvidia_ai.toml": 2,
-        "tracker_metals_gold.toml": 3,
-        "tracker_new_energy_ev.toml": 4,
+        "tracker_cn_ai.toml": 2,
+        "tracker_nvidia_ai.toml": 3,
+        "tracker_metals_gold.toml": 4,
+        "tracker_new_energy_ev.toml": 5,
     }
     return sorted(files, key=lambda p: (priority.get(p.name, 99), p.name))
 
@@ -412,6 +564,7 @@ def _dedup_matched_events(
 
     clusters: list[dict[str, Any]] = []
     buckets: dict[tuple[str, str], list[int]] = defaultdict(list)
+    fact_clusters: dict[str, int] = {}
     window_sec = window_hours * 3600.0
     merged_count = 0
 
@@ -427,12 +580,23 @@ def _dedup_matched_events(
 
         matched: dict[str, Any] | None = None
         seen_cl: set[int] = set()
-        for nid in item_nodes:
+        item_fact_ref = str(item.get("fact_ref") or "")
+        if item_fact_ref:
+            # Structured facts carry a canonical fact reference: merge ONLY exact same-fact duplicates
+            # (templated titles of different stocks/products must never be text-merged).
+            if item_fact_ref in fact_clusters:
+                matched = clusters[fact_clusters[item_fact_ref]]
+            item_nodes_iter: set[str] = set()
+        else:
+            item_nodes_iter = item_nodes
+        for nid in item_nodes_iter:
             for cl_idx in buckets.get((pol, nid), ()):
                 if cl_idx in seen_cl:
                     continue
                 seen_cl.add(cl_idx)
                 cl = clusters[cl_idx]
+                if cl.get("fact_ref"):
+                    continue
                 if abs(item_ts - cl["_cap_ts"]) > window_sec:
                     continue
                 cl_sh = cl["_shingles"]
@@ -464,6 +628,9 @@ def _dedup_matched_events(
                     buckets[(pol, nid)].append(matched_idx)
             matched["is_company_routine"] = matched["is_company_routine"] and item["is_company_routine"]
             matched["impact_weight"] = max(float(matched["impact_weight"]), float(item["impact_weight"]))
+            for via in item.get("match_via", []):
+                if via not in matched.setdefault("match_via", []):
+                    matched["match_via"].append(via)
             for tag in item["signal_tags"]:
                 if tag not in matched["signal_tags"]:
                     matched["signal_tags"].append(tag)
@@ -507,7 +674,10 @@ def _dedup_matched_events(
             cl["_node_set"] = set(item_nodes)
             cl["_num_set"] = set(item_nums)
             cl["_sources"] = {item["source"]}
+            cl["match_via"] = list(item.get("match_via", []))
             clusters.append(cl)
+            if item_fact_ref:
+                fact_clusters[item_fact_ref] = cl_idx
             for nid in item_nodes:
                 buckets[(pol, nid)].append(cl_idx)
 
@@ -1172,7 +1342,30 @@ def collect_tracker_dataset(
         mech = str(e.get("mechanism", "")).strip()
         if mech and len(mech) <= 14:
             return mech
-        return _RELATION_LABEL_MAP.get(str(e.get("relation", "cost_push")), "上下游传导")
+        norm = normalize_edge_cfg(e)
+        if norm["biz_relation"] and len(norm["biz_relation"]) <= 14:
+            return norm["biz_relation"]
+        return _RELATION_LABEL_MAP.get(norm["relation"], "上下游传导")
+
+    node_short_by_id = {str(n["id"]): str(n.get("short_name", n.get("name", n["id"]))) for n in nodes_cfg}
+    neighbors_by_node: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(
+        lambda: {"upstream": [], "downstream": []}
+    )
+    for e in edges_cfg:
+        src, tgt = str(e.get("source", "")), str(e.get("target", ""))
+        if src not in node_short_by_id or tgt not in node_short_by_id:
+            continue
+        norm = normalize_edge_cfg(e)
+        base_nb = {
+            "relation_label": _edge_label(e),
+            "relation": norm["relation"],
+            "biz_relation": norm["biz_relation"],
+            "confidence": norm["confidence"],
+            "evidence": norm["evidence"],
+            "coupling": float(e.get("coupling", 0.5)),
+        }
+        neighbors_by_node[tgt]["upstream"].append({"id": src, "short_name": node_short_by_id[src], **base_nb})
+        neighbors_by_node[src]["downstream"].append({"id": tgt, "short_name": node_short_by_id[tgt], **base_nb})
 
     def _node_schema(n: dict[str, Any]) -> dict[str, Any]:
         nid = str(n["id"])
@@ -1211,6 +1404,11 @@ def collect_tracker_dataset(
             "track_metrics": [str(x) for x in n.get("track_metrics", [])],
             "watch_points": list(n.get("watch_points", [])),
             "regime_notes": dict(n.get("regime_notes", {})),
+            **node_identifiers(n),
+            "neighbors": {
+                "upstream": list(neighbors_by_node.get(nid, {}).get("upstream", [])),
+                "downstream": list(neighbors_by_node.get(nid, {}).get("downstream", [])),
+            },
         }
         if n.get("x") is not None and n.get("y") is not None:
             obj["x"] = float(n["x"])
@@ -1282,7 +1480,7 @@ def collect_tracker_dataset(
                 "source": str(e["source"]),
                 "target": str(e["target"]),
                 "coupling": float(e.get("coupling", 0.5)),
-                "relation": str(e.get("relation", "cost_push")),
+                **normalize_edge_cfg(e),
                 "relation_type": str(
                     e.get("relation_type")
                     or {
@@ -1291,7 +1489,7 @@ def collect_tracker_dataset(
                         "macro_link": "外部制约/博弈",
                         "substitution": "路线替代",
                         "logistics": "物流成本",
-                    }.get(str(e.get("relation", "cost_push")), "传导联动")
+                    }.get(normalize_edge_cfg(e)["relation"], "传导联动")
                 ),
                 "relation_label": _edge_label(e),
                 "mechanism": str(e.get("mechanism", "")),
@@ -1348,7 +1546,19 @@ def collect_tracker_dataset(
                 continue
 
         match_text = _match_text_for_event(ev, fact)
-        matched_nodes = [m.node_id for m in matchers if m.matches(match_text)]
+        fact_kind, fact_key = parse_fact_ref(ev.url)
+        is_structured = bool(fact_kind) or str(fact.model_version).startswith(STRUCT_L1_MODEL_PREFIX)
+        linked_codes = {c for c in (normalize_identifier(t) for t in fact.linked_targets) if classify_identifier(c)}
+        fut_product = futures_product_from_fact(fact_kind, fact_key)
+        matched_nodes: list[str] = []
+        match_via: list[str] = []
+        for m in matchers:
+            via = m.match_event(match_text, linked_codes, fut_product)
+            if via:
+                matched_nodes.append(m.node_id)
+                for v in via:
+                    if v not in match_via:
+                        match_via.append(v)
         if not matched_nodes:
             continue
 
@@ -1357,6 +1567,13 @@ def collect_tracker_dataset(
         signal_tags = _extract_signal_tags(signal_text, fact, compiled_signals)
         metrics = _extract_metrics(f"{summary} {ev.title}", fact)
         is_routine = _is_company_routine(ev, fact, signal_tags, company_noise_patterns, signal_text)
+        impact_w = _compute_event_impact_weight(fact, signal_tags, text_hint=f"{ev.title} {summary}")
+        if is_structured:
+            # Exact numeric facts from primary sources: never folded as routine noise, modest weight boost
+            # when the node was hit by an exact identifier (code / ETF / futures product).
+            is_routine = False
+            if any(v in match_via for v in ("code", "etf", "futures")):
+                impact_w = round(impact_w * 1.15, 1)
         price_hints = [m for m in metrics if re.search(r"(?:%|元/吨|美元|万桶|^\d+\.\d+$)", m)][:2]
         cap_dt = parse_iso_utc8(ev.captured_at)
         bid, blabel, bshort, bend = _session_bucket(cap_dt)
@@ -1382,10 +1599,16 @@ def collect_tracker_dataset(
                 "impact_scope": fact.impact_scope,
                 "is_company_routine": is_routine,
                 "matched_nodes": matched_nodes,
+                "match_via": match_via,
+                "is_structured": is_structured,
+                "fact_kind": fact_kind,
+                "fact_ref": f"{fact_kind}:{fact_key}" if fact_kind else "",
+                "linked_targets": sorted(linked_codes)[:8],
+                "key_numbers": [str(x) for x in fact.key_numbers][:6] if is_structured else [],
                 "signal_tags": signal_tags,
                 "metrics": metrics,
                 "price_hints": price_hints,
-                "impact_weight": _compute_event_impact_weight(fact, signal_tags, text_hint=f"{ev.title} {summary}"),
+                "impact_weight": impact_w,
                 "l2": l2_by_id.get(ev.event_id, []),
             }
         )
@@ -3950,6 +4173,11 @@ def build_path_tracker(
 
         slim_ds = dict(view_ds)
         slim_ds["events"] = slim_evs
+        if view_ds.get("kind") == "chain":
+            # tracker.html derives neighbours from `edges` itself; full neighbour lists live on chain subpages.
+            slim_ds["nodes"] = [
+                {k: v for k, v in n.items() if k != "neighbors"} for n in view_ds.get("nodes", [])
+            ]
         return slim_ds
 
     slim_views_payload = [

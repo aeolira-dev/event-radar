@@ -49,7 +49,8 @@ def _default_notify_post(url: str, headers: dict[str, str], body: bytes, timeout
 @dataclass(slots=True)
 class AlertDecision:
     should_notify: bool
-    reason: str  # "impulse" | "watchlist_risk" | "supply_chain_shock" | "blocked"
+    # "impulse" | "watchlist_risk" | "supply_chain_shock" | "watchlist_struct" | "macro_surprise" | "blocked"
+    reason: str
     watchlist_hits: list[str] = field(default_factory=list)
     supply_chain_context: SupplyChainContext | None = None
 
@@ -68,6 +69,17 @@ def evaluate_alert_gate(
        AND is_unexpected AND a_share_link_level != 'theme_only'
     """
     if fact.is_noise:
+        return AlertDecision(should_notify=False, reason="blocked")
+
+    if fact.model_version == "struct-v1":
+        # Deterministic numeric facts: push only watchlist hits and macro actual-vs-consensus surprises;
+        # the rest (block trades, ETF flows, unlocks...) go to digests/views to avoid alert spam.
+        if watchlist is not None and watchlist.is_configured:
+            hits = watchlist.matches(fact.linked_targets, fact.entities, event.title)
+            if hits:
+                return AlertDecision(should_notify=True, reason="watchlist_struct", watchlist_hits=hits)
+        if fact.event_type == "policy_macro" and fact.is_unexpected:
+            return AlertDecision(should_notify=True, reason="macro_surprise")
         return AlertDecision(should_notify=False, reason="blocked")
 
     full_text = f"{event.title} {fact.fact_summary} {event.snippet}"
@@ -119,6 +131,10 @@ def format_alert_message(event: L0Event, fact: L1Fact, decision: AlertDecision) 
     elif decision.reason == "supply_chain_shock":
         shock_lbl = sc_ctx.shock_label if sc_ctx and sc_ctx.shock_label else "供应链突发冲击"
         header = f"⚠️ [供应链冲击·{shock_lbl}] {headline}"
+    elif decision.reason == "watchlist_struct":
+        header = f"📊 [自选数据异动·{fact.event_type}] {headline}"
+    elif decision.reason == "macro_surprise":
+        header = f"📈 [宏观预期差] {headline}"
     else:
         header = f"⚡ [突发线索·{fact.event_type}] {headline}"
 
@@ -176,6 +192,10 @@ def format_alert_telegram_html(
     elif decision.reason == "supply_chain_shock":
         shock_lbl = html.escape(sc_ctx.shock_label if sc_ctx and sc_ctx.shock_label else "供应链冲击")
         badge = f"⚠️ <b>供应链冲击 · {shock_lbl}</b>"
+    elif decision.reason == "watchlist_struct":
+        badge = f"📊 <b>自选数据异动 · {html.escape(fact.event_type)}</b>"
+    elif decision.reason == "macro_surprise":
+        badge = "📈 <b>宏观预期差</b>"
     else:
         badge = f"⚡ <b>突发线索 · {html.escape(fact.event_type)}</b>"
 

@@ -698,6 +698,15 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
     .ency-kv strong { color: var(--text); }
     .player-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
     .p-chip { padding: 2px 8px; border-radius: 6px; background: var(--card); border: 1px solid var(--border); font-size: 11.5px; color: var(--text-2); }
+    .co-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .co-table td { padding: 3px 6px; border-bottom: 1px dashed var(--border); vertical-align: top; }
+    .co-table td.code { font-family: var(--mono); color: var(--accent); white-space: nowrap; }
+    .conf-tag { font-size: 10.5px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--border); margin-left: 3px; }
+    .conf-tag.official { color: var(--bull); border-color: var(--bull); }
+    .conf-tag.media_reported { color: var(--warn); border-color: var(--warn); }
+    .conf-tag.inferred { color: var(--muted); }
+    .num-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+    .num-chip { font-family: var(--mono); font-size: 11.5px; padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 
     /* Master Table & Stream */
     .tbl-wrap { margin-top: 12px; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
@@ -1154,7 +1163,7 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
       if (q) {
         for (const n of CHAIN.nodes) {
           const st = byNode[n.id];
-          const hay = `${n.name} ${n.short_name} ${n.role} ${(n.global_players||[]).join(" ")} ${(n.cn_players||[]).join(" ")} ${st.priceDisplay} ${st.events.slice(0,5).map(e=>e.summary).join(" ")}`.toLowerCase();
+          const hay = `${n.name} ${n.short_name} ${n.role} ${(n.global_players||[]).join(" ")} ${(n.cn_players||[]).join(" ")} ${(n.companies||[]).map(c => `${c.name} ${c.code}`).join(" ")} ${st.priceDisplay} ${st.events.slice(0,5).map(e=>e.summary).join(" ")}`.toLowerCase();
           if (hay.includes(q)) searchHits.add(n.id);
         }
       }
@@ -1325,6 +1334,26 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
     function moveHoverCard(ev) { const c = document.getElementById("hover-card"); if (c.classList.contains("show")) positionHoverCard(ev.clientX, ev.clientY); }
     function onNodeLeave() { if (state.drag) return; state.hoverId = null; applyGraphHighlight(); document.getElementById("hover-card").classList.remove("show"); }
 
+    const CONF_EDGE_ZH = { official: "官方披露", media_reported: "媒体报道", inferred: "推断" };
+    const MARKET_ZH = { cn: "A股", hk: "港股", us: "美股" };
+    function companiesHtml(n, title) {
+      const cos = n.companies || [];
+      if (!cos.length) return "";
+      return `<div><div class="insp-sec-title">${esc(title)}</div><table class="co-table">${cos.map(c => `
+        <tr><td>${esc(c.name)}</td><td class="code">${esc(c.code || "未上市")}</td><td class="muted">${esc(MARKET_ZH[c.market] || "")}${c.note ? ` · ${esc(c.note)}` : ""}</td></tr>`).join("")}</table></div>`;
+    }
+    function edgeExtraHtml(e) {
+      const parts = [];
+      if (e.biz_relation && e.biz_relation !== e.relation_label) parts.push(`<span class="muted">${esc(e.biz_relation)}</span>`);
+      if (e.confidence) parts.push(`<span class="conf-tag ${esc(e.confidence)}" title="${esc(e.evidence || "")}">${esc(CONF_EDGE_ZH[e.confidence] || e.confidence)}</span>`);
+      return parts.join(" ");
+    }
+    function evNumsHtml(ev) {
+      const nums = (ev.key_numbers && ev.key_numbers.length) ? ev.key_numbers : (ev.is_structured ? (ev.metrics || []) : []);
+      if (!ev.is_structured && !nums.length) return "";
+      return `<div class="num-chips">${ev.is_structured ? `<span class="badge info">结构化数据</span>` : ""}${nums.slice(0, 5).map(x => `<span class="num-chip">${esc(x)}</span>`).join("")}${(ev.linked_targets || []).slice(0, 3).map(c => `<span class="p-chip mono">${esc(c)}</span>`).join("")}</div>`;
+    }
+
     function renderInspector() {
       const panel = document.getElementById("inspector-panel");
       if (!state.selectedId || !state.comp.byNode[state.selectedId]) { panel.classList.remove("open"); return; }
@@ -1348,13 +1377,14 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
         ${n.cost_share ? `<div class="ency-kv"><strong>⚖️ 价值量定位：</strong>${esc(n.cost_share)}</div>` : ""}
         ${(n.global_players && n.global_players.length) ? `<div><div class="insp-sec-title">🌍 全球代表环节（行业百科参考）</div><div class="player-chips">${n.global_players.map(p => `<span class="p-chip">${esc(p)}</span>`).join("")}</div></div>` : ""}
         ${(n.cn_players && n.cn_players.length) ? `<div><div class="insp-sec-title">🇨🇳 国内 / A股映射环节（非个股推荐）</div><div class="player-chips">${n.cn_players.map(p => `<span class="p-chip">${esc(p)}</span>`).join("")}</div></div>` : ""}
+        ${companiesHtml(n, "🏷️ 代表上市公司与代码（结构化数据按代码精确归集，非个股推荐）")}
         <div>
           <div class="insp-sec-title">上游传导来源</div>
-          <div class="jump-chips">${ups.length ? ups.map(e => byNode[e.source] ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.source)}')">← ${esc(byNode[e.source].node.short_name)} <span class="muted">${esc(e.relation_label)}</span></button>` : "").join("") : `<span class="muted" style="font-size:12px;">本环节为产业链上游起点</span>`}</div>
+          <div class="jump-chips">${ups.length ? ups.map(e => byNode[e.source] ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.source)}')">← ${esc(byNode[e.source].node.short_name)} <span class="muted">${esc(e.relation_label)}</span> ${edgeExtraHtml(e)}</button>` : "").join("") : `<span class="muted" style="font-size:12px;">本环节为产业链上游起点</span>`}</div>
         </div>
         <div>
           <div class="insp-sec-title">下游传导去向</div>
-          <div class="jump-chips">${downs.length ? downs.map(e => byNode[e.target] ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.target)}')">→ ${esc(byNode[e.target].node.short_name)} <span class="muted">${esc(e.relation_label)}</span></button>` : "").join("") : `<span class="muted" style="font-size:12px;">本环节为终端应用/政策层</span>`}</div>
+          <div class="jump-chips">${downs.length ? downs.map(e => byNode[e.target] ? `<button type="button" class="jump-chip" onclick="selectNode('${esc(e.target)}')">→ ${esc(byNode[e.target].node.short_name)} <span class="muted">${esc(e.relation_label)}</span> ${edgeExtraHtml(e)}</button>` : "").join("") : `<span class="muted" style="font-size:12px;">本环节为终端应用/政策层</span>`}</div>
         </div>
         <div>
           <div class="insp-sec-title">当期相关催化（共 ${st.events.length} 条）</div>
@@ -1362,6 +1392,7 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
             ${st.events.length ? st.events.slice(0, 18).map(ev => `
               <div class="ev-card">
                 <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
+                ${evNumsHtml(ev)}
                 <div class="ev-meta"><span class="mono">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span><span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span><span>${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span><span>${esc(ev.source)}</span></div>
               </div>
             `).join("") : `<div class="empty" style="padding:12px;">当前时间窗暂无直接命中事件。</div>`}
@@ -1411,6 +1442,7 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
                     ${n.cost_share ? `<div class="ency-kv"><strong>⚖️ 价值量/传导：</strong>${esc(n.cost_share)}</div>` : ""}
                     ${(n.global_players && n.global_players.length) ? `<div class="ency-kv"><strong>🌍 全球代表：</strong><div class="player-chips">${n.global_players.map(p => `<span class="p-chip">${esc(p)}</span>`).join("")}</div></div>` : ""}
                     ${(n.cn_players && n.cn_players.length) ? `<div class="ency-kv"><strong>🇨🇳 国内映射：</strong><div class="player-chips">${n.cn_players.map(p => `<span class="p-chip">${esc(p)}</span>`).join("")}</div></div>` : ""}
+                    ${(n.companies && n.companies.length) ? `<div class="ency-kv"><strong>🏷️ 上市公司代码：</strong><div class="player-chips">${n.companies.map(c => `<span class="p-chip">${esc(c.name)}${c.code && c.code !== c.name ? ` <span class="mono" style="color:var(--accent);">${esc(c.code)}</span>` : ""}</span>`).join("")}</div></div>` : ""}
                     ${(n.track_metrics && n.track_metrics.length) ? `<div class="ency-kv"><strong>📏 追踪指标：</strong>${esc(n.track_metrics.join(" · "))}</div>` : ""}
                     ${topEv ? `
                       <div class="ev-card">
@@ -1445,7 +1477,7 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
         if (state.routeId !== "all" && !(n.routes || ["all"]).includes(state.routeId)) return false;
         if ((state.onlyActive || state.hideQuiet) && st.impact.score === 0) return false;
         if (q) {
-          const hay = `${n.name} ${n.short_name} ${n.role} ${(n.global_players||[]).join(" ")} ${(n.cn_players||[]).join(" ")} ${st.priceDisplay} ${st.events.slice(0,5).map(e=>e.summary).join(" ")}`.toLowerCase();
+          const hay = `${n.name} ${n.short_name} ${n.role} ${(n.global_players||[]).join(" ")} ${(n.cn_players||[]).join(" ")} ${(n.companies||[]).map(c => `${c.name} ${c.code}`).join(" ")} ${st.priceDisplay} ${st.events.slice(0,5).map(e=>e.summary).join(" ")}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -1495,6 +1527,7 @@ _CHAIN_SUBPAGE_TEMPLATE = r"""<!DOCTYPE html>
             </div>
           </div>
           <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer" style="font-size:13.5px;">${esc(ev.summary)}</a>
+          ${evNumsHtml(ev)}
           <div class="muted" style="font-size:11.5px;">来源：${esc(ev.source)}</div>
         </div>
       `).join("")}</div>`;

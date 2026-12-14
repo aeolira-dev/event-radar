@@ -20,6 +20,9 @@ product_launch = 24
 industry_supply = 22
 policy_macro = 20
 exec_change = 15
+expectation_shift = 26
+capital_action = 12
+fund_flow = 8
 other = 5
 risk_negative = -40
 

@@ -212,6 +212,35 @@ def fact_url(fact_kind: str, fact_key: str, stock_code: str = "", base_url: str 
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), ""))
 
 
+def fact_kind_from_url(url: str) -> str:
+    """Recover ``fact_kind`` from a canonical structured-fact URL (``""`` if not a structured fact)."""
+    try:
+        query = urlsplit(url).query
+    except ValueError:
+        return ""
+    for key, value in parse_qsl(query):
+        if key == "er_fact":
+            return value.split(":", 1)[0]
+    return ""
+
+
+# Digest / views panel grouping of structured fact kinds (display-only; unknown kinds fall into "其他结构化").
+STRUCT_PANELS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("预期差", ("earnings_preannounce", "consensus_revision", "earnings_surprise_us", "macro_release")),
+    ("资金流向", ("northbound", "margin_market", "etf_share_change", "etf_flow_summary", "sector_flow", "market_sentiment", "top_list_inst")),
+    ("股东与资本动作", ("block_trade", "holder_trade", "buyback", "insider_trade", "unlock", "survey")),
+    ("日历前瞻", ("unlock_calendar", "macro_calendar", "earnings_calendar_us", "treasury_auction")),
+    ("商品期货", ("futures_move",)),
+)
+STRUCT_PANEL_OTHER = "其他结构化"
+
+
+def struct_panel_for_kind(fact_kind: str) -> str:
+    for panel, kinds in STRUCT_PANELS:
+        if fact_kind in kinds:
+            return panel
+    return STRUCT_PANEL_OTHER
+
 # --------------------------------------------------------------------------------------
 # StructuredFact
 # --------------------------------------------------------------------------------------

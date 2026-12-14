@@ -22,6 +22,13 @@ from event_radar.sessions import (
     filter_pairs_for_window,
     publish_lag_hours,
 )
+from event_radar.sources.structured import (
+    STRUCT_MODEL_VERSION,
+    STRUCT_PANEL_OTHER,
+    STRUCT_PANELS,
+    fact_kind_from_url,
+    struct_panel_for_kind,
+)
 from event_radar.storage import JsonlArchiveStore
 from event_radar.supply_chain import analyze_supply_chain_context
 
@@ -123,6 +130,25 @@ def _rank_pair(pair: tuple[L0Event, L1Fact]) -> tuple[int, int, int, str]:
     )
 
 
+def _group_struct_panels(
+    pairs: list[tuple[L0Event, L1Fact | None]],
+) -> list[tuple[str, list[tuple[L0Event, L1Fact]]]]:
+    """Group deterministic structured facts (struct-v1) into ordered display panels."""
+    buckets: dict[str, list[tuple[L0Event, L1Fact]]] = defaultdict(list)
+    for ev, fact in pairs:
+        if fact is None or fact.model_version != STRUCT_MODEL_VERSION:
+            continue
+        buckets[struct_panel_for_kind(fact_kind_from_url(ev.url))].append((ev, fact))
+    order = [name for name, _kinds in STRUCT_PANELS] + [STRUCT_PANEL_OTHER]
+    out: list[tuple[str, list[tuple[L0Event, L1Fact]]]] = []
+    for name in order:
+        items = buckets.get(name)
+        if items:
+            items.sort(key=lambda p: (0 if p[1].is_unexpected else 1, _rank_pair(p)))
+            out.append((name, items))
+    return out
+
+
 def render_daily_digest(
     store: JsonlArchiveStore,
     date_str: str | None = None,
@@ -166,7 +192,11 @@ def render_daily_digest(
             continue
         if fact.event_type == "risk_negative":
             risk_items.append((ev, fact))
-        elif fact.is_unexpected and fact.a_share_link_level != "theme_only":
+        elif (
+            fact.is_unexpected
+            and fact.a_share_link_level != "theme_only"
+            and fact.model_version != STRUCT_MODEL_VERSION  # structured facts get their own panel
+        ):
             high_signal.append((ev, fact))
         keys = _sector_keys(fact)
         if keys:
@@ -198,6 +228,19 @@ def render_daily_digest(
     ]
     if sentiment_table:
         lines.append(sentiment_table)
+
+    struct_panels = _group_struct_panels(valid_pairs)
+    if struct_panels:
+        lines.append("## 0. 结构化数据信号（交易所/统计局/监管一手数据，零大模型）")
+        for panel_name, items in struct_panels:
+            lines.append(f"### {panel_name}（{len(items)}）")
+            for ev, fact in items[:max_items_per_section]:
+                icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
+                flag = "⚡" if fact.is_unexpected else ""
+                headline = _headline_for_display(ev, fact)
+                cap_hm = parse_iso_utc8(ev.captured_at).strftime("%H:%M")
+                lines.append(f"- {icon}{flag} [{headline}]({ev.url})（`{ev.source}` · `{cap_hm}`）")
+            lines.append("")
 
     lines.append("## 1. 突发高关联线索")
     if not high_signal:
@@ -273,6 +316,7 @@ def render_daily_digest(
         "noise": noise_count,
         "high_signal": len(high_signal),
         "risk": len(risk_items),
+        "structured": sum(len(items) for _n, items in struct_panels),
         "stale_skipped": sentiment.stale_skipped,
         "superseded": sentiment.superseded_count,
     }
@@ -419,7 +463,11 @@ def render_telegram_digest_html(
             continue
         if fact.event_type == "risk_negative":
             risk_items.append((ev, fact))
-        elif fact.is_unexpected and fact.a_share_link_level != "theme_only":
+        elif (
+            fact.is_unexpected
+            and fact.a_share_link_level != "theme_only"
+            and fact.model_version != STRUCT_MODEL_VERSION
+        ):
             high_signal.append((ev, fact))
         for sec in _sector_keys(fact):
             by_sector[sec].append((ev, fact))
@@ -462,6 +510,22 @@ def render_telegram_digest_html(
             )
             if bar_block:
                 blocks.append(bar_block)
+
+        tg_struct_panels = _group_struct_panels(valid_pairs)
+        if tg_struct_panels and lim_high > 0:
+            s_lines = [f"<b>📊 结构化数据信号（共 {sum(len(v) for _, v in tg_struct_panels)} 条）</b>"]
+            shown = 0
+            for panel_name, items in tg_struct_panels:
+                if shown >= lim_high:
+                    break
+                s_lines.append(f"<b>【{html.escape(panel_name)} · {len(items)}】</b>")
+                for ev, fact in items[: max(1, min(2, lim_high - shown))]:
+                    icon = _POLARITY_ICON.get(fact.fact_polarity, "⚪")
+                    summary = html.escape(_headline_for_display(ev, fact)[:60])
+                    url_esc = html.escape(ev.url, quote=True)
+                    s_lines.append(f"{icon} {summary} · <a href=\"{url_esc}\">详情</a>")
+                    shown += 1
+            blocks.append("<blockquote expandable>" + "\n".join(s_lines) + "</blockquote>")
 
         if high_signal:
             lead_lines = [

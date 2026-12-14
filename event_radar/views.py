@@ -33,6 +33,9 @@ _EVENT_TYPE_ZH = {
     "industry_supply": "行业供需",
     "exec_change": "高管变动",
     "risk_negative": "风险排雷",
+    "capital_action": "资本动作",
+    "fund_flow": "资金流向",
+    "expectation_shift": "预期变化",
 }
 
 

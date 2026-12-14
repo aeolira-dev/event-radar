@@ -43,8 +43,8 @@ def default_http_fetch(
 class SourceConfig:
     id: str
     type: str
-    enabled: bool
-    url: str
+    enabled: bool = True
+    url: str = ""
     origin_market: str = "A_share"
     lang: str = "zh"
     timeout_sec: int = 12
@@ -136,7 +136,7 @@ def load_source_configs(path: Path | None = None) -> list[SourceConfig]:
                 id=sid,
                 type=str(raw["type"]),
                 enabled=bool(raw.get("enabled", True)),
-                url=str(raw["url"]),
+                url=str(raw.get("url", "")),
                 origin_market=str(raw.get("origin_market", "A_share")),
                 lang=str(raw.get("lang", "zh")),
                 timeout_sec=int(raw.get("timeout_sec", default_timeout)),

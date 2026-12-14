@@ -100,6 +100,21 @@ def run_collect_pipeline(
         if raw.raw_fulltext:
             fulltext_by_id[ev.event_id] = raw.raw_fulltext
 
+    flash_near_dup_skipped = 0
+    if l0_candidates and os.environ.get("EVENT_RADAR_FLASH_DEDUPE", "1").strip() not in ("0", "false", "no"):
+        from datetime import timedelta
+
+        from event_radar.dedupe import filter_flash_near_duplicates
+
+        today = now_utc8()
+        recent_from = (today - timedelta(days=1)).strftime("%Y-%m-%d")
+        try:
+            recent = list(store.iter_l0(date_from=recent_from))
+        except (OSError, ValueError):
+            recent = []
+        l0_candidates, dropped = filter_flash_near_duplicates(l0_candidates, recent)
+        flash_near_dup_skipped = len(dropped)
+
     written_l0, skipped_l0 = store.append_l0(
         l0_candidates,
         raw_fulltexts=fulltext_by_id if local_fulltext_dir else None,
@@ -183,6 +198,7 @@ def run_collect_pipeline(
         "raw_items": len(raw_items),
         "l0_written": len(written_l0),
         "l0_dedup_skipped": skipped_l0,
+        "l0_flash_near_dup_skipped": flash_near_dup_skipped,
         "l1_written": len(written_l1),
         "l1_dedup_skipped": skipped_l1,
         "llm_enabled": extractor.llm_config.is_enabled,
@@ -550,6 +566,25 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
     return 1 if has_error else 0
 
 
+def _cmd_source_scorecard(args: argparse.Namespace) -> int:
+    from event_radar.scorecard import build_source_scorecard, format_scorecard_markdown
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    report = build_source_scorecard(store, days=args.days, date_to=args.date_to)
+    text = (
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+        if args.format == "json"
+        else format_scorecard_markdown(report)
+    )
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     default_data_dir = os.environ.get("EVENT_RADAR_DATA_DIR", "./_data_repo")
     default_state_dir = os.environ.get("EVENT_RADAR_STATE_DIR", "./.cache/event-radar-state")
@@ -666,6 +701,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_impact.add_argument("--format", choices=["md", "json"], default="md")
     p_impact.add_argument("--refresh-quotes", action="store_true")
     p_impact.set_defaults(func=_cmd_impact_report)
+
+    # source-scorecard
+    p_card = sub.add_parser(
+        "source-scorecard",
+        help="Zero-LLM per-source value scorecard (volume, noise%, linked%, struct%, optional L2 hit-rate).",
+    )
+    p_card.add_argument("--data-dir", default=default_data_dir)
+    p_card.add_argument("--days", type=int, default=7, help="Rolling UTC+8 calendar days (default 7)")
+    p_card.add_argument("--date-to", default=None, help="Window end date YYYY-MM-DD (default today)")
+    p_card.add_argument("--format", choices=["md", "json"], default="md")
+    p_card.add_argument("--out", default=None, help="Optional output file path")
+    p_card.set_defaults(func=_cmd_source_scorecard)
 
     # mcp
     p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server.")
