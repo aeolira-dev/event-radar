@@ -44,5 +44,12 @@ python3 -m event_radar score-replay --data-dir /path/to/event-radar-data --rules
 
 # 4. 导出严格 PIT 日度因子宽表（31 申万行业 + 个股 ts_code，支持 pre_open/post_close 与 CSV/JSONL/Parquet）
 python3 -m event_radar export-factors --data-dir /path/to/event-radar-data --out-dir /tmp/er_factors --cutoff pre_open
+
+# 5. 导出标准化只读静态契约 api/v1/（build-views 收尾也会自动增量写入 docs/api/v1）
+python3 -m event_radar export-api --data-dir /path/to/event-radar-data --mirror-dir /path/to/shared
+
+# 6. 启动零依赖只读 STDIO MCP（本地目录优先 + 公开静态站 URL 兜底，参见 mcp_config.example.json）
+python3 -m event_radar mcp --read-only --api-dir /path/to/event-radar-data/docs/api/v1 --api-base-url https://<owner>.github.io/<data-repo>/api/v1
 ```
+
 

@@ -1,0 +1,32 @@
+{
+  "mcpServers": {
+    "event-radar-readonly": {
+      "command": "python3",
+      "args": [
+        "-m",
+        "event_radar",
+        "mcp",
+        "--read-only"
+      ],
+      "env": {
+        "EVENT_RADAR_API_DIR": "/path/to/shared/api/v1",
+        "EVENT_RADAR_API_BASE_URL": "https://<owner>.github.io/<data-repo>/api/v1"
+      }
+    },
+    "event-radar-full": {
+      "command": "python3",
+      "args": [
+        "-m",
+        "event_radar",
+        "mcp",
+        "--data-dir",
+        "/path/to/event-radar-data"
+      ],
+      "env": {
+        "EVENT_RADAR_DATA_DIR": "/path/to/event-radar-data",
+        "EVENT_RADAR_STATE_DIR": "/path/to/.cache/event-radar-state",
+        "EVENT_RADAR_API_BASE_URL": "https://<owner>.github.io/<data-repo>/api/v1"
+      }
+    }
+  }
+}

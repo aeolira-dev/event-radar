@@ -50,9 +50,22 @@ python3 -m event_radar backfill-history \
   --data-dir /path/to/event-radar-data \
   --date-from 2026-10-01 \
   --date-to 2026-12-14
+# Export standardized read-only api/v1/ static contracts (also runs automatically in build-views)
+python3 -m event_radar export-api \
+  --data-dir /path/to/event-radar-data \
+  --mirror-dir /path/to/shared
 ```
 
-## MCP Tools (via `python3 -m event_radar mcp`)
+## MCP Tools (via `python3 -m event_radar mcp [--read-only] [--api-dir ...] [--api-base-url ...]`)
+### Standardized Read-Only Tools (exposed in `--read-only` mode & full mode)
+- `radar_get_snapshot`: overseas risk gate (10 indicators), market weather, 7 macro super-sectors & 7-day calendar.
+- `radar_get_industry_heat`: 31 SW industries ranked by news-vs-ETF divergence, heat multiplier, sentiment, or ETF return.
+- `radar_query_chains`: O(1) reverse lookup by standardized code (`600000.SH`/`000001.SZ`/`NVDA`) or full 6-chain structure.
+- `radar_screen_portfolio_risk`: hidden chain-crowding penetration + N-day negative/shock risk screening + macro gate & calendar.
+- `radar_query_events_pit`: strict PIT (`captured_at <= as_of_cutoff`) monthly event stream query with zero lookahead.
+- `radar_get_pit_stats`: objective PIT L2 empirical accuracy & return stats with anti-misuse warning.
+
+### Full Research & Archive Tools (local archive mode)
 - `list_events`: filter L0+L1 records by date range, sector, `event_type`, or `a_share_link_level`.
 - `render_digest`: generate Markdown daily/morning/evening digest.
 - `score_replay`: zero-recompute rule replay over L1+L2 archives with Spearman RankIC, multi-benchmark excess returns, `magnitude_tier`/`source_tier` grouping, and optional `decay_curve=true`.
@@ -61,5 +74,6 @@ python3 -m event_radar backfill-history \
 - `impact_report`: 31-sector sentiment vs live ETF alignment, supply-chain shock radar, and PIT empirical summary.
 - `source_scorecard`: per-source signal/noise and L2 excess hit-rate scorecard.
 - `daily_brief` / `live_quotes`: plain-language daily briefing and derived live market quotes snapshot.
-- `collect_now`: trigger a single collection cycle (defaults to `dry_run=true`).
+- `collect_now`: trigger a single collection cycle (defaults to `dry_run=true`; disabled in `--read-only` mode).
+
 

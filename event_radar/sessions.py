@@ -153,11 +153,18 @@ def _load_calendars_cached(path_str: str) -> dict[str, MarketCalendar]:
     return out
 
 
+_DEFAULT_CALENDARS: dict[str, MarketCalendar] | None = None
+
+
 def get_market_calendar(market: str = "A_share", calendar_path: Path | None = None) -> MarketCalendar:
     """Return cached MarketCalendar for 'A_share' or 'US' (loaded from rules/trading_calendar.toml)."""
-    target = calendar_path or (project_root() / "rules" / "trading_calendar.toml")
+    global _DEFAULT_CALENDARS
     m_key = _normalize_market_key(market)
-    return _load_calendars_cached(str(target.resolve()))[m_key]
+    if calendar_path is None:
+        if _DEFAULT_CALENDARS is None:
+            _DEFAULT_CALENDARS = _load_calendars_cached(str((project_root() / "rules" / "trading_calendar.toml").resolve()))
+        return _DEFAULT_CALENDARS[m_key]
+    return _load_calendars_cached(str(calendar_path.resolve()))[m_key]
 
 
 def is_trading_day(
@@ -380,9 +387,13 @@ def compute_priced_in_factor(
     latest_price: float | None = None
     first_open_on_target: float | None = None
 
-    for b in bars:
-        d_str = str(b.get("d") or "").strip()[:10]
-        if len(d_str) != 10:
+    # Walk backward from newest bar (sorted ascending) and stop at first bar strictly before effective_open_d
+    for b in reversed(bars):
+        d_raw = b.get("d")
+        if not d_raw:
+            continue
+        d_str = d_raw[:10] if isinstance(d_raw, str) else str(d_raw)[:10]
+        if len(d_str) != 10 or d_str > ref_date_str:
             continue
         c_raw = b.get("c")
         if c_raw is None:
@@ -396,17 +407,16 @@ def compute_priced_in_factor(
 
         if d_str < open_date_str:
             base_close = c_val
-        elif d_str <= ref_date_str:
-            if d_str == open_date_str and first_open_on_target is None and b.get("o") is not None:
-                try:
-                    o_val = float(b["o"])
-                    if o_val > 0:
-                        first_open_on_target = o_val
-                except (TypeError, ValueError):
-                    pass
-            # Exclude today's closing bar if as_of is intraday before close
-            if d_str == ref_date_str and not ref_after_close:
-                continue
+            break
+        if d_str == open_date_str and first_open_on_target is None and b.get("o") is not None:
+            try:
+                o_val = float(b["o"])
+                if o_val > 0:
+                    first_open_on_target = o_val
+            except (TypeError, ValueError):
+                pass
+        # Exclude today's closing bar if as_of is intraday before close
+        if latest_price is None and not (d_str == ref_date_str and not ref_after_close):
             latest_price = c_val
 
     # Optional intraday live price if strictly PIT (quote timestamp <= as_of_utc8 and on ref_date)

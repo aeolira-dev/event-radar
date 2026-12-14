@@ -175,6 +175,8 @@ def build_archive_views(
     incremental_days: int = 2,
     rebuild_all: bool = False,
     max_category_days: int = 45,
+    export_api: bool = True,
+    api_mirror_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Generate read-only Markdown views under `<data_dir>/views/` strictly from L0+L1 JSONL.
 
@@ -426,7 +428,18 @@ def build_archive_views(
 
     _write_clean_file(store, views_root / "README.md", "\n".join(nav_lines).strip() + "\n")
 
-    return {
+    api_v1_info: dict[str, Any] | None = None
+    if export_api:
+        from event_radar.api_export import export_static_api_v1
+
+        api_v1_info = export_static_api_v1(
+            store=store,
+            sector_map=smap,
+            rebuild_all=rebuild_all,
+            mirror_dir=api_mirror_dir,
+        )
+
+    out: dict[str, Any] = {
         "updated_at": updated_at,
         "daily_files": daily_files_written,
         "daily_files_skipped": daily_files_skipped,
@@ -436,3 +449,6 @@ def build_archive_views(
         "dashboard": dashboard_info,
         "tracker": tracker_info,
     }
+    if api_v1_info is not None:
+        out["api_v1"] = api_v1_info
+    return out

@@ -568,14 +568,38 @@ def _cmd_build_views(args: argparse.Namespace) -> int:
     refreshed = 0
     if bool(getattr(args, "refresh_quotes", False)):
         refreshed = _maybe_refresh_quotes(store=store, sector_map=sector_map)
+    mirror_raw = getattr(args, "api_mirror_dir", None)
     summary = build_archive_views(
         store=store,
         sector_map=sector_map,
         max_items_per_category=int(args.max_items_per_category),
         rebuild_all=bool(getattr(args, "rebuild_all", False)),
+        export_api=not bool(getattr(args, "skip_api", False)),
+        api_mirror_dir=Path(mirror_raw) if mirror_raw else None,
     )
     if refreshed:
         summary["quotes_refreshed"] = refreshed
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_export_api(args: argparse.Namespace) -> int:
+    from event_radar.api_export import export_static_api_v1
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    sector_map = SectorMap.load(Path(args.sector_map) if args.sector_map else None)
+    out_roots = [Path(args.out_dir)] if getattr(args, "out_dir", None) else None
+    mirror_raw = getattr(args, "mirror_dir", None)
+    summary = export_static_api_v1(
+        store=store,
+        sector_map=sector_map,
+        rules_path=Path(args.rules) if getattr(args, "rules", None) else None,
+        max_daily_days=int(args.max_daily_days),
+        max_event_months=int(args.max_event_months),
+        rebuild_all=bool(getattr(args, "rebuild_all", False)),
+        out_roots=out_roots,
+        mirror_dir=Path(mirror_raw) if mirror_raw else None,
+    )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 
@@ -601,9 +625,14 @@ def _cmd_build_tracker(args: argparse.Namespace) -> int:
 def _cmd_mcp(args: argparse.Namespace) -> int:
     from event_radar.mcp_server import run_mcp_stdio
 
+    api_dir_raw = getattr(args, "api_dir", None) or os.environ.get("EVENT_RADAR_API_DIR", "").strip()
+    api_url_raw = getattr(args, "api_base_url", None) or os.environ.get("EVENT_RADAR_API_BASE_URL", "").strip()
     run_mcp_stdio(
         data_dir=Path(args.data_dir),
         state_dir=Path(args.state_dir),
+        api_dir=Path(api_dir_raw) if api_dir_raw else None,
+        api_base_url=api_url_raw or None,
+        read_only=bool(getattr(args, "read_only", False)),
     )
     return 0
 
@@ -972,7 +1001,7 @@ def build_parser() -> argparse.ArgumentParser:
     # build-views
     p_views = sub.add_parser(
         "build-views",
-        help="Generate zero-LLM Markdown category views, interactive sentiment dashboard, node map & chain subpages.",
+        help="Generate zero-LLM Markdown category views, interactive sentiment dashboard, node map, chain subpages & api/v1/.",
     )
     p_views.add_argument("--data-dir", default=default_data_dir)
     p_views.add_argument("--sector-map", default=None)
@@ -987,7 +1016,32 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Rebuild all historical daily Markdown files instead of incremental latest 2 days",
     )
+    p_views.add_argument(
+        "--api-mirror-dir",
+        default=None,
+        help="Optional local shared directory to mirror standardized api/v1/ files (or set EVENT_RADAR_API_MIRROR_DIR)",
+    )
+    p_views.add_argument(
+        "--skip-api",
+        action="store_true",
+        help="Skip generating standardized api/v1/ static export during build-views",
+    )
     p_views.set_defaults(func=_cmd_build_views)
+
+    # export-api
+    p_api = sub.add_parser(
+        "export-api",
+        help="Export standardized read-only PIT static data contracts (api/v1/, schema_version=1).",
+    )
+    p_api.add_argument("--data-dir", default=default_data_dir)
+    p_api.add_argument("--out-dir", default=None, help="Optional single target directory override (default: docs/api/v1)")
+    p_api.add_argument("--mirror-dir", default=None, help="Optional additional local shared mirror directory")
+    p_api.add_argument("--max-daily-days", type=int, default=14, help="Max daily/*.json snapshots to export (default 14)")
+    p_api.add_argument("--max-event-months", type=int, default=6, help="Max monthly events_pit/*.jsonl shards to export (default 6)")
+    p_api.add_argument("--rebuild-all", action="store_true", help="Recompute all historical daily/*.json instead of reusing cached older days")
+    p_api.add_argument("--rules", default=None, help="Optional custom rules/sentiment_v1.toml")
+    p_api.add_argument("--sector-map", default=None, help="Optional custom rules/sector_etf_map.toml")
+    p_api.set_defaults(func=_cmd_export_api)
 
     # build-tracker
     p_tracker = sub.add_parser(
@@ -1058,9 +1112,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_macro.set_defaults(func=_cmd_macro_signals)
 
     # mcp
-    p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server.")
+    p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server (supports local api/v1/ + URL fallback).")
     p_mcp.add_argument("--data-dir", default=default_data_dir)
     p_mcp.add_argument("--state-dir", default=default_state_dir)
+    p_mcp.add_argument(
+        "--api-dir",
+        default=None,
+        help="Optional local api/v1 directory path (priority over remote URL; or set EVENT_RADAR_API_DIR)",
+    )
+    p_mcp.add_argument(
+        "--api-base-url",
+        default=None,
+        help="Optional public static api/v1 base URL read-only fallback (or set EVENT_RADAR_API_BASE_URL)",
+    )
+    p_mcp.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Expose only read-only radar_* tools (disables collect_now write tool)",
+    )
     p_mcp.set_defaults(func=_cmd_mcp)
 
     # doctor

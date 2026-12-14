@@ -237,13 +237,149 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     },
 ]
 
+RADAR_READONLY_TOOLS_SCHEMA: list[dict[str, Any]] = [
+    {
+        "name": "radar_get_snapshot",
+        "description": (
+            "Read standardized api/v1 snapshot: overseas risk gate (10 global indicators), "
+            "market weather & plain summary, 7 A-share macro super-sectors, top risk alerts, "
+            "and optional 7-day forward macro/earnings/auction/unlock calendar."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "Optional YYYY-MM-DD (defaults to latest.json)"},
+                "include_calendar": {"type": "boolean", "default": True},
+            },
+        },
+    },
+    {
+        "name": "radar_get_industry_heat",
+        "description": (
+            "Read all 31 Shenwan Level-1 industries with news heat multiplier, real ETF % change, "
+            "multi-horizon sentiment, and news-vs-tape divergence ranking (explicit null when quote missing)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "Optional YYYY-MM-DD (defaults to latest.json)"},
+                "sort_by": {
+                    "type": "string",
+                    "enum": [
+                        "divergence_abs",
+                        "divergence_desc",
+                        "divergence_asc",
+                        "heat",
+                        "sentiment",
+                        "etf_pct_chg",
+                        "event_count",
+                    ],
+                    "default": "divergence_abs",
+                },
+            },
+        },
+    },
+    {
+        "name": "radar_query_chains",
+        "description": (
+            "Query 6 industry chains: O(1) reverse lookup by standardized security symbol (e.g. 601138.SH, 300750.SZ, NVDA) "
+            "to inspect chain & stage positioning, or pull full upstream/midstream/downstream chain structure by chain_id."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "symbol": {"type": "string", "description": "Optional security code (auto-normalized to 600000.SH / 000001.SZ / US)"},
+                "chain_id": {"type": "string", "description": "Optional chain_id (e.g. nvidia_ai_chain, cn_ai_chain, metals_gold_chain, new_energy_ev_chain, crude_oil_plastics, ai_tech_chain)"},
+            },
+        },
+    },
+    {
+        "name": "radar_screen_portfolio_risk",
+        "description": (
+            "Screen a basket of holding/candidate symbols in one call: (1) hidden chain-crowding penetration across "
+            "seemingly diversified Shenwan industries, (2) recent N-day direct & chain-spillover negative/shock alerts, "
+            "and (3) current overseas risk gate + high-importance 7-day macro calendar."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["symbols"],
+            "properties": {
+                "symbols": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "List of stock/ETF codes (e.g. ['601138.SH', '300308.SZ', '002837.SZ'])",
+                },
+                "date": {"type": "string", "description": "Optional YYYY-MM-DD (defaults to latest)"},
+                "lookback_days": {"type": "integer", "default": 7, "description": "Lookback days for risk screening (1..60)"},
+            },
+        },
+    },
+    {
+        "name": "radar_query_events_pit",
+        "description": (
+            "Query strict Point-in-Time historical event stream (`api/v1/events_pit/*.jsonl`) enforcing "
+            "`captured_at <= as_of_cutoff` to eliminate future leakage for quantitative research."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["start_date", "end_date"],
+            "properties": {
+                "start_date": {"type": "string", "description": "Start date YYYY-MM-DD (inclusive)"},
+                "end_date": {"type": "string", "description": "End date YYYY-MM-DD (inclusive)"},
+                "as_of_cutoff": {
+                    "type": "string",
+                    "description": "Strict PIT UTC+8 cutoff ISO-8601 (e.g. 2026-12-10T09:25:00+08:00) or YYYY-MM-DD; rejects any later events",
+                },
+                "symbol": {"type": "string", "description": "Optional security code filter"},
+                "industry": {"type": "string", "description": "Optional SW2021 industry filter"},
+                "chain_id": {"type": "string", "description": "Optional industry chain_id filter"},
+                "limit": {"type": "integer", "default": 50, "description": "Max returned events (1..500)"},
+            },
+        },
+    },
+    {
+        "name": "radar_get_pit_stats",
+        "description": (
+            "Read objective PIT empirical verification statistics (L2 hit rate, T+1/T+3 excess returns, "
+            "scoring v2 RankIC, and decay curves) with explicit anti-misuse warning."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+]
+
+_RADAR_READONLY_NAMES = frozenset(t["name"] for t in RADAR_READONLY_TOOLS_SCHEMA)
+TOOLS_SCHEMA = [*TOOLS_SCHEMA, *RADAR_READONLY_TOOLS_SCHEMA]
+
 
 class EventRadarMcpServer:
-    """Stateless JSON-RPC 2.0 handler exposing event-radar CLI capabilities as MCP tools."""
+    """Stateless JSON-RPC 2.0 handler exposing event-radar CLI & read-only api/v1 capabilities."""
 
-    def __init__(self, data_dir: Path, state_dir: Path) -> None:
+    def __init__(
+        self,
+        data_dir: Path,
+        state_dir: Path,
+        *,
+        api_dir: Path | None = None,
+        api_base_url: str | None = None,
+        read_only: bool = False,
+        remote_fetch: Any = None,
+    ) -> None:
+        from event_radar.radar_api import RadarApiReader
+
         self.data_dir = Path(data_dir)
         self.state_dir = Path(state_dir)
+        self.api_dir = Path(api_dir) if api_dir is not None else None
+        self.api_base_url = api_base_url
+        self.read_only = bool(read_only)
+        self.api_reader = RadarApiReader(
+            data_dir=self.data_dir,
+            api_dir=self.api_dir,
+            api_base_url=self.api_base_url,
+            remote_fetch=remote_fetch,
+        )
 
     def handle_request(self, message: dict[str, Any]) -> dict[str, Any] | None:
         method = message.get("method")
@@ -267,10 +403,13 @@ class EventRadarMcpServer:
             if method == "ping":
                 return _ok(req_id, {})
             if method == "tools/list":
-                return _ok(req_id, {"tools": TOOLS_SCHEMA})
+                active_tools = RADAR_READONLY_TOOLS_SCHEMA if self.read_only else TOOLS_SCHEMA
+                return _ok(req_id, {"tools": active_tools})
             if method == "tools/call":
                 tool_name = str(params.get("name", ""))
                 arguments = params.get("arguments") or {}
+                if self.read_only and tool_name not in _RADAR_READONLY_NAMES:
+                    raise PermissionError(f"Tool {tool_name!r} is disabled in read-only MCP mode")
                 text_output = self._call_tool(tool_name, arguments)
                 return _ok(
                     req_id,
@@ -572,6 +711,58 @@ class EventRadarMcpServer:
             }
             return json.dumps(result, ensure_ascii=False, indent=2)
 
+        if name == "radar_get_snapshot":
+            res = self.api_reader.get_snapshot(
+                date_str=args.get("date"),
+                include_calendar=bool(args.get("include_calendar", True)),
+            )
+            return json.dumps(res, ensure_ascii=False, indent=2)
+
+        if name == "radar_get_industry_heat":
+            res = self.api_reader.get_industry_heat(
+                date_str=args.get("date"),
+                sort_by=str(args.get("sort_by") or "divergence_abs"),
+            )
+            return json.dumps(res, ensure_ascii=False, indent=2)
+
+        if name == "radar_query_chains":
+            res = self.api_reader.query_chains(
+                symbol=args.get("symbol"),
+                chain_id=args.get("chain_id"),
+            )
+            return json.dumps(res, ensure_ascii=False, indent=2)
+
+        if name == "radar_screen_portfolio_risk":
+            raw_syms = args.get("symbols")
+            if not isinstance(raw_syms, list) or not raw_syms:
+                raise ValueError("radar_screen_portfolio_risk requires a non-empty 'symbols' array")
+            res = self.api_reader.screen_portfolio_risk(
+                symbols=[str(s) for s in raw_syms],
+                date_str=args.get("date"),
+                lookback_days=int(args.get("lookback_days", 7)),
+            )
+            return json.dumps(res, ensure_ascii=False, indent=2)
+
+        if name == "radar_query_events_pit":
+            start_d = str(args.get("start_date") or "").strip()
+            end_d = str(args.get("end_date") or "").strip()
+            if not start_d or not end_d:
+                raise ValueError("radar_query_events_pit requires 'start_date' and 'end_date' (YYYY-MM-DD)")
+            res = self.api_reader.query_events_pit(
+                start_date=start_d,
+                end_date=end_d,
+                as_of_cutoff=args.get("as_of_cutoff"),
+                symbol=args.get("symbol"),
+                industry=args.get("industry"),
+                chain_id=args.get("chain_id"),
+                limit=int(args.get("limit", 50)),
+            )
+            return json.dumps(res, ensure_ascii=False, indent=2)
+
+        if name == "radar_get_pit_stats":
+            res = self.api_reader.get_pit_stats()
+            return json.dumps(res, ensure_ascii=False, indent=2)
+
         raise ValueError(f"Unknown MCP tool: {name!r}")
 
 
@@ -621,9 +812,19 @@ def run_mcp_stdio(
     state_dir: Path,
     in_stream: BinaryIO | None = None,
     out_stream: BinaryIO | None = None,
+    *,
+    api_dir: Path | None = None,
+    api_base_url: str | None = None,
+    read_only: bool = False,
 ) -> None:
     """Serve MCP JSON-RPC 2.0 loop over STDIO."""
-    server = EventRadarMcpServer(data_dir=data_dir, state_dir=state_dir)
+    server = EventRadarMcpServer(
+        data_dir=data_dir,
+        state_dir=state_dir,
+        api_dir=api_dir,
+        api_base_url=api_base_url,
+        read_only=read_only,
+    )
     stdin_bin = in_stream or sys.stdin.buffer
     stdout_bin = out_stream or sys.stdout.buffer
 
@@ -643,6 +844,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="event-radar-mcp")
     parser.add_argument("--data-dir", default=os.environ.get("EVENT_RADAR_DATA_DIR", "./_data_repo"))
     parser.add_argument("--state-dir", default=os.environ.get("EVENT_RADAR_STATE_DIR", "./.cache/event-radar-state"))
+    parser.add_argument("--api-dir", default=os.environ.get("EVENT_RADAR_API_DIR", "") or None)
+    parser.add_argument("--api-base-url", default=os.environ.get("EVENT_RADAR_API_BASE_URL", "") or None)
+    parser.add_argument(
+        "--read-only",
+        action="store_true",
+        default=os.environ.get("EVENT_RADAR_MCP_READ_ONLY", "").strip().lower() in ("1", "true", "yes"),
+    )
     args = parser.parse_args()
-    run_mcp_stdio(data_dir=Path(args.data_dir), state_dir=Path(args.state_dir))
+    run_mcp_stdio(
+        data_dir=Path(args.data_dir),
+        state_dir=Path(args.state_dir),
+        api_dir=Path(args.api_dir) if args.api_dir else None,
+        api_base_url=args.api_base_url or None,
+        read_only=bool(args.read_only),
+    )
     return 0

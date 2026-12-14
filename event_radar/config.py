@@ -6,12 +6,14 @@ import os
 import re
 import tomllib
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 _STOCK_CODE_RE = re.compile(r"^(?P<digits>\d{6})(?:\.(?P<exch>SH|SZ|BJ))?$", re.IGNORECASE)
 
 
+@lru_cache(maxsize=1)
 def project_root() -> Path:
     """Resolve repository root containing config/ and rules/."""
     package_parent = Path(__file__).resolve().parent.parent

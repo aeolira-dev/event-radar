@@ -350,3 +350,18 @@ flowchart LR
     - **个股因子表（`stock_factors.*`，21 列）**：个股直属事件恢复 `1.0×` 满权（消除行业聚合下的 0.24× 折扣），并拆出 `supply_chain_spillover`（标准 `ts_code` 归一化）、结构化业绩/预期/资本动作子因子与官方风控一票否决因子 `risk_veto_score` / `has_official_risk`；
   - 新增 `event-radar backfill-history`（12 路可验证披露日东财/Tushare/巨潮源）：零 LLM 消耗，无精确披露时点的历史表统一保守打戳 `20:00:00+08:00`（两融 `21:00:00+08:00`），确保 T+1 严格对齐次一交易日、零未来函数，所有回填行携带 `backfill:` 前缀且重复执行 100% 幂等（通过规范 `er_fact` URL 自动与实盘采集去重），可立即构建数周至数月结构化事件因子研究样本。
 
+### 3.18 标准化只读 PIT 静态出口（`api/v1/`）与双模只读 MCP 插件层（`api_export.py`、`radar_api.py`、`views.py`、`mcp_server.py`、`plugin.json`、`mcp_config.example.json`、`skills/event-radar/SKILL.md`）
+- **Phase 1：版本号固定（`schema_version: 1`）的只读静态数据出口（`event_radar/api_export.py`）**：
+  - 在 `build_archive_views()` 收尾阶段自动增量写入静态发布目录 `<data_dir>/docs/api/v1/`（GitHub Pages 直接静态托管，单份写入不重复膨胀 Git 体积，零破坏现有全部 HTML 页面与视觉），并支持 `--api-mirror-dir` / 环境变量 `EVENT_RADAR_API_MIRROR_DIR` 可选镜像至本地共享目录，亦提供独立子命令 `event-radar export-api [--rebuild-all]`；
+  - 导出 5 类标准契约文件：
+    1. `api/v1/manifest.json`：`schema_version`、`generated_at`、`latest_date`、`available_dates`、`available_event_months` 与各文件纯相对路径、字节数、记录数（严禁任何本机绝对路径）；
+    2. `api/v1/daily/{YYYY-MM-DD}.json` 及同内容镜像 `api/v1/latest.json`：含 `session_phase`、`market_weather`、`summary_text`、`overseas_risk_gate`（10 项海外核心指标现值与涨跌幅，缺数显式 `null` + `missing_reason`）、`macro_sectors`（7 大宏观板块）、`sw_industries`（全量 31 申万一级行业热度倍数、情绪、快/慢多周期、`sent_cs_z`、ETF 涨跌幅与标准化消息-盘面温差 `divergence_score`）、`risk_alerts`（双时间戳、标准化代码、行业与产业链标签）及 `upcoming_calendar_7d`（复用 `struct-v1` 四类前瞻日历）；
+    3. `api/v1/chains.json`：全量 6 条跨市场产业链（`stages` / `nodes` / `etfs` / `bottleneck_note`）与标准化 $O(1)$ 反向索引 `symbol_to_chains`（A 股统一 `600000.SH`/`000001.SZ`/`920001.BJ`、港股 `0981.HK`、美股 Ticker）；
+    4. `api/v1/events_pit/{YYYY-MM}.jsonl`：按月分片的非噪音严格 PIT 事件流水（保留 `published_at`/`captured_at`、`source_tier`、`fact_polarity`、基于 `rules/sentiment_v1.toml` 派生的 `rule_weight`/`impact_weight`、`industries`/`chains`/`symbols`）；
+    5. `api/v1/pit_eval.json`：客观 PIT 实证台核心指标、`scoring-v2` 重放 RankIC 与实证衰减曲线（附带防误用免责声明）；
+  - **脱敏防泄漏守门（`assert_safe_public_export`）**：所有出口文件落盘前必须同时通过 `SecretLeakGuard` 与本机绝对路径正则拦截（阻断 `/home/`、`/Users/`、`/tmp/`、`C:\Users\` 等泄漏）。
+- **Phase 2：纯标准库双模只读 MCP 与插件封装（`radar_api.py`、`mcp_server.py`、`plugin.json`、`mcp_config.example.json`、`skills/event-radar/SKILL.md`）**：
+  - `RadarApiReader` 支持**本地导出目录（`--api-dir` / `<data_dir>/views|docs/api/v1`）优先、公开静态基址 URL（`--api-base-url` / `EVENT_RADAR_API_BASE_URL`）纯标准库只读兜底**（内置短 TTL 内存缓存与路径穿越校验）；
+  - `event-radar mcp` 新增 `--read-only` 模式（屏蔽 `collect_now` 写入工具，仅暴露 6 个标准化只读工具）：`radar_get_snapshot`、`radar_get_industry_heat`、`radar_query_chains`、`radar_screen_portfolio_risk`（一次性输出跨申万行业隐性产业链拥挤穿透统计 + 近 N 日直属与链上排雷事件 + 海外风险总闸门与未来 7 日高重要性日历）、`radar_query_events_pit`（严格校验 `captured_at <= as_of_cutoff` 自动截断防未来函数）与 `radar_get_pit_stats`。
+
+
