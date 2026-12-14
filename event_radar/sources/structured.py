@@ -405,13 +405,23 @@ def build_structured_l1(
 class StructuredSourceAdapter(BaseSourceAdapter):
     """Base class for structured adapters: threshold lookup + StructuredFact -> RawFeedItem."""
 
+    @property
+    def source_id(self) -> str:
+        return self.config.id
+
     def threshold(self, name: str, default: float) -> float:
         raw = self.config.extra.get(name, default)
         val = to_float(raw)
         return float(default) if val is None else val
 
-    def thresholds(self, defaults: dict[str, float]) -> dict[str, float]:
-        return {k: self.threshold(k, v) for k, v in defaults.items()}
+    def thresholds(self, defaults: dict[str, float] | None = None) -> dict[str, float]:
+        if defaults is not None:
+            return {k: self.threshold(k, v) for k, v in defaults.items()}
+        out: dict[str, float] = {}
+        for k, v in self.config.extra.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[k] = float(v)
+        return out
 
     @property
     def lookback_days(self) -> int:
@@ -428,4 +438,6 @@ class StructuredSourceAdapter(BaseSourceAdapter):
                 continue
             seen.add(ident)
             out.append(fact.to_raw_item())
+            if self.config.max_items > 0 and len(out) >= self.config.max_items:
+                break
         return out

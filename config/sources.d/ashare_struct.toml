@@ -1,0 +1,211 @@
+# A 股结构化一手数据源（上交所官网 + 东财数据中心）与 Tushare 独家因子/兜底配置
+# 所有事实通过共享 fact_builders 生成规范 er_fact URL，跨源自动去重（最快一手源胜出），零大模型消耗（struct-v1）。
+
+# ==================== 1. 上交所官网一手源 (query.sse.com.cn) ====================
+
+[[sources]]
+id = "sse:block_trade"
+type = "sse_block_trade"
+adapter = "sse_data:SseBlockTradeAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 40
+lookback_days = 3
+active_hours_utc8 = [16, 17, 18, 19, 20, 21, 22]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "sse:etf_share"
+type = "sse_etf_share"
+adapter = "sse_data:SseEtfShareAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 30
+lookback_days = 5
+active_hours_utc8 = [8, 9, 10, 17, 18, 19, 20, 21]
+active_weekdays = [1, 2, 3, 4, 5]
+
+# ==================== 2. 东方财富数据中心一手源（覆盖沪深北三市） ====================
+
+[[sources]]
+id = "em:earnings_preannounce"
+type = "em_earnings"
+adapter = "eastmoney_data:EastmoneyEarningsAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 50
+lookback_days = 4
+active_hours_utc8 = [7, 8, 9, 12, 16, 17, 18, 19, 20, 21, 22, 23]
+
+[[sources]]
+id = "em:block_trade"
+type = "em_block_trade"
+adapter = "eastmoney_data:EastmoneyBlockTradeAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 40
+lookback_days = 3
+active_hours_utc8 = [16, 17, 18, 19, 20, 21, 22]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "em:holder_trade"
+type = "em_holder_trade"
+adapter = "eastmoney_data:EastmoneyHolderTradeAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 40
+lookback_days = 4
+active_hours_utc8 = [7, 8, 9, 17, 18, 19, 20, 21, 22, 23]
+
+[[sources]]
+id = "em:buyback"
+type = "em_buyback"
+adapter = "eastmoney_data:EastmoneyBuybackAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 40
+lookback_days = 4
+active_hours_utc8 = [7, 8, 9, 17, 18, 19, 20, 21, 22, 23]
+
+[[sources]]
+id = "em:unlock"
+type = "em_unlock"
+adapter = "eastmoney_data:EastmoneyUnlockAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 25
+lookahead_days = 14
+calendar_days = 7
+active_hours_utc8 = [7, 8, 9, 18, 19, 20]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "em:top_list_inst"
+type = "em_top_list"
+adapter = "eastmoney_data:EastmoneyTopListAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 40
+lookback_days = 3
+active_hours_utc8 = [16, 17, 18, 19, 20, 21, 22]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "em:margin_market"
+type = "em_margin"
+adapter = "eastmoney_data:EastmoneyMarginAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 5
+lookback_days = 4
+active_hours_utc8 = [8, 9, 10, 17, 18, 19]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "em:survey"
+type = "em_survey"
+adapter = "eastmoney_data:EastmoneySurveyAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 30
+lookback_days = 4
+active_hours_utc8 = [8, 9, 18, 19, 20, 21, 22]
+
+[[sources]]
+id = "em:northbound"
+type = "em_northbound"
+adapter = "eastmoney_data:EastmoneyNorthboundAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 5
+lookback_days = 4
+active_hours_utc8 = [16, 17, 18, 19, 20, 21]
+active_weekdays = [1, 2, 3, 4, 5]
+
+# ==================== 3. Tushare 独家因子与跨源兜底（无 Token 自动跳过） ====================
+
+[[sources]]
+id = "tushare:market_sentiment"
+type = "tushare_sentiment"
+adapter = "tushare_struct:TushareSentimentAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 5
+active_hours_utc8 = [16, 17, 18, 19, 20]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "tushare:sector_flow"
+type = "tushare_sector_flow"
+adapter = "tushare_struct:TushareSectorFlowAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 5
+active_hours_utc8 = [16, 17, 18, 19, 20]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "tushare:consensus_revision"
+type = "tushare_consensus"
+adapter = "tushare_struct:TushareConsensusAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 25
+recent_days = 7
+baseline_days = 37
+max_stocks = 15
+active_hours_utc8 = [8, 9, 19, 20, 21]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "tushare:etf_flow"
+type = "tushare_etf_flow"
+adapter = "tushare_struct:TushareEtfFlowAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 35
+active_hours_utc8 = [9, 10, 17, 18, 19, 20]
+active_weekdays = [1, 2, 3, 4, 5]
+
+[[sources]]
+id = "tushare:capital_backfill"
+type = "tushare_capital_backfill"
+adapter = "tushare_struct:TushareCapitalBackfillAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 50
+active_hours_utc8 = [17, 18, 19, 20, 21]
+active_weekdays = [1, 2, 3, 4, 5]
