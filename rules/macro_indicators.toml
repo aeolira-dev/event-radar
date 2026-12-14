@@ -1,0 +1,652 @@
+# 宏观指标规范注册表（macro_indicators.v1）
+#
+# 同一个指标无论来自一手源（国家统计局 / 人民银行 / BLS）还是 Tushare eco_cal 回填，
+# 都使用同一个 id 与同一个 period 字符串（月度 "2026年11月"、季度 "2026年Q3"、事件类 "2026-12-10"），
+# 因此 fact_key = "<id>:<period>" 完全一致，L0 按 URL 去重时「最快的源胜出」。
+#
+# 字段说明：
+#   id / name / country / unit         规范 id、中文展示名、国家/地区展示名、展示单位
+#   frequency                          monthly | quarterly | event（事件/周度类以公布日期为 period）
+#   surprise_threshold                 |实际 − 一致预期| ≥ 阈值 → is_unexpected=true（单位同 unit）
+#   sectors                            可选，受影响申万一级行业（必须与 rules/sector_etf_map.toml 名称完全一致）
+#   origin_market                      A_share | Global_macro（默认 Global_macro）
+#   calendar                           true → 进入「未来 7 日重要宏观日历」白名单
+#   base_url                           可选，规范落地页（所有 provider 共用，保证去重 URL 一致）
+#   eco_country / eco_patterns         Tushare eco_cal 的 country 精确值 + event 正则（任一命中即可）
+#   eco_exclude                        可选，event 命中这些正则则排除
+#   eco_scale                          eco_cal 数值（已解析 K/M/B/T 后缀，单位为“个/元/美元”）× scale → 展示单位
+#   period_lag_months                  event 名称里没有月份时，用「公布月 − lag」推断统计期（默认 1）
+#   nbs_title / nbs_value              国家统计局「最新发布」标题选择正则 + 数值正则（先匹配标题，未命中再取正文）
+#   pbc_value                          人民银行「金融统计数据报告」正文数值正则
+#   bls_series / bls_calc / bls_scale  BLS 序列 id、计算方式（yoy|mom|diff|level）、换算到展示单位的乘数
+#   数值正则约定：命名组 v=数值，可选 dir=上涨/增长/下降/减少/持平（决定符号），可选 m=统计月份
+#
+# 严禁在此写死任何指标数值——数值全部由采集器实时抓取。
+
+schema_version = "macro_indicators.v1"
+
+[calendar]
+# 不在指标表内但需要进入前瞻日历的高重要性事件（eco_cal event 正则）
+extra_patterns = [
+  "美联储利率决议",
+  "FOMC.*会议纪要",
+  "鲍威尔.*讲话",
+  "中国央行贷款市场报价利率",
+  "国家统计局国民经济运行情况新闻发布会",
+  "欧洲央行.*利率决议",
+  "日本央行.*利率决议",
+]
+countries = ["中国", "美国", "欧元区", "日本"]
+max_items = 30
+
+# ================================ 中国 ================================
+
+[[indicators]]
+id = "CN_CPI_YOY"
+name = "CPI同比"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.2
+sectors = ["食品饮料", "农林牧渔"]
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国CPI年率"]
+nbs_title = "居民消费价格"
+nbs_value = '(?:全国)?居民消费价格同比(?P<dir>上涨|下降|持平)(?P<v>[\d.]*)'
+
+[[indicators]]
+id = "CN_CPI_MOM"
+name = "CPI环比"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.2
+origin_market = "A_share"
+eco_country = "中国"
+eco_patterns = ["^中国CPI月率"]
+nbs_title = "居民消费价格"
+nbs_value = '全国居民消费价格环比(?P<dir>上涨|下降|持平)(?P<v>[\d.]*)'
+
+[[indicators]]
+id = "CN_PPI_YOY"
+name = "PPI同比"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.3
+sectors = ["有色金属", "煤炭", "钢铁", "基础化工", "石油石化"]
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国PPI年率"]
+nbs_title = "工业生产者出厂价格"
+nbs_value = '工业生产者出厂价格同比(?P<dir>上涨|下降|持平)(?P<v>[\d.]*)'
+
+[[indicators]]
+id = "CN_PMI_MFG"
+name = "官方制造业PMI"
+country = "中国"
+unit = ""
+frequency = "monthly"
+surprise_threshold = 0.5
+sectors = ["机械设备", "基础化工", "有色金属"]
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国官方制造业PMI"]
+period_lag_months = 0
+nbs_title = "采购经理指数运行情况"
+nbs_value = '制造业采购经理指数（PMI）为(?P<v>[\d.]+)%'
+
+[[indicators]]
+id = "CN_PMI_NONMFG"
+name = "官方非制造业PMI"
+country = "中国"
+unit = ""
+frequency = "monthly"
+surprise_threshold = 0.5
+origin_market = "A_share"
+eco_country = "中国"
+eco_patterns = ["^中国官方非制造业PMI"]
+period_lag_months = 0
+nbs_title = "采购经理指数运行情况"
+nbs_value = '非制造业商务活动指数为(?P<v>[\d.]+)%'
+
+[[indicators]]
+id = "CN_CAIXIN_PMI_MFG"
+name = "财新制造业PMI"
+country = "中国"
+unit = ""
+frequency = "monthly"
+surprise_threshold = 0.8
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国财新制造业PMI"]
+
+[[indicators]]
+id = "CN_GDP_YOY"
+name = "GDP同比"
+country = "中国"
+unit = "%"
+frequency = "quarterly"
+surprise_threshold = 0.2
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国.*GDP年率"]
+eco_exclude = ["年初至今", "季率"]
+
+[[indicators]]
+id = "CN_M2_YOY"
+name = "M2同比"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.3
+sectors = ["银行", "非银金融"]
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国M2货币供应年率"]
+pbc_value = '广义货币[（(]M2[)）]余额[\d.]+万亿元，同比(?P<dir>增长|下降)(?P<v>[\d.]+)%'
+
+[[indicators]]
+id = "CN_M1_YOY"
+name = "M1同比"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.5
+sectors = ["银行", "非银金融"]
+origin_market = "A_share"
+eco_country = "中国"
+eco_patterns = ["^中国M1货币供应年率"]
+pbc_value = '狭义货币[（(]M1[)）]余额[\d.]+万亿元，同比(?P<dir>增长|下降)(?P<v>[\d.]+)%'
+
+[[indicators]]
+id = "CN_LOANS_BAL_YOY"
+name = "人民币贷款余额同比"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.2
+sectors = ["银行"]
+origin_market = "A_share"
+eco_country = "中国"
+eco_patterns = ["^中国未偿还贷款增长年率"]
+pbc_value = '月末人民币贷款余额[\d.]+万亿元，同比(?P<dir>增长|下降)(?P<v>[\d.]+)%'
+
+[[indicators]]
+id = "CN_TSF"
+name = "社会融资规模增量"
+country = "中国"
+unit = "亿元"
+frequency = "monthly"
+surprise_threshold = 2000
+sectors = ["银行", "非银金融"]
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国社会融资规模"]
+eco_exclude = ["存量"]
+eco_scale = 1e-8
+
+[[indicators]]
+id = "CN_NEW_LOANS"
+name = "新增人民币贷款"
+country = "中国"
+unit = "亿元"
+frequency = "monthly"
+surprise_threshold = 2000
+sectors = ["银行"]
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国新增人民币贷款"]
+eco_scale = 1e-8
+
+[[indicators]]
+id = "CN_EXPORTS_YOY"
+name = "出口同比(美元计)"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 3.0
+sectors = ["电子", "家用电器", "机械设备", "纺织服饰"]
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国出口年率-美元计价"]
+
+[[indicators]]
+id = "CN_IMPORTS_YOY"
+name = "进口同比(美元计)"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 3.0
+origin_market = "A_share"
+eco_country = "中国"
+eco_patterns = ["^中国进口年率-美元计价"]
+
+[[indicators]]
+id = "CN_TRADE_BAL"
+name = "贸易顺差(美元计)"
+country = "中国"
+unit = "亿美元"
+frequency = "monthly"
+surprise_threshold = 100
+origin_market = "A_share"
+eco_country = "中国"
+eco_patterns = ["^中国贸易帐\\(美元\\)"]
+eco_scale = 1e-8
+
+[[indicators]]
+id = "CN_IP_YOY"
+name = "规上工业增加值同比"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.5
+sectors = ["机械设备", "电力设备"]
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国规模以上工业增加值年率"]
+nbs_title = "规模以上工业增加值"
+nbs_value = '(?<![—\d])(?P<m>\d{1,2})月份，?规模以上工业增加值(?:同比)?(?:实际)?(?P<dir>增长|下降)(?P<v>[\d.]+)%'
+
+[[indicators]]
+id = "CN_RETAIL_YOY"
+name = "社零同比"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.5
+sectors = ["商贸零售", "食品饮料", "社会服务", "家用电器"]
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国社会消费品零售总额年率"]
+nbs_title = "社会消费品零售总额"
+nbs_value = '(?<![—\d])(?P<m>\d{1,2})月份，社会消费品零售总额[\d.]+亿元，同比(?P<dir>增长|下降)(?P<v>[\d.]+)%'
+
+[[indicators]]
+id = "CN_FAI_YTD"
+name = "固定资产投资累计同比"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.5
+sectors = ["建筑装饰", "建筑材料", "钢铁"]
+origin_market = "A_share"
+calendar = true
+eco_country = "中国"
+eco_patterns = ["^中国城镇固定资产投资年率-YTD"]
+nbs_title = "全国固定资产投资"
+nbs_value = '1—(?P<m>\d{1,2})月份，全国固定资产投资（不含农户）[\d.]+亿元，同比(?P<dir>增长|下降)(?P<v>[\d.]+)%'
+
+[[indicators]]
+id = "CN_UNEMP"
+name = "城镇调查失业率"
+country = "中国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+origin_market = "A_share"
+eco_country = "中国"
+eco_patterns = ["^中国失业率"]
+nbs_title = "国民经济"
+nbs_value = '(?P<m>\d{1,2})月份，全国城镇调查失业率为(?P<v>[\d.]+)%'
+
+[[indicators]]
+id = "CN_FX_RESERVES"
+name = "外汇储备"
+country = "中国"
+unit = "亿美元"
+frequency = "monthly"
+surprise_threshold = 200
+origin_market = "A_share"
+eco_country = "中国"
+eco_patterns = ["^中国外汇储备"]
+eco_scale = 1e-8
+
+# ================================ 美国 ================================
+
+[[indicators]]
+id = "US_CPI_YOY"
+name = "CPI同比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+calendar = true
+base_url = "https://www.bls.gov/cpi/"
+eco_country = "美国"
+eco_patterns = ["^美国未季调CPI年率"]
+bls_series = "CUUR0000SA0"
+bls_calc = "yoy"
+
+[[indicators]]
+id = "US_CPI_MOM"
+name = "CPI环比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+base_url = "https://www.bls.gov/cpi/"
+eco_country = "美国"
+eco_patterns = ["^美国CPI月率"]
+bls_series = "CUSR0000SA0"
+bls_calc = "mom"
+
+[[indicators]]
+id = "US_CORE_CPI_YOY"
+name = "核心CPI同比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+calendar = true
+base_url = "https://www.bls.gov/cpi/"
+eco_country = "美国"
+eco_patterns = ["^美国未季调核心CPI年率"]
+bls_series = "CUUR0000SA0L1E"
+bls_calc = "yoy"
+
+[[indicators]]
+id = "US_CORE_CPI_MOM"
+name = "核心CPI环比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+calendar = true
+base_url = "https://www.bls.gov/cpi/"
+eco_country = "美国"
+eco_patterns = ["^美国核心CPI月率"]
+bls_series = "CUSR0000SA0L1E"
+bls_calc = "mom"
+
+[[indicators]]
+id = "US_NFP"
+name = "非农就业人数变动"
+country = "美国"
+unit = "万人"
+frequency = "monthly"
+surprise_threshold = 5.0
+calendar = true
+base_url = "https://www.bls.gov/ces/"
+eco_country = "美国"
+eco_patterns = ["^美国季调后非农就业人口变动"]
+eco_scale = 1e-4
+bls_series = "CES0000000001"
+bls_calc = "diff"
+bls_scale = 0.1
+
+[[indicators]]
+id = "US_UNEMP"
+name = "失业率"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+calendar = true
+base_url = "https://www.bls.gov/ces/"
+eco_country = "美国"
+eco_patterns = ["^美国失业率"]
+bls_series = "LNS14000000"
+bls_calc = "level"
+
+[[indicators]]
+id = "US_AHE_MOM"
+name = "平均时薪环比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+base_url = "https://www.bls.gov/ces/"
+eco_country = "美国"
+eco_patterns = ["^美国平均每小时工资月率"]
+bls_series = "CES0500000003"
+bls_calc = "mom"
+
+[[indicators]]
+id = "US_PPI_MOM"
+name = "PPI环比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.2
+calendar = true
+base_url = "https://www.bls.gov/ppi/"
+eco_country = "美国"
+eco_patterns = ["^美国PPI月率"]
+bls_series = "WPSFD4"
+bls_calc = "mom"
+
+[[indicators]]
+id = "US_PPI_YOY"
+name = "PPI同比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.2
+base_url = "https://www.bls.gov/ppi/"
+eco_country = "美国"
+eco_patterns = ["^美国PPI年率"]
+bls_series = "WPUFD4"
+bls_calc = "yoy"
+
+[[indicators]]
+id = "US_CORE_PPI_MOM"
+name = "核心PPI环比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.2
+base_url = "https://www.bls.gov/ppi/"
+eco_country = "美国"
+eco_patterns = ["^美国核心PPI月率"]
+bls_series = "WPSFD49104"
+bls_calc = "mom"
+
+[[indicators]]
+id = "US_PCE_YOY"
+name = "PCE物价指数同比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+calendar = true
+base_url = "https://www.bea.gov/data/personal-consumption-expenditures-price-index"
+eco_country = "美国"
+eco_patterns = ["^美国PCE物价指数年率"]
+eco_exclude = ["季率"]
+bea_line = 1
+
+[[indicators]]
+id = "US_CORE_PCE_YOY"
+name = "核心PCE物价指数同比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+calendar = true
+base_url = "https://www.bea.gov/data/personal-consumption-expenditures-price-index"
+eco_country = "美国"
+eco_patterns = ["^美国核心PCE物价指数年率", "^美国核心PCE物价指数年化季率\\(%\\)\\(年度\\)"]
+eco_exclude = ["第.季度"]
+bea_line = 25
+
+[[indicators]]
+id = "US_GDP_QOQ"
+name = "实际GDP年化季率"
+country = "美国"
+unit = "%"
+frequency = "quarterly"
+surprise_threshold = 0.3
+calendar = true
+base_url = "https://www.bea.gov/data/gdp/gross-domestic-product"
+eco_country = "美国"
+eco_patterns = ["^美国.*实际GDP.*季率", "^美国GDP.*季率"]
+eco_exclude = ["平减", "物价", "价格", "GDPNow"]
+
+[[indicators]]
+id = "US_ISM_MFG"
+name = "ISM制造业PMI"
+country = "美国"
+unit = ""
+frequency = "monthly"
+surprise_threshold = 1.0
+calendar = true
+eco_country = "美国"
+eco_patterns = ["^美国ISM制造业PMI"]
+
+[[indicators]]
+id = "US_ISM_SVC"
+name = "ISM服务业PMI"
+country = "美国"
+unit = ""
+frequency = "monthly"
+surprise_threshold = 1.0
+calendar = true
+eco_country = "美国"
+eco_patterns = ["^美国ISM非制造业PMI", "^美国ISM服务业PMI"]
+
+[[indicators]]
+id = "US_RETAIL_MOM"
+name = "零售销售环比"
+country = "美国"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.3
+calendar = true
+eco_country = "美国"
+eco_patterns = ["^美国零售销售月率"]
+
+[[indicators]]
+id = "US_JOLTS"
+name = "JOLTS职位空缺"
+country = "美国"
+unit = "万"
+frequency = "monthly"
+surprise_threshold = 30
+eco_country = "美国"
+eco_patterns = ["^美国JOLTS职位空缺"]
+eco_scale = 1e-4
+
+[[indicators]]
+id = "US_INIT_CLAIMS"
+name = "初请失业金人数"
+country = "美国"
+unit = "万人"
+frequency = "event"
+surprise_threshold = 1.5
+eco_country = "美国"
+eco_patterns = ["^美国初请失业金人数$"]
+eco_scale = 1e-4
+
+[[indicators]]
+id = "US_UMICH_SENT"
+name = "密歇根大学消费者信心指数"
+country = "美国"
+unit = ""
+frequency = "monthly"
+surprise_threshold = 2.0
+eco_country = "美国"
+eco_patterns = ["^美国密歇根大学消费者信心指数"]
+period_lag_months = 0
+
+[[indicators]]
+id = "FED_RATE"
+name = "联邦基金利率(上限)"
+country = "美国"
+unit = "%"
+frequency = "event"
+surprise_threshold = 0.01
+sectors = ["银行", "非银金融", "房地产"]
+calendar = true
+base_url = "https://www.federalreserve.gov/monetarypolicy/openmarket.htm"
+eco_country = "美国"
+eco_patterns = ["^美联储利率决议"]
+
+# ================================ 欧元区 / 日本 ================================
+
+[[indicators]]
+id = "EU_CPI_YOY"
+name = "HICP同比"
+country = "欧元区"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+calendar = true
+eco_country = "欧元区"
+eco_patterns = ["^欧元区CPI年率"]
+
+[[indicators]]
+id = "EU_CORE_CPI_YOY"
+name = "核心HICP同比"
+country = "欧元区"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.1
+eco_country = "欧元区"
+eco_patterns = ["^欧元区核心CPI年率", "^欧元区未季调核心CPI年率"]
+
+[[indicators]]
+id = "EU_GDP_QOQ"
+name = "GDP季率"
+country = "欧元区"
+unit = "%"
+frequency = "quarterly"
+surprise_threshold = 0.2
+eco_country = "欧元区"
+eco_patterns = ["^欧元区GDP季率"]
+
+[[indicators]]
+id = "EU_PMI_MFG"
+name = "制造业PMI"
+country = "欧元区"
+unit = ""
+frequency = "monthly"
+surprise_threshold = 1.0
+eco_country = "欧元区"
+eco_patterns = ["^欧元区Markit制造业PMI", "^欧元区HCOB制造业PMI"]
+period_lag_months = 0
+
+[[indicators]]
+id = "ECB_RATE"
+name = "欧洲央行主要再融资利率"
+country = "欧元区"
+unit = "%"
+frequency = "event"
+surprise_threshold = 0.01
+calendar = true
+eco_country = "欧元区"
+eco_patterns = ["^欧洲央行.*利率决议", "^欧元区.*利率决议"]
+eco_exclude = ["存款", "边际"]
+
+[[indicators]]
+id = "JP_CPI_YOY"
+name = "全国CPI同比"
+country = "日本"
+unit = "%"
+frequency = "monthly"
+surprise_threshold = 0.2
+eco_country = "日本"
+eco_patterns = ["^日本全国CPI年率"]
+
+[[indicators]]
+id = "BOJ_RATE"
+name = "日本央行政策利率"
+country = "日本"
+unit = "%"
+frequency = "event"
+surprise_threshold = 0.01
+calendar = true
+eco_country = "日本"
+eco_patterns = ["^日本央行.*利率决议"]

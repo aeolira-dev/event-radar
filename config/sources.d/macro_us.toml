@@ -1,0 +1,115 @@
+# 中美宏观一手数据源、全球经济日历与美股结构化源配置
+# 同指标跨源（国家统计局/BLS vs Tushare eco_cal）共享规范 er_fact URL，自动去重（最快一手源胜出）。
+
+# ==================== 1. 中国官方宏观一手源 + 金融数据补齐 ====================
+
+[[sources]]
+id = "nbs:macro_releases"
+type = "nbs_macro"
+adapter = "macro_cn:NbsMacroAdapter"
+enabled = true
+url = "https://www.stats.gov.cn/sj/zxfb/"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 20
+lookback_days = 5
+active_hours_utc8 = [9, 10, 11, 15, 16, 17]
+
+[[sources]]
+id = "tushare:cn_macro"
+type = "tushare_cn_macro"
+adapter = "macro_cn:TushareCnMacroAdapter"
+enabled = true
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 10
+active_hours_utc8 = [10, 16, 17, 20]
+active_weekdays = [1, 2, 3, 4, 5]
+
+# ==================== 2. 美国官方宏观（财政部拍卖 + BLS 官方 API） ====================
+
+[[sources]]
+id = "us_treasury:auctions"
+type = "us_treasury_auctions"
+adapter = "macro_us:TreasuryAuctionAdapter"
+enabled = true
+url = "https://www.treasurydirect.gov/TA_WS/securities/search"
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 15
+max_items = 10
+lookback_days = 7
+active_hours_utc8 = [2, 3, 4, 5, 8, 9, 20]
+
+[[sources]]
+id = "bls:macro_releases"
+type = "bls_macro"
+adapter = "macro_us:BlsMacroAdapter"
+enabled = true
+origin_market = "Global_macro"
+lang = "en"
+timeout_sec = 15
+max_items = 15
+# 美国 8:30 ET 公布 CPI/非农/PPI ≈ 北京时间 20:30(夏令时) / 21:30(冬令时)
+active_hours_utc8 = [20, 21, 22, 23]
+active_weekdays = [1, 2, 3, 4, 5]
+
+# ==================== 3. 全球宏观预期差与未来 7 日宏观日历 ====================
+
+[[sources]]
+id = "tushare:eco_calendar"
+type = "eco_calendar"
+adapter = "eco_calendar:EcoCalendarAdapter"
+enabled = true
+origin_market = "Global_macro"
+lang = "zh"
+timeout_sec = 15
+max_items = 30
+lookback_days = 2
+horizon_days = 7
+active_hours_utc8 = [8, 9, 10, 15, 16, 17, 20, 21, 22, 23]
+
+# ==================== 4. 美股结构化源（SEC Form 4 内幕买卖 + 重点科技财报） ====================
+
+[[sources]]
+id = "sec:form4_insiders"
+type = "sec_form4"
+adapter = "sec_form4:SecForm4Adapter"
+enabled = true
+origin_market = "US_tech"
+lang = "en"
+timeout_sec = 15
+max_items = 25
+lookback_days = 5
+max_filings_per_company = 4
+delay_sec = 0.12
+sec_user_agent = "EventRadar Research contact@eventradar.org"
+active_hours_utc8 = [6, 7, 8, 9, 10, 21, 22, 23]
+active_weekdays = [1, 2, 3, 4, 5, 6]
+
+[[sources]]
+id = "em:us_earnings"
+type = "em_us_earnings"
+adapter = "us_earnings:UsEarningsEastmoneyAdapter"
+enabled = true
+origin_market = "US_tech"
+lang = "zh"
+timeout_sec = 15
+max_items = 25
+lookback_days = 5
+active_hours_utc8 = [6, 7, 8, 9, 10, 20, 21, 22]
+
+[[sources]]
+id = "nasdaq:earnings"
+type = "nasdaq_earnings"
+adapter = "us_earnings:NasdaqEarningsAdapter"
+enabled = true
+origin_market = "US_tech"
+lang = "en"
+timeout_sec = 10
+max_items = 25
+horizon_days = 7
+active_hours_utc8 = [7, 8, 9, 21, 22]
+active_weekdays = [1, 2, 3, 4, 5]
