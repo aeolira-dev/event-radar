@@ -199,8 +199,14 @@ def _flatten_cn_sectors(dual_market: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def build_sector_cloud_data(dual_market: dict[str, Any]) -> dict[str, Any]:
+def build_sector_cloud_data(
+    dual_market: dict[str, Any],
+    heat_baselines: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Build compact dual-market sector heatmap cloud items (CN 31 SW sectors + US 6+ core sectors)."""
+    cn_base_map = (heat_baselines or {}).get("cn") or {}
+    us_base_map = (heat_baselines or {}).get("us") or {}
+
     cn_rows = _flatten_cn_sectors(dual_market)
     cn_items: list[dict[str, Any]] = []
     for s in cn_rows:
@@ -216,29 +222,33 @@ def build_sector_cloud_data(dual_market: dict[str, Any]) -> dict[str, Any]:
             for e in (s.get("events") or [])[:6]
             if e.get("event_id")
         ]
-        cn_items.append(
-            {
-                "id": sec,
-                "name": sec,
-                "plain": SECTOR_PLAIN_NAMES.get(sec, ""),
-                "group": str(s.get("group_name") or ""),
-                "weight": weight,
-                "chg_1d": s.get("etf_change_1d_pct"),
-                "chg_5d": s.get("etf_change_5d_pct"),
-                "etf_name": str(s.get("etf_name") or ""),
-                "etf_symbol": str(s.get("etf_symbol") or ""),
-                "idx": round(float(s.get("sentiment_index") or 0.0), 1),
-                "regime": str(s.get("regime") or "中性观望"),
-                "align": str(s.get("alignment_status") or "neutral"),
-                "align_lbl": str(s.get("alignment_label") or ""),
-                "total": tot,
-                "pos": int(s.get("pos_count") or 0),
-                "neg": int(s.get("neg_count") or 0),
-                "lead": str(s.get("lead_summary") or "")[:90],
-                "chains": s.get("chains") or [],
-                "eids": ev_ids,
-            }
-        )
+        item: dict[str, Any] = {
+            "id": sec,
+            "name": sec,
+            "plain": SECTOR_PLAIN_NAMES.get(sec, ""),
+            "group": str(s.get("group_name") or ""),
+            "weight": weight,
+            "chg_1d": s.get("etf_change_1d_pct"),
+            "chg_5d": s.get("etf_change_5d_pct"),
+            "etf_name": str(s.get("etf_name") or ""),
+            "etf_symbol": str(s.get("etf_symbol") or ""),
+            "idx": round(float(s.get("sentiment_index") or 0.0), 1),
+            "regime": str(s.get("regime") or "中性观望"),
+            "align": str(s.get("alignment_status") or "neutral"),
+            "align_lbl": str(s.get("alignment_label") or ""),
+            "total": tot,
+            "pos": int(s.get("pos_count") or 0),
+            "neg": int(s.get("neg_count") or 0),
+            "lead": str(s.get("lead_summary") or "")[:90],
+            "chains": s.get("chains") or [],
+            "eids": ev_ids,
+        }
+        b_info = cn_base_map.get(sec)
+        if b_info:
+            item["burst"] = b_info.get("ratio")
+            item["b_st"] = str(b_info.get("status") or "normal")
+            item["b_lbl"] = str(b_info.get("label") or "")
+        cn_items.append(item)
     cn_items.sort(key=lambda x: (-x["weight"], -abs(x["idx"]), x["name"]))
 
     us_items: list[dict[str, Any]] = []
@@ -253,28 +263,32 @@ def build_sector_cloud_data(dual_market: dict[str, Any]) -> dict[str, Any]:
             for e in (s.get("events") or [])[:6]
             if e.get("event_id")
         ]
-        us_items.append(
-            {
-                "id": sid,
-                "name": str(s.get("name") or sid),
-                "icon": str(s.get("icon") or "📊"),
-                "plain": US_SECTOR_PLAIN_NAMES.get(sid, str(s.get("subtitle") or "")),
-                "weight": weight,
-                "chg_1d": s.get("etf_change_1d_pct"),
-                "chg_5d": s.get("etf_change_5d_pct"),
-                "etf_name": str(s.get("etf_label") or ""),
-                "idx": round(float(s.get("sentiment_index") or 0.0), 1),
-                "regime": str(s.get("regime") or "中性观望"),
-                "align": str(s.get("alignment_status") or "neutral"),
-                "align_lbl": str(s.get("alignment_label") or ""),
-                "total": tot,
-                "pos": int(s.get("pos_count") or 0),
-                "neg": int(s.get("neg_count") or 0),
-                "lead": str(((s.get("events") or [{}])[0]).get("summary") or "")[:90],
-                "chains": s.get("chains") or [],
-                "eids": ev_ids,
-            }
-        )
+        item = {
+            "id": sid,
+            "name": str(s.get("name") or sid),
+            "icon": str(s.get("icon") or "📊"),
+            "plain": US_SECTOR_PLAIN_NAMES.get(sid, str(s.get("subtitle") or "")),
+            "weight": weight,
+            "chg_1d": s.get("etf_change_1d_pct"),
+            "chg_5d": s.get("etf_change_5d_pct"),
+            "etf_name": str(s.get("etf_label") or ""),
+            "idx": round(float(s.get("sentiment_index") or 0.0), 1),
+            "regime": str(s.get("regime") or "中性观望"),
+            "align": str(s.get("alignment_status") or "neutral"),
+            "align_lbl": str(s.get("alignment_label") or ""),
+            "total": tot,
+            "pos": int(s.get("pos_count") or 0),
+            "neg": int(s.get("neg_count") or 0),
+            "lead": str(((s.get("events") or [{}])[0]).get("summary") or "")[:90],
+            "chains": s.get("chains") or [],
+            "eids": ev_ids,
+        }
+        b_info = us_base_map.get(sid)
+        if b_info:
+            item["burst"] = b_info.get("ratio")
+            item["b_st"] = str(b_info.get("status") or "normal")
+            item["b_lbl"] = str(b_info.get("label") or "")
+        us_items.append(item)
     us_items.sort(key=lambda x: (-x["weight"], -abs(x["idx"]), x["id"]))
     return {"cn": cn_items, "us": us_items}
 

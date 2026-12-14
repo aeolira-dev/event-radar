@@ -309,3 +309,7 @@ flowchart LR
   - 将 `rules/sentiment_v1.toml` 调整为多空对称基准（`risk_negative = industry_supply = major_order = policy_macro = 24.0`、`bear_bias = 1.0`、收敛 `unexpected_true/false = 1.22/0.92`、限制负面供应链冲击叠加倍率上限），彻底消除系统性偏空失衡；
   - `provenance.py` 扩展 `_HARD_NON_MARKET_RE` 与 `is_routine_it_patch_or_recovery()`，过滤无金融锚点的战报/气象预警/地震救灾/局部疫情/非洲小国银行接管，并对常规 CVE 软件补丁与云服务「已恢复」通知大幅降权；`dual_market.py` 增加词边界与地名防撞词（屏蔽「甘肃白银市」误命中白银、「黄金周」误命中黄金、「苹果期货」误命中苹果）、要求 `A_share` 文本具备显式美股/全球锚点才进入美股板块，并将美股/宏观去重升级为 2-gram 重合率折叠；
   - `sentiment.py` 跨源故事聚类新增选择性 2-gram 重合率（`overlap >= 0.48`）与显著英文专名提取，折叠同事件长短改写稿；`dashboard.html` 小白热力图图例明确区分「今日实盘涨跌」与「近 1~3 日存续消息温度」，并在板块色块及点击抽屉标注 `🔥 共振` / `⚡温差`（背离）提示。
+- **60 日事件打点 K 线（含相对基准超额与区间分位）、节点方向/热度分离与自身历史异动倍数（`path_tracker.py`、`sentiment.py`、`dashboard.py`、`briefing.py`、`tracker.html`、`chain_subpage.html`、`dashboard.html`）**：
+  - `path_tracker.build_sparkline_with_meta()` 为宏观星图、31 个申万行业节点、专题产业链节点与首页小白热力图板块统一生成 60 日收盘走势、60 日区间分位（`低位区间`~`高位区间`）及严格 PIT 对齐的相对基准超额曲线（A股对 `CSI300`、美股对 `US_SPY`/`SPX`、恒科对 `HSI`）；前端纯 SVG 叠加当日/次日交易日事件圆点（按 `captured_at` 严格映射），悬停或点击圆点直接复盘当日催化、收盘涨跌与次日反应；
+  - `sentiment.compute_sector_heat_baselines()` 基于贝叶斯平滑收缩（最少 3 个前置交易日冷启动保护 + 噪声底噪下限），计算各板块当日催化强度相对自身过去 30 日日均值的异动倍数（`🔥 罕见爆发 >= 3.0×`、`⚡ 热度异动 >= 1.8×`），在小白热力图方块与点击抽屉中醒目标记冷门板块突发异动；
+  - 星图（`tracker.html`）与产业链专页（`chain_subpage.html`）将节点打分拆分为**多空净方向分（`tanh` `-100..+100`）**、**对数热度分（`log1p` `1..99`）**与**相对平时异动倍数**，避免高成交/高新闻量但多空接近五五开的节点被误标为强单边方向。

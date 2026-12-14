@@ -243,6 +243,163 @@ class TestSentimentCalibrationAndSupplyChain(unittest.TestCase):
         self.assertEqual(len(clustered), 1)
         self.assertEqual(clustered[0][2], 2)
 
+    def test_sparkline_excess_and_position_meta(self) -> None:
+        from event_radar.path_tracker import build_sparkline_with_meta
+
+        dates = [f"2026-11-{d:02d}" for d in range(1, 21)]
+        price_history = {
+            "CSI300": [{"d": d, "c": 4000.0 + i * 20.0} for i, d in enumerate(dates)],  # +9.5%
+            "ETF_159997.SZ": [{"d": d, "c": 1.00 + i * 0.015} for i, d in enumerate(dates)],  # +28.5%
+            "US_SPY": [{"d": d, "c": 500.0 + i * 2.0} for i, d in enumerate(dates)],  # +7.6%
+            "US_SMH": [{"d": d, "c": 240.0 - i * 1.0} for i, d in enumerate(dates)],  # -7.92%
+            "BRENT": [{"d": d, "c": 70.0 + (i % 5)} for i, d in enumerate(dates)],
+        }
+
+        cn_bars, cn_meta = build_sparkline_with_meta(price_history, etf_symbol="159997.SZ")
+        self.assertEqual(len(cn_bars), 20)
+        self.assertEqual(cn_meta["bench_key"], "CSI300")
+        self.assertEqual(cn_meta["bench_label"], "沪深300")
+        self.assertGreater(cn_meta["excess_pct"], 15.0)
+        self.assertEqual(cn_meta["pos_pct"], 100.0)
+        self.assertEqual(cn_meta["pos_label"], "高位区间")
+        self.assertEqual(len(cn_meta["rel_series"]), 20)
+        self.assertEqual(cn_meta["rel_series"][0], 100.0)
+        self.assertGreater(cn_meta["rel_series"][-1], 110.0)
+
+        us_bars, us_meta = build_sparkline_with_meta(price_history, quote_key="US_SMH")
+        self.assertEqual(len(us_bars), 20)
+        self.assertEqual(us_meta["bench_key"], "US_SPY")
+        self.assertEqual(us_meta["bench_label"], "标普500")
+        self.assertLess(us_meta["excess_pct"], -10.0)
+        self.assertEqual(us_meta["pos_pct"], 0.0)
+        self.assertEqual(us_meta["pos_label"], "低位区间")
+
+        # Pure commodities & benchmarks themselves must not invent a forced equity benchmark
+        _, brent_meta = build_sparkline_with_meta(price_history, quote_key="BRENT")
+        self.assertNotIn("bench_key", brent_meta)
+        _, csi_meta = build_sparkline_with_meta(price_history, quote_key="CSI300")
+        self.assertNotIn("bench_key", csi_meta)
+
+    def test_sector_heat_baselines_and_dashboard_sparks(self) -> None:
+        from event_radar.briefing import build_sector_cloud_data
+        from event_radar.dashboard import _build_dashboard_sector_sparks
+        from event_radar.sentiment import compute_sector_heat_baselines
+
+        pairs = []
+        idx = 1
+        # 5 prior days: 电子 is chronically noisy (6/day), 农林牧渔 is quiet (0/day), 煤炭 has 0/day
+        for day_num in range(9, 14):
+            d_str = f"2026-12-{day_num:02d}T10:00:00+08:00"
+            for _ in range(6):
+                pairs.append(
+                    _make_pair(
+                        idx,
+                        "flash:cls",
+                        f"半导体芯片动态{idx}",
+                        f"电子芯片行业景气度跟踪报告{idx}",
+                        event_type="industry_supply",
+                        polarity="positive",
+                        sector="电子",
+                        captured_at=d_str,
+                    )
+                )
+                idx += 1
+
+        # Target day 2026-12-14:
+        # - 电子 gets its usual 6 headlines -> normal (~1.0x, NOT falsely flagged!)
+        for _ in range(6):
+            pairs.append(
+                _make_pair(
+                    idx,
+                    "flash:cls",
+                    f"电子日常动态{idx}",
+                    f"电子半导体当日常规行业动态{idx}",
+                    event_type="industry_supply",
+                    polarity="positive",
+                    sector="电子",
+                    captured_at="2026-12-14T10:30:00+08:00",
+                )
+            )
+            idx += 1
+        # - Quiet 农林牧渔 suddenly gets 4 official unexpected catalysts -> surge/burst!
+        for _ in range(4):
+            pairs.append(
+                _make_pair(
+                    idx,
+                    "official:gov",
+                    f"农业农村部重磅猪周期收储政策{idx}",
+                    f"官方发布生猪产能调控与收储新政{idx}",
+                    event_type="policy_macro",
+                    polarity="positive",
+                    sector="农林牧渔",
+                    captured_at="2026-12-14T11:00:00+08:00",
+                )
+            )
+            idx += 1
+        # - Quiet 煤炭 gets just 1 routine headline -> shrinkage prevents false alarm
+        pairs.append(
+            _make_pair(
+                idx,
+                "flash:cls",
+                "煤炭港口常规库存播报",
+                "港口动力煤库存小幅变动",
+                event_type="industry_supply",
+                polarity="neutral",
+                sector="煤炭",
+                captured_at="2026-12-14T11:20:00+08:00",
+            )
+        )
+
+        # Cold-start guard (< 3 prior days)
+        cold = compute_sector_heat_baselines(pairs, target_date="2026-12-11")
+        self.assertEqual(cold["cn"], {})
+
+        # Normal run with 5 prior days
+        base = compute_sector_heat_baselines(pairs, target_date="2026-12-14")
+        self.assertEqual(base["prior_days"], 5)
+        self.assertIn(base["cn"]["农林牧渔"]["status"], ("burst", "surge"))
+        self.assertGreaterEqual(base["cn"]["农林牧渔"]["ratio"], 2.0)
+        self.assertEqual(base["cn"]["电子"]["status"], "normal")
+        self.assertEqual(base["cn"]["煤炭"]["status"], "normal")
+
+        # Cloud builder forwards burst fields & dashboard spark builder populates bars + PIT dots
+        dummy_dm = {
+            "cn_market": {
+                "groups": [
+                    {
+                        "name": "消费",
+                        "sectors": [
+                            {
+                                "sector": "农林牧渔",
+                                "total_count": 4,
+                                "net_score": 40.0,
+                                "sentiment_index": 55.0,
+                                "events": [],
+                            }
+                        ],
+                    }
+                ]
+            },
+            "us_market": {"sectors": []},
+        }
+        cloud = build_sector_cloud_data(dummy_dm, heat_baselines=base)
+        agri_item = cloud["cn"][0]
+        self.assertGreaterEqual(agri_item["burst"], 2.0)
+        self.assertIn(agri_item["b_st"], ("burst", "surge"))
+
+        from event_radar.config import SectorMap
+
+        dates = [f"2026-12-{d:02d}" for d in range(1, 15)]
+        ph = {
+            "CSI300": [{"d": d, "c": 4000.0 + i * 5.0} for i, d in enumerate(dates)],
+            "ETF_159997.SZ": [{"d": d, "c": 1.10 + i * 0.01} for i, d in enumerate(dates)],
+        }
+        sparks = _build_dashboard_sector_sparks(pairs, ph, SectorMap.load())
+        self.assertIn("电子", sparks)
+        self.assertEqual(len(sparks["电子"]["bars"]), 14)
+        self.assertEqual(sparks["电子"]["meta"]["bench_key"], "CSI300")
+        self.assertGreaterEqual(len(sparks["电子"]["dots"]), 5)
+
 
 if __name__ == "__main__":
     unittest.main()

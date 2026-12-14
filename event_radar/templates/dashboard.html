@@ -254,6 +254,28 @@
       border-radius: 14px; background: var(--paper); border: 1px solid var(--border-strong);
       padding: 13px 15px; display: flex; flex-direction: column; gap: 9px;
     }
+    .dash-spark {
+      border-radius: 12px; background: var(--card); border: 1px solid var(--border);
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .ds-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }
+    .ds-pill {
+      display: inline-flex; align-items: center; gap: 3px; padding: 1.5px 7px; border-radius: 999px;
+      background: var(--paper); border: 1px solid var(--border); color: var(--text-2); font-weight: 700;
+    }
+    .ds-pill.up { color: var(--up); border-color: var(--up); background: var(--up-soft); }
+    .ds-pill.down { color: var(--down); border-color: var(--down); background: var(--down-soft); }
+    .ds-pill.high { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+    .ds-pill.low { color: var(--accent-2); border-color: var(--accent-2); background: var(--accent-2-soft, var(--paper)); }
+    .ds-dot-hit { cursor: pointer; }
+    .ds-dot-g:hover .ds-dot-vis, .ds-dot-g.active .ds-dot-vis { stroke-width: 2.2; }
+    .ds-tip {
+      padding: 6px 9px; border-radius: 8px; background: var(--paper); border: 1px solid var(--border);
+      font-size: 11.5px; line-height: 1.44; color: var(--text-2); display: flex; flex-direction: column; gap: 2px;
+    }
+    .ds-tip a { color: var(--text); font-weight: 600; text-decoration: none; }
+    .ds-tip a:hover { color: var(--accent); text-decoration: underline; }
+    .ds-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 10.5px; color: var(--muted); }
 
     /* Plain-Chinese gloss hint visibility */
     .gloss-hint { font-size: 10.5px; color: var(--muted); font-weight: 500; line-height: 1.25; }
@@ -1072,10 +1094,10 @@
       if (lgNote) {
         if (STATE.hmMetric === "price") {
           lgNote.textContent = STATE.hmMarket === "us"
-            ? "· 颜色 = 美股最近收盘涨跌 · 面积 = 关注热度（⚡=消息与盘面有温差）"
-            : "· 颜色 = 今日实盘ETF涨跌 · 面积 = 关注热度（⚡=消息与盘面有温差）";
+            ? "· 颜色 = 美股最近收盘涨跌 · 面积 = 关注热度（🔥×倍=较平时罕见升温 · ⚡温差=消息与盘面背离）"
+            : "· 颜色 = 今日实盘ETF涨跌 · 面积 = 关注热度（🔥×倍=较平时罕见升温 · ⚡温差=消息与盘面背离）";
         } else {
-          lgNote.textContent = "· 颜色 = 近1~3日存续消息温度（与今日涨跌可能有提前消化温差 · ⚡=背离）";
+          lgNote.textContent = "· 颜色 = 近1~3日存续消息温度（🔥×倍=较平时罕见升温 · ⚡温差=与实盘背离）";
         }
       }
 
@@ -1087,6 +1109,148 @@
         if (al === "bull_resonance") return "🔥 消息与盘面利好共振";
         if (al === "bear_confirm") return "⚡ 消息与盘面利空共振";
         return alLbl || "";
+      }
+
+      window._DASH_SPARK_DOTS = [];
+      function _dashSparkTipHtml(dot) {
+        if (!dot) return `<span class="muted">悬停或点击曲线上的彩色圆点，复盘当日催化与次日表现</span>`;
+        const polMap = { p: ["利好", "var(--up)"], n: ["利空", "var(--down)"], m: ["分歧", "var(--warn)"], u: ["动态", "var(--accent)"] };
+        const [pLbl, pCol] = polMap[dot.p] || polMap.u;
+        const dayStr = dot.dayPct != null ? ` (${dot.dayPct >= 0 ? "+" : ""}${dot.dayPct.toFixed(1)}%)` : "";
+        const nextStr = dot.nextPct != null ? ` · 次日 <strong style="color:${dot.nextPct >= 0 ? "var(--up)" : "var(--down)"};">${dot.nextPct >= 0 ? "+" : ""}${dot.nextPct.toFixed(1)}%</strong>` : "";
+        const cntStr = dot.c > 1 ? ` · 共${dot.c}条` : "";
+        const href = /^https?:\/\//i.test(String(dot.u || "")) ? dot.u : "";
+        const linkHtml = href
+          ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(dot.s)} ↗</a>`
+          : `<span>${esc(dot.s)}</span>`;
+        return `
+          <div class="row" style="font-size:11px;gap:6px;">
+            <span class="mono" style="font-weight:700;color:${pCol};">● ${pLbl} · ${esc(dot.d.slice(5))}${dot.approx ? " (近端)" : ""}${esc(cntStr)}</span>
+            <span class="mono muted">收 ${dot.close}${esc(dayStr)}${nextStr}</span>
+          </div>
+          <div>${linkHtml}</div>`;
+      }
+      window.onDashSparkDot = function (dotIdx) {
+        const dot = (window._DASH_SPARK_DOTS || [])[dotIdx];
+        const box = document.getElementById("dash-spark-tip");
+        if (box && dot) box.innerHTML = _dashSparkTipHtml(dot);
+        document.querySelectorAll(".ds-dot-g").forEach((el, i) => el.classList.toggle("active", i === dotIdx));
+      };
+      function renderDashSparkline(sparkObj, label) {
+        if (!sparkObj || !Array.isArray(sparkObj.bars) || sparkObj.bars.length < 2) return "";
+        const bars = sparkObj.bars.map(b => ({ d: String(b.d || ""), c: Number(b.c) })).filter(b => !isNaN(b.c));
+        if (bars.length < 2) return "";
+        const vals = bars.map(b => b.c);
+        const first = vals[0], last = vals[vals.length - 1];
+        const chg = first > 0 ? ((last - first) / first) * 100 : 0;
+        const stroke = chg >= 0 ? "var(--up)" : "var(--down)";
+        const meta = sparkObj.meta || {};
+        const relRaw = Array.isArray(meta.rel_series) && meta.rel_series.length === bars.length ? meta.rel_series : null;
+        const relMapped = relRaw ? relRaw.map(rv => (rv != null && first > 0 ? first * (Number(rv) / 100) : null)) : null;
+
+        let minV = Math.min(...vals), maxV = Math.max(...vals);
+        if (relMapped) {
+          for (const rv of relMapped) {
+            if (rv != null && !isNaN(rv)) { if (rv < minV) minV = rv; if (rv > maxV) maxV = rv; }
+          }
+        }
+        const span = (maxV - minV) || 1;
+        const w = 640, h = 84, padX = 10, padY = 10;
+        const xOf = i => padX + (i / (vals.length - 1)) * (w - padX * 2);
+        const yOf = v => h - padY - ((v - minV) / span) * (h - padY * 2);
+        const pts = vals.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+        const areaPts = `${xOf(0).toFixed(1)},${(h - padY).toFixed(1)} ${pts} ${xOf(vals.length - 1).toFixed(1)},${(h - padY).toFixed(1)}`;
+
+        let relSvg = "";
+        if (relMapped) {
+          const relPts = [];
+          for (let i = 0; i < relMapped.length; i++) {
+            if (relMapped[i] != null) relPts.push(`${xOf(i).toFixed(1)},${yOf(relMapped[i]).toFixed(1)}`);
+          }
+          if (relPts.length >= 2) {
+            relSvg = `<polyline fill="none" stroke="var(--accent-2)" stroke-width="1.5" stroke-dasharray="4 3" stroke-opacity="0.72" points="${relPts.join(" ")}" />`;
+          }
+        }
+
+        const firstD = bars[0].d, lastD = bars[bars.length - 1].d;
+        const byBar = {};
+        for (const rawDot of (sparkObj.dots || [])) {
+          const evD = String(rawDot.d || "");
+          if (!evD || evD < firstD) continue;
+          let bi = -1, approx = false;
+          for (let i = 0; i < bars.length; i++) {
+            if (bars[i].d >= evD) { bi = i; break; }
+          }
+          if (bi < 0) {
+            const diffDays = (Date.parse(evD) - Date.parse(lastD)) / 86400000;
+            if (!isNaN(diffDays) && diffDays >= 0 && diffDays <= 4) { bi = bars.length - 1; approx = true; }
+            else continue;
+          }
+          if (!byBar[bi] || (rawDot.c || 1) > (byBar[bi].c || 1)) {
+            byBar[bi] = { ...rawDot, bi, approx };
+          }
+        }
+        const dots = Object.values(byBar).sort((a, b) => a.bi - b.bi).map(g => {
+          const b = bars[g.bi];
+          const prevC = g.bi > 0 ? bars[g.bi - 1].c : null;
+          const nextC = g.bi + 1 < bars.length ? bars[g.bi + 1].c : null;
+          const fill = g.p === "p" ? "var(--up)" : (g.p === "n" ? "var(--down)" : (g.p === "m" ? "var(--warn)" : "var(--accent)"));
+          return {
+            ...g,
+            x: xOf(g.bi),
+            y: yOf(b.c),
+            r: Math.min(5.2, 3.6 + Math.log1p(g.c || 1) * 0.7),
+            fill,
+            d: b.d,
+            close: b.c.toFixed(b.c < 10 ? 3 : 1),
+            dayPct: prevC && prevC > 0 ? ((b.c - prevC) / prevC) * 100 : null,
+            nextPct: nextC && b.c > 0 ? ((nextC - b.c) / b.c) * 100 : null,
+          };
+        });
+        window._DASH_SPARK_DOTS = dots;
+
+        const dotsSvg = dots.map((d, di) => `
+          <g class="ds-dot-g${di === dots.length - 1 ? " active" : ""}" onmouseenter="onDashSparkDot(${di})" onclick="onDashSparkDot(${di})">
+            <circle class="ds-dot-hit" cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="10" fill="transparent" />
+            <circle class="ds-dot-vis" cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="${d.r.toFixed(1)}" fill="${d.fill}" stroke="var(--card)" stroke-width="1.6" />
+          </g>`).join("");
+
+        const pills = [];
+        if (meta.bench_label && typeof meta.excess_pct === "number") {
+          const ex = meta.excess_pct;
+          pills.push(`<span class="ds-pill ${ex >= 0 ? "up" : "down"}">${ex >= 0 ? "跑赢" : "跑输"}${esc(meta.bench_label)} ${ex >= 0 ? "+" : ""}${ex.toFixed(1)}%</span>`);
+        }
+        if (typeof meta.pos_pct === "number") {
+          const pCls = meta.pos_pct >= 75 ? "high" : (meta.pos_pct <= 28 ? "low" : "");
+          pills.push(`<span class="ds-pill ${pCls}">60日位置 ${Math.round(meta.pos_pct)}% · ${esc(meta.pos_label || "")}</span>`);
+        }
+        if (dots.length > 0) pills.push(`<span class="ds-pill">📍 ${dots.length}个事件打点</span>`);
+
+        const pMin = Math.min(...vals), pMax = Math.max(...vals);
+        const latestDot = dots.length ? dots[dots.length - 1] : null;
+        return `
+          <div class="dash-spark">
+            <div class="row" style="font-size:11.5px;">
+              <span class="muted">📈 ${esc(label || "参考ETF")} · 近 ${vals.length} 交易日走势与事件打点</span>
+              <span class="mono" style="font-weight:800;color:${stroke};">${chg >= 0 ? "+" : ""}${chg.toFixed(1)}%</span>
+            </div>
+            ${pills.length ? `<div class="ds-pills">${pills.join("")}</div>` : ""}
+            <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:84px;display:block;overflow:visible;">
+              <polygon fill="${stroke}" fill-opacity="0.08" points="${areaPts}" />
+              ${relSvg}
+              <polyline fill="none" stroke="${stroke}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" points="${pts}" />
+              ${dotsSvg}
+            </svg>
+            <div class="row mono muted" style="font-size:10.5px;">
+              <span>${esc(firstD.slice(5))} · 低 ${pMin.toFixed(pMin < 10 ? 3 : 1)}</span>
+              <span>高 ${pMax.toFixed(pMax < 10 ? 3 : 1)} · ${esc(lastD.slice(5))}</span>
+            </div>
+            ${dots.length ? `<div id="dash-spark-tip" class="ds-tip">${_dashSparkTipHtml(latestDot)}</div>` : ""}
+            <div class="ds-legend">
+              ${dots.length ? `<span><span style="color:var(--up);">●</span>利好 <span style="color:var(--down);">●</span>利空 <span style="color:var(--warn);">●</span>分歧（悬停/点击圆点看当日消息与次日涨跌）</span>` : ""}
+              ${relSvg ? `<span style="color:var(--accent-2);">┄ 虚线 = 相对${esc(meta.bench_label || "基准")}超额走势</span>` : ""}
+            </div>
+          </div>`;
       }
 
       if (isHm) {
@@ -1109,22 +1273,26 @@
           const col = heatColors(val, isPrice);
           const valStr = isPrice ? fmtPct(r.chg_1d) : ((r.idx > 0 ? "+" : "") + Number(r.idx || 0).toFixed(0));
           const isDiv = r.align === "div_bear_rally" || r.align === "div_bull_drop";
+          const isBurst = (r.b_st === "surge" || r.b_st === "burst") && typeof r.burst === "number";
+          const burstMark = isBurst ? ` 🔥${r.burst.toFixed(1)}×` : "";
           const divMark = isDiv ? " ⚡温差" : "";
           const subVal = isPrice ? `消息 ${(r.idx > 0 ? "+" : "") + Number(r.idx || 0).toFixed(0)}` : `实盘 ${fmtPct(r.chg_1d)}`;
           const tiny = r.h < 50;
           const showPlain = !tiny && STATE.mode === "simple" && r.plain && r.w >= 115 && r.h >= 76;
           const showSub = !tiny && r.w >= 84 && r.h >= 56;
-          const subTxt = r.w >= 122 ? `${subVal}${divMark} · ${r.total}条` : `${subVal}${divMark}`;
+          const tagExtra = `${burstMark}${divMark}`;
+          const subTxt = r.w >= 132 ? `${subVal}${tagExtra} · ${r.total}条` : `${subVal}${tagExtra}`;
           const nameSz = r.w >= 150 && r.h >= 90 ? 15 : (r.w >= 95 && r.h >= 56 ? 13 : 11);
           const valSz = r.w >= 140 && r.h >= 82 ? 15 : (tiny ? 11 : 12);
           const sel = STATE.selectedCloudId === r.id ? " selected" : "";
           const alTip = alignBadgeText(r.align, r.align_lbl);
-          const tip = `${r.name}${r.plain ? "（" + r.plain + "）" : ""} | 实盘 ${fmtPct(r.chg_1d)} | 消息温度 ${r.idx} | ${r.total}条${alTip ? " | " + alTip : ""}`;
+          const bTip = isBurst ? ` | 较平时 ${r.burst.toFixed(1)}× (${r.b_lbl})` : "";
+          const tip = `${r.name}${r.plain ? "（" + r.plain + "）" : ""} | 实盘 ${fmtPct(r.chg_1d)} | 消息温度 ${r.idx} | ${r.total}条${bTip}${alTip ? " | " + alTip : ""}`;
           if (tiny) {
             return `
               <div class="tm-tile${sel}" onclick="selectCloudTile('${esc(r.id)}')" title="${esc(tip)}"
                    style="left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;width:${Math.max(0, r.w - 3).toFixed(1)}px;height:${Math.max(0, r.h - 3).toFixed(1)}px;background:${col.bg};color:${col.fg};flex-direction:row;align-items:center;padding:2px 6px;gap:4px;">
-                <span class="tm-name" style="font-size:${nameSz}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.name)}</span>
+                <span class="tm-name" style="font-size:${nameSz}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.name)}${isBurst ? "🔥" : ""}</span>
                 <span class="tm-val" style="font-size:${valSz}px;white-space:nowrap;">${esc(valStr)}</span>
               </div>`;
           }
@@ -1147,6 +1315,7 @@
           const col = heatColors(val, isPrice);
           const valStr = isPrice ? fmtPct(r.chg_1d) : ((r.idx > 0 ? "+" : "") + Number(r.idx || 0).toFixed(0));
           const isDiv = r.align === "div_bear_rally" || r.align === "div_bull_drop";
+          const isBurst = (r.b_st === "surge" || r.b_st === "burst") && typeof r.burst === "number";
           const sel = STATE.selectedCloudId === r.id ? " selected" : "";
           return `
             <div class="tm-m-tile${sel}" onclick="selectCloudTile('${esc(r.id)}')" style="background:${col.bg};color:${col.fg};">
@@ -1155,7 +1324,7 @@
                 <span class="mono" style="font-weight:800;font-size:12.5px;">${esc(valStr)}</span>
               </div>
               ${STATE.mode === "simple" && r.plain ? `<div style="font-size:10.5px;opacity:0.88;">${esc(r.plain)}</div>` : ""}
-              <div style="font-size:10.5px;opacity:0.82;">消息 ${r.idx > 0 ? "+" : ""}${r.idx}${isDiv ? " ⚡温差" : ""} · ${r.total}条</div>
+              <div style="font-size:10.5px;opacity:0.82;">消息 ${r.idx > 0 ? "+" : ""}${r.idx}${isBurst ? ` 🔥${r.burst.toFixed(1)}×` : ""}${isDiv ? " ⚡温差" : ""} · ${r.total}条</div>
             </div>`;
         }).join("");
 
@@ -1167,6 +1336,13 @@
           const alExplain = alignBadgeText(selItem.align, selItem.align_lbl);
           const alBadgeCls = (selItem.align === "div_bear_rally" || selItem.align === "div_bull_drop") ? "warn"
             : (selItem.align === "bull_resonance" ? "bull" : (selItem.align === "bear_confirm" ? "bear" : "info"));
+          const hasBurst = (selItem.b_st === "surge" || selItem.b_st === "burst") && typeof selItem.burst === "number";
+          const hasCool = selItem.b_st === "cool" && typeof selItem.burst === "number";
+          const burstBadgeHtml = hasBurst
+            ? `<span class="badge warn" style="margin-left:5px;font-size:11px;">${esc(selItem.b_lbl || "⚡ 热度异动")} · 较平时 ${selItem.burst.toFixed(1)}×</span>`
+            : (hasCool ? `<span class="badge info" style="margin-left:5px;font-size:11px;">❄️ 较平时降温 (${selItem.burst.toFixed(1)}×)</span>` : "");
+          const sparkObj = (DATA.sparks || {})[selItem.id];
+          const sparkHtml = renderDashSparkline(sparkObj, selItem.etf_name || selItem.name);
           insp.style.display = "flex";
           insp.innerHTML = `
             <div class="row">
@@ -1175,6 +1351,7 @@
                   ${esc(selItem.icon || "📌")} ${esc(selItem.name)}
                   ${selItem.plain ? `<span class="muted" style="font-size:12px;font-weight:600;">（${esc(selItem.plain)}）</span>` : ""}
                   ${alExplain ? `<span class="badge ${alBadgeCls}" style="margin-left:6px;font-size:11px;">${esc(alExplain)}</span>` : ""}
+                  ${burstBadgeHtml}
                 </div>
                 <div class="muted" style="font-size:12px;margin-top:2px;">
                   基准：<strong>${esc(selItem.etf_name || "-")}</strong> · 今日 <strong class="${pctCls(selItem.chg_1d)}">${esc(fmtPct(selItem.chg_1d))}</strong>
@@ -1187,6 +1364,7 @@
                 <button type="button" class="nav-btn sm" onclick="selectCloudTile('${esc(selItem.id)}')">关闭 ✕</button>
               </div>
             </div>
+            ${sparkHtml}
             ${renderEventList(selItem.eids, "该板块本窗口暂无精选明细")}`;
         } else {
           insp.style.display = "none";

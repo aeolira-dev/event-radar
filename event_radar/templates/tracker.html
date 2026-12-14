@@ -394,6 +394,25 @@
       padding: 9px 11px; border-radius: 11px; background: var(--paper); border: 1px solid var(--border);
       display: flex; flex-direction: column; gap: 6px;
     }
+    .spark-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 10.5px; }
+    .spark-pill {
+      display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border); color: var(--text-2); font-weight: 700;
+    }
+    .spark-pill.pos { color: var(--bull); border-color: rgba(21,128,61,0.3); background: rgba(21,128,61,0.08); }
+    .spark-pill.neg { color: var(--bear); border-color: rgba(194,57,45,0.3); background: rgba(194,57,45,0.08); }
+    .spark-pill.high { color: var(--warn); border-color: rgba(180,105,14,0.32); background: rgba(180,105,14,0.08); }
+    .spark-pill.low { color: var(--accent-2); border-color: rgba(37,99,235,0.28); background: rgba(37,99,235,0.07); }
+    .spark-dot-hit { cursor: pointer; }
+    .spark-dot-vis { transition: r 0.14s ease, stroke-width 0.14s ease; }
+    .spark-dot-g:hover .spark-dot-vis, .spark-dot-g.active .spark-dot-vis { stroke-width: 2.2; }
+    .spark-tip {
+      padding: 6px 8px; border-radius: 8px; background: var(--card); border: 1px solid var(--border);
+      font-size: 11.2px; line-height: 1.42; color: var(--text-2); display: flex; flex-direction: column; gap: 2px;
+    }
+    .spark-tip a { color: var(--text); font-weight: 600; text-decoration: none; }
+    .spark-tip a:hover { color: var(--accent); text-decoration: underline; }
+    .spark-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 10px; color: var(--muted); }
     .node-g { cursor: pointer; transition: opacity 0.2s ease; }
     .node-g.dragging { cursor: grabbing; }
     .node-g.dimmed { opacity: 0.18; }
@@ -845,31 +864,45 @@
       state.view = { x: 0, y: 0, k: 1 };
     }
 
-    function summarizeNodeImpact(st, useSync) {
+    function summarizeNodeImpact(st, useSync, burstInfo) {
       const ss = useSync ? st.node.sentiment_sync : null;
       const evCnt = (ss && ss.total > 0) ? ss.total : (st.events ? st.events.length : 0);
       const cntTxt = evCnt > 99 ? "99+" : (evCnt > 0 ? String(evCnt) : "");
+      const bRatio = burstInfo && burstInfo.ratio != null ? burstInfo.ratio : null;
+      const isBurst = Boolean(burstInfo && burstInfo.isBurst);
+      const burstTag = isBurst ? `⚡${bRatio.toFixed(1)}×` : "";
+
       if (ss && ss.total > 0) {
         const mag = Math.max(ss.bull + ss.bear, Math.abs(ss.net), st.rawTotal, 10);
         const score = Math.min(99, Math.max(1, Math.round(21.5 * Math.log1p(mag / 26))));
+        const dirScore = typeof ss.sentiment_index === "number"
+          ? Math.round(ss.sentiment_index)
+          : Math.round(100 * Math.tanh(ss.net / Math.max(1, 45 + 0.6 * (ss.bull + ss.bear))));
+        const dirSigned = dirScore > 0 ? `+${dirScore}` : String(dirScore);
         const reg = ss.regime || "中性观望";
+        const detailBadge = `方向 ${dirSigned} · 热度 ${score}${isBurst ? ` · 较平时 ${bRatio.toFixed(1)}× ⚡` : ""}`;
         if (reg === "多头主线" || reg === "偏多催化") {
-          return { score, signedLabel: `+${score}`, pillTag: "偏暖", orbText: cntTxt || `${score}`, regime: reg, shortTag: "利好偏多", cls: "bull", orb: "var(--bull)", ring: score >= 55 ? "pulse" : "soft" };
+          return { score, dirScore, burstRatio: bRatio, isBurst, burstTag, signedLabel: dirSigned, detailBadge, pillTag: isBurst ? `偏暖⚡` : "偏暖", orbText: cntTxt || `${score}`, regime: reg, shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "利好偏多", cls: "bull", orb: "var(--bull)", ring: (score >= 55 || isBurst) ? "pulse" : "soft" };
         }
         if (reg === "风险密集" || reg === "偏空承压") {
-          return { score, signedLabel: `-${score}`, pillTag: "承压", orbText: cntTxt || `${score}`, regime: reg, shortTag: "风险承压", cls: "bear", orb: "var(--bear)", ring: score >= 55 ? "pulse" : "soft" };
+          return { score, dirScore, burstRatio: bRatio, isBurst, burstTag, signedLabel: dirSigned, detailBadge, pillTag: isBurst ? `承压⚡` : "承压", orbText: cntTxt || `${score}`, regime: reg, shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "风险承压", cls: "bear", orb: "var(--bear)", ring: (score >= 55 || isBurst) ? "pulse" : "soft" };
         }
         if (reg === "多空分歧") {
-          return { score, signedLabel: `±${score}`, pillTag: "分歧", orbText: cntTxt || `${score}`, regime: reg, shortTag: "分歧博弈", cls: "warn", orb: "var(--warn)", ring: score >= 55 ? "pulse" : "soft" };
+          return { score, dirScore, burstRatio: bRatio, isBurst, burstTag, signedLabel: `±${Math.abs(dirScore)}`, detailBadge, pillTag: isBurst ? `分歧⚡` : "分歧", orbText: cntTxt || `${score}`, regime: reg, shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "分歧博弈", cls: "warn", orb: "var(--warn)", ring: (score >= 55 || isBurst) ? "pulse" : "soft" };
         }
-        return { score, signedLabel: `${score}`, pillTag: "关注", orbText: cntTxt || `${score}`, regime: reg, shortTag: "常规动态", cls: "info", orb: "var(--orb-anchor)", ring: "none" };
+        return { score, dirScore, burstRatio: bRatio, isBurst, burstTag, signedLabel: dirSigned, detailBadge, pillTag: isBurst ? `异动⚡` : "关注", orbText: cntTxt || `${score}`, regime: reg, shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "常规动态", cls: "info", orb: "var(--orb-anchor)", ring: isBurst ? "pulse" : "none" };
       }
 
       const rawTotal = st.rawTotal;
       if (rawTotal <= 0 || st.events.length === 0) {
         return {
           score: 0,
+          dirScore: 0,
+          burstRatio: bRatio,
+          isBurst: false,
+          burstTag: "",
           signedLabel: "",
+          detailBadge: "静默",
           pillTag: "",
           orbText: "",
           regime: "静默",
@@ -881,16 +914,19 @@
       }
       const score = Math.min(99, Math.max(1, Math.round(21.5 * Math.log1p(rawTotal / 26))));
       const bull = st.bullW, bear = st.bearW;
-      if (bull >= 18 && bull > bear * 1.25) {
-        return { score, signedLabel: `+${score}`, pillTag: "偏暖", orbText: cntTxt, regime: "偏多催化", shortTag: "利好偏多", cls: "bull", orb: "var(--bull)", ring: score >= 55 ? "pulse" : "soft" };
+      const dirScore = Math.round(100 * Math.tanh((bull - bear) / Math.max(1, 36 + 0.55 * (bull + bear))));
+      const dirSigned = dirScore > 0 ? `+${dirScore}` : String(dirScore);
+      const detailBadge = `方向 ${dirSigned} · 热度 ${score}${isBurst ? ` · 较平时 ${bRatio.toFixed(1)}× ⚡` : ""}`;
+      if (bull >= 18 && dirScore >= 14) {
+        return { score, dirScore, burstRatio: bRatio, isBurst, burstTag, signedLabel: dirSigned, detailBadge, pillTag: isBurst ? `偏暖⚡` : "偏暖", orbText: cntTxt, regime: dirScore >= 35 ? "多头主线" : "偏多催化", shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "利好偏多", cls: "bull", orb: "var(--bull)", ring: (score >= 55 || isBurst) ? "pulse" : "soft" };
       }
-      if (bear >= 18 && bear > bull * 1.25) {
-        return { score, signedLabel: `-${score}`, pillTag: "承压", orbText: cntTxt, regime: "风险 / 承压", shortTag: "风险承压", cls: "bear", orb: "var(--bear)", ring: score >= 55 ? "pulse" : "soft" };
+      if (bear >= 18 && dirScore <= -14) {
+        return { score, dirScore, burstRatio: bRatio, isBurst, burstTag, signedLabel: dirSigned, detailBadge, pillTag: isBurst ? `承压⚡` : "承压", orbText: cntTxt, regime: dirScore <= -35 ? "风险密集" : "偏空承压", shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "风险承压", cls: "bear", orb: "var(--bear)", ring: (score >= 55 || isBurst) ? "pulse" : "soft" };
       }
       if (bull >= 18 && bear >= 18) {
-        return { score, signedLabel: `±${score}`, pillTag: "分歧", orbText: cntTxt, regime: "多空分歧", shortTag: "分歧博弈", cls: "warn", orb: "var(--warn)", ring: score >= 55 ? "pulse" : "soft" };
+        return { score, dirScore, burstRatio: bRatio, isBurst, burstTag, signedLabel: `±${Math.abs(dirScore)}`, detailBadge, pillTag: isBurst ? `分歧⚡` : "分歧", orbText: cntTxt, regime: "多空分歧", shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "分歧博弈", cls: "warn", orb: "var(--warn)", ring: (score >= 55 || isBurst) ? "pulse" : "soft" };
       }
-      return { score, signedLabel: `${score}`, pillTag: "动态", orbText: cntTxt, regime: "中性关注", shortTag: "常规动态", cls: "info", orb: "var(--orb-anchor)", ring: score >= 55 ? "soft" : "none" };
+      return { score, dirScore, burstRatio: bRatio, isBurst, burstTag, signedLabel: `热${score}`, detailBadge, pillTag: isBurst ? `异动⚡` : "动态", orbText: cntTxt, regime: "中性关注", shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "常规动态", cls: "info", orb: "var(--orb-anchor)", ring: isBurst ? "pulse" : (score >= 55 ? "soft" : "none") };
     }
 
     function computeState() {
@@ -908,6 +944,31 @@
       const events = inRange.filter(ev => state.includeCompany || !ev.is_company_routine).sort((a, b) =>
         (leadEventRank(b) - leadEventRank(a)) || b.captured_at.localeCompare(a.captured_at)
       );
+
+      // Compute PIT trailing daily baseline per node across prior dates (< curDate) for burst anomaly detection
+      const curDate = frame ? frame.date : "";
+      const priorDateSet = new Set();
+      const priorNodeSum = {};
+      const curDayNodeW = {};
+      if (curDate) {
+        for (const ev of v.events) {
+          if (ev.is_company_routine && !state.includeCompany) continue;
+          const d = ev.date || String(ev.captured_at || "").slice(0, 10);
+          if (!d || d > curDate) continue;
+          const w = Number(ev.impact_weight) || 10;
+          if (d < curDate) {
+            priorDateSet.add(d);
+            for (const nid of (ev.matched_nodes || [])) {
+              priorNodeSum[nid] = (priorNodeSum[nid] || 0) + w;
+            }
+          } else if (d === curDate) {
+            for (const nid of (ev.matched_nodes || [])) {
+              curDayNodeW[nid] = (curDayNodeW[nid] || 0) + w;
+            }
+          }
+        }
+      }
+      const nPriorDays = priorDateSet.size;
 
       const nodeMap = Object.fromEntries(v.nodes.map(n => [n.id, n]));
       const byNode = {};
@@ -955,7 +1016,15 @@
         st.events.sort((a, b) => (leadEventRank(b) - leadEventRank(a)) || b.captured_at.localeCompare(a.captured_at));
         st.allInRangeEvents.sort((a, b) => (leadEventRank(b) - leadEventRank(a)) || b.captured_at.localeCompare(a.captured_at));
         const useSync = v.kind === "industry" && isLatestCum && Boolean(st.node.sentiment_sync);
-        st.impact = summarizeNodeImpact(st, useSync);
+        let burstInfo = null;
+        if (nPriorDays >= 3) {
+          const pSum = priorNodeSum[st.node.id] || 0;
+          const baseDaily = Math.max(14, (pSum + 32) / (nPriorDays + 2));
+          const curW = curDayNodeW[st.node.id] || 0;
+          const ratio = curW / baseDaily;
+          burstInfo = { ratio, curW, baseDaily, isBurst: curW >= 28 && ratio >= 1.8 };
+        }
+        st.impact = summarizeNodeImpact(st, useSync, burstInfo);
         // When an industry node is lit via Sentiment v2 sync but only has company filings in-range, surface them cleanly
         if (st.events.length === 0 && st.impact.score > 0 && st.allInRangeEvents.length > 0) {
           st.events = st.allInRangeEvents;
@@ -1404,13 +1473,13 @@
       card.innerHTML = `
         <div class="row" style="gap:6px;">
           <strong style="font-size:14px;">${esc(st.node.name)}</strong>
-          <span class="badge ${st.impact.cls}">${st.impact.score > 0 ? `${esc(st.impact.pillTag || "动态")} · ${st.events.length}条` : "静默"}</span>
+          <span class="badge ${st.impact.cls}">${st.impact.score > 0 ? esc(st.impact.detailBadge || `${st.impact.pillTag} · ${st.events.length}条`) : "静默"}</span>
         </div>
         ${priceHtml}
         <div style="display:flex;flex-direction:column;gap:6px;">${evHtml}</div>
         ${prodHint}
         ${chainHint}
-        <div class="muted" style="font-size:11px;border-top:1px solid var(--border);padding-top:6px;">点击节点查看白话拆解、生活商品链接与${relHintWord} · 按住可拖拽</div>
+        <div class="muted" style="font-size:11px;border-top:1px solid var(--border);padding-top:6px;">点击节点查看60日事件打点K线、白话拆解与${relHintWord} · 按住可拖拽</div>
       `;
       card.classList.add("show");
       card.setAttribute("aria-hidden", "false");
@@ -1662,36 +1731,179 @@
       if (idx >= 0) switchView(idx);
     }
 
-    function renderNodeSparkline(bars, titleLabel) {
+    window._SPARK_DOTS = [];
+
+    function _renderSparkTipHtml(dot) {
+      if (!dot) return `<span class="muted">悬停或点击曲线上的彩色圆点，即可复盘当日催化与次日走势</span>`;
+      const polMap = { positive: ["🟢 利好", "var(--bull)"], negative: ["🔴 利空", "var(--bear)"], mixed: ["🟡 分歧", "var(--warn)"], neutral: ["⚪ 动态", "var(--accent)"] };
+      const [pLbl, pCol] = polMap[dot.pol] || polMap.neutral;
+      const dayStr = dot.dayPct != null ? ` (${dot.dayPct >= 0 ? "+" : ""}${dot.dayPct.toFixed(1)}%)` : "";
+      const nextStr = dot.nextPct != null ? ` · 次日 <strong style="color:${dot.nextPct >= 0 ? "var(--bull)" : "var(--bear)"};">${dot.nextPct >= 0 ? "+" : ""}${dot.nextPct.toFixed(1)}%</strong>` : "";
+      const cntStr = dot.cnt > 1 ? ` · 共${dot.cnt}条` : "";
+      const linkHtml = dot.url && dot.url !== "#"
+        ? `<a href="${esc(safeUrl(dot.url))}" target="_blank" rel="noopener noreferrer">${esc(dot.summary)} ↗</a>`
+        : `<span>${esc(dot.summary)}</span>`;
+      return `
+        <div class="row" style="font-size:10.8px;gap:6px;">
+          <span class="mono" style="font-weight:700;color:${pCol};">${pLbl} · ${esc(dot.date.slice(5))}${dot.approx ? " (近端)" : ""}${esc(cntStr)}</span>
+          <span class="mono muted">收 ${dot.close}${esc(dayStr)}${nextStr}</span>
+        </div>
+        <div>${linkHtml}</div>`;
+    }
+
+    function onSparkDot(dotIdx) {
+      const dot = (window._SPARK_DOTS || [])[dotIdx];
+      const box = document.getElementById("spark-tip-box");
+      if (box && dot) box.innerHTML = _renderSparkTipHtml(dot);
+      document.querySelectorAll(".spark-dot-g").forEach((el, i) => el.classList.toggle("active", i === dotIdx));
+    }
+
+    function renderNodeSparkline(bars, titleLabel, nodeEvents, sparkMeta) {
       if (!bars || bars.length < 2) return "";
-      const vals = bars.map(b => Number(b.c)).filter(v => !isNaN(v));
-      if (vals.length < 2) return "";
-      const minV = Math.min(...vals), maxV = Math.max(...vals);
-      const span = (maxV - minV) || 1;
-      const w = 340, h = 58, pad = 4;
-      const pts = vals.map((v, i) => {
-        const x = pad + (i / (vals.length - 1)) * (w - pad * 2);
-        const y = h - pad - ((v - minV) / span) * (h - pad * 2);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(" ");
+      const cleanBars = bars.map(b => ({ d: String(b.d || ""), c: Number(b.c) })).filter(b => !isNaN(b.c));
+      if (cleanBars.length < 2) return "";
+      const vals = cleanBars.map(b => b.c);
       const first = vals[0], last = vals[vals.length - 1];
       const chg = first > 0 ? ((last - first) / first) * 100 : 0;
       const stroke = chg >= 0 ? "var(--bull)" : "var(--bear)";
       const chgTxt = `${chg >= 0 ? "+" : ""}${chg.toFixed(1)}%`;
-      const dStart = (bars[0].d || "").slice(5);
-      const dEnd = (bars[bars.length - 1].d || "").slice(5);
+
+      const meta = sparkMeta || {};
+      const relRaw = Array.isArray(meta.rel_series) && meta.rel_series.length === cleanBars.length ? meta.rel_series : null;
+      const relMapped = relRaw ? relRaw.map(rv => (rv != null && first > 0 ? first * (Number(rv) / 100) : null)) : null;
+
+      let minV = Math.min(...vals), maxV = Math.max(...vals);
+      if (relMapped) {
+        for (const rv of relMapped) {
+          if (rv != null && !isNaN(rv)) {
+            if (rv < minV) minV = rv;
+            if (rv > maxV) maxV = rv;
+          }
+        }
+      }
+      const span = (maxV - minV) || 1;
+      const w = 340, h = 76, padX = 7, padY = 9;
+      const xOf = i => padX + (i / (vals.length - 1)) * (w - padX * 2);
+      const yOf = v => h - padY - ((v - minV) / span) * (h - padY * 2);
+
+      const pts = vals.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+      const areaPts = `${xOf(0).toFixed(1)},${(h - padY).toFixed(1)} ${pts} ${xOf(vals.length - 1).toFixed(1)},${(h - padY).toFixed(1)}`;
+
+      let relSvg = "";
+      if (relMapped) {
+        const relPts = [];
+        for (let i = 0; i < relMapped.length; i++) {
+          if (relMapped[i] != null) relPts.push(`${xOf(i).toFixed(1)},${yOf(relMapped[i]).toFixed(1)}`);
+        }
+        if (relPts.length >= 2) {
+          relSvg = `<polyline fill="none" stroke="var(--accent-2)" stroke-width="1.4" stroke-dasharray="3.5 3" stroke-opacity="0.72" points="${relPts.join(" ")}" />`;
+        }
+      }
+
+      // Map PIT events (captured_at[:10]) strictly onto matching or next trading bar
+      const byBar = {};
+      const firstD = cleanBars[0].d;
+      const lastD = cleanBars[cleanBars.length - 1].d;
+      const evList = Array.isArray(nodeEvents) ? nodeEvents : [];
+      for (const ev of evList) {
+        const evD = String(ev.captured_at || ev.date || "").slice(0, 10);
+        if (!evD || evD < firstD) continue;
+        let bi = -1;
+        let approx = false;
+        for (let i = 0; i < cleanBars.length; i++) {
+          if (cleanBars[i].d >= evD) { bi = i; break; }
+        }
+        if (bi < 0) {
+          // Intraday event newer than latest settled close bar (within 4 calendar days) -> pin to latest bar
+          const diffDays = (Date.parse(evD) - Date.parse(lastD)) / 86400000;
+          if (!isNaN(diffDays) && diffDays >= 0 && diffDays <= 4) {
+            bi = cleanBars.length - 1;
+            approx = true;
+          } else {
+            continue;
+          }
+        }
+        const rank = Number(ev.impact_weight) || 10;
+        const cur = byBar[bi];
+        if (!cur) {
+          byBar[bi] = { bi, approx, cnt: 1, pos: ev.polarity === "positive" ? 1 : 0, neg: ev.polarity === "negative" ? 1 : 0, topRank: rank, lead: ev };
+        } else {
+          cur.cnt += 1;
+          if (ev.polarity === "positive") cur.pos += 1;
+          if (ev.polarity === "negative") cur.neg += 1;
+          if (rank > cur.topRank) { cur.topRank = rank; cur.lead = ev; }
+        }
+      }
+
+      const dots = Object.values(byBar).sort((a, b) => a.bi - b.bi).map(g => {
+        const b = cleanBars[g.bi];
+        const prevC = g.bi > 0 ? cleanBars[g.bi - 1].c : null;
+        const nextC = g.bi + 1 < cleanBars.length ? cleanBars[g.bi + 1].c : null;
+        const pol = (g.pos > 0 && g.neg > 0) ? "mixed" : (g.lead.polarity || "neutral");
+        const fill = pol === "positive" ? "var(--bull)" : (pol === "negative" ? "var(--bear)" : (pol === "mixed" ? "var(--warn)" : "var(--accent)"));
+        return {
+          bi: g.bi,
+          x: xOf(g.bi),
+          y: yOf(b.c),
+          r: Math.min(4.8, 3.2 + Math.log1p(g.cnt) * 0.7),
+          fill,
+          pol,
+          date: b.d,
+          approx: g.approx,
+          close: b.c.toFixed(b.c < 10 ? 3 : 1),
+          dayPct: prevC && prevC > 0 ? ((b.c - prevC) / prevC) * 100 : null,
+          nextPct: nextC && b.c > 0 ? ((nextC - b.c) / b.c) * 100 : null,
+          cnt: g.cnt,
+          summary: String(g.lead.summary || g.lead.title || "").slice(0, 72),
+          url: g.lead.url || "#",
+        };
+      });
+      window._SPARK_DOTS = dots;
+
+      const dotsSvg = dots.map((d, di) => `
+        <g class="spark-dot-g${di === dots.length - 1 ? " active" : ""}" onmouseenter="onSparkDot(${di})" onclick="onSparkDot(${di})">
+          <circle class="spark-dot-hit" cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="9" fill="transparent" />
+          <circle class="spark-dot-vis" cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="${d.r.toFixed(1)}" fill="${d.fill}" stroke="var(--card)" stroke-width="1.5" />
+        </g>`).join("");
+
+      const pills = [];
+      if (meta.bench_label && typeof meta.excess_pct === "number") {
+        const ex = meta.excess_pct;
+        pills.push(`<span class="spark-pill ${ex >= 0 ? "pos" : "neg"}">${ex >= 0 ? "跑赢" : "跑输"}${esc(meta.bench_label)} ${ex >= 0 ? "+" : ""}${ex.toFixed(1)}%</span>`);
+      }
+      if (typeof meta.pos_pct === "number") {
+        const pCls = meta.pos_pct >= 75 ? "high" : (meta.pos_pct <= 28 ? "low" : "");
+        pills.push(`<span class="spark-pill ${pCls}">60日位置 ${Math.round(meta.pos_pct)}% · ${esc(meta.pos_label || "")}</span>`);
+      }
+      if (dots.length > 0) {
+        pills.push(`<span class="spark-pill">📍 ${dots.length}个事件点</span>`);
+      }
+
+      const dStart = firstD.slice(5);
+      const dEnd = lastD.slice(5);
+      const priceMin = Math.min(...vals), priceMax = Math.max(...vals);
+      const latestDot = dots.length ? dots[dots.length - 1] : null;
       return `
         <div class="spark-box">
           <div class="row" style="font-size:11px;">
             <span class="muted">📈 ${esc(titleLabel || "锚定基准")}（近 ${vals.length} 交易日）</span>
             <span class="mono" style="font-weight:800;color:${stroke};">${esc(chgTxt)}</span>
           </div>
-          <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:58px;display:block;">
+          ${pills.length ? `<div class="spark-pills">${pills.join("")}</div>` : ""}
+          <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:76px;display:block;overflow:visible;">
+            <polygon fill="${stroke}" fill-opacity="0.08" points="${areaPts}" />
+            ${relSvg}
             <polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts}" />
+            ${dotsSvg}
           </svg>
           <div class="row mono muted" style="font-size:10.5px;">
-            <span>${esc(dStart)} · 低 ${minV.toFixed(minV < 10 ? 3 : 1)}</span>
-            <span>高 ${maxV.toFixed(maxV < 10 ? 3 : 1)} · ${esc(dEnd)}</span>
+            <span>${esc(dStart)} · 低 ${priceMin.toFixed(priceMin < 10 ? 3 : 1)}</span>
+            <span>高 ${priceMax.toFixed(priceMax < 10 ? 3 : 1)} · ${esc(dEnd)}</span>
+          </div>
+          ${dots.length ? `<div id="spark-tip-box" class="spark-tip">${_renderSparkTipHtml(latestDot)}</div>` : ""}
+          <div class="spark-legend">
+            ${dots.length ? `<span><span style="color:var(--bull);">●</span>利好 <span style="color:var(--bear);">●</span>利空 <span style="color:var(--warn);">●</span>分歧</span>` : ""}
+            ${relSvg ? `<span style="color:var(--accent-2);">┄ 相对${esc(meta.bench_label || "基准")}超额</span>` : ""}
           </div>
         </div>`;
     }
@@ -1712,7 +1924,7 @@
       document.getElementById("insp-title").textContent = n.name;
       const stEl = document.getElementById("insp-status");
       stEl.className = `badge ${st.impact.cls}`;
-      stEl.textContent = st.impact.score > 0 ? `影响权重 ${st.impact.signedLabel} · ${st.impact.regime}` : "静默";
+      stEl.textContent = st.impact.score > 0 ? `${st.impact.detailBadge} · ${st.impact.regime}` : "静默";
       const etfDisp = n.etf_symbol ? `${n.etf_name ? `${n.etf_name}${n.etf_is_proxy ? "(代理)" : ""} ` : ""}${n.etf_symbol}` : "";
       document.getElementById("insp-sub").textContent = `${n.cluster || ""}${etfDisp ? ` · 参考 ${etfDisp}` : ""}`;
 
@@ -1789,7 +2001,9 @@
           </button>`;
       };
 
-      const sparkHtml = renderNodeSparkline(n.sparkline, n.quote_label || n.short_name);
+      const histNodeEvs = (view.events || []).filter(e => !e.is_company_routine && (e.matched_nodes || []).includes(n.id));
+      const sparkEvs = histNodeEvs.length ? histNodeEvs : st.events;
+      const sparkHtml = renderNodeSparkline(n.sparkline, n.quote_label || n.short_name, sparkEvs, n.sparkline_meta);
 
       document.getElementById("insp-body").innerHTML = `
         ${st.priceDisplay ? `<div class="hc-price"><span class="muted">${esc(st.priceSource)}</span><strong class="mono" style="color:var(--accent);">${esc(st.priceDisplay)}</strong></div>` : ""}

@@ -250,6 +250,29 @@
     .jump-chips { display: flex; flex-wrap: wrap; gap: 5px; }
     .jump-chip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--paper); color: var(--text); font-size: 11.5px; font-weight: 600; cursor: pointer; }
     .jump-chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .spark-box {
+      padding: 9px 11px; border-radius: 11px; background: var(--paper); border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .spark-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 10.5px; }
+    .spark-pill {
+      display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border); color: var(--text-2); font-weight: 700;
+    }
+    .spark-pill.pos { color: var(--bull); border-color: rgba(21,128,61,0.3); background: rgba(21,128,61,0.08); }
+    .spark-pill.neg { color: var(--bear); border-color: rgba(194,57,45,0.3); background: rgba(194,57,45,0.08); }
+    .spark-pill.high { color: var(--warn); border-color: rgba(180,105,14,0.32); background: rgba(180,105,14,0.08); }
+    .spark-pill.low { color: var(--accent-2); border-color: rgba(37,99,235,0.28); background: rgba(37,99,235,0.07); }
+    .spark-dot-hit { cursor: pointer; }
+    .spark-dot-vis { transition: r 0.14s ease, stroke-width 0.14s ease; }
+    .spark-dot-g:hover .spark-dot-vis, .spark-dot-g.active .spark-dot-vis { stroke-width: 2.2; }
+    .spark-tip {
+      padding: 6px 8px; border-radius: 8px; background: var(--card); border: 1px solid var(--border);
+      font-size: 11.2px; line-height: 1.42; color: var(--text-2); display: flex; flex-direction: column; gap: 2px;
+    }
+    .spark-tip a { color: var(--text); font-weight: 600; text-decoration: none; }
+    .spark-tip a:hover { color: var(--accent); text-decoration: underline; }
+    .spark-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 10px; color: var(--muted); }
 
     /* Stage-by-Stage Encyclopedia Handbook */
     .stage-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
@@ -526,16 +549,22 @@
       return pos;
     }
 
-    function summarizeNodeImpact(st) {
+    function summarizeNodeImpact(st, burstInfo) {
+      const bRatio = burstInfo && burstInfo.ratio != null ? burstInfo.ratio : null;
+      const isBurst = Boolean(burstInfo && burstInfo.isBurst);
       if (st.rawTotal <= 0 || st.events.length === 0) {
-        return { score: 0, signedLabel: "", orbText: "", regime: "静默", shortTag: "", cls: "", orb: "var(--orb-quiet)", ring: "none" };
+        return { score: 0, dirScore: 0, burstRatio: bRatio, isBurst: false, signedLabel: "", detailBadge: "静默", orbText: "", regime: "静默", shortTag: "", cls: "", orb: "var(--orb-quiet)", ring: "none" };
       }
       const score = Math.min(99, Math.max(1, Math.round(21.5 * Math.log1p(st.rawTotal / 26))));
       const bull = st.bullW, bear = st.bearW;
-      if (bull >= 18 && bull > bear * 1.25) return { score, signedLabel: `+${score}`, orbText: `${score}`, regime: "偏多催化", shortTag: "偏多催化", cls: "bull", orb: "var(--bull)", ring: score >= 55 ? "pulse" : "soft" };
-      if (bear >= 18 && bear > bull * 1.25) return { score, signedLabel: `-${score}`, orbText: `${score}`, regime: "风险 / 承压", shortTag: "风险承压", cls: "bear", orb: "var(--bear)", ring: score >= 55 ? "pulse" : "soft" };
-      if (bull >= 18 && bear >= 18) return { score, signedLabel: `±${score}`, orbText: `${score}`, regime: "多空分歧", shortTag: "多空博弈", cls: "warn", orb: "var(--warn)", ring: score >= 55 ? "pulse" : "soft" };
-      return { score, signedLabel: `${score}`, orbText: `${score}`, regime: "中性关注", shortTag: "中性关注", cls: "info", orb: "var(--orb-anchor)", ring: score >= 55 ? "soft" : "none" };
+      const dirScore = Math.round(100 * Math.tanh((bull - bear) / Math.max(1, 36 + 0.55 * (bull + bear))));
+      const dirSigned = dirScore > 0 ? `+${dirScore}` : String(dirScore);
+      const bSuffix = isBurst ? "⚡" : "";
+      const detailBadge = `方向 ${dirSigned} · 热度 ${score}${isBurst ? ` · 较平时 ${bRatio.toFixed(1)}× ⚡` : ""}`;
+      if (bull >= 18 && dirScore >= 14) return { score, dirScore, burstRatio: bRatio, isBurst, signedLabel: `${dirSigned}${bSuffix}`, detailBadge, orbText: `${st.events.length}`, regime: dirScore >= 35 ? "多头主线" : "偏多催化", shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "偏多催化", cls: "bull", orb: "var(--bull)", ring: (score >= 55 || isBurst) ? "pulse" : "soft" };
+      if (bear >= 18 && dirScore <= -14) return { score, dirScore, burstRatio: bRatio, isBurst, signedLabel: `${dirSigned}${bSuffix}`, detailBadge, orbText: `${st.events.length}`, regime: dirScore <= -35 ? "风险密集" : "风险 / 承压", shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "风险承压", cls: "bear", orb: "var(--bear)", ring: (score >= 55 || isBurst) ? "pulse" : "soft" };
+      if (bull >= 18 && bear >= 18) return { score, dirScore, burstRatio: bRatio, isBurst, signedLabel: `±${Math.abs(dirScore)}${bSuffix}`, detailBadge, orbText: `${st.events.length}`, regime: "多空分歧", shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "多空博弈", cls: "warn", orb: "var(--warn)", ring: (score >= 55 || isBurst) ? "pulse" : "soft" };
+      return { score, dirScore, burstRatio: bRatio, isBurst, signedLabel: `热${score}${bSuffix}`, detailBadge, orbText: `${st.events.length}`, regime: "中性关注", shortTag: isBurst ? `异动 ${bRatio.toFixed(1)}×` : "中性关注", cls: "info", orb: "var(--orb-anchor)", ring: isBurst ? "pulse" : (score >= 55 ? "soft" : "none") };
     }
 
     function computeState() {
@@ -551,6 +580,28 @@
       const events = inRange.filter(ev => state.includeCompany || !ev.is_company_routine).sort((a, b) =>
         (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at)
       );
+
+      // Compute PIT trailing daily baseline per node across prior dates (< curDate)
+      const curDate = frame ? frame.date : "";
+      const priorDateSet = new Set();
+      const priorNodeSum = {};
+      const curDayNodeW = {};
+      if (curDate) {
+        for (const ev of CHAIN.events) {
+          if (ev.is_company_routine && !state.includeCompany) continue;
+          const d = ev.date || String(ev.captured_at || "").slice(0, 10);
+          if (!d || d > curDate) continue;
+          const w = Number(ev.impact_weight) || 10;
+          if (d < curDate) {
+            priorDateSet.add(d);
+            for (const nid of (ev.matched_nodes || [])) priorNodeSum[nid] = (priorNodeSum[nid] || 0) + w;
+          } else if (d === curDate) {
+            for (const nid of (ev.matched_nodes || [])) curDayNodeW[nid] = (curDayNodeW[nid] || 0) + w;
+          }
+        }
+      }
+      const nPriorDays = priorDateSet.size;
+
       const nodeMap = Object.fromEntries(CHAIN.nodes.map(n => [n.id, n]));
       const byNode = {};
       for (const n of CHAIN.nodes) {
@@ -575,7 +626,15 @@
       }
       for (const st of Object.values(byNode)) {
         st.events.sort((a, b) => (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at));
-        st.impact = summarizeNodeImpact(st);
+        let burstInfo = null;
+        if (nPriorDays >= 3) {
+          const pSum = priorNodeSum[st.node.id] || 0;
+          const baseDaily = Math.max(14, (pSum + 32) / (nPriorDays + 2));
+          const curW = curDayNodeW[st.node.id] || 0;
+          const ratio = curW / baseDaily;
+          burstInfo = { ratio, curW, baseDaily, isBurst: curW >= 28 && ratio >= 1.8 };
+        }
+        st.impact = summarizeNodeImpact(st, burstInfo);
         const lq = st.node.live_quote;
         if (lq && lq.price != null) {
           const pctStr = lq.change_pct != null ? ` (${lq.change_pct >= 0 ? "+" : ""}${lq.change_pct}%)` : "";
@@ -898,7 +957,7 @@
         ? topEvs.map(e => `<div class="hc-ev"><span class="mono muted" style="font-size:11px;margin-right:5px;">${esc(e.captured_at.slice(5, 16).replace("T"," "))}</span>${esc(e.summary)}</div>`).join("")
         : `<div class="muted" style="font-size:12px;">当前时间窗暂无直接命中事件。</div>`;
       card.innerHTML = `
-        <div class="row" style="gap:6px;"><strong style="font-size:13.5px;">${esc(st.node.name)}</strong><span class="badge ${st.impact.cls}">${st.impact.score > 0 ? `权重 ${esc(st.impact.signedLabel)}` : "静默"}</span></div>
+        <div class="row" style="gap:6px;"><strong style="font-size:13.5px;">${esc(st.node.name)}</strong><span class="badge ${st.impact.cls}">${st.impact.score > 0 ? esc(st.impact.detailBadge || st.impact.signedLabel) : "静默"}</span></div>
         ${priceHtml}
         <div style="font-size:12px;color:var(--text-2);">${esc(st.node.bottleneck || st.node.role)}</div>
         <div style="display:flex;flex-direction:column;gap:5px;">${evHtml}</div>
@@ -929,6 +988,160 @@
       return `<div class="num-chips">${ev.is_structured ? `<span class="badge info">结构化数据</span>` : ""}${nums.slice(0, 5).map(x => `<span class="num-chip">${esc(x)}</span>`).join("")}${(ev.linked_targets || []).slice(0, 3).map(c => `<span class="p-chip mono">${esc(c)}</span>`).join("")}</div>`;
     }
 
+    window._SPARK_DOTS = [];
+
+    function _renderSparkTipHtml(dot) {
+      if (!dot) return `<span class="muted">悬停或点击曲线圆点，复盘当日催化与次日走势</span>`;
+      const polMap = { positive: ["利好", "var(--bull)"], negative: ["利空", "var(--bear)"], mixed: ["分歧", "var(--warn)"], neutral: ["动态", "var(--accent)"] };
+      const [pLbl, pCol] = polMap[dot.pol] || polMap.neutral;
+      const dayStr = dot.dayPct != null ? ` (${dot.dayPct >= 0 ? "+" : ""}${dot.dayPct.toFixed(1)}%)` : "";
+      const nextStr = dot.nextPct != null ? ` · 次日 <strong style="color:${dot.nextPct >= 0 ? "var(--bull)" : "var(--bear)"};">${dot.nextPct >= 0 ? "+" : ""}${dot.nextPct.toFixed(1)}%</strong>` : "";
+      const cntStr = dot.cnt > 1 ? ` · 共${dot.cnt}条` : "";
+      const linkHtml = dot.url && dot.url !== "#"
+        ? `<a href="${esc(safeUrl(dot.url))}" target="_blank" rel="noopener noreferrer">${esc(dot.summary)} ↗</a>`
+        : `<span>${esc(dot.summary)}</span>`;
+      return `
+        <div class="row" style="font-size:10.8px;gap:6px;">
+          <span class="mono" style="font-weight:700;color:${pCol};">● ${pLbl} · ${esc(dot.date.slice(5))}${dot.approx ? " (近端)" : ""}${esc(cntStr)}</span>
+          <span class="mono muted">收 ${dot.close}${esc(dayStr)}${nextStr}</span>
+        </div>
+        <div>${linkHtml}</div>`;
+    }
+
+    function onSparkDot(dotIdx) {
+      const dot = (window._SPARK_DOTS || [])[dotIdx];
+      const box = document.getElementById("spark-tip-box");
+      if (box && dot) box.innerHTML = _renderSparkTipHtml(dot);
+      document.querySelectorAll(".spark-dot-g").forEach((el, i) => el.classList.toggle("active", i === dotIdx));
+    }
+
+    function renderNodeSparkline(bars, titleLabel, nodeEvents, sparkMeta) {
+      if (!bars || bars.length < 2) return "";
+      const cleanBars = bars.map(b => ({ d: String(b.d || ""), c: Number(b.c) })).filter(b => !isNaN(b.c));
+      if (cleanBars.length < 2) return "";
+      const vals = cleanBars.map(b => b.c);
+      const first = vals[0], last = vals[vals.length - 1];
+      const chg = first > 0 ? ((last - first) / first) * 100 : 0;
+      const stroke = chg >= 0 ? "var(--bull)" : "var(--bear)";
+      const chgTxt = `${chg >= 0 ? "+" : ""}${chg.toFixed(1)}%`;
+
+      const meta = sparkMeta || {};
+      const relRaw = Array.isArray(meta.rel_series) && meta.rel_series.length === cleanBars.length ? meta.rel_series : null;
+      const relMapped = relRaw ? relRaw.map(rv => (rv != null && first > 0 ? first * (Number(rv) / 100) : null)) : null;
+
+      let minV = Math.min(...vals), maxV = Math.max(...vals);
+      if (relMapped) {
+        for (const rv of relMapped) {
+          if (rv != null && !isNaN(rv)) {
+            if (rv < minV) minV = rv;
+            if (rv > maxV) maxV = rv;
+          }
+        }
+      }
+      const span = (maxV - minV) || 1;
+      const w = 340, h = 76, padX = 7, padY = 9;
+      const xOf = i => padX + (i / (vals.length - 1)) * (w - padX * 2);
+      const yOf = v => h - padY - ((v - minV) / span) * (h - padY * 2);
+
+      const pts = vals.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+      const areaPts = `${xOf(0).toFixed(1)},${(h - padY).toFixed(1)} ${pts} ${xOf(vals.length - 1).toFixed(1)},${(h - padY).toFixed(1)}`;
+
+      let relSvg = "";
+      if (relMapped) {
+        const relPts = [];
+        for (let i = 0; i < relMapped.length; i++) {
+          if (relMapped[i] != null) relPts.push(`${xOf(i).toFixed(1)},${yOf(relMapped[i]).toFixed(1)}`);
+        }
+        if (relPts.length >= 2) {
+          relSvg = `<polyline fill="none" stroke="var(--accent-2)" stroke-width="1.4" stroke-dasharray="3.5 3" stroke-opacity="0.72" points="${relPts.join(" ")}" />`;
+        }
+      }
+
+      const byBar = {};
+      const firstD = cleanBars[0].d, lastD = cleanBars[cleanBars.length - 1].d;
+      for (const ev of (Array.isArray(nodeEvents) ? nodeEvents : [])) {
+        const evD = String(ev.captured_at || ev.date || "").slice(0, 10);
+        if (!evD || evD < firstD) continue;
+        let bi = -1, approx = false;
+        for (let i = 0; i < cleanBars.length; i++) {
+          if (cleanBars[i].d >= evD) { bi = i; break; }
+        }
+        if (bi < 0) {
+          const diffDays = (Date.parse(evD) - Date.parse(lastD)) / 86400000;
+          if (!isNaN(diffDays) && diffDays >= 0 && diffDays <= 4) { bi = cleanBars.length - 1; approx = true; }
+          else continue;
+        }
+        const rank = Number(ev.impact_weight) || 10;
+        const cur = byBar[bi];
+        if (!cur) byBar[bi] = { bi, approx, cnt: 1, pos: ev.polarity === "positive" ? 1 : 0, neg: ev.polarity === "negative" ? 1 : 0, topRank: rank, lead: ev };
+        else {
+          cur.cnt += 1;
+          if (ev.polarity === "positive") cur.pos += 1;
+          if (ev.polarity === "negative") cur.neg += 1;
+          if (rank > cur.topRank) { cur.topRank = rank; cur.lead = ev; }
+        }
+      }
+
+      const dots = Object.values(byBar).sort((a, b) => a.bi - b.bi).map(g => {
+        const b = cleanBars[g.bi];
+        const prevC = g.bi > 0 ? cleanBars[g.bi - 1].c : null;
+        const nextC = g.bi + 1 < cleanBars.length ? cleanBars[g.bi + 1].c : null;
+        const pol = (g.pos > 0 && g.neg > 0) ? "mixed" : (g.lead.polarity || "neutral");
+        const fill = pol === "positive" ? "var(--bull)" : (pol === "negative" ? "var(--bear)" : (pol === "mixed" ? "var(--warn)" : "var(--accent)"));
+        return {
+          bi: g.bi, x: xOf(g.bi), y: yOf(b.c), r: Math.min(4.8, 3.2 + Math.log1p(g.cnt) * 0.7),
+          fill, pol, date: b.d, approx: g.approx, close: b.c.toFixed(b.c < 10 ? 3 : 1),
+          dayPct: prevC && prevC > 0 ? ((b.c - prevC) / prevC) * 100 : null,
+          nextPct: nextC && b.c > 0 ? ((nextC - b.c) / b.c) * 100 : null,
+          cnt: g.cnt, summary: String(g.lead.summary || g.lead.title || "").slice(0, 72), url: g.lead.url || "#",
+        };
+      });
+      window._SPARK_DOTS = dots;
+
+      const dotsSvg = dots.map((d, di) => `
+        <g class="spark-dot-g${di === dots.length - 1 ? " active" : ""}" onmouseenter="onSparkDot(${di})" onclick="onSparkDot(${di})">
+          <circle class="spark-dot-hit" cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="9" fill="transparent" />
+          <circle class="spark-dot-vis" cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="${d.r.toFixed(1)}" fill="${d.fill}" stroke="var(--card)" stroke-width="1.5" />
+        </g>`).join("");
+
+      const pills = [];
+      if (meta.bench_label && typeof meta.excess_pct === "number") {
+        const ex = meta.excess_pct;
+        pills.push(`<span class="spark-pill ${ex >= 0 ? "pos" : "neg"}">${ex >= 0 ? "跑赢" : "跑输"}${esc(meta.bench_label)} ${ex >= 0 ? "+" : ""}${ex.toFixed(1)}%</span>`);
+      }
+      if (typeof meta.pos_pct === "number") {
+        const pCls = meta.pos_pct >= 75 ? "high" : (meta.pos_pct <= 28 ? "low" : "");
+        pills.push(`<span class="spark-pill ${pCls}">60日位置 ${Math.round(meta.pos_pct)}% · ${esc(meta.pos_label || "")}</span>`);
+      }
+      if (dots.length > 0) pills.push(`<span class="spark-pill">📍 ${dots.length}个事件点</span>`);
+
+      const priceMin = Math.min(...vals), priceMax = Math.max(...vals);
+      const latestDot = dots.length ? dots[dots.length - 1] : null;
+      return `
+        <div class="spark-box">
+          <div class="row" style="font-size:11px;">
+            <span class="muted">📈 ${esc(titleLabel || "锚定基准")}（近 ${vals.length} 交易日）</span>
+            <span class="mono" style="font-weight:800;color:${stroke};">${esc(chgTxt)}</span>
+          </div>
+          ${pills.length ? `<div class="spark-pills">${pills.join("")}</div>` : ""}
+          <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:76px;display:block;overflow:visible;">
+            <polygon fill="${stroke}" fill-opacity="0.08" points="${areaPts}" />
+            ${relSvg}
+            <polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts}" />
+            ${dotsSvg}
+          </svg>
+          <div class="row mono muted" style="font-size:10.5px;">
+            <span>${esc(firstD.slice(5))} · 低 ${priceMin.toFixed(priceMin < 10 ? 3 : 1)}</span>
+            <span>高 ${priceMax.toFixed(priceMax < 10 ? 3 : 1)} · ${esc(lastD.slice(5))}</span>
+          </div>
+          ${dots.length ? `<div id="spark-tip-box" class="spark-tip">${_renderSparkTipHtml(latestDot)}</div>` : ""}
+          <div class="spark-legend">
+            ${dots.length ? `<span><span style="color:var(--bull);">●</span>利好 <span style="color:var(--bear);">●</span>利空 <span style="color:var(--warn);">●</span>分歧</span>` : ""}
+            ${relSvg ? `<span style="color:var(--accent-2);">┄ 相对${esc(meta.bench_label || "基准")}超额</span>` : ""}
+          </div>
+        </div>`;
+    }
+
     function renderInspector() {
       const panel = document.getElementById("inspector-panel");
       if (!state.selectedId || !state.comp.byNode[state.selectedId]) { panel.classList.remove("open"); return; }
@@ -941,12 +1154,16 @@
       document.getElementById("insp-title").textContent = n.name;
       const stEl = document.getElementById("insp-status");
       stEl.className = `badge ${st.impact.cls}`;
-      stEl.textContent = st.impact.score > 0 ? `影响权重 ${st.impact.signedLabel} · ${st.impact.regime}` : "静默";
+      stEl.textContent = st.impact.score > 0 ? `${st.impact.detailBadge} · ${st.impact.regime}` : "静默";
       const etfDisp = n.etf_symbol ? `${n.etf_name ? `${n.etf_name}${n.etf_is_proxy ? "(代理)" : ""} ` : ""}${n.etf_symbol}` : "";
       document.getElementById("insp-sub").textContent = `${n.sw_sector || ""}${etfDisp ? ` · 参考 ${etfDisp}` : ""}`;
 
+      const histNodeEvs = (CHAIN.events || []).filter(e => !e.is_company_routine && (e.matched_nodes || []).includes(n.id));
+      const sparkHtml = renderNodeSparkline(n.sparkline, n.quote_label || n.short_name, histNodeEvs.length ? histNodeEvs : st.events, n.sparkline_meta);
+
       document.getElementById("insp-body").innerHTML = `
         ${st.priceDisplay ? `<div class="hc-price"><span class="muted">${esc(st.priceSource)}</span><strong class="mono" style="color:var(--accent);">${esc(st.priceDisplay)}</strong></div>` : ""}
+        ${sparkHtml}
         <div style="font-size:12.5px;color:var(--text-2);line-height:1.55;">${esc(n.role)}</div>
         ${n.bottleneck ? `<div class="ency-kv"><strong>🔒 核心壁垒/瓶颈：</strong>${esc(n.bottleneck)}</div>` : ""}
         ${n.cost_share ? `<div class="ency-kv"><strong>⚖️ 价值量定位：</strong>${esc(n.cost_share)}</div>` : ""}

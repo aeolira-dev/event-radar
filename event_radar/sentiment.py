@@ -1545,3 +1545,116 @@ def render_sentiment_markdown_table(
         )
     lines.append("")
     return "\n".join(lines)
+
+
+def compute_sector_heat_baselines(
+    pairs: list[tuple[L0Event, L1Fact | None]],
+    *,
+    target_date: str,
+    sector_map: SectorMap | None = None,
+    min_prior_days: int = 3,
+    max_prior_days: int = 30,
+) -> dict[str, Any]:
+    """Compute PIT trailing daily attention baselines & burst ratios per CN SW sector and US core sector.
+
+    Uses Bayesian shrinkage toward a mild prior floor so cold-start quiet sectors do not fire false
+    alarms on a single stray headline, while genuine breakouts in normally quiet sectors clearly
+    surface above chronically noisy mega-sectors.
+    """
+    from event_radar.dual_market import (
+        _US_GLOBAL_ANCHOR_RE,
+        US_SECTOR_SPECS,
+        _match_us_keyword,
+    )
+
+    smap = sector_map or SectorMap.load()
+    cn_daily: dict[str, dict[str, float]] = {}
+    us_daily: dict[str, dict[str, float]] = {}
+    seen_ids: set[str] = set()
+    dates_seen: set[str] = set()
+
+    for ev, fact in pairs:
+        if fact is None or fact.is_noise or ev.event_id in seen_ids:
+            continue
+        seen_ids.add(ev.event_id)
+        d = str(ev.captured_at or "")[:10]
+        if len(d) != 10 or d > target_date:
+            continue
+        blob = f"{fact.fact_summary} {ev.title} {ev.snippet}"
+        if is_non_market_entertainment_noise(blob) or is_non_financial_local_incident(blob):
+            continue
+        dates_seen.add(d)
+
+        w = 1.0
+        if fact.is_unexpected:
+            w *= 1.30
+        if fact.confirmation_level == "official":
+            w *= 1.20
+        if fact.impact_scope == "company":
+            w *= 0.35
+        if is_routine_it_patch_or_recovery(blob):
+            w *= 0.15
+
+        secs = _resolve_sentiment_sectors(ev, fact, smap)
+        cn_bucket = cn_daily.setdefault(d, {})
+        for sec in secs:
+            if sec and sec != MACRO_FALLBACK_SECTOR:
+                cn_bucket[sec] = cn_bucket.get(sec, 0.0) + w
+
+        is_us_rel = fact.origin_market in ("US_tech", "Global_macro") or (
+            not ev.source.startswith("cninfo:") and bool(_US_GLOBAL_ANCHOR_RE.search(blob))
+        )
+        if is_us_rel:
+            blob_lower = blob.lower()
+            scored_us: list[tuple[int, str]] = []
+            for spec in US_SECTOR_SPECS:
+                hits = sum(1 for kw in spec["keywords"] if _match_us_keyword(blob, blob_lower, kw))
+                if hits > 0:
+                    scored_us.append((hits, str(spec["id"])))
+            if scored_us:
+                scored_us.sort(key=lambda x: -x[0])
+                us_bucket = us_daily.setdefault(d, {})
+                for _, sid in scored_us[:2]:
+                    us_bucket[sid] = us_bucket.get(sid, 0.0) + w
+
+    prior_dates = [d for d in sorted(dates_seen) if d < target_date][-max_prior_days:]
+    n_prior = len(prior_dates)
+    if n_prior < min_prior_days:
+        return {"cn": {}, "us": {}, "prior_days": n_prior}
+
+    def _summarize(daily_map: dict[str, dict[str, float]], keys: set[str]) -> dict[str, dict[str, Any]]:
+        out: dict[str, dict[str, Any]] = {}
+        cur_day_map = daily_map.get(target_date, {})
+        for k in keys:
+            prior_sum = sum(daily_map.get(d, {}).get(k, 0.0) for d in prior_dates)
+            prior_mean = prior_sum / float(n_prior)
+            # Bayesian shrinkage with pseudo-count=2 days @ 1.6 weight and floor=1.8
+            smoothed_base = max(1.8, (prior_sum + 3.2) / float(n_prior + 2))
+            cur_w = float(cur_day_map.get(k, 0.0))
+            ratio = round(cur_w / smoothed_base, 2)
+            if ratio >= 3.0 and cur_w >= 4.0:
+                status, label = "surge", "🔥 罕见爆发"
+            elif ratio >= 1.8 and cur_w >= 3.0:
+                status, label = "burst", "⚡ 热度异动"
+            elif ratio <= 0.40 and prior_mean >= 3.0:
+                status, label = "cool", "❄️ 明显降温"
+            else:
+                status, label = "normal", ""
+            out[k] = {
+                "ratio": ratio,
+                "cur_w": round(cur_w, 1),
+                "base_w": round(smoothed_base, 1),
+                "prior_days": n_prior,
+                "status": status,
+                "label": label,
+            }
+        return out
+
+    cn_keys = set(smap.by_name.keys())
+    us_keys = {str(spec["id"]) for spec in US_SECTOR_SPECS}
+    return {
+        "cn": _summarize(cn_daily, cn_keys),
+        "us": _summarize(us_daily, us_keys),
+        "prior_days": n_prior,
+    }
+

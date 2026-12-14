@@ -857,25 +857,200 @@ def _resolve_live_quote(
     return None
 
 
+_CN_EQUITY_KEYS = frozenset(
+    {
+        "CYB",
+        "STAR50",
+        "CSI500",
+        "CSI1000",
+        "CSI2000",
+        "SHCOMP",
+        "BANK_ETF",
+        "ELEC_ETF",
+        "MECH_ETF",
+        "MED_ETF",
+        "CHEM_IDX",
+        "INFRA",
+        "NEV",
+        "SEMI",
+    }
+)
+_US_EQUITY_KEYS = frozenset(
+    {
+        "NDX",
+        "SOX",
+        "US_QQQ",
+        "US_IWM",
+        "US_SMH",
+        "US_XLK",
+        "US_XLE",
+        "US_XLF",
+        "US_XLI",
+        "US_XLV",
+        "US_XLY",
+        "US_XBI",
+        "NVDA",
+        "TSM",
+        "AAPL",
+        "MSFT",
+        "GOOGL",
+        "META",
+        "AMZN",
+        "AMD",
+        "AVGO",
+        "ASML",
+        "MU",
+        "SMCI",
+        "TSLA",
+        "VRT",
+        "ORCL",
+        "ANET",
+    }
+)
+
+
+def _select_sparkline_benchmark(
+    series_key: str,
+    price_history: dict[str, list[dict[str, Any]]],
+) -> tuple[str, str]:
+    """Choose a sensible equity benchmark (CSI300 / SPY-SPX / HSI) for relative excess calculation."""
+    sk = series_key.strip().upper()
+    if not sk or sk in ("CSI300", "SPX", "US_SPY", "HSI"):
+        return "", ""
+    if sk.startswith(("ETF_", "STK_")) or sk in _CN_EQUITY_KEYS:
+        if "CSI300" in price_history:
+            return "CSI300", "沪深300"
+    if sk in _US_EQUITY_KEYS:
+        if "US_SPY" in price_history:
+            return "US_SPY", "标普500"
+        if "SPX" in price_history:
+            return "SPX", "标普500"
+    if sk == "HSTECH" and "HSI" in price_history:
+        return "HSI", "恒生指数"
+    return "", ""
+
+
+def build_sparkline_with_meta(
+    price_history: dict[str, list[dict[str, Any]]] | None,
+    quote_key: str = "",
+    etf_symbol: str = "",
+    max_points: int = 60,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Build trimmed 60-day close sparkline plus 60d range percentile and benchmark excess curve."""
+    if not price_history:
+        return [], {}
+    series_key = ""
+    bars: list[dict[str, Any]] = []
+    if quote_key and quote_key in price_history:
+        series_key = quote_key
+        bars = price_history[quote_key]
+    elif etf_symbol:
+        ek = f"ETF_{etf_symbol.strip().upper()}"
+        if ek in price_history:
+            series_key = ek
+            bars = price_history[ek]
+    if not bars:
+        return [], {}
+
+    trimmed: list[dict[str, Any]] = []
+    for b in bars[-max_points:]:
+        c_raw = b.get("c")
+        if c_raw is None:
+            continue
+        try:
+            c_val = float(c_raw)
+        except (TypeError, ValueError):
+            continue
+        trimmed.append({"d": str(b.get("d", "")), "c": round(c_val, 4 if c_val < 10 else 2)})
+    if len(trimmed) < 2:
+        return trimmed, {}
+
+    vals = [float(b["c"]) for b in trimmed]
+    first, last = vals[0], vals[-1]
+    min_v, max_v = min(vals), max(vals)
+    ret_pct = round(((last - first) / first) * 100.0, 2) if first > 0 else 0.0
+    pos_pct = round(((last - min_v) / (max_v - min_v)) * 100.0, 1) if max_v > min_v else 50.0
+    if pos_pct >= 80.0:
+        pos_label = "高位区间"
+    elif pos_pct >= 65.0:
+        pos_label = "偏高位"
+    elif pos_pct <= 20.0:
+        pos_label = "低位区间"
+    elif pos_pct <= 35.0:
+        pos_label = "偏低位"
+    else:
+        pos_label = "中位区间"
+
+    meta: dict[str, Any] = {
+        "series_key": series_key,
+        "ret_pct": ret_pct,
+        "pos_pct": pos_pct,
+        "pos_label": pos_label,
+    }
+
+    bench_key, bench_label = _select_sparkline_benchmark(series_key, price_history)
+    if bench_key and bench_key in price_history:
+        bench_bars = [
+            (str(b.get("d", "")), float(b["c"]))
+            for b in price_history[bench_key]
+            if b.get("d") and b.get("c") is not None
+        ]
+        bench_bars.sort(key=lambda x: x[0])
+        if bench_bars:
+            b_dates = [x[0] for x in bench_bars]
+            b_by_date = dict(bench_bars)
+            # Align each trimmed trading bar with exact date or latest prior benchmark close (strict PIT)
+            import bisect
+
+            aligned_bench: list[float | None] = []
+            for bar in trimmed:
+                d_str = bar["d"]
+                bv = b_by_date.get(d_str)
+                if bv is None and d_str:
+                    idx = bisect.bisect_right(b_dates, d_str) - 1
+                    if idx >= 0:
+                        bv = bench_bars[idx][1]
+                aligned_bench.append(bv)
+
+            valid_pairs = [
+                (i, vals[i], aligned_bench[i])
+                for i in range(len(trimmed))
+                if aligned_bench[i] is not None and aligned_bench[i] > 0 and vals[i] > 0
+            ]
+            if len(valid_pairs) >= 6:
+                _, c0, b0 = valid_pairs[0]
+                _, c_end, b_end = valid_pairs[-1]
+                bench_ret = ((b_end - b0) / b0) * 100.0
+                excess_pct = round(ret_pct - bench_ret, 2)
+                rel_series: list[float | None] = []
+                for i in range(len(trimmed)):
+                    bv = aligned_bench[i]
+                    if bv is not None and bv > 0 and c0 > 0 and b0 > 0:
+                        rel_series.append(round(100.0 * (vals[i] / c0) / (bv / b0), 2))
+                    else:
+                        rel_series.append(None)
+                meta["bench_key"] = bench_key
+                meta["bench_label"] = bench_label
+                meta["bench_ret_pct"] = round(bench_ret, 2)
+                meta["excess_pct"] = excess_pct
+                meta["rel_series"] = rel_series
+
+    return trimmed, meta
+
+
 def _build_sparkline(
     price_history: dict[str, list[dict[str, Any]]] | None,
     quote_key: str = "",
     etf_symbol: str = "",
     max_points: int = 60,
 ) -> list[dict[str, Any]]:
-    if not price_history:
-        return []
-    bars: list[dict[str, Any]] = []
-    if quote_key and quote_key in price_history:
-        bars = price_history[quote_key]
-    elif etf_symbol:
-        ek = f"ETF_{etf_symbol.strip().upper()}"
-        if ek in price_history:
-            bars = price_history[ek]
-    if not bars:
-        return []
-    trimmed = bars[-max_points:]
-    return [{"d": str(b.get("d", "")), "c": b.get("c")} for b in trimmed if b.get("c") is not None]
+    bars, _ = build_sparkline_with_meta(
+        price_history,
+        quote_key=quote_key,
+        etf_symbol=etf_symbol,
+        max_points=max_points,
+    )
+    return bars
 
 
 def collect_macro_map_dataset(
@@ -917,7 +1092,12 @@ def collect_macro_map_dataset(
         etf_sym = str(n.get("etf_symbol", ""))
         etf_nm, etf_proxy = resolve_etf_info(etf_sym)
         live_q = _resolve_live_quote(quotes_map, quote_key=q_key, etf_symbol=etf_sym)
-        spark = _build_sparkline(hist_map, quote_key=q_key, etf_symbol=etf_sym, max_points=60)
+        spark, spark_meta = build_sparkline_with_meta(
+            hist_map,
+            quote_key=q_key,
+            etf_symbol=etf_sym,
+            max_points=60,
+        )
         lenses = [str(x) for x in n.get("lenses", []) if str(x).strip()]
         node_routes = list(dict.fromkeys(["all", *lenses]))
         node_obj = {
@@ -938,6 +1118,7 @@ def collect_macro_map_dataset(
             "quote_label": str(n.get("quote_label", "")),
             "live_quote": live_q,
             "sparkline": spark,
+            "sparkline_meta": spark_meta,
             "l0_quote_hint": "",
             "topic_id": str(n.get("topic_id", "")),
             "chain_ids": [str(x) for x in n.get("chain_ids", []) if str(x).strip()],
@@ -1131,10 +1312,12 @@ def collect_sw_industry_dataset(
     max_days: int = 30,
     max_publish_lag_hours: float = 48.0,
     quotes: dict[str, dict[str, Any]] | None = None,
+    price_history: dict[str, list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Build 31-industry constellation synced 1:1 with Sentiment v2 (`docs/index.html`)."""
     smap = sector_map or SectorMap.load()
     quotes_map = quotes if quotes is not None else load_macro_quotes_snapshot(store)
+    hist_map = price_history if price_history is not None else load_price_history_snapshot(store)
     all_dates = sorted(store.list_dates("l0"))
 
     # Disjoint clockwise placement of all 31 industries across alternating outer/inner rings around (680, 340)
@@ -1150,6 +1333,12 @@ def collect_sw_industry_dataset(
             seen_secs.add(sec_name)
             ordered_sectors.append(("其他行业", sec_name))
 
+    macro_spark, macro_spark_meta = build_sparkline_with_meta(
+        hist_map,
+        quote_key="CSI300",
+        etf_symbol="510300.SH",
+        max_points=60,
+    )
     nodes: list[dict[str, Any]] = [
         {
             "id": "sw_macro",
@@ -1166,6 +1355,8 @@ def collect_sw_industry_dataset(
             "etf_is_proxy": False,
             "quote_label": "沪深300 / 全市场",
             "live_quote": _resolve_live_quote(quotes_map, quote_key="CSI300", etf_symbol="510300.SH"),
+            "sparkline": macro_spark,
+            "sparkline_meta": macro_spark_meta,
             "l0_quote_hint": "",
             "linked_chains": [],
             "sentiment_sync": None,
@@ -1192,6 +1383,11 @@ def collect_sw_industry_dataset(
         ry = 268.0 if outer else 182.0
         x = max(108.0, min(1252.0, 680.0 + rx * math.cos(rad)))
         y = max(86.0, min(598.0, 340.0 + ry * math.sin(rad)))
+        sec_spark, sec_spark_meta = build_sparkline_with_meta(
+            hist_map,
+            etf_symbol=sec_def.etf_symbol,
+            max_points=60,
+        )
         node_obj: dict[str, Any] = {
             "id": nid,
             "name": sec_name,
@@ -1207,6 +1403,8 @@ def collect_sw_industry_dataset(
             "etf_is_proxy": sec_def.etf_is_proxy,
             "quote_label": sec_def.etf_display if sec_def.etf_symbol else "",
             "live_quote": _resolve_live_quote(quotes_map, etf_symbol=sec_def.etf_symbol),
+            "sparkline": sec_spark,
+            "sparkline_meta": sec_spark_meta,
             "l0_quote_hint": "",
             "linked_chains": [],
             "sentiment_sync": None,
@@ -1284,6 +1482,7 @@ def collect_sw_industry_dataset(
                 "bull": round(row.bull_score, 1),
                 "bear": round(row.bear_score, 1),
                 "net": round(row.net_score, 1),
+                "sentiment_index": round(row.sentiment_index, 1),
                 "regime": row.regime,
                 "pos": row.pos_count,
                 "neg": row.neg_count,
@@ -1372,6 +1571,7 @@ def collect_tracker_dataset(
     max_days: int = 30,
     max_publish_lag_hours: float = 48.0,
     quotes: dict[str, dict[str, Any]] | None = None,
+    price_history: dict[str, list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Build strict Point-in-Time topic chain dataset (read-only on L0/L1/L2)."""
     cfg = tracker_cfg or load_tracker_rules()
@@ -1384,6 +1584,7 @@ def collect_tracker_dataset(
     )
     edges_cfg = list(cfg.get("edges", []))
     quotes_map = quotes if quotes is not None else load_macro_quotes_snapshot(store)
+    hist_map = price_history if price_history is not None else load_price_history_snapshot(store)
 
     compiled_signals = _compile_signal_rules(cfg)
     company_noise_patterns = _compile_company_noise_patterns(cfg)
@@ -1438,9 +1639,18 @@ def collect_tracker_dataset(
     def _node_schema(n: dict[str, Any]) -> dict[str, Any]:
         nid = str(n["id"])
         q_key = str(n.get("quote_key", "") or chain_quote_keys.get(nid, ""))
+        sym_up = str(n.get("symbol", "")).strip().upper()
+        if not q_key and sym_up and sym_up in hist_map:
+            q_key = sym_up
         etf_sym = str(n.get("etf_symbol", ""))
         etf_nm, etf_proxy = resolve_etf_info(etf_sym)
         live_q = _resolve_live_quote(quotes_map, quote_key=q_key, etf_symbol=etf_sym)
+        spark, spark_meta = build_sparkline_with_meta(
+            hist_map,
+            quote_key=q_key,
+            etf_symbol=etf_sym,
+            max_points=60,
+        )
         obj: dict[str, Any] = {
             "id": nid,
             "name": str(n["name"]),
@@ -1457,8 +1667,10 @@ def collect_tracker_dataset(
             "etf_name": etf_nm,
             "etf_is_proxy": etf_proxy,
             "spot_ref": str(n.get("spot_ref", "")),
-            "quote_label": str(n.get("symbol", "") or q_key),
+            "quote_label": str(n.get("symbol", "") or q_key or etf_nm),
             "live_quote": live_q,
+            "sparkline": spark,
+            "sparkline_meta": spark_meta,
             "l0_quote_hint": "",
             "unit": str(n.get("unit", "")),
             "pricing_power": float(n.get("pricing_power", 0.5)),
@@ -1846,6 +2058,7 @@ def build_path_tracker(
         max_days=max_days,
         max_publish_lag_hours=max_publish_lag_hours,
         quotes=quotes,
+        price_history=price_history,
     )
 
     rule_files = [rules_path] if rules_path else discover_tracker_rule_files()
@@ -1861,6 +2074,7 @@ def build_path_tracker(
             max_days=max_days,
             max_publish_lag_hours=max_publish_lag_hours,
             quotes=quotes,
+            price_history=price_history,
         )
         chains_payload.append(ds)
 
