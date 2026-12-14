@@ -810,7 +810,7 @@ def _build_frames(
 
 
 def _serialize_l2(rec: L2ImpulseRecord) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "target_symbol": rec.target_symbol,
         "sector": rec.sector,
         "t1_date": rec.t1_date,
@@ -822,6 +822,17 @@ def _serialize_l2(rec: L2ImpulseRecord) -> dict[str, Any]:
         "max_impulse_5d_pct": rec.max_impulse_5d_pct,
         "close_t5_pct": rec.close_t5_pct,
     }
+    if rec.market and rec.market != "A_share":
+        out["market"] = rec.market
+    if rec.benchmark_symbol:
+        out["benchmark_symbol"] = rec.benchmark_symbol
+    if rec.pre_5d_ret_pct is not None:
+        out["pre_5d_ret_pct"] = rec.pre_5d_ret_pct
+    if rec.excess_t1_intraday_pct is not None:
+        out["excess_t1_intraday_pct"] = rec.excess_t1_intraday_pct
+    if rec.excess_t3_pct is not None:
+        out["excess_t3_pct"] = rec.excess_t3_pct
+    return out
 
 
 def _match_text_for_event(ev: L0Event, fact: L1Fact) -> str:
@@ -1583,18 +1594,13 @@ def collect_tracker_dataset(
     l1_by_id: dict[str, L1Fact] = {
         f.event_id: f for f in store.iter_l1(date_from=date_from, date_to=date_to)
     }
-    from datetime import date as _date
-
     best_l2: dict[tuple[str, str], L2ImpulseRecord] = {}
     for rec in store.iter_l2(date_from=date_from, date_to=date_to):
-        try:
-            if _date.fromisoformat(str(rec.t1_date)[:10]).weekday() >= 5:
-                continue
-        except ValueError:
+        if rec.has_weekend_t1():
             continue
         k_l2 = (rec.event_id, rec.target_symbol)
         prev_l2 = best_l2.get(k_l2)
-        if prev_l2 is None or rec.horizon_days > prev_l2.horizon_days:
+        if prev_l2 is None or rec.dedup_rank() > prev_l2.dedup_rank():
             best_l2[k_l2] = rec
     l2_by_id: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for rec in best_l2.values():

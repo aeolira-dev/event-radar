@@ -392,6 +392,9 @@ def _cmd_label_impulse(args: argparse.Namespace) -> int:
         use_adjusted=bool(args.use_adjusted),
         write_l2=bool(args.write_l2),
         from_price_history=from_ph,
+        include_us=not bool(getattr(args, "no_us", False)),
+        benchmark=str(getattr(args, "benchmark", None) or "CSI300"),
+        us_benchmark=str(getattr(args, "us_benchmark", None) or "US_SPY"),
     )
     if args.format == "json":
         print(
@@ -417,6 +420,9 @@ def _cmd_score_replay(args: argparse.Namespace) -> int:
         date_from=args.date_from,
         date_to=args.date_to,
         min_score=args.min_score,
+        benchmark=getattr(args, "benchmark", None),
+        market_filter=getattr(args, "market", None),
+        max_pre_5d_pct=getattr(args, "max_pre_5d", None),
     )
     if args.format == "json":
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -728,12 +734,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_label.add_argument(
         "--from-price-history",
         action="store_true",
-        help="Read A-share ETF & chain-stock daily bars directly from views/price_history.json (zero external files)",
+        help="Read A-share/US ETF, flagship stock & benchmark daily bars directly from views/price_history.json",
     )
     p_label.add_argument("--sector-map", default=None, help="Optional custom sector_etf_map.toml")
     p_label.add_argument("--sector", default=None, help="Filter to a single sector (e.g. 半导体)")
     p_label.add_argument("--date-from", default=None)
     p_label.add_argument("--date-to", default=None)
+    p_label.add_argument(
+        "--benchmark",
+        default="CSI300",
+        help="Primary A-share excess benchmark (CSI300/CSI500/CSI1000/CSI2000/CYB/STAR50; all available are stored)",
+    )
+    p_label.add_argument(
+        "--us-benchmark",
+        default="US_SPY",
+        help="Primary US excess benchmark (US_SPY/US_QQQ/US_IWM/SPX/NDX; all available are stored)",
+    )
+    p_label.add_argument("--no-us", action="store_true", help="Skip US market target labeling")
     p_label.add_argument("--use-adjusted", action="store_true", help="Prefer adj_open/adj_close columns")
     p_label.add_argument("--write-l2", action="store_true", help="Append aligned records into data/l2/")
     p_label.add_argument("--format", choices=["summary", "json"], default="summary")
@@ -746,6 +763,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_score.add_argument("--group-by", choices=sorted(VALID_GROUP_BY), default="event_type")
     p_score.add_argument("--sector", default=None, help="Filter to a single sector")
     p_score.add_argument("--model-version", default=None, help="Filter L1 by model_version")
+    p_score.add_argument(
+        "--benchmark",
+        default=None,
+        help="Excess-return benchmark override (e.g. CSI300, CSI500, CSI1000, CSI2000, CYB, STAR50, US_SPY, US_QQQ, US_IWM)",
+    )
+    p_score.add_argument("--market", choices=["A_share", "US"], default=None, help="Filter to A_share or US records")
+    p_score.add_argument(
+        "--max-pre-5d",
+        type=float,
+        default=None,
+        help="Exclude samples whose pre-event 5-day return exceeded this %% (e.g. 3.0)",
+    )
     p_score.add_argument("--date-from", default=None)
     p_score.add_argument("--date-to", default=None)
     p_score.add_argument("--min-score", type=float, default=None)

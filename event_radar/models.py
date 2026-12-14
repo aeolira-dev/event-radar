@@ -6,7 +6,7 @@ import hashlib
 import html
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -510,6 +510,37 @@ def _str_list(value: Any) -> list[str]:
     return out
 
 
+def _opt_float(val: Any) -> float | None:
+    if val is None or val == "":
+        return None
+    return float(val)
+
+
+def _round_opt(val: float | None, digits: int = 4) -> float | None:
+    return None if val is None else round(float(val), digits)
+
+
+def _normalize_excess_map(raw: Any) -> dict[str, dict[str, float]]:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, dict[str, float]] = {}
+    for bm_key, metrics in raw.items():
+        bm = str(bm_key).strip()
+        if not bm or not isinstance(metrics, dict):
+            continue
+        clean_metrics: dict[str, float] = {}
+        for m_key, m_val in metrics.items():
+            if m_val is None or m_val == "":
+                continue
+            try:
+                clean_metrics[str(m_key)] = round(float(m_val), 4)
+            except (TypeError, ValueError):
+                continue
+        if clean_metrics:
+            out[bm] = clean_metrics
+    return out
+
+
 @dataclass(slots=True)
 class L2ImpulseRecord:
     """L2 post-hoc market reaction aligned strictly via L0.captured_at."""
@@ -530,12 +561,57 @@ class L2ImpulseRecord:
     max_impulse_5d_pct: float | None
     close_t5_pct: float | None
     labeled_at: str
+    # Backward-compatible extensions (all defaulted for legacy L2 JSONL & callers)
+    market: str = "A_share"  # "A_share" | "US"
+    benchmark_symbol: str = ""  # Primary benchmark key, e.g. "CSI300" or "US_SPY"
+    t1_close_pct: float | None = None  # Close-to-close T1 return: (T1.close / pre_close - 1) * 100
+    pre_5d_ret_pct: float | None = None  # Strictly PIT pre-event 5d return prior to T1
+    pre_5d_excess_pct: float | None = None  # Pre-event 5d excess return vs primary benchmark
+    excess_gap_pct: float | None = None  # T1 open gap excess vs primary benchmark
+    excess_t1_intraday_pct: float | None = None  # T1 open->close excess vs primary benchmark
+    excess_t1_close_pct: float | None = None  # T1 close-to-close excess vs primary benchmark
+    excess_t3_pct: float | None = None  # T1 open->T3 close excess vs primary benchmark
+    excess_t5_pct: float | None = None  # T1 open->T5 close excess vs primary benchmark
+    excess_by_benchmark: dict[str, dict[str, float]] = field(default_factory=dict)
 
     def date_shard(self) -> str:
         return utc8_date_from_iso(self.captured_at)
 
+    @staticmethod
+    def _is_weekend_iso(date_str: str | None) -> bool:
+        if not date_str:
+            return False
+        try:
+            return date.fromisoformat(str(date_str)[:10]).weekday() >= 5
+        except ValueError:
+            return True
+
+    def has_weekend_t1(self) -> bool:
+        return self._is_weekend_iso(self.t1_date)
+
+    def has_weekend_t3(self) -> bool:
+        return self._is_weekend_iso(self.t3_date)
+
+    def has_weekend_t5(self) -> bool:
+        return self._is_weekend_iso(self.t5_date)
+
+    def dedup_rank(self) -> tuple[int, int, int, int]:
+        """Monotonic preference rank for deduplicating append-only L2 rows per (event_id, target_symbol).
+
+        1. Rows whose t3/t5 dates are free of legacy synthetic weekend bars always beat corrupted rows.
+        2. Among clean rows, prefer higher completed horizon_days (1 -> 3 -> 5).
+        3. At equal horizon, prefer benchmark-enriched rows and broader multi-benchmark coverage.
+        """
+        clean_dates = 0 if (self.has_weekend_t3() or self.has_weekend_t5()) else 1
+        return (
+            clean_dates,
+            int(self.horizon_days),
+            1 if self.benchmark_symbol else 0,
+            len(self.excess_by_benchmark),
+        )
+
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "event_id": self.event_id,
             "captured_at": self.captured_at,
             "target_raw": self.target_raw,
@@ -547,12 +623,35 @@ class L2ImpulseRecord:
             "horizon_days": self.horizon_days,
             "next_open_gap_pct": round(self.next_open_gap_pct, 4),
             "open_to_close_t1_pct": round(self.open_to_close_t1_pct, 4),
-            "max_impulse_3d_pct": None if self.max_impulse_3d_pct is None else round(self.max_impulse_3d_pct, 4),
-            "close_t3_pct": None if self.close_t3_pct is None else round(self.close_t3_pct, 4),
-            "max_impulse_5d_pct": None if self.max_impulse_5d_pct is None else round(self.max_impulse_5d_pct, 4),
-            "close_t5_pct": None if self.close_t5_pct is None else round(self.close_t5_pct, 4),
+            "max_impulse_3d_pct": _round_opt(self.max_impulse_3d_pct),
+            "close_t3_pct": _round_opt(self.close_t3_pct),
+            "max_impulse_5d_pct": _round_opt(self.max_impulse_5d_pct),
+            "close_t5_pct": _round_opt(self.close_t5_pct),
             "labeled_at": self.labeled_at,
+            "market": self.market or "A_share",
         }
+        if self.benchmark_symbol:
+            payload["benchmark_symbol"] = self.benchmark_symbol
+        if self.t1_close_pct is not None:
+            payload["t1_close_pct"] = _round_opt(self.t1_close_pct)
+        if self.pre_5d_ret_pct is not None:
+            payload["pre_5d_ret_pct"] = _round_opt(self.pre_5d_ret_pct)
+        if self.pre_5d_excess_pct is not None:
+            payload["pre_5d_excess_pct"] = _round_opt(self.pre_5d_excess_pct)
+        if self.excess_gap_pct is not None:
+            payload["excess_gap_pct"] = _round_opt(self.excess_gap_pct)
+        if self.excess_t1_intraday_pct is not None:
+            payload["excess_t1_intraday_pct"] = _round_opt(self.excess_t1_intraday_pct)
+        if self.excess_t1_close_pct is not None:
+            payload["excess_t1_close_pct"] = _round_opt(self.excess_t1_close_pct)
+        if self.excess_t3_pct is not None:
+            payload["excess_t3_pct"] = _round_opt(self.excess_t3_pct)
+        if self.excess_t5_pct is not None:
+            payload["excess_t5_pct"] = _round_opt(self.excess_t5_pct)
+        clean_excess = _normalize_excess_map(self.excess_by_benchmark)
+        if clean_excess:
+            payload["excess_by_benchmark"] = clean_excess
+        return payload
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> L2ImpulseRecord:
@@ -568,9 +667,20 @@ class L2ImpulseRecord:
             horizon_days=int(data["horizon_days"]),
             next_open_gap_pct=float(data["next_open_gap_pct"]),
             open_to_close_t1_pct=float(data["open_to_close_t1_pct"]),
-            max_impulse_3d_pct=None if data.get("max_impulse_3d_pct") is None else float(data["max_impulse_3d_pct"]),
-            close_t3_pct=None if data.get("close_t3_pct") is None else float(data["close_t3_pct"]),
-            max_impulse_5d_pct=None if data.get("max_impulse_5d_pct") is None else float(data["max_impulse_5d_pct"]),
-            close_t5_pct=None if data.get("close_t5_pct") is None else float(data["close_t5_pct"]),
+            max_impulse_3d_pct=_opt_float(data.get("max_impulse_3d_pct")),
+            close_t3_pct=_opt_float(data.get("close_t3_pct")),
+            max_impulse_5d_pct=_opt_float(data.get("max_impulse_5d_pct")),
+            close_t5_pct=_opt_float(data.get("close_t5_pct")),
             labeled_at=str(data["labeled_at"]),
+            market=str(data.get("market") or "A_share"),
+            benchmark_symbol=str(data.get("benchmark_symbol") or ""),
+            t1_close_pct=_opt_float(data.get("t1_close_pct")),
+            pre_5d_ret_pct=_opt_float(data.get("pre_5d_ret_pct")),
+            pre_5d_excess_pct=_opt_float(data.get("pre_5d_excess_pct")),
+            excess_gap_pct=_opt_float(data.get("excess_gap_pct")),
+            excess_t1_intraday_pct=_opt_float(data.get("excess_t1_intraday_pct")),
+            excess_t1_close_pct=_opt_float(data.get("excess_t1_close_pct")),
+            excess_t3_pct=_opt_float(data.get("excess_t3_pct")),
+            excess_t5_pct=_opt_float(data.get("excess_t5_pct")),
+            excess_by_benchmark=_normalize_excess_map(data.get("excess_by_benchmark")),
         )

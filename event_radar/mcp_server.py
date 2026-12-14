@@ -45,7 +45,10 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     },
     {
         "name": "score_replay",
-        "description": "Zero-LLM deterministic rule replay over L1+L2 archives using an external scoring TOML file.",
+        "description": (
+            "Zero-LLM deterministic rule replay over L1+L2 archives with multi-benchmark excess returns "
+            "(CSI300/CSI500/CSI1000/CSI2000/CYB/STAR50 & US_SPY/US_QQQ/US_IWM) and pre-5d run-up filters."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -61,11 +64,26 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                         "fact_polarity",
                         "confirmation_level",
                         "impact_scope",
+                        "market",
+                        "pre_5d_bucket",
                     ],
                     "default": "event_type",
                 },
                 "sector": {"type": "string", "description": "Optional sector filter (e.g. 半导体)"},
                 "model_version": {"type": "string", "description": "Optional L1 model_version filter"},
+                "benchmark": {
+                    "type": "string",
+                    "description": "Optional excess-return benchmark (e.g. CSI300, CSI500, CSI1000, CSI2000, US_SPY, US_QQQ, US_IWM)",
+                },
+                "market": {
+                    "type": "string",
+                    "enum": ["A_share", "US"],
+                    "description": "Optional market filter (A_share or US)",
+                },
+                "max_pre_5d_pct": {
+                    "type": "number",
+                    "description": "Optional cap on pre-event 5d return % (e.g. 3.0 to exclude already-extended rallies)",
+                },
                 "format": {"type": "string", "enum": ["md", "json"], "default": "md"},
             },
         },
@@ -247,12 +265,16 @@ class EventRadarMcpServer:
         if name == "score_replay":
             store = JsonlArchiveStore(data_dir=self.data_dir)
             rules_path = Path(args["rules_path"]) if args.get("rules_path") else None
+            max_pre = args.get("max_pre_5d_pct")
             report = run_score_replay(
                 store=store,
                 rules_path=rules_path,
                 group_by=str(args.get("group_by", "event_type")),
                 sector_filter=args.get("sector"),
                 model_version_filter=args.get("model_version"),
+                benchmark=args.get("benchmark"),
+                market_filter=args.get("market"),
+                max_pre_5d_pct=None if max_pre is None else float(max_pre),
             )
             if args.get("format") == "json":
                 return json.dumps(report, ensure_ascii=False, indent=2)

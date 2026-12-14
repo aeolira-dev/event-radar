@@ -49,6 +49,9 @@ _SINA_CORE_SPECS: list[tuple[str, str, str, str, str]] = [
     ("SOX", "费城半导体 SOX", "gb_sox", "gb", "点"),
     ("SEMI", "费城半导体 SOX", "gb_sox", "gb", "点"),
     ("CSI300", "沪深300", "sh000300", "ashare", "点"),
+    ("CSI500", "中证500", "sh000905", "ashare", "点"),
+    ("CSI1000", "中证1000", "sh000852", "ashare", "点"),
+    ("CSI2000", "中证2000 ETF", "sh563300", "ashare", "元"),
     ("SHCOMP", "上证指数", "sh000001", "ashare", "点"),
     ("CYB", "创业板指", "sz399006", "ashare", "点"),
     ("STAR50", "科创50", "sh000688", "ashare", "点"),
@@ -89,8 +92,10 @@ _SINA_CORE_SPECS: list[tuple[str, str, str, str, str]] = [
     ("ELEC_ETF", "电子 ETF", "sz159997", "ashare", "元"),
     ("MECH_ETF", "机械 ETF", "sz159886", "ashare", "元"),
     ("HSTECH", "恒生科技 ETF", "sh513180", "ashare", "元"),
-    # ---- US Sector ETFs & Fixed Income Benchmarks (Dual-Market Right Column) ----
+    # ---- US Sector ETFs, Broad Size Benchmarks & Fixed Income (Dual-Market Right Column) ----
+    ("US_SPY", "标普500 ETF (SPY)", "gb_spy", "gb", "美元"),
     ("US_QQQ", "纳指100 ETF (QQQ)", "gb_qqq", "gb", "美元"),
+    ("US_IWM", "罗素2000 ETF (IWM)", "gb_iwm", "gb", "美元"),
     ("US_SMH", "美股半导体 ETF (SMH)", "gb_smh", "gb", "美元"),
     ("US_XLK", "美股科技 ETF (XLK)", "gb_xlk", "gb", "美元"),
     ("US_XLE", "美股能源 ETF (XLE)", "gb_xle", "gb", "美元"),
@@ -114,6 +119,9 @@ _SINA_CORE_SPECS: list[tuple[str, str, str, str, str]] = [
     ("GOOGL", "Alphabet (GOOGL)", "gb_googl", "gb", "美元"),
     ("AAPL", "Apple (AAPL)", "gb_aapl", "gb", "美元"),
     ("TSLA", "Tesla (TSLA)", "gb_tsla", "gb", "美元"),
+    ("AMZN", "Amazon (AMZN)", "gb_amzn", "gb", "美元"),
+    ("ORCL", "Oracle (ORCL)", "gb_orcl", "gb", "美元"),
+    ("ANET", "Arista (ANET)", "gb_anet", "gb", "美元"),
 ]
 
 # Yahoo Finance v8 specs: primary for rates/volatility (^TNX, ^VIX), fallback for global indices/commodities
@@ -132,7 +140,9 @@ _YAHOO_FALLBACK_SPECS: list[tuple[str, str, str, str]] = [
     ("SPX", "标普500", "^GSPC", "点"),
     ("SOX", "费城半导体 SOX", "^SOX", "点"),
     ("SEMI", "费城半导体 SOX", "^SOX", "点"),
+    ("US_SPY", "标普500 ETF (SPY)", "SPY", "美元"),
     ("US_QQQ", "纳指100 ETF (QQQ)", "QQQ", "美元"),
+    ("US_IWM", "罗素2000 ETF (IWM)", "IWM", "美元"),
     ("US_SMH", "美股半导体 ETF (SMH)", "SMH", "美元"),
     ("US_XLK", "美股科技 ETF (XLK)", "XLK", "美元"),
     ("US_XLE", "美股能源 ETF (XLE)", "XLE", "美元"),
@@ -145,12 +155,21 @@ _YAHOO_FALLBACK_SPECS: list[tuple[str, str, str, str]] = [
     ("NVDA", "NVIDIA (NVDA)", "NVDA", "美元"),
     ("TSM", "台积电 (TSM)", "TSM", "美元"),
     ("ASML", "ASML", "ASML", "美元"),
+    ("AMZN", "Amazon (AMZN)", "AMZN", "美元"),
+    ("ORCL", "Oracle (ORCL)", "ORCL", "美元"),
+    ("ANET", "Arista (ANET)", "ANET", "美元"),
     ("CSI300", "沪深300", "000300.SS", "点"),
+    ("CSI500", "中证500", "000905.SS", "点"),
+    ("CSI1000", "中证1000", "000852.SS", "点"),
+    ("CSI2000", "中证2000 ETF", "563300.SS", "元"),
 ]
 
 # Eastmoney final fallback for A-share / macro indices
 _EASTMONEY_FALLBACK_SECIDS: list[tuple[str, str, str, str]] = [
     ("CSI300", "沪深300", "1.000300", "点"),
+    ("CSI500", "中证500", "1.000905", "点"),
+    ("CSI1000", "中证1000", "1.000852", "点"),
+    ("CSI2000", "中证2000 ETF", "1.563300", "元"),
     ("BRENT", "布伦特原油", "102.B00Y", "美元/桶"),
     ("XAU", "COMEX 黄金", "101.GC00Y", "美元/盎司"),
     ("DXY", "美元指数 DXY", "100.UDI", "点"),
@@ -932,6 +951,9 @@ def _default_history_quote_keys(sector_map: SectorMap | None = None) -> list[str
     stock_keys = [spec[0] for spec in _A_SHARE_CHAIN_STOCK_SPECS]
     core_macro_tech = [
         "CSI300",
+        "CSI500",
+        "CSI1000",
+        "CSI2000",
         "SHCOMP",
         "CYB",
         "STAR50",
@@ -944,7 +966,9 @@ def _default_history_quote_keys(sector_map: SectorMap | None = None) -> list[str
         "US10Y",
         "USDCNH",
         "DXY",
+        "US_SPY",
         "US_QQQ",
+        "US_IWM",
         "US_SMH",
         "US_XLK",
         "US_XLE",
@@ -967,6 +991,9 @@ def _default_history_quote_keys(sector_map: SectorMap | None = None) -> list[str
         "GOOGL",
         "AAPL",
         "TSLA",
+        "AMZN",
+        "ORCL",
+        "ANET",
     ]
     return list(dict.fromkeys([*base_keys, *core_macro_tech, *etf_keys, *stock_keys]))
 
@@ -1172,6 +1199,10 @@ def should_refresh_price_history(
     cur = now_dt or now_utc8()
     age_sec = (cur - synced_dt).total_seconds()
     if age_sec >= max(0.5, min_interval_hours) * 3600.0:
+        return True
+    # Promptly backfill newly added A-share/US excess-return benchmarks once (>30m backoff prevents hot-looping)
+    core_benchmarks = ("CSI300", "CSI500", "CSI1000", "US_SPY", "US_QQQ", "US_IWM")
+    if sum(1 for k in core_benchmarks if k not in series) >= 2 and age_sec >= 1800.0:
         return True
     # Trigger one fresh EOD K-line sync right after A-share close (15:00-16:59), evening digest (20:00-21:59), or US close (07:00)
     if cur.weekday() < 5 and cur.hour in (7, 15, 16, 20, 21) and age_sec >= 5400.0:

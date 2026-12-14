@@ -40,6 +40,10 @@ class SourceScore:
     abs_gap_sum: float = 0.0
     directional_n: int = 0
     directional_hits: int = 0
+    excess_t1_n: int = 0
+    excess_t1_sum: float = 0.0
+    excess_dir_n: int = 0
+    excess_dir_hits: int = 0
 
     def to_row(self) -> dict[str, Any]:
         signal = max(self.l1 - self.noise, 0)
@@ -59,6 +63,8 @@ class SourceScore:
             "l2_n": self.l2_n,
             "avg_abs_gap_pct": round(self.abs_gap_sum / self.l2_n, 2) if self.l2_n else None,
             "hit_rate_pct": pct(self.directional_hits, self.directional_n),
+            "avg_excess_t1_pct": round(self.excess_t1_sum / self.excess_t1_n, 2) if self.excess_t1_n else None,
+            "excess_hit_rate_pct": pct(self.excess_dir_hits, self.excess_dir_n),
         }
 
 
@@ -100,17 +106,14 @@ def build_source_scorecard(
         if fact.is_unexpected:
             sc.unexpected += 1
 
-    # Keep highest completed horizon per (event_id, target_symbol) and ignore legacy synthetic weekend t1_date rows
+    # Keep clean non-weekend dates + highest completed horizon + richest benchmark coverage per (event_id, target_symbol)
     best_l2: dict[tuple[str, str], Any] = {}
     for rec in store.iter_l2(date_from=start, date_to=end):
-        try:
-            if date.fromisoformat(str(rec.t1_date)[:10]).weekday() >= 5:
-                continue
-        except ValueError:
+        if rec.has_weekend_t1():
             continue
         key = (rec.event_id, rec.target_symbol)
         prev = best_l2.get(key)
-        if prev is None or int(rec.horizon_days) > int(prev.horizon_days):
+        if prev is None or rec.dedup_rank() > prev.dedup_rank():
             best_l2[key] = rec
 
     l2_by_event: dict[str, list[Any]] = defaultdict(list)
@@ -126,11 +129,21 @@ def build_source_scorecard(
             gap = float(rec.next_open_gap_pct)
             sc.l2_n += 1
             sc.abs_gap_sum += abs(gap)
+            if rec.excess_t1_intraday_pct is not None:
+                sc.excess_t1_n += 1
+                sc.excess_t1_sum += float(rec.excess_t1_intraday_pct)
             if fact is None or fact.is_noise or fact.fact_polarity not in ("positive", "negative"):
                 continue
             sc.directional_n += 1
             if (fact.fact_polarity == "positive" and gap > 0) or (fact.fact_polarity == "negative" and gap < 0):
                 sc.directional_hits += 1
+            ex_dir_val = rec.excess_t1_close_pct
+            if ex_dir_val is not None:
+                sc.excess_dir_n += 1
+                if (fact.fact_polarity == "positive" and ex_dir_val > 0) or (
+                    fact.fact_polarity == "negative" and ex_dir_val < 0
+                ):
+                    sc.excess_dir_hits += 1
 
     rows = sorted((s.to_row() for s in scores.values()), key=lambda r: (-r["l0"], r["source"]))
     total_l0 = sum(r["l0"] for r in rows)
@@ -156,10 +169,10 @@ def format_scorecard_markdown(report: dict[str, Any], limit: int = 200) -> str:
         "",
         f"- 源数量：{report['sources']} | L0 总量：{report['total_l0']}",
         "- 口径：noise%=L1 噪声占比；linked%=非噪声中 direct_company/core_supply_chain 占比；"
-        "struct%=确定性结构化事实占比；hit%=有 L2 时 T+1 开盘缺口方向与事实极性一致率（描述统计，非交易信号）",
+        "struct%=确定性结构化事实占比；hit%=T+1 开盘缺口方向与事实极性一致率；T1超额%=相对基准盘中超额均值（描述统计，非交易信号）",
         "",
-        "| 源 | L0 | 占比% | L1 | noise% | linked% | unexpected% | struct% | 主要类型 | L2 | 平均缺口% | hit% |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|",
+        "| 源 | L0 | 占比% | L1 | noise% | linked% | unexpected% | struct% | 主要类型 | L2 | 平均缺口% | hit% | T1超额% | 超额一致% |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|",
     ]
     total = max(report["total_l0"], 1)
     for r in report["rows"][:limit]:
@@ -167,7 +180,8 @@ def format_scorecard_markdown(report: dict[str, Any], limit: int = 200) -> str:
         lines.append(
             f"| `{r['source']}` | {r['l0']} | {share} | {r['l1']} | {fmt(r['noise_pct'])} | {fmt(r['linked_pct'])} | "
             f"{fmt(r['unexpected_pct'])} | {fmt(r['struct_pct'])} | {fmt(r['top_types'])} | {r['l2_n']} | "
-            f"{fmt(r['avg_abs_gap_pct'])} | {fmt(r['hit_rate_pct'])} |"
+            f"{fmt(r['avg_abs_gap_pct'])} | {fmt(r['hit_rate_pct'])} | {fmt(r.get('avg_excess_t1_pct'))} | "
+            f"{fmt(r.get('excess_hit_rate_pct'))} |"
         )
     return "\n".join(lines) + "\n"
 

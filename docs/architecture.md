@@ -291,7 +291,17 @@ flowchart LR
   - MCP `list_events` 修正为按时间倒序返回最新事件、`impact_report` 收窄至 7 日窗口，并新增 `source_scorecard`、`daily_brief`、`live_quotes` 三个只读工具；
   - 将 `dashboard.py`、`path_tracker.py`、`chain_pages.py` 中内嵌的 4 份大型 HTML/CSS/JS 模板抽离至纯标准库加载的 `event_radar/templates/*.html`。
 
-
-
-
-
+### 3.15 中美双市场 L2 多基准超额收益、事前 5 日涨跌幅与美股严格 PIT 对齐（`quotes.py`、`models.py`、`storage.py`、`labeling.py`、`scoring.py`、`scorecard.py`）
+- **宽基与大小盘风格基准补齐（`quotes.py` & `briefing.py`）**：
+  - A 股新增 **中证500（`CSI500` / `sh000905`）**、**中证1000（`CSI1000` / `sh000852`）**、**中证2000 ETF（`CSI2000` / `sh563300`）**，与既有的 `CSI300`、`CYB`、`STAR50` 共同构成覆盖大/中/小/微盘与双创风格的 6 路基准；
+  - 美股新增 **标普500 ETF（`US_SPY` / `gb_spy`）**、**罗素2000 小盘 ETF（`US_IWM` / `gb_iwm`，美股版中证1000）** 及重点科技标的 `AMZN`、`ORCL`、`ANET`，与既有的 `US_QQQ`、`SPX`、`NDX`、9 只美股行业 ETF（`US_SMH`/`US_XLK`/`US_XLE`/`US_XLF`/`US_XLI`/`US_XLV`/`US_XLY`/`US_TLT`/`US_XBI`）及核心科技龙头同步采集 180 日 OHLC 历史。
+- **L2 向后兼容 Schema 扩展与单调只追加富化（`models.py` & `storage.py`）**：
+  - `L2ImpulseRecord` 新增全默认值可选字段：`market`（`"A_share"` | `"US"`）、`benchmark_symbol`、`t1_close_pct`、`pre_5d_ret_pct`、`pre_5d_excess_pct`、`excess_gap_pct`、`excess_t1_intraday_pct`、`excess_t1_close_pct`、`excess_t3_pct`、`excess_t5_pct` 与 `excess_by_benchmark`（一次标注同时保存所有可用基准的 `gap` / `t1_intraday` / `t1_close` / `t3` / `t5` / `pre_5d` 超额）；
+  - `storage.append_l2()` 按 `(event_id, target_symbol, horizon_days, benchmark_symbol)` + `excess_by_benchmark` 覆盖集单调子集判重：允许在不改动任何历史 JSONL 行的前提下平滑追加多基准富化行，且重复执行 100% 幂等；读侧（`scoring.py`、`scorecard.py`、`path_tracker.py`）按 `(horizon_days, has_benchmark, benchmark_count)` 自动择优。
+- **中美双市场严格 PIT 与事前 5 日透支特征（`labeling.py`）**：
+  - A 股延续 `UTC+08:00` 09:25 开盘截断与 15:05 收盘门禁；美股使用标准库 `zoneinfo.ZoneInfo("America/New_York")`（自动切换 EST/EDT 夏令时），执行 `09:30 ET` 开盘 PIT 截断与 `16:05 ET` 未收盘防冻门禁；
+  - `pre_5d_ret_pct` 严格只取 `bars[t1_idx - 1].close / bars[t1_idx - 6].close - 1`（绝不接触 `t1_idx` 当日），用于识别「利好落地前已大涨透支」；
+  - `resolve_us_targets()` 基于精确美股代码/龙头词边界 + `US_SECTOR_SPECS` 自动映射美股标的（并屏蔽「苹果期货」等中文大宗误匹配），外部 CSV/JSONL/Parquet 也支持直接提供中证/美股基准列。
+- **零重算多基准超额重放与数据源超额记分卡（`scoring.py`、`scorecard.py`、`cli.py`、`mcp_server.py`）**：
+  - `label-impulse` 新增 `--benchmark`（默认 `CSI300`）、`--us-benchmark`（默认 `US_SPY`）与 `--no-us`；
+  - `score-replay`（及 MCP `score_replay`）新增 `--benchmark`（如 `CSI1000`/`CSI500`/`CSI2000`/`US_QQQ`/`US_IWM` 一键切换超额基准）、`--market`（`A_share`/`US`）、`--max-pre-5d`（过滤事前已透支样本）及 `--group-by market` / `pre_5d_bucket`，Markdown 报表同步输出 `T1超额%`、`T1超额胜率%`、`T3超额%` 与 `事前5日%`；`source-scorecard` 同步增加 `avg_excess_t1_pct` 与 `excess_hit_rate_pct`。

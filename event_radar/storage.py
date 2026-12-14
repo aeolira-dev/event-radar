@@ -274,12 +274,18 @@ class JsonlArchiveStore:
         return written, skipped
 
     def append_l2(self, records: Sequence[L2ImpulseRecord]) -> tuple[list[L2ImpulseRecord], int]:
-        """Append L2 impulse alignment rows idempotently by (event_id, target_symbol, horizon_days)."""
+        """Append L2 impulse alignment rows idempotently (monotonic append-only enrichment safe).
+
+        Deduplicates by ``(event_id, target_symbol, horizon_days, benchmark_symbol)`` and also skips
+        writes whose ``excess_by_benchmark`` benchmark set is already covered by an existing row.
+        This allows adding multi-benchmark excess rows cleanly alongside legacy rows without ever
+        mutating historical JSONL lines, while staying 100% idempotent on repeat runs.
+        """
         if not records:
             return [], 0
 
         target_dates = {rec.date_shard() for rec in records}
-        existing_keys: set[tuple[str, str, int]] = set()
+        existing_coverage: dict[tuple[str, str, int, str], list[frozenset[str]]] = {}
         for date_str in target_dates:
             path = self.layer_path("l2", date_str)
             if not path.is_file():
@@ -290,28 +296,37 @@ class JsonlArchiveStore:
                     if not stripped:
                         continue
                     row = json.loads(stripped)
-                    existing_keys.add(
-                        (
-                            str(row.get("event_id", "")),
-                            str(row.get("target_symbol", "")),
-                            int(row.get("horizon_days", 0)),
-                        )
+                    base_key = (
+                        str(row.get("event_id", "")),
+                        str(row.get("target_symbol", "")),
+                        int(row.get("horizon_days", 0)),
+                        str(row.get("benchmark_symbol", "")),
                     )
+                    raw_bm = row.get("excess_by_benchmark")
+                    bm_set = frozenset(str(k) for k in raw_bm.keys()) if isinstance(raw_bm, dict) else frozenset()
+                    existing_coverage.setdefault(base_key, []).append(bm_set)
 
         written: list[L2ImpulseRecord] = []
         skipped = 0
         lines_by_path: dict[Path, list[str]] = {}
 
         for rec in records:
-            key = (rec.event_id, rec.target_symbol, rec.horizon_days)
-            if key in existing_keys:
+            base_key = (
+                rec.event_id,
+                rec.target_symbol,
+                rec.horizon_days,
+                rec.benchmark_symbol or "",
+            )
+            bm_set = frozenset(rec.excess_by_benchmark.keys()) if rec.excess_by_benchmark else frozenset()
+            prev_sets = existing_coverage.get(base_key, [])
+            if any(bm_set <= prev_set for prev_set in prev_sets):
                 skipped += 1
                 continue
             serialized = json.dumps(rec.to_dict(), ensure_ascii=False, separators=(",", ":"))
             self.guard.assert_clean(serialized, context=f"L2:{rec.event_id}")
             shard_path = self.layer_path("l2", rec.date_shard())
             lines_by_path.setdefault(shard_path, []).append(serialized + "\n")
-            existing_keys.add(key)
+            existing_coverage.setdefault(base_key, []).append(bm_set)
             written.append(rec)
 
         for shard_path, lines in lines_by_path.items():
