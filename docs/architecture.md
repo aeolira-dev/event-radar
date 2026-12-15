@@ -371,7 +371,12 @@ flowchart LR
   - 包含 5 大边看实盘边学宏观的确定性模块：① 顶部新闻式头条早报（多空定调、相对关注/短期谨慎方向与 3 段通俗新闻解读）；② 宏观四支柱观察框架（货币与利率 / 汇率与全球资金 / 实体需求与通胀 / 风险偏好与避险情绪，每柱同步规律与今日实盘读数）；③ 四条核心因果传导链（附当日实时对照与专题星图直达）+ 经济周期四阶段（复苏/过热/滞胀/衰退投资时钟）；④ 近（1~3天）/ 中（1~2周）/ 周期（1~3个月）三步推演、全球与中国核心大类资产近三月区间分位与 45 日走势曲线、常驻未来 7 日宏观日程看点；⑤ 近期去重精选宏观要闻、全站使用地图、信息坐标与 12 个分类宏观核心词条速查。
 - **双页统一新闻式头条早报与 08:30 盘前自动更新（`briefing.py`、`dashboard.py`、`digest.py`、`quotes.py`、`.github/workflows/collect.yml`）**：
   - 新增 `detect_market_edition()`（基于 `America/New_York` 自动适配冬夏令时识别美股盘中/已收盘与 A 股盘前/盘中/盘后/周末状态）与 `build_market_report()`：由确定性多因子规则综合隔夜美股风险闸门、A 股情绪与 7 大宏观板块轮动信号，在 `outlook.html` 与 `index.html`（情绪总览页）首屏统一渲染 5 档倾向定调（偏多看待 / 震荡偏多 / 中性震荡 / 震荡偏空 / 偏空防守）、相对关注 vs 短期谨慎方向及 3 段通俗新闻解读（绝不污染不可变 L1 事实层，严禁买卖操作建议）；
-  - `polish_briefing_with_llm()` 升级为结构化 JSON 润色（`reasoning_effort="none"`、`max_tokens=1024`，兼容纯文本回退与逐段句末完整度/禁词守卫）；`quotes.should_refresh_price_history()` 覆盖美股收盘后 `06:00–08:59` UTC+8 窗口，配合 Cloudflare Cron 每日 **08:30 / 20:30 UTC+8** 准点调度，确保美股收盘后、A 股开盘前自动刷新完整盘前早报；`fact_builders.build_macro_calendar()` 修复重复国家前缀拼接。
+  - `polish_briefing_with_llm()` 升级为结构化 JSON 润色（显式 `response_format={"type":"json_object"}`、`max_tokens=2048`、优先 `reasoning_effort="none"` 且遇 HTTP 400 自动剔除重试，兼容纯文本回退与逐段句末完整度/禁词守卫）；`quotes.should_refresh_price_history()` 覆盖美股收盘后 `06:00–08:59` UTC+8 窗口，配合 Cloudflare Cron 每日 **08:30 / 20:30 UTC+8** 准点调度，确保美股收盘后、A 股开盘前自动刷新完整盘前早报；`fact_builders.build_macro_calendar()` 修复重复国家前缀拼接。
+- **隔夜交易时段新鲜度、前沿科技重磅突破提权、跨国新闻防错配与主备 LLM 故障转移（`sessions.py`、`magnitude.py`、`sentiment.py`、`macro_rotation.py`、`outlook_page.py`、`briefing.py`、`extractor.py`、`rules/sentiment_v1.toml`）**：
+  - `sessions.is_fresh_for_trading_day()` 按前一交易日收盘线（`prev_trading_day 15:00+08:00`）判定「本交易日新鲜催化」，彻底修复晚间/周末重磅发布在次日 00:00 后因自然日截断丢失新鲜置顶的问题；
+  - `magnitude.assess_event_magnitude()` 新增前沿 AI 大模型与国产算力/半导体里程碑确定性分级（`product_launch` / `industry_supply` 自动识别 `blockbuster` / `significant`），同步调优 `rules/sentiment_v1.toml` 中 `product_launch` 基准强度（`23.0`）、留存系数（`0.45`）与多源印证上限（`corroboration_max_extra = 0.48`）；
+  - `outlook_page.curate_macro_news()`、`sentiment.py`、`macro_rotation.py` 与 `briefing.build_market_report()` 协同阻断海外财政部/央行误路由入中国宏观、剔除弱关联海外纠纷并新增 `report["spotlight"]`（隔夜重磅产业催化专栏提示），确保外盘科技承压时国内/前沿科技重大突破依然在晨报与要闻流中醒目呈现；
+  - `extractor.LlmConfig` 与 `L1Extractor` / `briefing.polish_briefing_with_llm()` 支持可选 `LLM_FALLBACK_*` 备用 OpenAI 兼容端点（含 `model="auto"` 懒加载 `/v1/models` 探测与代理商 HTTP 200 错误横幅拦截），主节点不可用时自动无缝切换并如实记录实际执行模型 `model_version`。
 - **通用无状态 Cloudflare Worker 静态镜像模板（`scripts/cf_worker_mirror.js`、`workers/site-mirror/wrangler.jsonc`）**：
   - 面向国内直连 GitHub Pages 不稳定的部署场景，支持通过自有域名绑定零构建上限的 Cloudflare Edge 镜像代理：双源自动容灾（GitHub Pages 主源 + `raw.githubusercontent.com` 备源）、3 分钟边缘缓存（`caches.default`）、路径白名单校验与 `/health` 健康检查，零私有域名硬编码。
 

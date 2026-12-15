@@ -19,6 +19,7 @@ Top-down investment workflow (strictly zero-LLM subjective scoring, 100% Point-i
 from __future__ import annotations
 
 import math
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -26,9 +27,35 @@ from typing import Any
 from event_radar.config import SectorMap, project_root
 from event_radar.models import L2ImpulseRecord, now_utc8_iso
 from event_radar.path_tracker import build_sparkline_with_meta
+from event_radar.sessions import is_fresh_for_trading_day
 from event_radar.supply_chain import load_supply_chain_registry
 
 DEFAULT_MACRO_ROTATION_RULES = project_root() / "rules" / "macro_rotation_v1.toml"
+
+_MR_CN_RE = re.compile(
+    r"中国|国产|A股|沪深|科创|央企|国务院|财政部|人民银行|发改委|工信部|卫健委|医保局|统计局|证监会|"
+    r"华为|昇腾|DeepSeek|深度求索|比亚迪|宁德时代|中芯|寒武纪|海光|腾讯|阿里|字节|小米|中船|商飞",
+    re.IGNORECASE,
+)
+_MR_WEAK_FOREIGN_RE = re.compile(
+    r"美国最高法院.*苹果|Masimo|Apple\s*Watch|WhatsApp.*(?:SIM|Meta|印度)|美印签署贸易协议|津巴布韦|BancFirst|肯尼亚央行|香港学生宿位",
+    re.IGNORECASE,
+)
+
+
+def _mr_ev_rank(e: dict[str, Any]) -> float:
+    imp = float(e.get("bull_delta") or 0.0) + float(e.get("bear_delta") or 0.0)
+    blob = f"{e.get('summary', '')} {e.get('title', '')}"
+    mul = 1.0
+    if _MR_WEAK_FOREIGN_RE.search(blob):
+        mul = 0.42
+    elif _MR_CN_RE.search(blob):
+        mul = 1.25
+    if str(e.get("magnitude_tier") or "") == "blockbuster":
+        mul *= 1.22
+    if int(e.get("source_count") or 1) >= 3:
+        mul *= 1.15
+    return imp * mul
 
 
 def load_macro_rotation_rules(path: Path | None = None) -> dict[str, Any]:
@@ -504,7 +531,9 @@ def build_macro_sector_signals(
                 sd = float(ev.get("bear_delta") or 0.0)
                 sess = int(ev.get("sessions_elapsed") or 0)
                 cap_s = str(ev.get("captured_at") or "")
-                is_fresh = sess == 0 or (bool(target_d) and cap_s.startswith(target_d))
+                is_fresh = sess == 0 or (
+                    bool(target_d) and is_fresh_for_trading_day(cap_s, target_d, market="A_share")
+                )
                 if is_fresh:
                     fresh_bull += bd
                     fresh_bear += sd
@@ -722,11 +751,11 @@ def build_macro_sector_signals(
         elif us_gate_adj > 0:
             reasons.append(f"🛡️ 海外避险加权：外盘承压时防御底仓获 +{us_gate_adj:.0f} 分切换加权")
 
-        # Sort top catalysts: today's fresh catalysts prioritized, then highest impact
+        # Sort top catalysts: overnight/today fresh catalysts prioritized, then highest A-share-relevant impact
         all_events.sort(
             key=lambda e: (
                 0 if e.get("_is_fresh") else 1,
-                -(float(e.get("bull_delta") or 0.0) + float(e.get("bear_delta") or 0.0)),
+                -_mr_ev_rank(e),
                 str(e.get("captured_at") or ""),
             )
         )
@@ -740,6 +769,8 @@ def build_macro_sector_signals(
                 "captured_at": str(e.get("captured_at") or ""),
                 "fresh": bool(e.get("_is_fresh")),
                 "impact": round(float(e.get("bull_delta") or 0.0) + float(e.get("bear_delta") or 0.0), 1),
+                "magnitude_tier": str(e.get("magnitude_tier") or "normal"),
+                "source_count": int(e.get("source_count") or 1),
             }
             for e in all_events[:6]
         ]

@@ -14,18 +14,22 @@ Design principles (strictly aligned with AGENTS.md):
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
+import urllib.error
 from collections import Counter, defaultdict
 from datetime import datetime, time
 from pathlib import Path
 from typing import Any
 
-from event_radar.extractor import LlmConfig, _default_llm_post
+from event_radar.extractor import LlmConfig, _default_llm_post, is_provider_error_banner
 from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso, parse_iso_utc8
 from event_radar.sentiment import MACRO_FALLBACK_SECTOR, MarketSentimentSnapshot
 from event_radar.sources.structured import STRUCT_MODEL_VERSION, fact_kind_from_url
 from event_radar.storage import JsonlArchiveStore
+
+logger = logging.getLogger(__name__)
 
 # Everyday plain-Chinese descriptions for all 31 Shenwan 2021 L1 sectors + macro
 SECTOR_PLAIN_NAMES: dict[str, str] = {
@@ -509,10 +513,12 @@ def _trim_zh_clause(txt: str, limit: int) -> str:
     return cut.rstrip("，,、；;：:") + "…"
 
 
-def _is_valid_polished_brief(text: str, *, max_len: int = 360) -> bool:
+def _is_valid_polished_brief(text: str, *, max_len: int = 380) -> bool:
     """Ensure cached or LLM-polished plain brief is complete, clean, and advice-free."""
     s = (text or "").strip()
     if not s or len(s) < 20 or len(s) > max_len:
+        return False
+    if is_provider_error_banner(s):
         return False
     if _FORBIDDEN_ADVICE_RE.search(s):
         return False
@@ -528,10 +534,10 @@ def _validate_polished_report(raw: Any) -> dict[str, Any] | None:
     logic = re.sub(r"\s+", " ", str(raw.get("logic_para") or "")).strip()
     watch = re.sub(r"\s+", " ", str(raw.get("watch_para") or "")).strip()
     if not (
-        _is_valid_polished_brief(headline, max_len=140)
-        and _is_valid_polished_brief(overseas, max_len=240)
-        and _is_valid_polished_brief(logic, max_len=260)
-        and _is_valid_polished_brief(watch, max_len=200)
+        _is_valid_polished_brief(headline, max_len=180)
+        and _is_valid_polished_brief(overseas, max_len=320)
+        and _is_valid_polished_brief(logic, max_len=360)
+        and _is_valid_polished_brief(watch, max_len=280)
     ):
         return None
     return {
@@ -798,8 +804,19 @@ def build_market_report(
             else:
                 tag = "相对占优"
             reasons = r.get("reasons") or []
-            ev0 = (r.get("top_events") or [{}])[0]
-            ev_sum = _trim_zh_clause(str(ev0.get("summary") or ""), 58)
+            _weak_f_re = re.compile(
+                r"美国最高法院.*苹果|Masimo|Apple\s*Watch|WhatsApp.*(?:SIM|Meta|印度)|美印签署贸易协议|津巴布韦|BancFirst|肯尼亚央行|香港学生宿位",
+                re.IGNORECASE,
+            )
+            picked_ev = {}
+            for cand_ev in (r.get("top_events") or []):
+                s_cand = str(cand_ev.get("summary") or "")
+                if s_cand and not _weak_f_re.search(s_cand):
+                    picked_ev = cand_ev
+                    break
+            if not picked_ev and (r.get("top_events") or []):
+                picked_ev = (r.get("top_events") or [{}])[0]
+            ev_sum = _trim_zh_clause(str(picked_ev.get("summary") or ""), 58)
             r_clean = _clean_plain_reason(reasons[0]) if reasons else ""
             r_text = ev_sum if (ev_sum and ("板块消息与产业催化较活跃" in r_clean or not r_clean)) else (
                 r_clean or _trim_zh_clause(str(r.get("macro_drivers") or "板块景气与关注度相对居前"), 64)
@@ -887,6 +904,41 @@ def build_market_report(
                 }
             )
 
+    # 2.5 Detect overnight blockbuster domestic/tech catalyst even when US headwinds cap that super-sector
+    spotlight: dict[str, str] | None = None
+    _spot_milestone_re = re.compile(
+        r"DeepSeek|深度求索|昇腾|大模型|OpenAI|英伟达|光刻机|国产算力|具身智能|逆回购|降息|降准",
+        re.IGNORECASE,
+    )
+    fav_reason_blob = " ".join(f.get("reason", "") for f in favored)
+    best_spot: tuple[float, dict[str, str]] | None = None
+    for r in super_rows:
+        r_name = str(r.get("name") or "")
+        for ev in (r.get("top_events") or []):
+            if not ev.get("fresh"):
+                continue
+            pol_e = str(ev.get("polarity") or "neutral")
+            if pol_e not in ("positive", "mixed"):
+                continue
+            s_txt = str(ev.get("summary") or "").strip()
+            if not s_txt or s_txt[:16] in fav_reason_blob:
+                continue
+            is_bb = str(ev.get("magnitude_tier") or "") == "blockbuster"
+            is_ms = bool(_spot_milestone_re.search(s_txt))
+            if not (is_bb or is_ms):
+                continue
+            rank_v = float(ev.get("impact") or 0.0) + (25.0 if is_bb else 0.0) + (20.0 if is_ms else 0.0) + int(ev.get("source_count") or 1) * 4.0
+            if best_spot is None or rank_v > best_spot[0]:
+                best_spot = (
+                    rank_v,
+                    {
+                        "sector": r_name,
+                        "summary": _trim_zh_clause(s_txt, 60),
+                    },
+                )
+    if best_spot is not None:
+        spotlight = best_spot[1]
+
     # 3. Build punchy 1-sentence newspaper headline ("先一句话说清看多/看空 + 看好哪些 + 谨慎哪些")
     fav_label_str = "」与「".join(f["name"] for f in favored[:2])
     caut_label_str = "」与「".join(c["name"] for c in caution[:2])
@@ -956,6 +1008,11 @@ def build_market_report(
             p2_bits.append(f"其次可留意「{f1['name']}」（{f1['tag']}），{f1['reason'].rstrip('。')}。")
     else:
         p2_bits.append("当前各主线力量相对均衡，没有单一板块大幅一枝独秀，行情以板块轮动为主。")
+    if spotlight is not None:
+        p2_bits.append(
+            f"另需重点关注隔夜重磅产业催化：「{spotlight['sector']}」出现「{spotlight['summary']}」，"
+            "即便外盘情绪偏谨慎，相关细分主线仍存在逆势博弈与结构活跃机会。"
+        )
     if caution:
         c0 = caution[0]
         p2_bits.append(f"反过来，「{c0['name']}」属于{c0['tag']}方向：{c0['reason'].rstrip('。')}，短期宜多看少动、耐心等企稳。")
@@ -1033,6 +1090,7 @@ def build_market_report(
         "polished_headline": polished_report["headline"] if polished_report else "",
         "favored": favored,
         "caution": caution,
+        "spotlight": spotlight,
         "sections": polished_report["sections"] if polished_report else rule_sections,
         "rule_sections": rule_sections,
         "polished_sections": polished_report["sections"] if polished_report else [],
@@ -1121,18 +1179,26 @@ def build_plain_briefing(
     from event_radar.provenance import is_non_financial_local_incident
 
     gm_events = gm.get("events") or []
+    _gm_minor_noise_re = re.compile(
+        r"Shopping\s+Centers|津巴布韦|肯尼亚央行|BancFirst|Apple\s*Watch|Masimo|"
+        r"WhatsApp.*(?:SIM|Meta|印度)|美印签署贸易协议|香港学生宿位",
+        re.IGNORECASE,
+    )
     gm_lead = ""
-    for g_ev in gm_events[:12]:
-        cand = str(g_ev.get("summary") or "").strip()
-        if cand and not is_non_financial_local_incident(cand) and _MKT_MACRO_RE.search(cand):
+    # Prefer Chinese macro headlines first, then Chinese non-noise, then English macro non-noise
+    for require_zh, require_macro in ((True, True), (True, False), (False, True), (False, False)):
+        for g_ev in gm_events[:14]:
+            cand = str(g_ev.get("summary") or "").strip()
+            if not cand or is_non_financial_local_incident(cand) or _gm_minor_noise_re.search(cand):
+                continue
+            if require_zh and not re.search(r"[\u4e00-\u9fff]", cand):
+                continue
+            if require_macro and not _MKT_MACRO_RE.search(cand):
+                continue
             gm_lead = cand
             break
-    if not gm_lead and gm_events:
-        for g_ev in gm_events[:8]:
-            cand = str(g_ev.get("summary") or "").strip()
-            if cand and not is_non_financial_local_incident(cand):
-                gm_lead = cand
-                break
+        if gm_lead:
+            break
 
     macro_bits: list[str] = []
     if ndx_chg is not None:
@@ -1302,10 +1368,10 @@ _POLISH_SYSTEM_PROMPT = (
     "你是面向大众读者的客观财经早晚报专栏编辑。请严格依据提供的隔夜美股与A股客观行情、"
     "规则定调（偏多/震荡偏多/中性震荡/震荡偏空/偏空防守）、相对关注方向、承压方向与近期事实，"
     "用温和、克制、清晰易懂的日常新闻中文（就像一份好读的财经晨报），输出一个严格 JSON 对象，包含以下 4 个字段：\n"
-    '  "headline": 1 句话定调（45~90字），先说清楚整体偏多/偏空/震荡，再点名相对关注与需谨慎的方向，末尾用句号；\n'
-    '  "overseas_para": 1 段通俗解读（65~130字），讲清隔夜美股（若盘中则说明尚未收盘）及利率/美元/油金走势对 A 股开盘的影响；\n'
-    '  "logic_para": 1 段通俗解读（70~140字），用平实的话解释为什么重点关注这些方向、为什么另一些方向需谨慎，自然融入 1~2 条真实要闻；\n'
-    '  "watch_para": 1 段实用提示（40~95字），提醒今日开盘节奏与近期要盯的宏观日程。\n'
+    '  "headline": 1 句话定调（45~100字），先说清楚整体偏多/偏空/震荡，再点名相对关注与需谨慎的方向，末尾用句号；\n'
+    '  "overseas_para": 1 段通俗解读（65~150字），讲清隔夜美股（若盘中则说明尚未收盘）及利率/美元/油金走势对 A 股开盘的影响；\n'
+    '  "logic_para": 1 段通俗解读（70~170字），用平实的话解释为什么重点关注这些方向、为什么另一些方向需谨慎；若输入包含隔夜重磅产业催化，务必自然点出它带来的细分机会；\n'
+    '  "watch_para": 1 段实用提示（40~110字），提醒今日开盘节奏与近期要盯的宏观日程。\n'
     "必须严格遵守以下红线：\n"
     "1. 保持与输入规则定调方向一致，尊重读者，语气温和平等、克制专业，绝不使用居高临下的说教口吻；\n"
     "2. 严禁出现任何买卖操作指令或个股推荐（严禁“建议买入/卖出/加仓/减仓/抄底/持有/推荐/目标价/必涨/必跌/稳赚”等词）；\n"
@@ -1346,7 +1412,9 @@ def polish_briefing_with_llm(
 ) -> dict[str, Any] | None:
     """Optionally run 1 lightweight LLM call (morning/evening digest only) to polish newspaper-style brief.
 
-    Never touches L1 JSONL; falls back cleanly to None on missing key, network error, or guardrail breach.
+    Supports primary -> fallback endpoint failover, automatically strips unsupported optional
+    ``reasoning_effort`` on HTTP 400, rejects proxy error banners, never touches L1 JSONL, and
+    falls back cleanly to None on missing key, network error, or guardrail breach.
     """
     cfg = llm_config or LlmConfig.from_env()
     if not cfg.is_enabled:
@@ -1364,6 +1432,9 @@ def polish_briefing_with_llm(
     if rep.get("favored"):
         fav_txt = "；".join(f"{x.get('name', '')}({x.get('tag', '')}：{x.get('reason', '')})" for x in rep["favored"][:3])
         user_lines.append(f"相对关注方向：{fav_txt}")
+    if rep.get("spotlight") and isinstance(rep.get("spotlight"), dict):
+        sp = rep["spotlight"]
+        user_lines.append(f"隔夜重磅产业催化：{sp.get('sector', '')} — {sp.get('summary', '')}")
     if rep.get("caution"):
         caut_txt = "；".join(f"{x.get('name', '')}({x.get('tag', '')}：{x.get('reason', '')})" for x in rep["caution"][:2])
         user_lines.append(f"短期谨慎方向：{caut_txt}")
@@ -1378,62 +1449,104 @@ def polish_briefing_with_llm(
         for hl in top_headlines[:6]:
             user_lines.append(f"  * {hl[:90]}")
 
-    payload: dict[str, Any] = {
-        "model": cfg.model,
-        "messages": [
-            {"role": "system", "content": _POLISH_SYSTEM_PROMPT},
-            {"role": "user", "content": "\n".join(user_lines)},
-        ],
-        "temperature": 0.25,
-        "max_tokens": 1024,
-        "reasoning_effort": "none",
-    }
-    url = f"{cfg.base_url.rstrip('/')}/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {cfg.api_key}",
-        "Content-Type": "application/json",
-    }
+    messages = [
+        {"role": "system", "content": _POLISH_SYSTEM_PROMPT},
+        {"role": "user", "content": "\n".join(user_lines)},
+    ]
+
     polished_report: dict[str, Any] | None = None
     polished_text = ""
-    try:
-        raw_resp = post_fn(
-            url,
-            headers,
-            json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            min(max(cfg.timeout_sec, 25), 35),
-        )
-        data = json.loads(raw_resp.decode("utf-8"))
-        choice0 = data["choices"][0]
-        if str(choice0.get("finish_reason") or "").lower() == "length":
-            return None
-        msg = choice0["message"]
-        raw_content = str(msg.get("content") or "").strip()
-        parsed_obj = _extract_json_dict(raw_content)
-        if parsed_obj is not None:
-            valid_rep = _validate_polished_report(parsed_obj)
-            if valid_rep is None:
-                return None
-            polished_report = {
-                "headline": valid_rep["headline"],
-                "overseas_para": valid_rep["sections"][0]["body"],
-                "logic_para": valid_rep["sections"][1]["body"],
-                "watch_para": valid_rep["sections"][2]["body"],
-            }
-            polished_text = valid_rep["headline"]
-        else:
-            # Backward-compatible plain-text response validation
-            text = re.sub(r"\s+", " ", raw_content).strip()
-            if not _is_valid_polished_brief(text):
-                return None
-            polished_text = text
-    except Exception:  # noqa: BLE001
+    used_model = cfg.model
+
+    for ep in cfg.iter_endpoints():
+        url = f"{ep.base_url.rstrip('/')}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {ep.api_key}",
+            "Content-Type": "application/json",
+        }
+        payload_plain: dict[str, Any] = {
+            "model": ep.model,
+            "messages": messages,
+            "temperature": 0.25,
+            "max_tokens": 2048,
+            "response_format": {"type": "json_object"},
+        }
+        payload_fast = dict(payload_plain)
+        payload_fast["reasoning_effort"] = "none"
+        variants = [payload_fast, payload_plain]
+
+        timeout_s = min(max(ep.timeout_sec, 25), 40)
+        for vi, req_payload in enumerate(variants):
+            try:
+                raw_resp = post_fn(
+                    url,
+                    headers,
+                    json.dumps(req_payload, ensure_ascii=False).encode("utf-8"),
+                    timeout_s,
+                )
+                data = json.loads(raw_resp.decode("utf-8"))
+                choice0 = data["choices"][0]
+                if str(choice0.get("finish_reason") or "").lower() == "length":
+                    logger.warning("Brief polish %s (%s) truncated (finish_reason=length)", ep.name, ep.model)
+                    break
+                msg = choice0["message"]
+                raw_content = str(msg.get("content") or "").strip()
+                if is_provider_error_banner(raw_content):
+                    logger.warning("Brief polish %s (%s) returned provider error banner", ep.name, ep.model)
+                    break
+                parsed_obj = _extract_json_dict(raw_content)
+                if parsed_obj is not None:
+                    valid_rep = _validate_polished_report(parsed_obj)
+                    if valid_rep is None:
+                        logger.warning(
+                            "Brief polish %s (%s) JSON failed guardrail validation (keys=%s)",
+                            ep.name,
+                            ep.model,
+                            sorted(parsed_obj.keys()),
+                        )
+                        break
+                    polished_report = {
+                        "headline": valid_rep["headline"],
+                        "overseas_para": valid_rep["sections"][0]["body"],
+                        "logic_para": valid_rep["sections"][1]["body"],
+                        "watch_para": valid_rep["sections"][2]["body"],
+                    }
+                    polished_text = valid_rep["headline"]
+                    used_model = ep.model
+                    break
+                text = re.sub(r"\s+", " ", raw_content).strip()
+                if not _is_valid_polished_brief(text):
+                    logger.warning(
+                        "Brief polish %s (%s) plain text failed guardrail validation (len=%d)",
+                        ep.name,
+                        ep.model,
+                        len(text),
+                    )
+                    break
+                polished_text = text
+                used_model = ep.model
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code == 400 and vi == 0 and len(variants) > 1:
+                    logger.info("Brief polish %s (%s) returned HTTP 400 with reasoning_effort; retrying without it", ep.name, ep.model)
+                    continue
+                logger.warning("Brief polish %s (%s) HTTP %s; trying fallback if configured", ep.name, ep.model, exc.code)
+                break
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Brief polish %s (%s) failed (%s); trying fallback if configured", ep.name, ep.model, type(exc).__name__)
+                break
+
+        if polished_text:
+            break
+
+    if not polished_text:
         return None
 
     record: dict[str, Any] = {
         "date": date_str,
         "window": window,
         "generated_at": now_utc8_iso(),
-        "model": cfg.model,
+        "model": used_model,
         "polished_text": polished_text,
         "rule_fallback": briefing.get("rule_one_liner", ""),
         "disclaimer": "客观新闻与行情白话整理，不构成投资建议",

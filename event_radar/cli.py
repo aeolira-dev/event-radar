@@ -757,6 +757,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "DATA_REPO_set": bool(os.environ.get("DATA_REPO", "").strip()),
         "DATA_REPO_TOKEN_set": bool(os.environ.get("DATA_REPO_TOKEN", "").strip()),
         "LLM_enabled": llm_cfg.is_enabled,
+        "LLM_fallback_enabled": llm_cfg.has_fallback,
         "LLM_model": llm_cfg.model if llm_cfg.is_enabled else "rule-fallback-v2",
         "LLM_reasoning_effort": llm_cfg.reasoning_effort if llm_cfg.is_enabled else "none",
         "LLM_max_items_per_run": llm_cfg.max_items_per_run,

@@ -6,8 +6,9 @@ import json
 import logging
 import os
 import re
+import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -426,6 +427,58 @@ def _dedupe_list(items: list[str]) -> list[str]:
     return out
 
 
+_PROVIDER_ERROR_BANNER_RE = re.compile(r"^【[^】]{1,24}】\s*err\.", re.IGNORECASE)
+_AUTO_MODEL_CACHE: dict[str, str] = {}
+
+
+def is_provider_error_banner(text: str) -> bool:
+    """Detect non-JSON proxy/provider error banners returned inside HTTP 200 chat completion content."""
+    s = (text or "").lstrip()
+    return bool(_PROVIDER_ERROR_BANNER_RE.match(s))
+
+
+def resolve_auto_model(base_url: str, api_key: str, *, timeout_sec: int = 8) -> str:
+    """When model='auto', query OpenAI-compatible GET /models and pick the first available model ID."""
+    cache_key = base_url.rstrip("/")
+    if cache_key in _AUTO_MODEL_CACHE:
+        return _AUTO_MODEL_CACHE[cache_key]
+    url = f"{cache_key}/models"
+    req = urllib.request.Request(
+        url,
+        headers={"Authorization": f"Bearer {api_key}", "User-Agent": "event-radar/0.1"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        entries = data.get("data") or []
+        ids = [str(m.get("id") or "").strip() for m in entries if isinstance(m, dict) and m.get("id")]
+        if not ids:
+            _AUTO_MODEL_CACHE[cache_key] = ""
+            return ""
+        # Prefer fast, cost-effective general models when multiple are available
+        for pref in ("deepseek-chat", "deepseek-flash", "gpt-4o-mini", "gpt-4.1-mini", "gemini-2.5-flash"):
+            for mid in ids:
+                if pref in mid.lower():
+                    _AUTO_MODEL_CACHE[cache_key] = mid
+                    return mid
+        _AUTO_MODEL_CACHE[cache_key] = ids[0]
+        return ids[0]
+    except Exception:  # noqa: BLE001
+        _AUTO_MODEL_CACHE[cache_key] = ""
+        return ""
+
+
+@dataclass(frozen=True, slots=True)
+class LlmEndpoint:
+    name: str
+    base_url: str
+    api_key: str
+    model: str
+    reasoning_effort: str = ""
+    timeout_sec: int = 35
+
+
 @dataclass(slots=True)
 class LlmConfig:
     base_url: str
@@ -436,10 +489,51 @@ class LlmConfig:
     max_items_per_run: int = 100
     concurrency: int = 6
     batch_size: int = 6
+    fallback_base_url: str = ""
+    fallback_api_key: str = ""
+    fallback_model: str = ""
+    fallback_reasoning_effort: str = "none"
 
     @property
     def is_enabled(self) -> bool:
-        return bool(self.base_url.strip() and self.api_key.strip() and self.model.strip())
+        return bool(self.base_url.strip() and self.api_key.strip() and self.model.strip()) or self.has_fallback
+
+    @property
+    def has_fallback(self) -> bool:
+        return bool(
+            self.fallback_base_url.strip()
+            and self.fallback_api_key.strip()
+            and self.fallback_model.strip()
+        )
+
+    def iter_endpoints(self) -> Iterator[LlmEndpoint]:
+        """Yield ordered active endpoints lazily: primary first, then optional fallback."""
+        if self.base_url.strip() and self.api_key.strip() and self.model.strip():
+            m = self.model.strip()
+            if m.lower() == "auto":
+                m = resolve_auto_model(self.base_url.strip(), self.api_key.strip())
+            if m:
+                yield LlmEndpoint(
+                    name="primary",
+                    base_url=self.base_url.strip(),
+                    api_key=self.api_key.strip(),
+                    model=m,
+                    reasoning_effort=self.reasoning_effort.strip().lower(),
+                    timeout_sec=self.timeout_sec,
+                )
+        if self.has_fallback:
+            fm = self.fallback_model.strip()
+            if fm.lower() == "auto":
+                fm = resolve_auto_model(self.fallback_base_url.strip(), self.fallback_api_key.strip())
+            if fm:
+                yield LlmEndpoint(
+                    name="fallback",
+                    base_url=self.fallback_base_url.strip(),
+                    api_key=self.fallback_api_key.strip(),
+                    model=fm,
+                    reasoning_effort=self.fallback_reasoning_effort.strip().lower(),
+                    timeout_sec=self.timeout_sec,
+                )
 
     @classmethod
     def from_env(cls) -> LlmConfig:
@@ -454,6 +548,10 @@ class LlmConfig:
             max_items_per_run=int(os.environ.get("LLM_MAX_ITEMS_PER_RUN", "100")),
             concurrency=max(1, min(16, raw_conc)),
             batch_size=max(1, min(12, raw_batch)),
+            fallback_base_url=os.environ.get("LLM_FALLBACK_BASE_URL", "").strip(),
+            fallback_api_key=os.environ.get("LLM_FALLBACK_API_KEY", "").strip(),
+            fallback_model=os.environ.get("LLM_FALLBACK_MODEL", "").strip(),
+            fallback_reasoning_effort=os.environ.get("LLM_FALLBACK_REASONING_EFFORT", "none").strip().lower(),
         )
 
 
@@ -657,6 +755,7 @@ class L1Extractor:
         event: L0Event,
         extra_text: str,
         rule_fact: L1Fact | None = None,
+        model_version: str | None = None,
     ) -> L1Fact:
         """Canonicalize sectors to SW2021, preserve deterministic cninfo/stock-code mappings & supply-chain anchors."""
         payload = dict(extracted_json)
@@ -740,34 +839,67 @@ class L1Extractor:
         payload["linked_targets"] = _dedupe_list([*targets, *sectors])
         payload["event_id"] = event.event_id
         payload["extracted_at"] = now_utc8_iso()
-        payload["model_version"] = self.llm_config.model
+        payload["model_version"] = model_version or self.llm_config.model
         payload["schema_version"] = L1_SCHEMA_VERSION
         return L1Fact.from_dict(payload)
 
-    def _post_chat(self, system_prompt: str, user_prompt: str, max_tokens: int = 2048) -> dict[str, Any]:
-        endpoint = f"{self.llm_config.base_url.rstrip('/')}/chat/completions"
-        req_payload: dict[str, Any] = {
-            "model": self.llm_config.model,
-            "temperature": 0,
-            "max_tokens": max_tokens,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-        }
-        if self.llm_config.reasoning_effort in ("none", "low", "high", "max"):
-            req_payload["reasoning_effort"] = self.llm_config.reasoning_effort
+    def _post_chat_with_model(
+        self, system_prompt: str, user_prompt: str, max_tokens: int = 2048
+    ) -> tuple[dict[str, Any], str]:
+        last_exc: Exception | None = None
+        attempted = 0
+        for ep in self.llm_config.iter_endpoints():
+            attempted += 1
+            url = f"{ep.base_url.rstrip('/')}/chat/completions"
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {ep.api_key}",
+            }
+            payload_base: dict[str, Any] = {
+                "model": ep.model,
+                "temperature": 0,
+                "max_tokens": max_tokens,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            }
+            variants: list[dict[str, Any]] = []
+            if ep.reasoning_effort in ("none", "low", "high", "max"):
+                v1 = dict(payload_base)
+                v1["reasoning_effort"] = ep.reasoning_effort
+                variants.append(v1)
+            variants.append(payload_base)
 
-        req_body = json.dumps(req_payload, ensure_ascii=False).encode("utf-8")
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.llm_config.api_key}",
-        }
-        raw_resp = self.http_post(endpoint, headers, req_body, self.llm_config.timeout_sec)
-        parsed = json.loads(raw_resp.decode("utf-8"))
-        content = parsed["choices"][0]["message"]["content"]
-        return _extract_json_object(content)
+            for vi, req_payload in enumerate(variants):
+                try:
+                    req_body = json.dumps(req_payload, ensure_ascii=False).encode("utf-8")
+                    raw_resp = self.http_post(url, headers, req_body, ep.timeout_sec)
+                    parsed = json.loads(raw_resp.decode("utf-8"))
+                    content = str(parsed["choices"][0]["message"]["content"] or "")
+                    if is_provider_error_banner(content):
+                        raise ValueError("LLM endpoint returned provider error banner")
+                    return _extract_json_object(content), ep.model
+                except urllib.error.HTTPError as exc:
+                    last_exc = exc
+                    # If provider rejects optional reasoning_effort with HTTP 400, retry once without it
+                    if exc.code == 400 and vi == 0 and len(variants) > 1:
+                        continue
+                    logger.warning("LLM %s endpoint HTTP %s (%s); trying fallback if available", ep.name, exc.code, ep.model)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+                    logger.warning("LLM %s endpoint failed (%s); trying fallback if available", ep.name, type(exc).__name__)
+                    break
+        if attempted == 0:
+            raise RuntimeError("No active LLM endpoints available")
+        assert last_exc is not None
+        raise last_exc
+
+    def _post_chat(self, system_prompt: str, user_prompt: str, max_tokens: int = 2048) -> dict[str, Any]:
+        obj, _ = self._post_chat_with_model(system_prompt, user_prompt, max_tokens=max_tokens)
+        return obj
 
     def _call_openai_compatible(
         self,
@@ -776,8 +908,10 @@ class L1Extractor:
         rule_fact: L1Fact | None = None,
     ) -> L1Fact:
         system_prompt, user_prompt = self._build_prompt(event, extra_text)
-        extracted_json = self._post_chat(system_prompt, user_prompt, max_tokens=2048)
-        return self._postprocess_llm_payload(extracted_json, event, extra_text, rule_fact=rule_fact)
+        extracted_json, used_model = self._post_chat_with_model(system_prompt, user_prompt, max_tokens=2048)
+        return self._postprocess_llm_payload(
+            extracted_json, event, extra_text, rule_fact=rule_fact, model_version=used_model
+        )
 
     def _call_openai_batch(
         self,
@@ -798,7 +932,9 @@ class L1Extractor:
         user_prompt = "Extract l1.v2 JSON objects for these events:\n" + json.dumps(
             batch_inputs, ensure_ascii=False
         )
-        raw_obj = self._post_chat(system_prompt, user_prompt, max_tokens=min(4096, 650 * len(chunk)))
+        raw_obj, used_model = self._post_chat_with_model(
+            system_prompt, user_prompt, max_tokens=min(4096, 650 * len(chunk))
+        )
         items_list = raw_obj.get("items")
         if not isinstance(items_list, list):
             raise ValueError("LLM batch response missing 'items' array")
@@ -817,7 +953,9 @@ class L1Extractor:
                 out.append((idx, rule_fact))
                 continue
             try:
-                fact = self._postprocess_llm_payload(entry, ev, extra_text, rule_fact=rule_fact)
+                fact = self._postprocess_llm_payload(
+                    entry, ev, extra_text, rule_fact=rule_fact, model_version=used_model
+                )
                 out.append((idx, fact))
             except Exception as exc:  # noqa: BLE001
                 logger.warning("LLM batch item invalid for %s (%s); using rule fallback", ev.event_id, exc)

@@ -220,6 +220,32 @@ def effective_open_date(dt: datetime, market: str = "A_share") -> date:
     return next_trading_day(d, market=cal.market)
 
 
+def is_fresh_for_trading_day(
+    captured_at: str | datetime,
+    target_date: str,
+    *,
+    market: str = "A_share",
+) -> bool:
+    """Return True if an event arrived after the previous trading day's close (overnight/weekend/today).
+
+    Prevents evening post-close breakthroughs (e.g. 20:30 BJT model releases or policy announcements)
+    from losing fresh priority on the next morning simply because midnight crossed.
+    """
+    if not target_date:
+        return False
+    try:
+        target_d = date.fromisoformat(str(target_date)[:10])
+        ev_dt = parse_iso_utc8(captured_at) if isinstance(captured_at, str) else captured_at
+    except (ValueError, TypeError):
+        return False
+    cal = get_market_calendar(market)
+    ev_local = ev_dt.astimezone(cal.tz)
+    prev_d = prev_trading_day(target_d, market=cal.market)
+    cutoff_start = datetime.combine(prev_d, cal.close_time, tzinfo=cal.tz)
+    cutoff_end = datetime.combine(target_d, time(23, 59, 59), tzinfo=cal.tz)
+    return cutoff_start < ev_local <= cutoff_end
+
+
 def count_completed_closes(
     event_dt_utc8: datetime,
     as_of_utc8: datetime,

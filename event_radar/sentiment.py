@@ -32,6 +32,7 @@ from event_radar.sessions import (
     effective_info_timestamp,
     effective_open_date,
     elapsed_trading_sessions,
+    is_fresh_for_trading_day,
     publish_lag_hours,
     recommended_lookback_calendar_days,
 )
@@ -1458,23 +1459,38 @@ def compute_market_sentiment(
                 )
             )
 
+    _cn_disp_re = re.compile(
+        r"中国|国产|A股|沪深|科创|央企|国务院|财政部|人民银行|发改委|工信部|卫健委|医保局|统计局|证监会|"
+        r"华为|昇腾|DeepSeek|深度求索|比亚迪|宁德时代|中芯|寒武纪|海光|腾讯|阿里|字节|小米|中船|商飞",
+        re.IGNORECASE,
+    )
+    _weak_foreign_disp_re = re.compile(
+        r"美国最高法院.*苹果|Masimo|Apple\s*Watch|WhatsApp.*(?:SIM|Meta|印度)|美印签署贸易协议|津巴布韦|BancFirst|肯尼亚央行|香港学生宿位",
+        re.IGNORECASE,
+    )
+
+    def _display_rank_score(c: SectorEventContribution) -> float:
+        raw_imp = c.bull_delta + c.bear_delta
+        fresh_ok = c.is_fresh or (bool(date_str) and is_fresh_for_trading_day(c.captured_at, date_str, market=market))
+        fresh_lift = 1.55 if (fresh_ok and raw_imp >= 5.0) else 1.0
+        rel_mul = 1.0
+        if market == "A_share":
+            blob_d = f"{c.summary} {c.title}"
+            if _weak_foreign_disp_re.search(blob_d):
+                rel_mul = 0.45
+            elif _cn_disp_re.search(blob_d):
+                rel_mul = 1.24
+            if c.magnitude_tier == "blockbuster":
+                rel_mul *= 1.18
+        return raw_imp * fresh_lift * rel_mul
+
     sector_rows: list[SectorSentimentRow] = []
     for sec, contribs in buckets.items():
-        # Active high-impact events first with fresh-session/target-day display lift (aggregation math unchanged)
+        # Active high-impact events first with overnight-fresh & A-share relevance display lift (aggregation math unchanged)
         contribs.sort(
             key=lambda c: (
                 1 if c.superseded else 0,
-                -(
-                    (c.bull_delta + c.bear_delta)
-                    * (
-                        1.55
-                        if (
-                            (c.is_fresh or (date_str and c.captured_at.startswith(date_str)))
-                            and (c.bull_delta + c.bear_delta) >= 5.0
-                        )
-                        else 1.0
-                    )
-                ),
+                -_display_rank_score(c),
                 c.captured_at,
             )
         )

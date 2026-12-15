@@ -43,6 +43,22 @@ _STREAK_RE = re.compile(r"最高\s*(\d+)\s*连板")
 _TURNAROUND_RE = re.compile(r"(扭亏为盈|实现扭亏|首亏|由盈转亏|净利润翻倍|业绩翻倍)")
 _ROUTINE_SMALL_PCT_RE = re.compile(r"([+-]?\d+(?:\.\d+)?)\s*%")
 
+# Objective frontier AI / semiconductor / strategic tech leader + flagship milestone patterns
+_FRONTIER_TECH_LEADER_RE = re.compile(
+    r"(?:deepseek|深度求索|openai|anthropic|claude|gemini|deepmind|英伟达|nvidia|华为|昇腾|ascend|"
+    r"台积电|tsmc|asml|寒武纪|海光|中芯国际|宇树|特斯拉|tesla|通义千问|qwen|豆包|智谱|kimi)",
+    re.IGNORECASE,
+)
+_FRONTIER_TECH_MILESTONE_RE = re.compile(
+    r"(?:大模型|基础模型|旗舰模型|\bV[3-9](?:\.\d+)?\b|\bR[1-9]\b|GPT-[4-9]|Claude\s*[3-9]|Gemini\s*[2-9]|"
+    r"联合训练|开源发布|新一代|量产|昇腾\s*9\d{2}|blackwell|rubin|agent|操控电脑|操作电脑|具身智能|光刻机|全栈国产|万亿参数)",
+    re.IGNORECASE,
+)
+_MAJOR_LAUNCH_SIGNAL_RE = re.compile(
+    r"(?:正式发布|首发|量产下线|新一代|开源|大模型|旗舰芯片|正式上线|重大突破)",
+    re.IGNORECASE,
+)
+
 
 @dataclass(frozen=True, slots=True)
 class MagnitudeAssessment:
@@ -210,11 +226,27 @@ def assess_event_magnitude(
             tier, reason = "blockbuster", (
                 f"供需幅度{max_pct:.1f}%" if (max_pct is not None and max_pct >= 15.0) else f"扩产/规模{max_yi:.0f}亿"
             )
+        elif _FRONTIER_TECH_LEADER_RE.search(text) and _FRONTIER_TECH_MILESTONE_RE.search(text):
+            tier, reason = "blockbuster", "头部科技/算力突破"
         elif (max_pct is not None and max_pct >= 5.0) or (max_yi is not None and max_yi >= 10.0):
             if tier != "blockbuster":
                 tier, reason = "significant", (
                     f"供需幅度{max_pct:.1f}%" if (max_pct is not None and max_pct >= 5.0) else f"规模{max_yi:.1f}亿"
                 )
+
+    elif et == "product_launch":
+        if _FRONTIER_TECH_LEADER_RE.search(text) and _FRONTIER_TECH_MILESTONE_RE.search(text):
+            tier, reason = "blockbuster", "头部AI/算力里程碑"
+        elif (
+            (max_yi is not None and max_yi >= 10.0)
+            or (max_pct is not None and max_pct >= 30.0)
+            or (
+                fact.impact_scope in ("industry", "macro")
+                and bool(_MAJOR_LAUNCH_SIGNAL_RE.search(text))
+            )
+        ):
+            if tier != "blockbuster":
+                tier, reason = "significant", "重磅新品/技术发布"
 
     elif et == "risk_negative":
         if (

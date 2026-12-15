@@ -40,7 +40,11 @@ from event_radar.sentiment import (
     compute_sector_heat_baselines,
     load_sentiment_rules,
 )
-from event_radar.sessions import build_session_window_spec, filter_pairs_for_window
+from event_radar.sessions import (
+    build_session_window_spec,
+    filter_pairs_for_window,
+    is_fresh_for_trading_day,
+)
 from event_radar.sources.structured import STRUCT_MODEL_VERSION, fact_kind_from_url
 from event_radar.storage import JsonlArchiveStore, ReadOnlyCachedStore
 from event_radar.templates import load_template as _load_template
@@ -427,18 +431,36 @@ _REGULAR_CALENDAR_FALLBACK: tuple[dict[str, str], ...] = (
 
 # Macro-focused news curation patterns
 _CN_POLICY_NEWS_RE = re.compile(
-    r"国务院|国常会|发改委|财政部|人民银行|中国央行|央行|证监会|工信部|商务部|统计局|外汇局|"
-    r"LPR|降准|降息|社融|M2|消费税|以旧换新|促消费|国债|稳增长|中国.*(?:CPI|PPI|GDP|PMI)|中央财政",
+    r"国务院|国常会|发改委|财政部|人民银行|中国央行|央行|证监会|工信部|商务部|统计局|外汇局|海关总署|税务总局|卫健委|医保局|"
+    r"LPR|降准|降息|社融|M2|逆回购|MLF|消费税|以旧换新|促消费|国债|稳增长|中国.*(?:CPI|PPI|GDP|PMI)|中央财政",
+    re.IGNORECASE,
+)
+_CN_EXPLICIT_RE = re.compile(
+    r"中国|我国|国内|A股|沪深|国务院|国常会|发改委|人民银行|中国央行|证监会|工信部|商务部|国家统计局|国家卫健委|国家医保局|"
+    r"外汇局|海关总署|税务总局|中央财政|财政部.*(?:海关总署|税务总局)|逆回购|LPR|社融|以旧换新|国产|昇腾|DeepSeek|深度求索|华为",
+    re.IGNORECASE,
+)
+_FOREIGN_GOV_OR_CB_RE = re.compile(
+    r"美国财政部|美财政部|美联储|FOMC|鲍威尔|欧央行|欧洲央行|日央行|日本央行|英国央行|英格兰银行|"
+    r"津巴布韦|肯尼亚|印度|越南|墨西哥|加拿大|伊朗|伊拉克|俄罗斯|乌克兰|欧盟|澳大利亚|新西兰|土耳其|阿根廷|巴西|新加坡|BancFirst|Treasury|Fed\b",
     re.IGNORECASE,
 )
 _GLOBAL_CB_NEWS_RE = re.compile(
-    r"美联储|FOMC|鲍威尔|欧央行|欧洲央行|日央行|日本央行|英国央行|美债|美国.*(?:CPI|PCE|非农|失业|GDP|关税)|"
-    r"美元|汇率|关税|制裁|国债拍卖|Treasury|Fed",
+    r"美联储|FOMC|鲍威尔|欧央行|欧洲央行|日央行|日本央行|英国央行|美债|美国财政部|美国.*(?:CPI|PCE|非农|失业|GDP|关税)|"
+    r"美元|汇率|关税|制裁|国债拍卖|贸易协议|Treasury|Fed",
     re.IGNORECASE,
 )
 _COMMODITY_NEWS_RE = re.compile(
     r"原油|布伦特|WTI|OPEC|黄金|金价|白银|铜价|沪铜|伦铜|煤炭|焦煤|螺纹钢|铁矿石|"
     r"碳酸锂|多晶硅|大宗商品|天然气|航运|集运",
+    re.IGNORECASE,
+)
+_FRONTIER_TECH_NEWS_RE = re.compile(
+    r"DeepSeek|深度求索|昇腾|大模型|OpenAI|Anthropic|英伟达|NVIDIA|国产算力|半导体|芯片|光刻机|人形机器人|具身智能|华为云",
+    re.IGNORECASE,
+)
+_MINOR_NOISE_NEWS_RE = re.compile(
+    r"津巴布韦|肯尼亚央行|BancFirst|前员工采取执法行动|机动帆船|Shopping\s*Centers",
     re.IGNORECASE,
 )
 
@@ -1241,8 +1263,11 @@ def curate_macro_news(
         ):
             continue
 
+        is_foreign_gov = bool(_FOREIGN_GOV_OR_CB_RE.search(blob)) and not bool(_CN_EXPLICIT_RE.search(blob))
+        is_frontier_tech = bool(_FRONTIER_TECH_NEWS_RE.search(blob))
+
         bucket = ""
-        if _CN_POLICY_NEWS_RE.search(blob) and fact.impact_scope in ("macro", "industry"):
+        if _CN_POLICY_NEWS_RE.search(blob) and not is_foreign_gov and fact.impact_scope in ("macro", "industry"):
             bucket = "cn_macro"
         elif _GLOBAL_CB_NEWS_RE.search(blob) and fact.impact_scope in ("macro", "industry"):
             bucket = "global_macro"
@@ -1250,6 +1275,13 @@ def curate_macro_news(
             fact.impact_scope in ("macro", "industry") or fact.model_version == STRUCT_MODEL_VERSION
         ):
             bucket = "commodity"
+        elif (
+            is_frontier_tech
+            and fact.impact_scope in ("macro", "industry")
+            and fact.confirmation_level in ("official", "media_reported")
+            and fact.event_type in ("product_launch", "industry_supply", "policy_macro", "major_order", "earnings_surprise")
+        ):
+            bucket = "market"
         elif (
             fact.is_unexpected
             and fact.impact_scope in ("macro", "industry")
@@ -1260,7 +1292,7 @@ def curate_macro_news(
             continue
 
         score = 10.0
-        if d_str == target_date[:10]:
+        if d_str == target_date[:10] or is_fresh_for_trading_day(ev.captured_at, target_date, market="A_share"):
             score += 8.0
         if fact.confirmation_level == "official":
             score += 6.0
@@ -1272,12 +1304,16 @@ def curate_macro_news(
             score += 3.0
         else:
             score -= 6.0
-        if re.search(r"减持|轮候冻结|质押|大宗交易|解禁", summary):
+        if re.search(r"减持|轮候冻结|质押|大宗交易|解禁|份额净赎回|份额净申购", summary):
             score -= 8.0
-        if bucket == "cn_macro" and re.search(r"国务院|财政部|人民银行|央行|统计局|LPR|社融|消费税|CPI|GDP", summary):
+        if _MINOR_NOISE_NEWS_RE.search(blob):
+            score -= 14.0
+        if bucket == "cn_macro" and re.search(r"国务院|财政部|人民银行|央行|统计局|LPR|社融|逆回购|消费税|CPI|GDP", summary):
             score += 6.0
         if bucket == "global_macro" and re.search(r"美联储|FOMC|美债|美国.*(?:CPI|非农|GDP)|欧央行|日央行|关税", summary):
             score += 6.0
+        if bucket == "market" and is_frontier_tech and fact.event_type in ("product_launch", "industry_supply"):
+            score += 7.5
         if fact.key_numbers:
             score += 2.0
         tier_rank = source_tier_rank(ev.source)

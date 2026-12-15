@@ -458,6 +458,344 @@ class TestOutlookMacroLearningPage(unittest.TestCase):
             self.assertIn("今日盘前定调偏多", rep_merged["headline"])
             self.assertIn("美联储利率决议", rep_merged["sections"][2]["body"])
 
+    def test_overnight_freshness_frontier_magnitude_and_news_routing_guards(self) -> None:
+        from datetime import date, datetime, timedelta, timezone
+
+        from event_radar.briefing import build_market_report
+        from event_radar.magnitude import assess_event_magnitude
+        from event_radar.sessions import is_fresh_for_trading_day
+
+        # 1. Overnight & weekend freshness vs previous intraday stale
+        self.assertTrue(is_fresh_for_trading_day("2026-12-14T20:31:00+08:00", date(2026, 12, 15)))
+        self.assertTrue(is_fresh_for_trading_day("2026-12-15T08:10:00+08:00", date(2026, 12, 15)))
+        self.assertFalse(is_fresh_for_trading_day("2026-12-14T14:30:00+08:00", date(2026, 12, 15)))
+        self.assertTrue(is_fresh_for_trading_day("2026-12-13T10:30:00+08:00", date(2026, 12, 14)))
+
+        # 2. Frontier AI + domestic compute breakthrough -> blockbuster
+        fact_ds = L1Fact(
+            event_id="ev_ds_mag",
+            extracted_at="2026-12-14T20:32:00+08:00",
+            model_version="deepseek-flash",
+            schema_version="l1.v2",
+            is_noise=False,
+            event_type="product_launch",
+            is_unexpected=True,
+            origin_market="A_share",
+            fact_summary="DeepSeek发布新一代V4.1-Flash大模型并支持桌面操控Agent能力",
+            sectors=["计算机", "电子"],
+            tags=["大模型", "国产算力"],
+            fact_polarity="positive",
+            confirmation_level="official",
+            impact_scope="industry",
+            entities=["DeepSeek", "华为昇腾"],
+            a_share_link_level="core_supply_chain",
+            linked_targets=["计算机", "电子"],
+            key_numbers=[],
+        )
+        mag_ds = assess_event_magnitude(
+            fact_ds,
+            title="DeepSeek发布V4.1-Flash模型，采用英伟达与华为昇腾950DT联合训练",
+        )
+        self.assertEqual(mag_ds.tier, "blockbuster")
+        self.assertGreaterEqual(mag_ds.multiplier, 1.4)
+
+        fact_plain = L1Fact(
+            event_id="ev_plain_mag",
+            extracted_at="2026-12-14T20:32:00+08:00",
+            model_version="deepseek-flash",
+            schema_version="l1.v2",
+            is_noise=False,
+            event_type="product_launch",
+            is_unexpected=False,
+            origin_market="A_share",
+            fact_summary="某消费电子公司发布新款蓝牙耳机配件",
+            sectors=["电子"],
+            tags=["消费电子"],
+            fact_polarity="positive",
+            confirmation_level="media_reported",
+            impact_scope="company",
+            entities=[],
+            a_share_link_level="direct_company",
+            linked_targets=["电子"],
+            key_numbers=[],
+        )
+        mag_plain = assess_event_magnitude(
+            fact_plain,
+            title="某消费电子公司发布新款蓝牙耳机配件",
+            snippet="新品主打轻便续航，售价亲民",
+        )
+        self.assertEqual(mag_plain.tier, "normal")
+
+        # 3. Cross-border news routing blocks US Treasury / Zimbabwe from cn_macro & surfaces DeepSeek in market/all
+        from event_radar.models import L0Event
+
+        def _mk_pair(
+            eid: str,
+            src: str,
+            title: str,
+            cap: str,
+            *,
+            et: str = "policy_macro",
+            pol: str = "neutral",
+            scope: str = "macro",
+            conf: str = "official",
+            unexp: bool = False,
+        ) -> tuple[L0Event, L1Fact]:
+            ev = L0Event(
+                event_id=eid,
+                source=src,
+                url=f"https://example.com/{eid}",
+                title=title,
+                snippet=title,
+                published_at=cap,
+                captured_at=cap,
+                content_sha256=eid,
+                lang="zh",
+            )
+            f = L1Fact(
+                event_id=eid,
+                extracted_at=cap,
+                model_version="deepseek-flash",
+                schema_version="l1.v2",
+                is_noise=False,
+                event_type=et,
+                is_unexpected=unexp,
+                origin_market="A_share" if "中国" in title or "DeepSeek" in title else "Global_macro",
+                fact_summary=title,
+                sectors=["计算机", "电子"] if "DeepSeek" in title else [],
+                tags=[],
+                fact_polarity=pol,
+                confirmation_level=conf,
+                impact_scope=scope,
+                entities=[],
+                a_share_link_level="core_supply_chain" if "DeepSeek" in title else "theme_only",
+                linked_targets=[],
+                key_numbers=[],
+            )
+            return (ev, f)
+
+        news_pairs = [
+            _mk_pair("us_tr", "rss:treasury", "美国财政部下周将发行380亿美元10年期国债", "2026-12-15T02:00:00+08:00"),
+            _mk_pair("zw_fin", "rss:global", "津巴布韦财政部长宣布维持年度预算赤字目标不变", "2026-12-15T01:30:00+08:00"),
+            _mk_pair("pboc_cn", "gov_cn:pbc", "中国央行开展1500亿元逆回购操作，保持银行体系流动性充裕", "2026-12-15T09:20:00+08:00", pol="positive"),
+            _mk_pair(
+                "ds_v41",
+                "flash:cls",
+                "DeepSeek发布V4.1-Flash大模型，通过英伟达与华为昇腾950DT联合训练",
+                "2026-12-14T20:31:00+08:00",
+                et="product_launch",
+                pol="positive",
+                scope="industry",
+                unexp=True,
+            ),
+            _mk_pair(
+                "etf_spam",
+                "sse:etf_share",
+                "某ETF份额净赎回1.2亿份",
+                "2026-12-15T08:00:00+08:00",
+                et="fund_flow",
+                pol="negative",
+                scope="industry",
+                unexp=True,
+            ),
+        ]
+        news_map = curate_macro_news(news_pairs, target_date="2026-12-15")
+        cn_summaries = [x["summary"] for x in news_map["cn_macro"]]
+        self.assertTrue(any("中国央行" in s for s in cn_summaries))
+        self.assertFalse(any("美国财政部" in s or "津巴布韦" in s for s in cn_summaries))
+        mkt_summaries = [x["summary"] for x in news_map["market"]]
+        self.assertTrue(any("DeepSeek" in s for s in mkt_summaries))
+        self.assertTrue(any("DeepSeek" in x["summary"] for x in news_map["all"][:4]))
+
+        dm_mix = {
+            "cn_market": {"benchmarks": [{"key": "CSI300", "short_label": "沪深300", "change_pct": 0.1}], "groups": []},
+            "us_market": {"benchmarks": [{"key": "NDX", "short_label": "纳斯达克", "change_pct": -0.9}]},
+            "cn_macro": {"sentiment_index": 5.0, "regime": "中性震荡", "events": []},
+            "us_macro": {"sentiment_index": -18.0, "regime": "偏冷承压", "events": []},
+            "global_macro": {"sentiment_index": -10.0, "events": []},
+        }
+
+        # 4. Morning report surfaces overnight blockbuster spotlight & filters weak foreign patent noise from favored reason
+        tz8 = timezone(timedelta(hours=8))
+        ms_div = {
+            "us_risk_gate": {"status": "headwind", "score": -22.0, "label": "承压"},
+            "super_sectors": [
+                {
+                    "name": "内需消费与出行",
+                    "plain": "食品饮料与消费电子",
+                    "style": "defensive",
+                    "pulse_score": 16.0,
+                    "swing_score": 12.0,
+                    "us_spillover": 0.0,
+                    "pos_60d": 32.0,
+                    "crowded": False,
+                    "reasons": ["板块消息与产业催化较活跃"],
+                    "top_events": [
+                        {"summary": "美国最高法院驳回苹果关于Masimo Apple Watch血氧专利上诉", "fresh": True, "polarity": "negative", "impact": 15.0},
+                        {"summary": "多地加码消费品以旧换新补贴拉动家电零售回暖", "fresh": True, "polarity": "positive", "impact": 12.0},
+                    ],
+                },
+                {
+                    "name": "硬科技与 AI 算力",
+                    "plain": "芯片、大模型与国产算力",
+                    "style": "growth",
+                    "pulse_score": 2.5,
+                    "swing_score": 4.0,
+                    "us_spillover": -18.0,
+                    "pos_60d": 55.0,
+                    "crowded": False,
+                    "reasons": ["外盘半导体承压"],
+                    "top_events": [
+                        {
+                            "summary": "DeepSeek发布V4.1-Flash模型，采用英伟达与华为昇腾950DT联合训练",
+                            "fresh": True,
+                            "polarity": "positive",
+                            "impact": 18.0,
+                            "magnitude_tier": "blockbuster",
+                            "source_count": 4,
+                        }
+                    ],
+                },
+            ],
+        }
+        rep = build_market_report(
+            dual_market=dm_mix,
+            snapshot=None,
+            quotes={"SPX": {"price": 6050, "change_pct": -0.7}, "SOX": {"price": 4900, "change_pct": -2.9}},
+            impact_report=None,
+            macro_signals=ms_div,
+            date_str="2026-12-15",
+            window="morning",
+            as_of_utc8=datetime(2026, 12, 15, 8, 30, tzinfo=tz8),
+        )
+        self.assertNotIn("Masimo", rep["favored"][0]["reason"])
+        self.assertIn("以旧换新", rep["favored"][0]["reason"])
+        self.assertIsNotNone(rep["spotlight"])
+        assert rep["spotlight"] is not None
+        self.assertIn("DeepSeek", rep["spotlight"]["summary"])
+        self.assertIn("DeepSeek", rep["sections"][1]["body"])
+
+    def test_llm_primary_to_fallback_failover_and_error_banner_rejection(self) -> None:
+        import io
+        import urllib.error
+
+        from event_radar.extractor import L1Extractor, is_provider_error_banner
+        from event_radar.models import L0Event
+
+        self.assertTrue(is_provider_error_banner("【Proxy】err.too_short_request\n请求过短"))
+        self.assertFalse(is_provider_error_banner('{"headline": "正常摘要。"}'))
+
+        # 1. L1Extractor fails over from primary HTTP 503 + HTTP 400 reasoning_effort strip -> fallback model_version
+        calls: list[tuple[str, dict]] = []
+
+        def _failover_l1_post(url: str, _headers: dict, body: bytes, _timeout: int) -> bytes:
+            payload = json.loads(body.decode("utf-8"))
+            calls.append((url, payload))
+            if "primary.example.com" in url:
+                raise urllib.error.HTTPError(url, 503, "Service Unavailable", {}, io.BytesIO(b"channel_not_found"))
+            if "reasoning_effort" in payload:
+                raise urllib.error.HTTPError(url, 400, "Bad Request", {}, io.BytesIO(b"unknown parameter"))
+            out_json = {
+                "is_noise": False,
+                "event_type": "product_launch",
+                "is_unexpected": True,
+                "origin_market": "A_share",
+                "fact_summary": "DeepSeek发布新一代大模型并与国产算力联合训练",
+                "sectors": ["计算机", "电子"],
+                "tags": ["大模型", "国产算力"],
+                "fact_polarity": "positive",
+                "confirmation_level": "official",
+                "impact_scope": "industry",
+                "entities": ["DeepSeek", "华为昇腾"],
+                "a_share_link_level": "core_supply_chain",
+                "linked_targets": ["计算机", "电子"],
+                "key_numbers": [],
+            }
+            return json.dumps(
+                {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps(out_json, ensure_ascii=False)}}]}
+            ).encode("utf-8")
+
+        cfg = LlmConfig(
+            base_url="https://primary.example.com/v1",
+            api_key="primary-key",
+            model="primary-model",
+            fallback_base_url="https://fallback.example.com/v1",
+            fallback_api_key="fallback-key",
+            fallback_model="fallback-fast-model",
+            fallback_reasoning_effort="none",
+        )
+        ev = L0Event(
+            event_id="ev_failover_01",
+            source="flash:cls",
+            url="https://example.com/deepseek-v41",
+            title="DeepSeek发布V4.1-Flash模型，采用英伟达与华为昇腾950DT联合训练",
+            snippet="新模型强化桌面Agent能力并开放API",
+            published_at="2026-12-14T20:31:00+08:00",
+            captured_at="2026-12-14T20:32:00+08:00",
+            content_sha256="abc123",
+            lang="zh",
+        )
+        fact = L1Extractor(llm_config=cfg, http_post=_failover_l1_post).extract_one(ev)
+        self.assertEqual(fact.model_version, "fallback-fast-model")
+        self.assertEqual(fact.event_type, "product_launch")
+        # Primary tried once (503), fallback tried twice (400 with reasoning_effort -> 200 without)
+        self.assertEqual(len(calls), 3)
+        self.assertIn("fallback.example.com", calls[-1][0])
+        self.assertNotIn("reasoning_effort", calls[-1][1])
+
+        # 2. polish_briefing_with_llm rejects HTTP 200 proxy error banner on primary and succeeds on fallback
+        polish_calls: list[tuple[str, dict]] = []
+
+        def _failover_polish_post(url: str, _headers: dict, body: bytes, _timeout: int) -> bytes:
+            payload = json.loads(body.decode("utf-8"))
+            polish_calls.append((url, payload))
+            if "primary.example.com" in url:
+                return json.dumps(
+                    {"choices": [{"finish_reason": "stop", "message": {"content": "【Proxy】err.too_short_request"}}]},
+                    ensure_ascii=False,
+                ).encode("utf-8")
+            content = json.dumps(
+                {
+                    "headline": "今日盘前定调中性震荡：隔夜外盘偏弱但国产大模型迎来突破，相对关注硬科技结构机会，对周期方向保持谨慎。",
+                    "overseas_para": "隔夜美股已收盘，纳指与费城半导体承压回落，对今天 A 股开盘风险偏好带来一定外部牵制，整体以结构分化为主。",
+                    "logic_para": "国内前沿模型 DeepSeek 发布新一代产品并携手国产算力芯片训练，为硬科技细分链条带来逆势活跃催化；周期板块受需求偏弱影响仍宜等待企稳。",
+                    "watch_para": "上午九点半开盘后重点留意国产算力与大盘权重的承接力度，同时关注本周全球主要央行利率表态。",
+                },
+                ensure_ascii=False,
+            )
+            return json.dumps(
+                {"choices": [{"finish_reason": "stop", "message": {"content": content}}]},
+                ensure_ascii=False,
+            ).encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = JsonlArchiveStore(Path(tmp) / "data")
+            rec = polish_briefing_with_llm(
+                briefing={
+                    "cn_weather": {"label": "震荡整理"},
+                    "us_weather": {"label": "偏冷承压"},
+                    "rule_one_liner": "基准。",
+                    "report": {
+                        "stance_label": "中性震荡",
+                        "rule_headline": "今日盘前定调中性震荡。",
+                        "spotlight": {"sector": "硬科技与 AI 算力", "summary": "DeepSeek发布V4.1-Flash模型"},
+                        "favored": [],
+                        "caution": [],
+                        "rule_sections": [],
+                    },
+                },
+                store=store,
+                date_str="2026-12-15",
+                window="morning",
+                llm_config=cfg,
+                http_post=_failover_polish_post,
+            )
+            self.assertIsNotNone(rec)
+            assert rec is not None
+            self.assertEqual(rec["model"], "fallback-fast-model")
+            self.assertEqual(polish_calls[0][1].get("response_format"), {"type": "json_object"})
+            self.assertIn("隔夜重磅产业催化", polish_calls[0][1]["messages"][1]["content"])
+
 
 if __name__ == "__main__":
     unittest.main()
