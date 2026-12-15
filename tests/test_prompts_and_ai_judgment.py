@@ -37,66 +37,88 @@ TZ_UTC8 = timezone(timedelta(hours=8))
 
 def _sample_valid_judgment_json() -> dict:
     return {
+        "plain_tldr": {
+            "mood_in_one_line": "今天就像多云微风天：海外股市刚跌了一小波，A股大概率先晃一晃，不是普涨行情，别急着一开盘就冲。",
+            "what_matters_most": "工信部推进算力基础设施与行业标准落地，芯片和光模块这些 AI 硬件方向有实打实的新消息支撑。",
+            "beginner_reminder": "震荡天里最容易踩坑的就是看到新闻大热、开盘大涨时追进去，耐心等开盘半小时看稳不稳更踏实。",
+        },
+        "jargon_translator": [
+            {
+                "term": "10年期美债利率",
+                "plain_meaning": "可以理解成全球大资金借钱的基准利息，就像房贷基准利率一样。",
+                "why_it_matters": "利率平稳时科技股压力不大；一旦突然冲高，高估值成长股往往容易跟着晃。",
+            },
+            {
+                "term": "红利资产",
+                "plain_meaning": "指银行、水电这类每年稳稳分红、平时涨得慢但跌得也相对少的稳健方向。",
+                "why_it_matters": "当海外市场偏冷、大家偏谨慎时，资金常常喜欢先躲进这类稳健板块里避风。",
+            },
+        ],
         "stance": {
-            "label": "中性震荡 · 结构分化",
+            "label": "震荡分化 · 耐心观望",
             "tone": "warn",
-            "overseas_impact": "隔夜美股小幅调整且美债利率平稳，对 A 股开盘风险偏好略有牵制但未见系统性冲击。",
-            "confidence_note": "红利防守与外盘映射确定性较高，主要分歧在科技细分催化能否走出放量持续性。",
+            "overseas_impact": "隔夜美股小幅调整，但全球借钱利率大体平稳，对 A 股开盘气氛略有牵制，未见系统性恐慌。",
+            "confidence_note": "稳健防守方向确定性较高，主要分歧在科技细分催化能否走出放量持续性。",
         },
         "executive_summary": (
-            "今日盘前整体维持中性震荡与结构分化定调，外盘科技小幅承压限制高估值弹性，"
-            "资金更可能围绕具备硬催化与低位赔率的硬科技细分和红利底仓展开轮动，同时警惕连续上涨方向兑现分歧。"
+            "今日盘前整体维持震荡分化基调，外盘科技小幅偏弱限制普涨空间，"
+            "资金更可能围绕有新催化的芯片算力细分和银行水电等稳健方向轮动，同时注意连续上涨方向别盲目追高。"
         ),
         "core_themes": [
             {
-                "title": "国产算力与光通信硬催化",
+                "title": "国产算力与光通信催化",
                 "direction": "重点关注",
-                "horizon": "1~3日",
+                "horizon": "1~3天短线",
                 "sectors": ["电子", "通信"],
+                "plain_sectors": "芯片手机与算力光模块（电子/通信）",
+                "plain_takeaway": "国内算力有实打实的新消息撑腰，但外盘芯片刚跌过，先看早盘能不能低开走稳。",
                 "logic": "国内算力订单落地与核心供应链景气度抬升，在海外芯片小幅回调背景下具备相对独立催化逻辑。",
-                "risk_note": "若集合竞价高开幅度过大且开盘后成交未能放量，需防范短线兑现回落。",
+                "risk_note": "如果开盘高开太多且成交跟不上，容易冲高回落，切忌头脑发热追高。",
             },
             {
-                "title": "高股息红利与防守底仓",
-                "direction": "防御观察",
-                "horizon": "1~2周",
+                "title": "银行水电等稳健分红方向",
+                "direction": "稳健防守",
+                "horizon": "1~2周中期",
                 "sectors": ["银行", "公用事业"],
-                "logic": "海外风险偏好偏谨慎且长端利率平稳时，具备稳定现金流的防御资产容易承担波动缓冲角色。",
-                "risk_note": "若成长主线迅速放量反攻，红利方向弹性相对有限。",
+                "plain_sectors": "大型银行与水电燃气（银行/公用事业）",
+                "plain_takeaway": "外盘偏谨慎时，这类分红稳、波动小的方向常起到压舱石作用。",
+                "logic": "海外风险情绪偏谨慎且长端利率平稳时，具备稳定现金流的防守资产容易承担波动缓冲角色。",
+                "risk_note": "如果科技成长主线迅速放量走强，这类稳健方向弹性会相对偏小。",
             },
         ],
         "policy_and_catalysts": [
             {
                 "event": "部委推动算力基础设施与先进制造专项落地",
                 "source_hint": "国家部委官方",
-                "transmission": "上游光模块、服务器代工与国产算力芯片率先映射订单预期，中下游政企应用节奏偏中期验证。",
-                "pace": "1~2周持续跟踪",
+                "plain_impact": "属于偏暖的产业支持信号，利好算力硬件和相关配套企业，但通常需要一两周慢慢观察落地节奏。",
+                "transmission": "上游光模块、服务器代工与国产算力芯片率先受益于订单预期，中下游政企应用节奏偏中期验证。",
+                "pace": "1~2周持续观察",
             }
         ],
         "divergence_watch": [
             {
-                "target": "电子",
-                "signal": "消息热但ETF滞跌",
-                "interpretation": "国内细分催化密集但受隔夜费城半导体调整压制，需观察盘中 ETF 承接力确认资金态度。",
+                "target": "电子（芯片与消费硬件）",
+                "signal": "消息热但没涨动",
+                "interpretation": "国内细分好消息密集，但受昨晚海外芯片股下跌拖累暂时没涨开，要看盘中承接力确认资金态度。",
             }
         ],
         "risk_checklist": [
             {
                 "level": "high",
-                "title": "海外科技波动与风险闸门约束",
-                "detail": "若纳指与费城半导体延续调整且 VIX 抬升，将压制 A 股高弹性成长板块的短线风险偏好。",
+                "title": "海外科技股波动压制情绪",
+                "detail": "如果美股科技指数继续下跌且恐慌指数走高，会影响 A 股高弹性成长板块的短线气氛。",
             },
             {
                 "level": "medium",
-                "title": "高位板块利好兑现分歧",
-                "detail": "近 5 日累计涨幅较大的热门方向在消息密集落地后易出现冲高回落。",
+                "title": "连涨热门方向防冲高回落",
+                "detail": "前几天已经涨得比较多的板块在好消息刷屏后，容易出现短线获利盘兑现。",
             },
         ],
         "watchpoints": [
             {
-                "trigger": "9:30-10:00 电子/通信 ETF 放量承接情况",
-                "confirm": "开盘回踩不破均价线且成交明显放量，说明硬科技细分催化获资金认可。",
-                "invalidate": "高开低走且放量跌破开盘价，说明短线以兑现分歧为主，宜回归防守观察。",
+                "trigger": "上午 9:30-10:00 芯片和算力 ETF 能不能走稳",
+                "confirm": "开盘回踩不破分时均线且成交放大，说明资金真的认可这条新催化。",
+                "invalidate": "高开低走且放量跌破开盘价，说明大家趁热闹获利了结，先观望别凑热闹。",
             }
         ],
     }
@@ -126,7 +148,7 @@ class TestPromptSystemAndAiJudgment(unittest.TestCase):
             {"date": "2026-12-15", "window": "morning", "as_of_utc8": "2026-12-15T08:30:00+08:00", "context_json": "{}"},
             scenario="morning",
         )
-        self.assertIn("盘前深度研判", user_msg)
+        self.assertIn("盘前研判", user_msg)
         self.assertIn("2026-12-15", user_msg)
 
         # L1Extractor loads from prompts/l1_extract.toml cleanly
@@ -182,13 +204,23 @@ class TestPromptSystemAndAiJudgment(unittest.TestCase):
 
     def test_validate_ai_judgment_guardrails(self) -> None:
         valid = _sample_valid_judgment_json()
-        ok = validate_ai_judgment_payload(valid)
+        ok = validate_ai_judgment_payload(valid, require_v2=True)
         self.assertIsNotNone(ok)
+        assert ok is not None
+        self.assertIn("plain_tldr", ok)
+        self.assertEqual(len(ok["jargon_translator"]), 2)
 
-        # Forbidden trading advice must be rejected
+        # Legacy v1 payload without plain_tldr still loads cleanly when require_v2=False, but rejected when require_v2=True
+        v1_legacy = json.loads(json.dumps(valid, ensure_ascii=False))
+        v1_legacy.pop("plain_tldr")
+        v1_legacy.pop("jargon_translator")
+        self.assertIsNotNone(validate_ai_judgment_payload(v1_legacy, require_v2=False))
+        self.assertIsNone(validate_ai_judgment_payload(v1_legacy, require_v2=True))
+
+        # Forbidden trading advice must be rejected (including inside plain_tldr)
         bad = json.loads(json.dumps(valid, ensure_ascii=False))
-        bad["executive_summary"] = "今日行情偏强，建议买入科技龙头，目标价120元稳赚不赔。"
-        self.assertIsNone(validate_ai_judgment_payload(bad))
+        bad["plain_tldr"]["beginner_reminder"] = "今日行情偏强，建议买入科技龙头，目标价120元稳赚不赔。"
+        self.assertIsNone(validate_ai_judgment_payload(bad, require_v2=True))
 
         # Missing required sections must be rejected
         incomplete = dict(valid)
@@ -254,6 +286,7 @@ class TestPromptSystemAndAiJudgment(unittest.TestCase):
             self.assertEqual(record["model"], "gemini-4-hydrogen")
             self.assertEqual(record["endpoint"], "ai_judgment")
             self.assertEqual(record["prompt_id"], "ai_research_judgment")
+            self.assertEqual(record["schema_version"], "ai_judgment.v2")
             self.assertEqual(len(calls), 2)
             self.assertEqual(calls[0]["effort"], "medium")
             self.assertEqual(calls[1]["effort"], "low")
@@ -269,23 +302,26 @@ class TestPromptSystemAndAiJudgment(unittest.TestCase):
             self.assertEqual(loaded["model"], "gemini-4-hydrogen")
 
             md_text = render_ai_judgment_markdown(record)
-            self.assertIn("gemini-4-hydrogen", md_text)
-            self.assertIn("可证伪观察清单", md_text)
+            self.assertIn("30 秒大白话速读", md_text)
+            self.assertIn("今日生僻词白话翻译", md_text)
+            self.assertIn("10年期美债利率", md_text)
             tg_block = render_ai_judgment_telegram_block(record)
             self.assertIn("gemini-4-hydrogen", tg_block)
+            self.assertIn("大白话", tg_block)
 
             # 2) Build static views & verify outlook.html, index.html, digest, api/v1, and read-only MCP
             build_archive_views(store=store)
             outlook_html = (data_dir / "docs" / "outlook.html").read_text(encoding="utf-8")
             index_html = (data_dir / "docs" / "index.html").read_text(encoding="utf-8")
             self.assertIn("sec-ai-judgment", outlook_html)
-            self.assertIn("gemini-4-hydrogen", outlook_html)
+            self.assertIn("通俗白话版", outlook_html)
+            self.assertIn("10年期美债利率", outlook_html)
             self.assertIn("ai-judgment-strip", index_html)
-            self.assertIn("gemini-4-hydrogen", index_html)
+            self.assertIn("今天大白话定调", index_html)
 
             # Markdown & Telegram digests include AI judgment summary
             digest_md, _ = render_daily_digest(store, date_str=latest_date, window="morning")
-            self.assertIn("盘前深度研判", digest_md)
+            self.assertIn("盘前研判与白话解读", digest_md)
             self.assertIn("gemini-4-hydrogen", digest_md)
             tg_pages, _, _ = render_telegram_digest_html(store, date_str=latest_date, window="morning")
             self.assertIn("gemini-4-hydrogen", tg_pages[0])

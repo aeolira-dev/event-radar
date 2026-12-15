@@ -429,20 +429,25 @@ def render_daily_digest(
     cached_aj = load_cached_ai_judgment(store, target_date)
     if cached_aj and cached_aj.get("executive_summary"):
         aj_st = cached_aj.get("stance") or {}
+        aj_tldr = cached_aj.get("plain_tldr") or {}
         lines.extend(
             [
-                f"## 🤖 {cached_aj.get('window_label', '定时 AI 深度研判')}（`{cached_aj.get('model', '')}` · `{cached_aj.get('prompt_version', '')}`）",
+                f"## 🤖 {cached_aj.get('window_label', '定时 AI 研判')}（`{cached_aj.get('model', '')}` · `{cached_aj.get('prompt_version', '')}`）",
                 "",
-                f"- **研判定调**：{aj_st.get('label', '')} — {cached_aj.get('executive_summary', '')}",
+                f"- **🌤️ 一句话大白话**：{aj_st.get('label', '')} — {aj_tldr.get('mood_in_one_line') or cached_aj.get('executive_summary', '')}",
             ]
         )
+        if aj_tldr.get("what_matters_most"):
+            lines.append(f"- **💡 最该知道的 1 件事**：{aj_tldr['what_matters_most']}")
+        if aj_tldr.get("beginner_reminder"):
+            lines.append(f"- **🧭 给普通人的提醒**：{aj_tldr['beginner_reminder']}")
         for th in (cached_aj.get("core_themes") or [])[:3]:
             lines.append(
-                f"- **核心主线 · {th.get('title', '')}**（{th.get('direction', '')} · {th.get('horizon', '')}）：{th.get('logic', '')}"
+                f"- **关注方向 · {th.get('title', '')}**（{th.get('direction', '')} · {th.get('horizon', '')}）：{th.get('plain_takeaway') or th.get('logic', '')}"
             )
         for wp in (cached_aj.get("watchpoints") or [])[:2]:
             lines.append(
-                f"- **观察验证 · {wp.get('trigger', '')}**：确认「{wp.get('confirm', '')}」｜证伪「{wp.get('invalidate', '')}」"
+                f"- **盯盘验证 · {wp.get('trigger', '')}**：看到「{wp.get('confirm', '')}」说明稳住｜出现「{wp.get('invalidate', '')}」先观望"
             )
         lines.append("")
 

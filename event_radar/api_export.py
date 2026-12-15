@@ -1551,6 +1551,7 @@ def export_static_api_v1(
                 "model": cached_aj.get("model"),
                 "prompt_version": cached_aj.get("prompt_version"),
                 "stance": cached_aj.get("stance"),
+                "plain_tldr": cached_aj.get("plain_tldr"),
                 "executive_summary": cached_aj.get("executive_summary"),
             }
             if cached_aj is not None

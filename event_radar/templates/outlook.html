@@ -1014,6 +1014,39 @@
     .aij-wp-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; font-size: var(--fs-xs); }
     .aij-wp-ok { background: var(--up-soft); color: var(--text); border-radius: 8px; padding: 6px 8px; line-height: 1.48; }
     .aij-wp-no { background: var(--warn-soft); color: var(--text); border-radius: 8px; padding: 6px 8px; line-height: 1.48; }
+    .aij-tldr-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 11px;
+    }
+    .aij-tldr-card {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .aij-tldr-card.highlight { border-left: 3.5px solid var(--accent); background: var(--accent-soft); }
+    .aij-tldr-card.remind { border-left: 3.5px solid var(--warn); }
+    .aij-tldr-k { font-size: var(--fs-xs); font-weight: 800; color: var(--text-2); }
+    .aij-tldr-v { font-size: var(--fs-sm); font-weight: 600; color: var(--text); line-height: 1.62; }
+    .aij-jargon-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+    }
+    .aij-jargon-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .aij-jargon-term { font-weight: 800; font-size: var(--fs-sm); color: var(--accent-2); }
     .aij-foot {
       font-size: var(--fs-xs);
       color: var(--muted);
@@ -1026,7 +1059,7 @@
       border-top: 1px dashed var(--border);
     }
     @media (max-width: 820px) {
-      .aij-meta-grid, .aij-two-col, .aij-wp-row { grid-template-columns: 1fr; }
+      .aij-meta-grid, .aij-two-col, .aij-wp-row, .aij-tldr-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -1063,7 +1096,7 @@
           <span id="hero-date" class="badge info mono">--</span>
         </div>
         <nav class="toc-strip" aria-label="本页快速跳转">
-          <a class="toc-link" id="toc-aij-link" href="#sec-ai-judgment" style="display:none;">🤖 AI研判</a>
+          <a class="toc-link" id="toc-aij-link" href="#sec-ai-judgment" style="display:none;">🤖 AI白话研判</a>
           <a class="toc-link" href="#sec-pillars">① 四支柱</a>
           <a class="toc-link" href="#sec-chains">② 传导图</a>
           <a class="toc-link" href="#sec-horizons">③ 推演与资产</a>
@@ -1096,14 +1129,20 @@
       <div id="hero-takeaways" class="takeaway-grid"></div>
     </section>
 
-    <!-- SCHEDULED AI DEEP RESEARCH & JUDGMENT (Static, auto-hidden if unavailable) -->
+    <!-- SCHEDULED AI DEEP RESEARCH & JUDGMENT (Static, Beginner-first default + Deep toggle, Zero Floating UI) -->
     <section class="sec" id="sec-ai-judgment" style="display:none;">
       <div class="sec-head">
         <div>
-          <div class="sec-kicker">SCHEDULED AI RESEARCH · 定时深度研判</div>
-          <h2 class="sec-title" id="aij-sec-title">🤖 定时 AI 深度研判</h2>
+          <div class="sec-kicker">SCHEDULED AI RESEARCH · 定时研判（先看 30 秒人话，再按需深挖）</div>
+          <h2 class="sec-title" id="aij-sec-title">🤖 定时 AI 研判与白话解读</h2>
         </div>
-        <div class="grp" id="aij-badges"></div>
+        <div class="grp">
+          <div id="aij-view-seg" class="seg" role="tablist" aria-label="研判阅读视角切换">
+            <button type="button" data-aij="plain" class="active" onclick="setAijView('plain')">🌱 通俗白话版</button>
+            <button type="button" data-aij="deep" onclick="setAijView('deep')">🧠 完整深度拆解</button>
+          </div>
+          <div class="grp" id="aij-badges"></div>
+        </div>
       </div>
       <div id="aij-shell" class="aij-shell"></div>
     </section>
@@ -1905,6 +1944,14 @@
       renderTerms();
     }
 
+    function setAijView(mode) {
+      STATE.aijView = mode === "deep" ? "deep" : "plain";
+      document.querySelectorAll("#aij-view-seg button").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("data-aij") === STATE.aijView);
+      });
+      renderAiJudgment();
+    }
+
     function renderAiJudgment() {
       const aj = DATA.ai_judgment;
       const sec = document.getElementById("sec-ai-judgment");
@@ -1918,17 +1965,19 @@
       sec.style.display = "flex";
       if (tocLink) tocLink.style.display = "inline-flex";
 
+      const viewMode = STATE.aijView === "deep" ? "deep" : "plain";
       const st = aj.stance || {};
+      const tldr = aj.plain_tldr || {};
+      const jargons = aj.jargon_translator || [];
       const tsStr = String(aj.generated_at || "").slice(5, 16).replace("T", " ");
       const titleEl = document.getElementById("aij-sec-title");
-      if (titleEl) titleEl.textContent = `🤖 ${aj.window_label || "定时 AI 深度研判"}`;
+      if (titleEl) titleEl.textContent = `🤖 ${aj.window_label || "定时 AI 研判与白话解读"}`;
 
       const badgesEl = document.getElementById("aij-badges");
       if (badgesEl) {
         const bList = [];
         if (st.label) bList.push(`<span class="badge ${toneBadgeCls(st.tone || "warn")}">${esc(st.label)}</span>`);
         if (aj.model) bList.push(`<span class="badge info mono">✨ ${esc(aj.model)}</span>`);
-        if (aj.prompt_version) bList.push(`<span class="badge mono">${esc(aj.prompt_version)}</span>`);
         if (tsStr) bList.push(`<span class="badge mono">${esc(tsStr)}</span>`);
         badgesEl.innerHTML = bList.join("");
       }
@@ -1940,6 +1989,99 @@
         return "warn";
       };
 
+      const moodLine = tldr.mood_in_one_line || aj.executive_summary || "";
+      const matterLine = tldr.what_matters_most || st.overseas_impact || "";
+      const remindLine = tldr.beginner_reminder || st.confidence_note || "";
+
+      const tldrHtml = `
+        <div class="aij-tldr-grid">
+          <div class="aij-tldr-card highlight">
+            <div class="aij-tldr-k">🌤️ 今天大盘像什么天气（一句话大白话）</div>
+            <div class="aij-tldr-v">${esc(moodLine)}</div>
+          </div>
+          <div class="aij-tldr-card">
+            <div class="aij-tldr-k">💡 今天最该知道的 1 件事</div>
+            <div class="aij-tldr-v">${esc(matterLine)}</div>
+          </div>
+          <div class="aij-tldr-card remind">
+            <div class="aij-tldr-k">🧭 给普通人的实在提醒</div>
+            <div class="aij-tldr-v">${esc(remindLine)}</div>
+          </div>
+        </div>`;
+
+      const jargonHtml = jargons.length
+        ? `<div class="aij-panel">
+             <div class="aij-panel-head"><span>📖 今日生僻词白话解释（零门槛看懂今日新闻）</span><span class="badge info">${jargons.length} 个词</span></div>
+             <div class="aij-jargon-grid">
+               ${jargons.map(jg => `
+                 <article class="aij-jargon-card">
+                   <div class="aij-jargon-term">${esc(jg.term || "")}</div>
+                   <p class="aij-card-body"><strong>它是啥：</strong>${esc(jg.plain_meaning || "")}</p>
+                   <div class="aij-card-sub">👉 <strong>为何重要：</strong>${esc(jg.why_it_matters || "")}</div>
+                 </article>`).join("")}
+             </div>
+           </div>`
+        : "";
+
+      const stats = aj.context_stats || {};
+      const statsNote = stats.events_considered
+        ? `提示词 ${aj.prompt_version || "v2"} · 本次综合 ${stats.events_considered} 条新闻 · ${stats.policies_count || 0} 条政策 · ${stats.quotes_available || 0} 项行情`
+        : "";
+
+      if (viewMode === "plain") {
+        const plainThemes = (aj.core_themes || []).map(th => `
+          <article class="aij-card">
+            <div class="aij-card-top">
+              <span class="aij-card-title">${esc(th.title || "")}</span>
+              <div class="grp">
+                <span class="badge ${dirTone(th.direction)}">${esc(th.direction || "")}</span>
+                ${th.horizon ? `<span class="badge info">${esc(th.horizon)}</span>` : ""}
+              </div>
+            </div>
+            ${th.plain_sectors ? `<div class="aij-card-sub">🏷️ 对应常见领域：<strong>${esc(th.plain_sectors)}</strong></div>` : ""}
+            <p class="aij-card-body">${esc(th.plain_takeaway || th.logic || "")}</p>
+            ${th.risk_note ? `<div class="aij-card-sub">⚠️ <strong>避坑提醒：</strong>${esc(th.risk_note)}</div>` : ""}
+          </article>`).join("");
+
+        const plainRisks = (aj.risk_checklist || []).slice(0, 3).map(rk => `
+          <article class="aij-card">
+            <div class="aij-card-top">
+              <span class="aij-card-title">${rk.level === "high" ? "🔴" : "🟡"} ${esc(rk.title || "")}</span>
+              <span class="badge ${rk.level === "high" ? "down" : "warn"}">${rk.level === "high" ? "重点留心" : "顺手留意"}</span>
+            </div>
+            <p class="aij-card-body">${esc(rk.detail || "")}</p>
+          </article>`).join("");
+
+        const plainWps = (aj.watchpoints || []).slice(0, 2).map(wp => `
+          <article class="aij-card">
+            <div class="aij-card-title">👀 今天盯这个就行：${esc(wp.trigger || "")}</div>
+            <div class="aij-wp-row">
+              <div class="aij-wp-ok"><strong>✅ 如果看到这样（说明稳住）：</strong>${esc(wp.confirm || "--")}</div>
+              <div class="aij-wp-no"><strong>⚠️ 如果出现这样（先观望别追）：</strong>${esc(wp.invalidate || "--")}</div>
+            </div>
+          </article>`).join("");
+
+        document.getElementById("aij-shell").innerHTML = `
+          ${tldrHtml}
+          ${jargonHtml}
+          <div class="aij-two-col">
+            <div class="aij-panel">
+              <div class="aij-panel-head"><span>📌 今天可以重点留意的方向</span><span class="badge">${(aj.core_themes || []).length} 个方向</span></div>
+              ${plainThemes || `<div class="aij-card-sub">暂无方向拆解</div>`}
+            </div>
+            <div class="aij-panel">
+              <div class="aij-panel-head"><span>🛡️ 哪些坑要避开 &amp; 今天怎么看盘验证</span></div>
+              ${plainRisks}
+              ${plainWps}
+            </div>
+          </div>
+          <div class="aij-foot">
+            <span>${esc(aj.disclaimer || "纯客观投研观察，不构成任何投资建议。")}</span>
+            <button type="button" class="nav-btn sm" onclick="setAijView('deep')">查看政策传导、反差雷达与完整深度拆解 →</button>
+          </div>`;
+        return;
+      }
+
       const themesHtml = (aj.core_themes || []).map(th => `
         <article class="aij-card">
           <div class="aij-card-top">
@@ -1949,9 +2091,10 @@
               ${th.horizon ? `<span class="badge info">${esc(th.horizon)}</span>` : ""}
             </div>
           </div>
-          ${(th.sectors && th.sectors.length) ? `<div class="grp">${th.sectors.map(s => `<span class="badge">${esc(s)}</span>`).join("")}</div>` : ""}
+          ${th.plain_sectors ? `<div class="aij-card-sub">🏷️ ${esc(th.plain_sectors)}</div>` : ((th.sectors && th.sectors.length) ? `<div class="grp">${th.sectors.map(s => `<span class="badge">${esc(s)}</span>`).join("")}</div>` : "")}
+          ${th.plain_takeaway ? `<p class="aij-card-body"><strong>白话结论：</strong>${esc(th.plain_takeaway)}</p>` : ""}
           <p class="aij-card-body">${esc(th.logic || "")}</p>
-          ${th.risk_note ? `<div class="aij-card-sub">🛡️ <strong>分歧与风险：</strong>${esc(th.risk_note)}</div>` : ""}
+          ${th.risk_note ? `<div class="aij-card-sub">🛡️ <strong>分歧与避坑：</strong>${esc(th.risk_note)}</div>` : ""}
         </article>`).join("");
 
       const polHtml = (aj.policy_and_catalysts || []).map(pc => `
@@ -1961,6 +2104,7 @@
             ${pc.pace ? `<span class="badge info">${esc(pc.pace)}</span>` : ""}
           </div>
           ${pc.source_hint ? `<div class="aij-card-sub">📌 信源：${esc(pc.source_hint)}</div>` : ""}
+          ${pc.plain_impact ? `<p class="aij-card-body"><strong>白话影响：</strong>${esc(pc.plain_impact)}</p>` : ""}
           <p class="aij-card-body">${esc(pc.transmission || "")}</p>
         </article>`).join("");
 
@@ -1968,7 +2112,7 @@
         <article class="aij-card">
           <div class="aij-card-top">
             <span class="aij-card-title">${esc(dv.target || "")}</span>
-            <span class="badge warn">${esc(dv.signal || "预期差")}</span>
+            <span class="badge warn">${esc(dv.signal || "消息与涨跌反差")}</span>
           </div>
           <p class="aij-card-body">${esc(dv.interpretation || "")}</p>
         </article>`).join("");
@@ -1984,51 +2128,47 @@
 
       const wpHtml = (aj.watchpoints || []).map(wp => `
         <article class="aij-card">
-          <div class="aij-card-title">🎯 ${esc(wp.trigger || "")}</div>
+          <div class="aij-card-title">👀 观察对象：${esc(wp.trigger || "")}</div>
           <div class="aij-wp-row">
-            <div class="aij-wp-ok"><strong>✅ 确认条件：</strong>${esc(wp.confirm || "--")}</div>
-            <div class="aij-wp-no"><strong>⚠️ 证伪条件：</strong>${esc(wp.invalidate || "--")}</div>
+            <div class="aij-wp-ok"><strong>✅ 看到这样说明稳住：</strong>${esc(wp.confirm || "--")}</div>
+            <div class="aij-wp-no"><strong>⚠️ 出现这样先观望：</strong>${esc(wp.invalidate || "--")}</div>
           </div>
         </article>`).join("");
-
-      const stats = aj.context_stats || {};
-      const statsNote = stats.events_considered
-        ? `本次输入：有效事件 ${stats.events_considered} 条 · 政策 ${stats.policies_count || 0} 条 · 行情锚点 ${stats.quotes_available || 0} 项`
-        : "";
 
       document.getElementById("aij-shell").innerHTML = `
         <p class="aij-summary">${esc(aj.executive_summary || "")}</p>
         <div class="aij-meta-grid">
           <div class="aij-meta-box">
-            <strong>🌍 外盘与宏观传导</strong>
+            <strong>🌍 外盘与大环境怎么传导</strong>
             ${esc(st.overseas_impact || "--")}
           </div>
           <div class="aij-meta-box">
-            <strong>⚖️ 确定性与分歧边界</strong>
+            <strong>⚖️ 确定性与最大分歧</strong>
             ${esc(st.confidence_note || "--")}
           </div>
         </div>
         <div class="aij-two-col">
           <div class="aij-panel">
-            <div class="aij-panel-head"><span>📌 核心主线与结构分歧</span><span class="badge">${(aj.core_themes || []).length} 条</span></div>
-            ${themesHtml || `<div class="aij-card-sub">暂无主线拆解</div>`}
+            <div class="aij-panel-head"><span>📌 重点方向与因果逻辑</span><span class="badge">${(aj.core_themes || []).length} 条</span></div>
+            ${themesHtml || `<div class="aij-card-sub">暂无方向拆解</div>`}
           </div>
           <div class="aij-panel">
-            <div class="aij-panel-head"><span>🏛️ 政策与突发催化传导</span><span class="badge">${(aj.policy_and_catalysts || []).length} 条</span></div>
+            <div class="aij-panel-head"><span>🏛️ 政策与大事件影响传导</span><span class="badge">${(aj.policy_and_catalysts || []).length} 条</span></div>
             ${polHtml || `<div class="aij-card-sub">暂无政策传导条目</div>`}
           </div>
         </div>
         <div class="aij-two-col">
           <div class="aij-panel">
-            <div class="aij-panel-head"><span>🔀 预期差雷达 &amp; 风险排雷</span><span class="badge warn">${(aj.divergence_watch || []).length + (aj.risk_checklist || []).length} 项</span></div>
+            <div class="aij-panel-head"><span>🔀 消息与涨跌反差 &amp; 避坑清单</span><span class="badge warn">${(aj.divergence_watch || []).length + (aj.risk_checklist || []).length} 项</span></div>
             ${divHtml}
             ${riskHtml}
           </div>
           <div class="aij-panel">
-            <div class="aij-panel-head"><span>🎯 可证伪观察清单</span><span class="badge info">${(aj.watchpoints || []).length} 项</span></div>
+            <div class="aij-panel-head"><span>👀 盘中/次日简单验证清单</span><span class="badge info">${(aj.watchpoints || []).length} 项</span></div>
             ${wpHtml || `<div class="aij-card-sub">暂无观察清单</div>`}
           </div>
         </div>
+        ${jargonHtml}
         <div class="aij-foot">
           <span>${esc(aj.disclaimer || "纯客观投研观察，不构成任何投资建议。")}</span>
           ${statsNote ? `<span class="mono">${esc(statsNote)}</span>` : ""}

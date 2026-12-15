@@ -8,7 +8,7 @@
 | :--- | :--- | :--- | :--- |
 | `l1_extract.toml` | `l1_extract` | L1 实时客观事实抽取（14 字段 `l1.v2`） | 每 15 分钟 `collect`；走 3 级通道 `LLM_PRIORITY_* → LLM_* → LLM_FALLBACK_* → rule-fallback-v2` |
 | `daily_brief.toml` | `daily_brief` | 头版 4 段白话早晚报专栏润色 | 每日早晚 `digest`（1 次轻量调用） |
-| `ai_research_judgment.toml` | `ai_research_judgment` | **定时 AI 深度投研研判**（核心定调、主线拆解、政策传导、预期差雷达、风险清单与可证伪观察点） | 每日 08:28 盘前 / 20:28 盘后 / 周日复盘 `ai-judge`；默认优先使用 **`gemini-4-hydrogen`**（可通过 `AI_JUDGMENT_MODEL` 覆盖，异常自动故障切换） |
+| `ai_research_judgment.toml` | `ai_research_judgment` | **定时 AI 研判（通俗白话 + 深度拆解双层版）**（30 秒白话速读、生僻词解释、主线拆解、政策传导、反差雷达、避坑清单与简单观察法） | 每日 08:28 盘前 / 20:28 盘后 / 周日复盘 `ai-judge`；默认优先使用 **`gemini-4-hydrogen`**（可通过 `AI_JUDGMENT_MODEL` 覆盖，异常自动故障切换） |
 | `mcp_analyst_guide.toml` | `mcp_analyst_guide` | 外部 AI 客户端（Antigravity / Claude Code / Cursor）调用 MCP 时的标准投研提示词包 | 手动按需对话研究 |
 
 ## 常用 CLI 命令

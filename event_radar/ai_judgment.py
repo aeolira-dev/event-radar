@@ -27,6 +27,7 @@ from typing import Any
 
 from event_radar.briefing import (
     _FORBIDDEN_ADVICE_RE,
+    SECTOR_PLAIN_NAMES,
     _extract_json_dict,
     build_plain_briefing,
     build_topic_word_cloud,
@@ -62,7 +63,7 @@ from event_radar.storage import JsonlArchiveStore
 
 logger = logging.getLogger(__name__)
 
-AI_JUDGMENT_SCHEMA_VERSION = "ai_judgment.v1"
+AI_JUDGMENT_SCHEMA_VERSION = "ai_judgment.v2"
 DEFAULT_JUDGMENT_MODEL = "gemini-4-hydrogen"
 DEFAULT_GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 
@@ -71,9 +72,9 @@ _LATEST_MD_REL = Path("views") / "ai_judgment.md"
 _ARCHIVE_DIR_REL = Path("views") / "ai_judgments"
 
 _WINDOW_LABELS: dict[str, str] = {
-    "morning": "盘前深度研判",
-    "evening": "盘后复盘与次日推演",
-    "weekly": "周度宏观与主线复盘",
+    "morning": "盘前研判与白话解读",
+    "evening": "盘后复盘与明天看点",
+    "weekly": "周末白话复盘与下周看点",
 }
 
 _EXTRA_FORBIDDEN_RE = re.compile(
@@ -86,8 +87,8 @@ _VALID_RISK_LEVELS = frozenset({"high", "medium"})
 _ALLOWED_EFFORTS = frozenset({"none", "low", "medium", "high", "max"})
 
 _DISCLAIMER = (
-    "本模块由定时 AI 研判系统基于公开实时行情与严格 PIT 归档新闻自动生成，"
-    "仅用于宏观与产业链投研框架观察，不构成任何具体投资建议。"
+    "本模块由定时 AI 研判系统基于公开实时行情与归档新闻自动生成，兼顾白话导读与深度拆解，"
+    "仅供学习与风险观察参考，不构成任何投资买卖建议。"
 )
 
 
@@ -128,9 +129,9 @@ class AiJudgmentLlmConfig:
     api_key: str = ""
     model: str = DEFAULT_JUDGMENT_MODEL
     reasoning_effort: str = "medium"
-    timeout_sec: int = 65
-    max_tokens: int = 4096
-    temperature: float = 0.2
+    timeout_sec: int = 75
+    max_tokens: int = 6144
+    temperature: float = 0.25
     fallback_llm: LlmConfig | None = None
 
     @property
@@ -193,12 +194,12 @@ class AiJudgmentLlmConfig:
         explicit_key = os.environ.get("AI_JUDGMENT_API_KEY", "").strip()
         explicit_model = os.environ.get("AI_JUDGMENT_MODEL", "").strip()
         effort = os.environ.get("AI_JUDGMENT_REASONING_EFFORT", "medium").strip().lower()
-        timeout_sec = max(25, min(150, int(os.environ.get("AI_JUDGMENT_TIMEOUT_SEC", "65"))))
-        max_tokens = max(1024, min(8192, int(os.environ.get("AI_JUDGMENT_MAX_TOKENS", "4096"))))
+        timeout_sec = max(25, min(180, int(os.environ.get("AI_JUDGMENT_TIMEOUT_SEC", "75"))))
+        max_tokens = max(1024, min(8192, int(os.environ.get("AI_JUDGMENT_MAX_TOKENS", "6144"))))
         try:
-            temperature = max(0.0, min(0.7, float(os.environ.get("AI_JUDGMENT_TEMPERATURE", "0.2"))))
+            temperature = max(0.0, min(0.7, float(os.environ.get("AI_JUDGMENT_TEMPERATURE", "0.25"))))
         except ValueError:
-            temperature = 0.2
+            temperature = 0.25
 
         if explicit_key:
             resolved_url = explicit_url or base_llm.priority_base_url or DEFAULT_GEMINI_OPENAI_BASE_URL
@@ -430,8 +431,10 @@ def build_judgment_context(
     active_cn = [r for r in cn_rows if int(r.get("total_count") or 0) > 0 or r.get("etf_change_1d_pct") is not None]
 
     def _pack_sector(r: dict[str, Any]) -> dict[str, Any]:
+        sec_name = str(r.get("sector") or "")
         return {
-            "sector": str(r.get("sector") or ""),
+            "sector": sec_name,
+            "plain_name": SECTOR_PLAIN_NAMES.get(sec_name, ""),
             "sentiment": round(float(r.get("sentiment_index") or 0.0), 1),
             "events": int(r.get("total_count") or 0),
             "etf_1d_pct": r.get("etf_change_1d_pct"),
@@ -660,8 +663,12 @@ def build_judgment_context(
     return context, stats, target_date, resolved_window
 
 
-def validate_ai_judgment_payload(raw: Any) -> dict[str, Any] | None:
-    """Strictly validate and normalize LLM JSON output against ai_judgment.v1 contract & guardrails."""
+def validate_ai_judgment_payload(
+    raw: Any,
+    *,
+    require_v2: bool = False,
+) -> dict[str, Any] | None:
+    """Strictly validate and normalize LLM JSON output against ai_judgment.v2 (v1 compatible) & guardrails."""
     if not isinstance(raw, dict):
         return None
 
@@ -682,6 +689,45 @@ def validate_ai_judgment_payload(raw: Any) -> dict[str, Any] | None:
     if len(executive_summary) < 25:
         return None
 
+    # Beginner-first plain_tldr block (required for fresh v2 outputs; graceful synthesis for v1 archives)
+    raw_tldr = raw.get("plain_tldr")
+    plain_tldr: dict[str, str] = {}
+    if isinstance(raw_tldr, dict):
+        mood = _clean_text_field(raw_tldr.get("mood_in_one_line"), 140)
+        matters = _clean_text_field(raw_tldr.get("what_matters_most"), 160)
+        reminder = _clean_text_field(raw_tldr.get("beginner_reminder"), 140)
+        if mood and matters and reminder:
+            plain_tldr = {
+                "mood_in_one_line": mood,
+                "what_matters_most": matters,
+                "beginner_reminder": reminder,
+            }
+    if not plain_tldr:
+        if require_v2:
+            return None
+        plain_tldr = {
+            "mood_in_one_line": f"{stance_label}：{executive_summary[:72]}",
+            "what_matters_most": overseas_impact,
+            "beginner_reminder": confidence_note,
+        }
+
+    # Jargon translator (2..4 everyday explanations of today's unfamiliar finance/macro terms)
+    raw_jargon = raw.get("jargon_translator")
+    jargon_translator: list[dict[str, str]] = []
+    if isinstance(raw_jargon, list):
+        for item in raw_jargon[:5]:
+            if not isinstance(item, dict):
+                continue
+            term = _clean_text_field(item.get("term"), 28)
+            meaning = _clean_text_field(item.get("plain_meaning"), 110)
+            why = _clean_text_field(item.get("why_it_matters"), 120)
+            if term and len(meaning) >= 8 and len(why) >= 8:
+                jargon_translator.append(
+                    {"term": term, "plain_meaning": meaning, "why_it_matters": why}
+                )
+    if require_v2 and not jargon_translator:
+        return None
+
     # Core themes (1..5)
     raw_themes = raw.get("core_themes")
     if not isinstance(raw_themes, list) or not raw_themes:
@@ -692,7 +738,7 @@ def validate_ai_judgment_payload(raw: Any) -> dict[str, Any] | None:
             continue
         title = _clean_text_field(item.get("title"), 36)
         direction = _clean_text_field(item.get("direction") or "重点关注", 16)
-        horizon = _clean_text_field(item.get("horizon") or "1~3日", 16)
+        horizon = _clean_text_field(item.get("horizon") or "1~3天短线", 16)
         logic = _clean_text_field(item.get("logic"), 240)
         risk_note = _clean_text_field(item.get("risk_note"), 160)
         sectors_raw = item.get("sectors")
@@ -701,6 +747,13 @@ def validate_ai_judgment_payload(raw: Any) -> dict[str, Any] | None:
             for s in (sectors_raw if isinstance(sectors_raw, list) else [])
             if _clean_text_field(s, 20)
         ][:4]
+        plain_sectors = _clean_text_field(item.get("plain_sectors"), 48)
+        if not plain_sectors and sectors:
+            plain_bits = [SECTOR_PLAIN_NAMES.get(s, "").split("、")[0] for s in sectors if SECTOR_PLAIN_NAMES.get(s)]
+            plain_sectors = (
+                f"{'、'.join(plain_bits[:2])}（{'/'.join(sectors[:2])}）" if plain_bits else " / ".join(sectors[:3])
+            )
+        plain_takeaway = _clean_text_field(item.get("plain_takeaway"), 120) or _clean_text_field(logic, 80)
         if title and len(logic) >= 15:
             core_themes.append(
                 {
@@ -708,6 +761,8 @@ def validate_ai_judgment_payload(raw: Any) -> dict[str, Any] | None:
                     "direction": direction,
                     "horizon": horizon,
                     "sectors": sectors,
+                    "plain_sectors": plain_sectors,
+                    "plain_takeaway": plain_takeaway,
                     "logic": logic,
                     "risk_note": risk_note,
                 }
@@ -725,12 +780,14 @@ def validate_ai_judgment_payload(raw: Any) -> dict[str, Any] | None:
             ev_txt = _clean_text_field(item.get("event"), 60)
             src_hint = _clean_text_field(item.get("source_hint"), 28)
             trans = _clean_text_field(item.get("transmission"), 220)
-            pace = _clean_text_field(item.get("pace") or "1~3日情绪脉冲", 24)
+            plain_impact = _clean_text_field(item.get("plain_impact"), 120) or _clean_text_field(trans, 80)
+            pace = _clean_text_field(item.get("pace") or "1~3天情绪波动", 24)
             if ev_txt and len(trans) >= 15:
                 policy_and_catalysts.append(
                     {
                         "event": ev_txt,
                         "source_hint": src_hint,
+                        "plain_impact": plain_impact,
                         "transmission": trans,
                         "pace": pace,
                     }
@@ -745,7 +802,7 @@ def validate_ai_judgment_payload(raw: Any) -> dict[str, Any] | None:
         for item in raw_div[:4]:
             if not isinstance(item, dict):
                 continue
-            tgt = _clean_text_field(item.get("target"), 32)
+            tgt = _clean_text_field(item.get("target"), 36)
             sig = _clean_text_field(item.get("signal"), 28)
             interp = _clean_text_field(item.get("interpretation"), 180)
             if tgt and len(interp) >= 12:
@@ -786,6 +843,8 @@ def validate_ai_judgment_payload(raw: Any) -> dict[str, Any] | None:
         return None
 
     normalized = {
+        "plain_tldr": plain_tldr,
+        "jargon_translator": jargon_translator,
         "stance": {
             "label": stance_label,
             "tone": stance_tone,
@@ -810,8 +869,9 @@ def validate_ai_judgment_payload(raw: Any) -> dict[str, Any] | None:
 
 
 def render_ai_judgment_markdown(record: dict[str, Any]) -> str:
-    """Render a validated AI judgment record into clean human-readable Markdown."""
+    """Render a validated AI judgment record into beginner-first + deep-dive Markdown."""
     stance = record.get("stance") or {}
+    tldr = record.get("plain_tldr") or {}
     lines = [
         f"# Event Radar · {record.get('window_label', '定时 AI 深度研判')}（{record.get('date', '')}）",
         "",
@@ -820,71 +880,106 @@ def render_ai_judgment_markdown(record: dict[str, Any]) -> str:
             f"| 生成时间: `{record.get('generated_at', '')}`"
         ),
         "",
-        f"## 一、核心定调：{stance.get('label', '中性震荡')}",
-        "",
-        f"{record.get('executive_summary', '')}",
-        "",
-        f"- **外盘与宏观传导**：{stance.get('overseas_impact', '')}",
-        f"- **确定性与分歧边界**：{stance.get('confidence_note', '')}",
-        "",
-        "## 二、核心主线与结构分歧",
-        "",
     ]
-    for idx, th in enumerate(record.get("core_themes") or [], start=1):
-        secs = " / ".join(th.get("sectors") or [])
-        sec_str = f"（关联：{secs}）" if secs else ""
-        lines.append(f"### {idx}. {th.get('title', '')} · `[{th.get('direction', '')} · {th.get('horizon', '')}]`{sec_str}")
-        lines.append(f"- **核心逻辑**：{th.get('logic', '')}")
-        if th.get("risk_note"):
-            lines.append(f"- **分歧与风险**：{th.get('risk_note', '')}")
+
+    if tldr:
+        lines.extend(
+            [
+                "## 🌱 30 秒大白话速读（零基础先看这里）",
+                "",
+                f"- **🌤️ 今天什么天气**：{tldr.get('mood_in_one_line', '')}",
+                f"- **💡 最该知道的 1 件事**：{tldr.get('what_matters_most', '')}",
+                f"- **🧭 给普通人的实在提醒**：{tldr.get('beginner_reminder', '')}",
+                "",
+            ]
+        )
+
+    jargons = record.get("jargon_translator") or []
+    if jargons:
+        lines.extend(["## 📖 今日生僻词白话翻译", ""])
+        for jg in jargons:
+            lines.append(
+                f"- **{jg.get('term', '')}**：{jg.get('plain_meaning', '')} —— *为何重要*：{jg.get('why_it_matters', '')}"
+            )
         lines.append("")
 
-    lines.append("## 三、政策与突发催化产业链传导")
+    lines.extend(
+        [
+            f"## 一、今日定调：{stance.get('label', '震荡分化')}",
+            "",
+            f"{record.get('executive_summary', '')}",
+            "",
+            f"- **外盘与大环境**：{stance.get('overseas_impact', '')}",
+            f"- **确定与分歧**：{stance.get('confidence_note', '')}",
+            "",
+            "## 二、重点方向拆解",
+            "",
+        ]
+    )
+    for idx, th in enumerate(record.get("core_themes") or [], start=1):
+        sec_str = f"（{th.get('plain_sectors')}）" if th.get("plain_sectors") else (
+            f"（{' / '.join(th.get('sectors') or [])}）" if th.get("sectors") else ""
+        )
+        lines.append(f"### {idx}. {th.get('title', '')} · `[{th.get('direction', '')} · {th.get('horizon', '')}]`{sec_str}")
+        if th.get("plain_takeaway"):
+            lines.append(f"- **一句话白话**：{th.get('plain_takeaway', '')}")
+        lines.append(f"- **详细逻辑**：{th.get('logic', '')}")
+        if th.get("risk_note"):
+            lines.append(f"- **避坑提醒**：{th.get('risk_note', '')}")
+        lines.append("")
+
+    lines.append("## 三、政策与大事件影响拆解")
     lines.append("")
     for pc in record.get("policy_and_catalysts") or []:
         src = f"（{pc['source_hint']}）" if pc.get("source_hint") else ""
         lines.append(f"- **{pc.get('event', '')}**{src} · `{pc.get('pace', '')}`")
-        lines.append(f"  - 传导拆解：{pc.get('transmission', '')}")
+        if pc.get("plain_impact"):
+            lines.append(f"  - 白话影响：{pc.get('plain_impact', '')}")
+        lines.append(f"  - 传导路径：{pc.get('transmission', '')}")
     lines.append("")
 
     if record.get("divergence_watch"):
-        lines.append("## 四、预期差与反差雷达")
+        lines.append("## 四、消息与涨跌反差雷达")
         lines.append("")
         for dv in record.get("divergence_watch") or []:
             lines.append(f"- **{dv.get('target', '')}** · `[{dv.get('signal', '')}]`：{dv.get('interpretation', '')}")
         lines.append("")
 
-    lines.append("## 五、风险与排雷清单")
+    lines.append("## 五、避坑与风险清单")
     lines.append("")
     for rk in record.get("risk_checklist") or []:
         lvl_icon = "🔴" if rk.get("level") == "high" else "🟡"
         lines.append(f"- {lvl_icon} **{rk.get('title', '')}**：{rk.get('detail', '')}")
     lines.append("")
 
-    lines.append("## 六、可证伪观察清单")
+    lines.append("## 六、今天怎么看盘验证（简单观察清单）")
     lines.append("")
     for wp in record.get("watchpoints") or []:
-        lines.append(f"- **观察指标：{wp.get('trigger', '')}**")
+        lines.append(f"- **盯什么：{wp.get('trigger', '')}**")
         if wp.get("confirm"):
-            lines.append(f"  - ✅ 确认条件：{wp.get('confirm', '')}")
+            lines.append(f"  - ✅ 如果看到这样（说明稳住）：{wp.get('confirm', '')}")
         if wp.get("invalidate"):
-            lines.append(f"  - ⚠️ 证伪条件：{wp.get('invalidate', '')}")
+            lines.append(f"  - ⚠️ 如果出现这样（先观望别追）：{wp.get('invalidate', '')}")
     lines.append("")
     lines.append(f"> _{record.get('disclaimer', _DISCLAIMER)}_")
     return "\n".join(lines).strip() + "\n"
 
 
 def render_ai_judgment_telegram_block(record: dict[str, Any] | None) -> str:
-    """Render a compact Telegram HTML block (<= 550 chars) for morning/evening digest inclusion."""
+    """Render a compact beginner-friendly Telegram HTML block (<= 560 chars) for digest inclusion."""
     if not isinstance(record, dict) or not record.get("executive_summary"):
         return ""
     stance = record.get("stance") or {}
+    tldr = record.get("plain_tldr") or {}
     model = str(record.get("model") or "")
-    w_lbl = str(record.get("window_label") or "AI 深度研判")
+    w_lbl = str(record.get("window_label") or "AI 研判")
+    lead_line = str(tldr.get("mood_in_one_line") or record.get("executive_summary") or "")[:130]
     lines = [
         f"<b>🤖 {html.escape(w_lbl)}</b> <i>({html.escape(model)})</i>",
-        f"• <b>定调</b>：{html.escape(str(stance.get('label') or ''))} — {html.escape(str(record.get('executive_summary') or '')[:140])}",
+        f"• <b>大白话</b>：{html.escape(str(stance.get('label') or ''))} — {html.escape(lead_line)}",
     ]
+    if tldr.get("beginner_reminder"):
+        lines.append(f"• <b>提醒</b>：{html.escape(str(tldr['beginner_reminder'])[:110])}")
     themes = record.get("core_themes") or []
     if themes:
         t_bits = [
@@ -893,10 +988,10 @@ def render_ai_judgment_telegram_block(record: dict[str, Any] | None) -> str:
             if isinstance(th, dict)
         ]
         if t_bits:
-            lines.append(f"• <b>主线</b>：{html.escape('；'.join(t_bits))}")
+            lines.append(f"• <b>看点</b>：{html.escape('；'.join(t_bits))}")
     wps = record.get("watchpoints") or []
     if wps and isinstance(wps[0], dict) and wps[0].get("trigger"):
-        lines.append(f"• <b>观察</b>：{html.escape(str(wps[0]['trigger'])[:70])}")
+        lines.append(f"• <b>盯盘</b>：{html.escape(str(wps[0]['trigger'])[:70])}")
     block = "\n".join(lines)
     if len(block) > 560:
         block = block[:557] + "…"
@@ -1070,7 +1165,8 @@ def run_ai_judgment(
                 if parsed_obj is None:
                     logger.warning("AI judgment %s (%s) returned non-JSON content", ep.name, ep.model)
                     break
-                cand = validate_ai_judgment_payload(parsed_obj)
+                require_v2 = str(spec.guardrails.get("schema_version") or "") == AI_JUDGMENT_SCHEMA_VERSION
+                cand = validate_ai_judgment_payload(parsed_obj, require_v2=require_v2)
                 if cand is None:
                     logger.warning(
                         "AI judgment %s (%s) failed schema/guardrail validation (keys=%s)",

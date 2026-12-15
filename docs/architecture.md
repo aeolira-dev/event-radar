@@ -410,8 +410,8 @@ flowchart LR
 - **定时 AI 深度研判引擎（`event_radar/ai_judgment.py`，默认 `gemini-4-hydrogen`）**：
   - `AiJudgmentLlmConfig` 默认优先复用 Gemini 端点（`AI_JUDGMENT_BASE_URL` / `AI_JUDGMENT_API_KEY` 留空时自动继承 `LLM_PRIORITY_*`）并调用 **`gemini-4-hydrogen`**（支持 `AI_JUDGMENT_MODEL` / `AI_JUDGMENT_REASONING_EFFORT` 覆盖，HTTP 400 自动降级 `reasoning_effort` 重试，异常时依次故障切换至 `LLM_*` → `LLM_FALLBACK_*`）；
   - `build_judgment_context()` 严格从本地 PIT 归档与实时快照拼装紧凑数据包（海外风险闸门与 10 项宏观定价锚、A 股 7 指数、7 大宏观超级板块、31 申万行业领涨/承压/消息-ETF 预期差、国家部委政策、去重突发催化、供应链冲击、6 大产业链热度、未来 7 日日程与 L2 历史实证参考），绝不触碰不可篡改 `data/l0|l1|l2`；
-  - `validate_ai_judgment_payload()` 强制校验 `ai_judgment.v1` JSON 契约（`stance`、`executive_summary`、`core_themes`、`policy_and_catalysts`、`divergence_watch`、`risk_checklist`、`watchpoints` 确认/证伪条件）并执行禁词守门与 `SecretLeakGuard` 全量扫描，落盘 `views/ai_judgment.json`、`views/ai_judgments/YYYY/YYYY-MM-DD_{window}.json` 与 `views/ai_judgment.md`；
-  - **纯静态无悬浮全链路集成**：`outlook.html` 首屏下方展示完整「🤖 定时 AI 深度研判」卡片，`index.html` Hero 下方展示紧凑速览条并直达完整研判（无数据自动隐藏，绝无悬浮聊天按钮）；同步接入 Markdown/Telegram 早晚简报、静态契约 `api/v1/ai_judgment.json`（及 Cloudflare 边缘镜像白名单）与只读 MCP 工具 `radar_get_ai_judgment`；GitHub Actions 在每日 `08:28` / `20:28`（周日晚自动切换 `weekly`）与手动 `mode = ai_judge` 时定时运行。
+  - `validate_ai_judgment_payload()` 强制校验 `ai_judgment.v2`（向下兼容 `v1`）JSON 契约：面向零基础普通人的 `plain_tldr`（30 秒三卡白话速读：今天天气 / 最该知道的 1 件事 / 避坑提醒）+ `jargon_translator`（当天生僻金融/政策热词白话翻译），叠加完整结构化研判（`stance`、`executive_summary`、`core_themes` 含通俗行业翻译、`policy_and_catalysts` 含白话影响、`divergence_watch`、`risk_checklist`、`watchpoints` 简单看盘验证），全量执行禁词守门与 `SecretLeakGuard` 扫描，落盘 `views/ai_judgment.json`、`views/ai_judgments/YYYY/YYYY-MM-DD_{window}.json` 与 `views/ai_judgment.md`；
+  - **纯静态无悬浮双视角集成**：`outlook.html` 首屏下方默认展示「🌱 通俗白话版」（30 秒三卡速读 + 生僻词翻译 + 通俗关注方向与避坑清单），支持一键切换「🧠 完整深度拆解」；`index.html` Hero 下方展示 3 张大白话速览卡与今日生僻词预览（无数据自动隐藏，绝无悬浮聊天按钮）；同步接入 Markdown/Telegram 早晚简报、静态契约 `api/v1/ai_judgment.json`（及 Cloudflare 边缘镜像白名单）与只读 MCP 工具 `radar_get_ai_judgment`；GitHub Actions 在每日 `08:28` / `20:28`（周日晚自动切换 `weekly`）与手动 `mode = ai_judge` 时定时运行。
 
 
 

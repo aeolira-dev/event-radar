@@ -2405,36 +2405,46 @@
       }
       el.style.display = "flex";
       const st = aj.stance || {};
+      const tldr = aj.plain_tldr || {};
+      const jargons = (aj.jargon_translator || []).slice(0, 4);
       const tsStr = String(aj.generated_at || "").slice(5, 16).replace("T", " ");
       const t0 = (aj.core_themes || [])[0] || null;
       const r0 = (aj.risk_checklist || [])[0] || null;
-      const w0 = (aj.watchpoints || [])[0] || null;
       const toneCls = st.tone === "up" ? "bull" : (st.tone === "down" ? "bear" : "warn");
+      const moodLine = tldr.mood_in_one_line || aj.executive_summary;
+      const matterLine = tldr.what_matters_most || (t0 ? `${t0.title}：${t0.plain_takeaway || t0.logic || ""}` : aj.executive_summary);
+      const remindLine = tldr.beginner_reminder || (r0 ? `${r0.title}：${r0.detail || ""}` : "控制节奏，先看开盘量能与承接情况。");
+      const jargonBar = jargons.length
+        ? `<div class="grp" style="font-size:11.5px;color:var(--muted);">
+             <span>📖 今日生僻词白话翻译：</span>
+             ${jargons.map(j => `<span class="badge" title="${esc(j.plain_meaning || "")}">${esc(j.term || "")}</span>`).join("")}
+           </div>`
+        : "";
       el.innerHTML = `
         <div class="aij-strip-head">
           <div class="aij-strip-title">
-            <span>🤖 ${esc(aj.window_label || "定时 AI 深度研判")}</span>
+            <span>🤖 ${esc(aj.window_label || "定时 AI 白话研判")}</span>
             ${st.label ? `<span class="badge ${toneCls}">${esc(st.label)}</span>` : ""}
             ${aj.model ? `<span class="badge info mono">✨ ${esc(aj.model)}</span>` : ""}
             ${tsStr ? `<span class="muted mono" style="font-size:11px;">${esc(tsStr)}</span>` : ""}
           </div>
-          <a class="nav-btn sm blue" href="./outlook.html#sec-ai-judgment">完整深度研判 →</a>
+          <a class="nav-btn sm blue" href="./outlook.html#sec-ai-judgment">看白话词典与完整拆解 →</a>
         </div>
-        <p class="aij-strip-summary">${esc(aj.executive_summary)}</p>
         <div class="aij-strip-grid">
           <div class="aij-mini">
-            <div class="aij-mini-k">📌 首选核心主线</div>
-            <div class="aij-mini-v">${t0 ? `<strong>${esc(t0.title)}</strong>（${esc(t0.direction || "")} · ${esc(t0.horizon || "")}）：${esc(String(t0.logic || "").slice(0, 68))}${String(t0.logic || "").length > 68 ? "…" : ""}` : "详见完整研判"}</div>
+            <div class="aij-mini-k">🌤️ 今天大白话定调</div>
+            <div class="aij-mini-v">${esc(moodLine)}</div>
           </div>
           <div class="aij-mini">
-            <div class="aij-mini-k">🛡️ 重点风险排雷</div>
-            <div class="aij-mini-v">${r0 ? `<strong>${esc(r0.title)}</strong>：${esc(String(r0.detail || "").slice(0, 68))}${String(r0.detail || "").length > 68 ? "…" : ""}` : "详见完整研判"}</div>
+            <div class="aij-mini-k">💡 今天最该知道的 1 件事</div>
+            <div class="aij-mini-v">${esc(matterLine)}</div>
           </div>
           <div class="aij-mini">
-            <div class="aij-mini-k">🎯 关键观察指标</div>
-            <div class="aij-mini-v">${w0 ? `<strong>${esc(w0.trigger)}</strong> · 确认：${esc(String(w0.confirm || "").slice(0, 56))}${String(w0.confirm || "").length > 56 ? "…" : ""}` : "详见完整研判"}</div>
+            <div class="aij-mini-k">🧭 给普通人的实在提醒</div>
+            <div class="aij-mini-v">${esc(remindLine)}</div>
           </div>
-        </div>`;
+        </div>
+        ${jargonBar}`;
     }
 
     function renderAll() {
