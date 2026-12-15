@@ -400,6 +400,94 @@ class TestPromptSystemAndAiJudgment(unittest.TestCase):
         self.assertEqual(doc["configs"]["prompts/ai_research_judgment.toml"], "ok")
         self.assertIn("AI_JUDGMENT_model", doc["env_status"])
 
+    def test_length_truncation_retries_lower_effort_and_sanitizes_tone(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "data_repo"
+            state_dir = Path(tmp) / "state"
+            run_collect_pipeline(
+                data_dir=data_dir,
+                state_dir=state_dir,
+                dry_run=True,
+                offline_fixture=True,
+            )
+            store = JsonlArchiveStore(data_dir=data_dir)
+            latest_date = store.list_dates("l0")[-1]
+
+            calls: list[dict[str, object]] = []
+
+            def fake_post_truncated(url: str, headers: dict[str, str], body: bytes, timeout: int) -> bytes:
+                req = json.loads(body.decode("utf-8"))
+                calls.append(
+                    {
+                        "model": req.get("model"),
+                        "effort": req.get("reasoning_effort"),
+                        "max_tokens": req.get("max_tokens"),
+                    }
+                )
+                if req.get("reasoning_effort") == "medium":
+                    return json.dumps(
+                        {
+                            "choices": [{"finish_reason": "length", "message": {"content": '{"plain_tldr":{'}}],
+                            "usage": {
+                                "prompt_tokens": 5000,
+                                "completion_tokens": 16384,
+                                "completion_tokens_details": {"reasoning_tokens": 14000},
+                            },
+                        },
+                        ensure_ascii=False,
+                    ).encode("utf-8")
+                payload = _sample_valid_judgment_json()
+                payload["plain_tldr"]["beginner_reminder"] = "新手小白做财经扫盲时，别一看到热闹消息就冲动追高。"
+                return json.dumps(
+                    {
+                        "choices": [{"finish_reason": "stop", "message": {"content": json.dumps(payload, ensure_ascii=False)}}],
+                        "usage": {"prompt_tokens": 5000, "completion_tokens": 2800},
+                    },
+                    ensure_ascii=False,
+                ).encode("utf-8")
+
+            llm_cfg = AiJudgmentLlmConfig(
+                base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+                api_key="unit-test-gemini-key-placeholder",
+                model="gemini-4-hydrogen",
+                reasoning_effort="medium",
+                max_tokens=16384,
+                fallback_llm=LlmConfig(
+                    base_url="https://api.deepseek.com/v1",
+                    api_key="unit-test-ds-key-placeholder",
+                    model="deepseek-flash",
+                ),
+            )
+            rec = run_ai_judgment(
+                store=store,
+                date_str=latest_date,
+                window="morning",
+                llm_config=llm_cfg,
+                http_post=fake_post_truncated,
+                write_files=False,
+            )
+            self.assertIsNotNone(rec)
+            assert rec is not None
+            # Must stay on gemini-4-hydrogen and step down medium -> low without failing over to deepseek
+            self.assertEqual(rec["model"], "gemini-4-hydrogen")
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[0]["effort"], "medium")
+            self.assertEqual(calls[0]["max_tokens"], 16384)
+            self.assertEqual(calls[1]["effort"], "low")
+            self.assertEqual(calls[1]["max_tokens"], 16384)
+            # Patronizing wording sanitized politely
+            reminder = rec["plain_tldr"]["beginner_reminder"]
+            self.assertNotIn("小白", reminder)
+            self.assertNotIn("扫盲", reminder)
+            self.assertIn("大众读者", reminder)
+
+            # Verify DeepSeek non-reasoner endpoint is capped at 8192 while Gemini gets full 16384
+            from event_radar.ai_judgment import _effective_max_tokens
+
+            eps = list(llm_cfg.iter_endpoints())
+            self.assertEqual(_effective_max_tokens(eps[0], 16384), 16384)
+            self.assertEqual(_effective_max_tokens(eps[1], 16384), 8192)
+
 
 if __name__ == "__main__":
     unittest.main()

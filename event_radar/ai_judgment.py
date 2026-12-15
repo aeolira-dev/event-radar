@@ -92,16 +92,45 @@ _DISCLAIMER = (
 )
 
 
-def _contains_forbidden_advice(text: str) -> bool:
+_PATRONIZING_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"给不懂(?:金融|投资|理财|股市|经济)?(?:的)?(?:人|读者|朋友)"), "面向大众读者"),
+    (re.compile(r"(?:新手|金融|股市|投资)?小白"), "大众读者"),
+    (re.compile(r"呆瓜"), "普通读者"),
+    (re.compile(r"扫盲"), "科普"),
+    (re.compile(r"防骗口诀"), "避坑提醒"),
+)
+
+
+def _find_forbidden_advice(text: str) -> str | None:
     s = str(text or "")
-    return bool(_FORBIDDEN_ADVICE_RE.search(s) or _EXTRA_FORBIDDEN_RE.search(s))
+    for pat in (_FORBIDDEN_ADVICE_RE, _EXTRA_FORBIDDEN_RE):
+        m = pat.search(s)
+        if m:
+            return m.group(0)
+    return None
+
+
+def _contains_forbidden_advice(text: str) -> bool:
+    return _find_forbidden_advice(text) is not None
 
 
 def _clean_text_field(val: Any, max_len: int = 320) -> str:
     s = re.sub(r"\s+", " ", str(val or "")).strip()
+    for pat, repl in _PATRONIZING_PATTERNS:
+        s = pat.sub(repl, s)
     if len(s) > max_len:
         s = s[:max_len].rstrip("，、,;；:： ") + "…"
     return s
+
+
+def _effective_max_tokens(ep: LlmEndpoint, requested_max_tokens: int) -> int:
+    """Return a provider-safe max_tokens budget (reasoning models like Gemini need headroom for thought + JSON)."""
+    req = max(2048, int(requested_max_tokens))
+    low_url = ep.base_url.lower()
+    low_model = ep.model.lower()
+    if ("deepseek.com" in low_url or low_model.startswith("deepseek-")) and "reasoner" not in low_model:
+        return min(req, 8192)
+    return req
 
 
 def resolve_judgment_window(window: str = "auto", now_dt: datetime | None = None) -> str:
@@ -129,8 +158,8 @@ class AiJudgmentLlmConfig:
     api_key: str = ""
     model: str = DEFAULT_JUDGMENT_MODEL
     reasoning_effort: str = "medium"
-    timeout_sec: int = 75
-    max_tokens: int = 6144
+    timeout_sec: int = 110
+    max_tokens: int = 16384
     temperature: float = 0.25
     fallback_llm: LlmConfig | None = None
 
@@ -194,8 +223,8 @@ class AiJudgmentLlmConfig:
         explicit_key = os.environ.get("AI_JUDGMENT_API_KEY", "").strip()
         explicit_model = os.environ.get("AI_JUDGMENT_MODEL", "").strip()
         effort = os.environ.get("AI_JUDGMENT_REASONING_EFFORT", "medium").strip().lower()
-        timeout_sec = max(25, min(180, int(os.environ.get("AI_JUDGMENT_TIMEOUT_SEC", "75"))))
-        max_tokens = max(1024, min(8192, int(os.environ.get("AI_JUDGMENT_MAX_TOKENS", "6144"))))
+        timeout_sec = max(30, min(240, int(os.environ.get("AI_JUDGMENT_TIMEOUT_SEC", "110"))))
+        max_tokens = max(2048, min(32768, int(os.environ.get("AI_JUDGMENT_MAX_TOKENS", "16384"))))
         try:
             temperature = max(0.0, min(0.7, float(os.environ.get("AI_JUDGMENT_TEMPERATURE", "0.25"))))
         except ValueError:
@@ -861,8 +890,9 @@ def validate_ai_judgment_payload(
 
     # Hard compliance guardrail scan across entire serialized JSON text
     blob = json.dumps(normalized, ensure_ascii=False)
-    if _contains_forbidden_advice(blob):
-        logger.warning("AI judgment output rejected by forbidden-advice guardrail")
+    hit = _find_forbidden_advice(blob)
+    if hit is not None:
+        logger.warning("AI judgment output rejected by forbidden-advice guardrail (matched=%r)", hit)
         return None
 
     return normalized
@@ -1064,16 +1094,41 @@ def _build_effort_variants(
 ) -> list[dict[str, Any]]:
     eff = effort.strip().lower()
     variants: list[dict[str, Any]] = []
+    seen_efforts: set[str] = set()
+    order: list[str] = []
     if eff in _ALLOWED_EFFORTS:
-        v1 = dict(payload_plain)
-        v1["reasoning_effort"] = eff
-        variants.append(v1)
-        if eff not in ("low", "none"):
-            v2 = dict(payload_plain)
-            v2["reasoning_effort"] = "low"
-            variants.append(v2)
-    variants.append(payload_plain)
+        order.append(eff)
+        if eff in ("max", "high", "medium"):
+            order.append("low")
+        if eff != "none":
+            order.append("none")
+    for cand_eff in order:
+        if cand_eff in seen_efforts:
+            continue
+        seen_efforts.add(cand_eff)
+        v = dict(payload_plain)
+        v["reasoning_effort"] = cand_eff
+        variants.append(v)
+    variants.append(dict(payload_plain))
+    if int(payload_plain.get("max_tokens") or 0) > 8192:
+        v_cap = dict(payload_plain)
+        v_cap["max_tokens"] = 8192
+        variants.append(v_cap)
     return variants
+
+
+def _summarize_usage(data: dict[str, Any]) -> str:
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
+        return ""
+    bits: list[str] = []
+    for k in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        if usage.get(k) is not None:
+            bits.append(f"{k}={usage[k]}")
+    comp_det = usage.get("completion_tokens_details")
+    if isinstance(comp_det, dict) and comp_det.get("reasoning_tokens") is not None:
+        bits.append(f"reasoning_tokens={comp_det['reasoning_tokens']}")
+    return ", ".join(bits)
 
 
 def run_ai_judgment(
@@ -1135,16 +1190,18 @@ def run_ai_judgment(
             "Authorization": f"Bearer {ep.api_key}",
             "Content-Type": "application/json",
         }
+        eff_max_tokens = _effective_max_tokens(ep, cfg.max_tokens)
         payload_plain: dict[str, Any] = {
             "model": ep.model,
             "messages": messages,
             "temperature": cfg.temperature,
-            "max_tokens": cfg.max_tokens,
+            "max_tokens": eff_max_tokens,
             "response_format": {"type": "json_object"},
         }
         variants = _build_effort_variants(payload_plain, ep.reasoning_effort)
 
         for vi, req_payload in enumerate(variants):
+            req_eff = str(req_payload.get("reasoning_effort") or "default")
             try:
                 raw_resp = post_fn(
                     url,
@@ -1154,38 +1211,73 @@ def run_ai_judgment(
                 )
                 data = json.loads(raw_resp.decode("utf-8"))
                 choice0 = data["choices"][0]
-                if str(choice0.get("finish_reason") or "").lower() == "length":
-                    logger.warning("AI judgment %s (%s) truncated (finish_reason=length)", ep.name, ep.model)
-                    break
+                usage_s = _summarize_usage(data)
+                finish_reason = str(choice0.get("finish_reason") or "").lower()
                 raw_content = str(choice0["message"].get("content") or "").strip()
+                if finish_reason == "length":
+                    has_lower_effort = any(
+                        str(v.get("reasoning_effort") or "") in ("low", "none")
+                        and str(v.get("reasoning_effort") or "") != req_eff
+                        for v in variants[vi + 1 :]
+                    )
+                    logger.warning(
+                        "AI judgment %s (%s, effort=%s, max_tokens=%d) truncated (finish_reason=length, content_chars=%d%s)%s",
+                        ep.name,
+                        ep.model,
+                        req_eff,
+                        int(req_payload.get("max_tokens") or 0),
+                        len(raw_content),
+                        f", {usage_s}" if usage_s else "",
+                        "; retrying lower reasoning_effort on same model" if has_lower_effort else "",
+                    )
+                    if has_lower_effort:
+                        continue
+                    break
                 if is_provider_error_banner(raw_content):
                     logger.warning("AI judgment %s (%s) returned provider error banner", ep.name, ep.model)
                     break
                 parsed_obj = _extract_json_dict(raw_content)
                 if parsed_obj is None:
-                    logger.warning("AI judgment %s (%s) returned non-JSON content", ep.name, ep.model)
+                    logger.warning(
+                        "AI judgment %s (%s, effort=%s) returned non-JSON content (chars=%d)",
+                        ep.name,
+                        ep.model,
+                        req_eff,
+                        len(raw_content),
+                    )
                     break
                 require_v2 = str(spec.guardrails.get("schema_version") or "") == AI_JUDGMENT_SCHEMA_VERSION
                 cand = validate_ai_judgment_payload(parsed_obj, require_v2=require_v2)
                 if cand is None:
                     logger.warning(
-                        "AI judgment %s (%s) failed schema/guardrail validation (keys=%s)",
+                        "AI judgment %s (%s, effort=%s) failed schema/guardrail validation (keys=%s)",
                         ep.name,
                         ep.model,
+                        req_eff,
                         sorted(parsed_obj.keys()),
                     )
                     break
                 validated = cand
                 used_model = ep.model
                 used_endpoint = ep.name
+                logger.info(
+                    "AI judgment succeeded via %s (%s, effort=%s, content_chars=%d%s)",
+                    ep.name,
+                    ep.model,
+                    req_eff,
+                    len(raw_content),
+                    f", {usage_s}" if usage_s else "",
+                )
                 break
             except urllib.error.HTTPError as exc:
                 if exc.code == 400 and vi + 1 < len(variants):
                     logger.info(
-                        "AI judgment %s (%s) HTTP 400 on reasoning_effort variant %d; retrying next variant",
+                        "AI judgment %s (%s) HTTP 400 on variant %d (effort=%s, max_tokens=%d); retrying next variant",
                         ep.name,
                         ep.model,
                         vi,
+                        req_eff,
+                        int(req_payload.get("max_tokens") or 0),
                     )
                     continue
                 logger.warning("AI judgment %s (%s) HTTP %s; trying fallback if configured", ep.name, ep.model, exc.code)
