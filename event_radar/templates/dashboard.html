@@ -664,6 +664,79 @@
     .aij-mini-v { font-size: 12px; color: var(--text-2); line-height: 1.46; }
     @media (max-width: 820px) { .aij-strip-grid { grid-template-columns: 1fr; } }
 
+    /* Pre-Open Broad-Market & Industry Quant Forecast Card */
+    .forecast-card {
+      background: var(--card); border: 1px solid var(--border-strong); border-top: 3.5px solid var(--accent-2);
+      border-radius: 20px; padding: 15px 18px; box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; gap: 12px; min-width: 0;
+    }
+    .fc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .fc-title { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 15.5px; font-weight: 800; }
+    .fc-summary-bar {
+      background: var(--paper); border: 1px solid var(--border); border-left: 3.5px solid var(--accent);
+      border-radius: 13px; padding: 10px 13px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .fc-summary-text { margin: 0; font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.55; }
+    .fc-meta-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; }
+    .fc-idx-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 1060px) { .fc-idx-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .fc-idx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .fc-idx-card {
+      background: var(--paper); border: 1px solid var(--border); border-radius: 12px;
+      padding: 9px 11px; display: flex; flex-direction: column; gap: 5px; min-width: 0;
+    }
+    .fc-idx-card.primary { border-color: var(--accent-2); background: var(--card); box-shadow: var(--shadow-sm); }
+    .fc-idx-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+    .fc-idx-name { font-size: 13px; font-weight: 800; color: var(--text); }
+    .fc-idx-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 11.5px; }
+    .fc-idx-val { font-family: var(--mono); font-size: 13.5px; font-weight: 800; }
+    .fc-idx-prob { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    .fc-idx-scn {
+      margin-top: 2px; padding-top: 4px; border-top: 1px dashed var(--border);
+      font-size: 11px; font-weight: 700; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .fc-sec-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 860px) { .fc-sec-split { grid-template-columns: minmax(0, 1fr); } }
+    .fc-sec-box {
+      background: var(--paper); border: 1px solid var(--border); border-radius: 13px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; min-width: 0;
+    }
+    .fc-sec-box.bull { border-top: 2.5px solid var(--up); }
+    .fc-sec-box.bear { border-top: 2.5px solid var(--down); }
+    .fc-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; font-weight: 800; }
+    .fc-sec-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; border-radius: 9px; background: var(--card); border: 1px solid var(--border); font-size: 12px;
+    }
+    .fc-sec-name { font-weight: 800; display: inline-flex; align-items: center; gap: 5px; }
+    .fc-sec-nums { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 7px; font-family: var(--mono); font-size: 11.5px; }
+    .fc-sw-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+    .fc-sw-chip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2.5px 7px; border-radius: 7px;
+      background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 700; color: var(--text-2);
+    }
+    details.fc-details {
+      background: var(--paper); border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px;
+    }
+    details.fc-details summary {
+      cursor: pointer; font-size: 12.5px; font-weight: 800; color: var(--text-2);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .fc-tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 8px; }
+    .fc-tbl th, .fc-tbl td {
+      padding: 5px 7px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap;
+    }
+    .fc-tbl th:first-child, .fc-tbl td:first-child,
+    .fc-tbl th:last-child, .fc-tbl td:last-child { text-align: left; }
+    .fc-tbl th { color: var(--muted); font-weight: 700; }
+    .fc-tbl-wrap { overflow-x: auto; }
+    .fc-drv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+    @media (max-width: 780px) { .fc-drv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .fc-drv-pill {
+      background: var(--card); border: 1px solid var(--border); border-radius: 9px;
+      padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; font-size: 11.5px;
+    }
+
     footer { text-align: center; font-size: 11.5px; color: var(--muted); padding-top: 8px; }
   </style>
 </head>
@@ -733,6 +806,9 @@
 
     <!-- SCHEDULED AI JUDGMENT COMPACT STRIP (Static, Zero Floating UI; auto-hidden if unavailable) -->
     <section class="aij-strip" id="ai-judgment-strip" style="display:none;"></section>
+
+    <!-- PRE-OPEN BROAD-MARKET & INDUSTRY QUANTITATIVE FORECAST (Strict PIT + Walk-Forward OOS) -->
+    <section class="forecast-card" id="pre-open-forecast-section" style="display:none;"></section>
 
     <!-- FIRST-GLANCE ENTRY: National Ministry Policies & Breaking Wires -->
     <section class="news-quick-grid" id="news-quick-section" style="display:none;">
@@ -2447,10 +2523,221 @@
         ${jargonBar}`;
     }
 
+    function renderPreOpenForecast() {
+      const el = document.getElementById("pre-open-forecast-section");
+      if (!el) return;
+      const fc = DATA.pre_open_forecast;
+      const bm = fc && fc.broad_market ? fc.broad_market : null;
+      const pri = bm && bm.primary ? bm.primary : null;
+      if (!fc || !bm || !pri) {
+        el.style.display = "none";
+        return;
+      }
+      el.style.display = "flex";
+
+      const secs = fc.sectors || {};
+      const oos = fc.oos_scorecard || {};
+      const csiOos = (oos.broad_market && oos.broad_market.CSI300) || {};
+      const c2cOos = csiOos.c2c || {};
+      const gapOos = csiOos.gap || {};
+      const supOos = oos.super_sectors || {};
+      const swOos = oos.sw_sectors || {};
+      const pathOos = oos.intraday_path || {};
+      const ledger = fc.live_ledger || {};
+      const stPref = bm.style_preference || {};
+      const priScn = pri.intraday_scenario || {};
+      const confMap = { high: "🔥 高置信", medium: "🟡 中等", low: "⚪ 震荡" };
+
+      const oosPill = c2cOos.n
+        ? `<span class="badge info mono" title="严格零未来函数 Walk-Forward 样本外实证（基准上涨率 ${c2cOos.base_up_pct ?? "--"}%）">📐 ${c2cOos.n}日OOS · 全天胜率 ${c2cOos.all_hit_pct ?? "--"}% / 开盘高置信 ${gapOos.high_conf_hit_pct ?? gapOos.all_hit_pct ?? "--"}%</span>`
+        : `<span class="badge warn">冷启动先验模式（待积累45日历史行情）</span>`;
+      const a50Pill = fc.a50_barometer && fc.a50_barometer.change_pct != null
+        ? `<span class="badge mono ${fc.a50_barometer.change_pct >= 0 ? "bull" : "bear"}">A50期指 ${fmtPct(fc.a50_barometer.change_pct)}</span>`
+        : "";
+      const adrPill = fc.china_adr_enabled
+        ? `<span class="badge bull">海外中国ETF(ASHR+FXI)已校准</span>`
+        : `<span class="badge">兜底锚(SPX)</span>`;
+
+      const idxCards = (bm.indices || []).map(row => {
+        const g = row.gap || {};
+        const c = row.c2c || {};
+        const scn = row.intraday_scenario || {};
+        const isPri = row.key === "CSI300";
+        return `
+          <div class="fc-idx-card ${isPri ? "primary" : ""}">
+            <div class="fc-idx-top">
+              <span class="fc-idx-name">${esc(row.name || row.key)}</span>
+              <span class="badge ${c.confidence === "high" ? "warm" : ""}" style="font-size:10px;">${esc(confMap[c.confidence] || "中等")}</span>
+            </div>
+            <div class="fc-idx-row">
+              <span class="muted">预计开盘</span>
+              <span><span class="fc-idx-val ${pctCls(g.pred_pct)}">${esc(fmtPct(g.pred_pct))}</span> <span class="fc-idx-prob">(${Math.round(g.prob_up_pct || 50)}%)</span></span>
+            </div>
+            <div class="fc-idx-row">
+              <span class="muted">预计全天</span>
+              <span><span class="fc-idx-val ${pctCls(c.pred_pct)}">${esc(fmtPct(c.pred_pct))}</span> <span class="fc-idx-prob">(${Math.round(c.prob_up_pct || 50)}%)</span></span>
+            </div>
+            <div class="fc-idx-scn" title="${esc(scn.hint || "")}">${esc(scn.icon || "")} ${esc(scn.label || "")}</div>
+          </div>`;
+      }).join("");
+
+      const bullSupers = (secs.top_bullish_super || []).slice(0, 3);
+      const bearSupers = (secs.top_caution_super || []).slice(0, 2);
+      const fadeSupers = (secs.super_sectors || []).filter(r => r.gap_fade_warning).slice(0, 2);
+      const topSw = (secs.intraday_best_sw || secs.top_bullish_sw || []).slice(0, 5);
+      const botSw = (secs.top_caution_sw || []).slice(0, 5);
+
+      const renderSecRow = (r, mode) => {
+        const tag = mode === "fade" ? "⚠️ 高开防兑现" : (r.signal_label || "");
+        const tagCls = mode === "fade" ? "warn" : (r.signal_tone === "up" ? "bull" : (r.signal_tone === "down" ? "bear" : "warn"));
+        return `
+          <div class="fc-sec-row">
+            <span class="fc-sec-name">${esc(r.icon || "📊")} ${esc(r.name)} <span class="muted mono" style="font-size:10.5px;">${esc(r.etf_symbol || "")}</span></span>
+            <span class="fc-sec-nums">
+              <span title="相对沪深300 开盘缺口超额">开 <b class="${pctCls(r.gap_excess_pct)}">${esc(fmtPct(r.gap_excess_pct))}</b></span>
+              <span title="相对沪深300 可交易盘中(O2C)超额">盘中 <b class="${pctCls(r.o2c_excess_pct)}">${esc(fmtPct(r.o2c_excess_pct))}</b></span>
+              <span title="相对沪深300 3日波段超额">3日 <b class="${pctCls(r.fwd3_excess_pct)}">${esc(fmtPct(r.fwd3_excess_pct))}</b></span>
+              <span class="badge ${tagCls}" style="font-size:10px;">${esc(tag)}</span>
+            </span>
+          </div>`;
+      };
+
+      const driversHtml = (bm.drivers || []).slice(0, 6).map(d => {
+        const cls = d.contrib_pct >= 0 ? "up" : "down";
+        return `
+          <div class="fc-drv-pill">
+            <div class="row"><span style="font-weight:700;">${esc(d.label)}</span><span class="mono ${cls}" style="font-weight:800;">${d.contrib_pct >= 0 ? "+" : ""}${Number(d.contrib_pct).toFixed(3)}%</span></div>
+            <div class="muted" style="font-size:10.5px;">前值 ${d.raw_pct >= 0 ? "+" : ""}${Number(d.raw_pct).toFixed(2)} · ${esc(d.hint || "")}</div>
+          </div>`;
+      }).join("");
+
+      const superTableRows = (secs.super_sectors || []).map(r => `
+        <tr>
+          <td>#${r.rank} ${esc(r.icon || "")} <b>${esc(r.name)}</b> <span class="muted mono">${esc(r.etf_symbol || "")}</span></td>
+          <td class="mono ${pctCls(r.gap_excess_pct)}">${esc(fmtPct(r.gap_excess_pct))}</td>
+          <td class="mono ${pctCls(r.o2c_excess_pct)}" style="font-weight:800;">${esc(fmtPct(r.o2c_excess_pct))}</td>
+          <td class="mono ${pctCls(r.c2c_excess_pct)}">${esc(fmtPct(r.c2c_excess_pct))}</td>
+          <td class="mono ${pctCls(r.fwd3_excess_pct)}">${esc(fmtPct(r.fwd3_excess_pct))}</td>
+          <td class="mono ${pctCls(r.event_overlay_pct)}">${esc(fmtPct(r.event_overlay_pct))}</td>
+          <td>${esc(r.signal_label || "")} · <span class="muted">${esc(r.resonance_label || "")}</span></td>
+        </tr>`).join("");
+
+      const oosRows = [];
+      [["CSI300", "沪深300"], ["SHCOMP", "上证指数"], ["CYB", "创业板指"], ["STAR50", "科创50"]].forEach(([k, lbl]) => {
+        const stObj = oos.broad_market && oos.broad_market[k];
+        if (!stObj) return;
+        [["gap", "开盘缺口"], ["c2c", "全天涨跌"]].forEach(([t, tl]) => {
+          const s = stObj[t];
+          if (!s || !s.n) return;
+          oosRows.push(`
+            <tr>
+              <td>${esc(lbl)} · ${esc(tl)}</td>
+              <td class="mono">${s.n}</td>
+              <td class="mono" style="font-weight:800;">${s.all_hit_pct ?? "--"}%</td>
+              <td class="mono" style="font-weight:800;">${s.high_conf_hit_pct != null ? s.high_conf_hit_pct + "% (" + s.high_conf_n + ")" : "--"}</td>
+              <td class="mono">${s.base_up_pct ?? "--"}%</td>
+              <td class="mono">${s.h1_hit_pct != null ? "H1 " + s.h1_hit_pct + "% / H2 " + s.h2_hit_pct + "%" : "--"}</td>
+            </tr>`);
+        });
+      });
+
+      const secOosBits = [];
+      if (supOos.gap && supOos.gap.rank_ic != null) secOosBits.push(`7大板块开盘 RankIC ${supOos.gap.rank_ic >= 0 ? "+" : ""}${supOos.gap.rank_ic} (Top-Bot ${fmtPct(supOos.gap.ls_spread_pct)})`);
+      if (supOos.o2c && supOos.o2c.rank_ic != null) secOosBits.push(`盘中O2C RankIC ${supOos.o2c.rank_ic >= 0 ? "+" : ""}${supOos.o2c.rank_ic} (Top-Bot ${fmtPct(supOos.o2c.ls_spread_pct)}/日)`);
+      if (swOos.gap && swOos.gap.rank_ic != null) secOosBits.push(`27申万行业开盘 RankIC ${swOos.gap.rank_ic >= 0 ? "+" : ""}${swOos.gap.rank_ic} (${swOos.gap.top_beats_bot_pct}%胜率)`);
+      if (pathOos.gap_down_rebound_hit_pct != null) secOosBits.push(`低开修复预警命中率 ${pathOos.gap_down_rebound_hit_pct}% (n=${pathOos.gap_down_rebound_n})`);
+
+      const ledgerHtml = (ledger.total_recorded || 0) > 0
+        ? `<div class="muted" style="font-size:11.5px;margin-top:8px;">📒 实盘盘前冻存账本：累计 <b>${ledger.total_recorded}</b> 天，已收盘验真 <b>${ledger.graded_count || 0}</b> 天${ledger.graded_count > 0 ? `（开盘命中 ${ledger.gap_hit_pct ?? "--"}% · 全天命中 ${ledger.c2c_hit_pct ?? "--"}% · 行业Top-Bot均值 ${fmtPct(ledger.sector_ls_mean_pct)}）` : "（待收盘自动核验）"}</div>`
+        : "";
+
+      el.innerHTML = `
+        <div class="fc-head">
+          <div class="fc-title">
+            <span>🎯 盘前大盘与行业量化预测</span>
+            <span class="badge warm mono">${esc(fc.target_trade_date || "")}</span>
+            <span class="badge">${esc(fc.session_badge || "")}</span>
+            ${adrPill}
+          </div>
+          <div class="grp">
+            ${a50Pill}
+            ${oosPill}
+          </div>
+        </div>
+
+        <div class="fc-summary-bar">
+          <p class="fc-summary-text">${esc(fc.summary_zh || "")}</p>
+          <div class="fc-meta-pills">
+            <span class="badge ${pri.stance_tone === "up" ? "bull" : (pri.stance_tone === "down" ? "bear" : "warn")}">${esc(pri.stance_icon || "⚖️")} 大盘定调：${esc(pri.stance_label || "")}</span>
+            <span class="badge info">${esc(priScn.icon || "")} 盘中形态：${esc(priScn.label || "")}</span>
+            <span class="badge">${esc(stPref.icon || "⚖️")} 风格：${esc(stPref.label || "")}</span>
+            <span class="muted">隔夜锚日 ${esc(fc.overnight_us_date || "-")} · A股前收 ${esc(fc.cn_prev_date || "-")}</span>
+          </div>
+        </div>
+
+        <div class="fc-idx-grid">${idxCards}</div>
+
+        <div class="fc-sec-split">
+          <div class="fc-sec-box bull">
+            <div class="fc-sec-head">
+              <span>🟢 相对看强 &amp; 盘中承接最优</span>
+              <span class="muted" style="font-size:11px;font-weight:600;">相对沪深300超额预期</span>
+            </div>
+            ${bullSupers.map(r => renderSecRow(r, "bull")).join("")}
+            ${topSw.length ? `
+              <div class="fc-sw-chips">
+                <span class="muted" style="font-size:11px;align-self:center;">申万盘中强承接：</span>
+                ${topSw.map(r => `<span class="fc-sw-chip">${esc(r.name)} <span class="mono ${pctCls(r.o2c_excess_pct)}">${esc(fmtPct(r.o2c_excess_pct))}</span></span>`).join("")}
+              </div>` : ""}
+          </div>
+          <div class="fc-sec-box bear">
+            <div class="fc-sec-head">
+              <span>🔴 短期承压 &amp; 高开防兑现提醒</span>
+              <span class="muted" style="font-size:11px;font-weight:600;">防追高 / 避逆风</span>
+            </div>
+            ${bearSupers.map(r => renderSecRow(r, "bear")).join("")}
+            ${fadeSupers.map(r => renderSecRow(r, "fade")).join("")}
+            ${botSw.length ? `
+              <div class="fc-sw-chips">
+                <span class="muted" style="font-size:11px;align-self:center;">申万承压观察：</span>
+                ${botSw.map(r => `<span class="fc-sw-chip">${esc(r.name)} <span class="mono ${pctCls(r.o2c_excess_pct)}">${esc(fmtPct(r.o2c_excess_pct))}</span></span>`).join("")}
+              </div>` : ""}
+          </div>
+        </div>
+
+        <details class="fc-details">
+          <summary>
+            <span>🔍 展开查看：沪深300 因子归因 · 7 大板块全表 · Walk-Forward 样本外实证（零未来函数）</span>
+            <span class="muted" style="font-size:11px;font-weight:600;">${esc(secOosBits.slice(0, 2).join(" · ") || "点击展开明细")}</span>
+          </summary>
+          ${driversHtml ? `<div style="font-size:12px;font-weight:800;margin-top:10px;">沪深300 全天预测因子归因</div><div class="fc-drv-grid">${driversHtml}</div>` : ""}
+          ${superTableRows ? `
+            <div style="font-size:12px;font-weight:800;margin-top:12px;">7 大宏观板块完整超额预期（相对沪深300）</div>
+            <div class="fc-tbl-wrap">
+              <table class="fc-tbl">
+                <thead><tr><th>宏观大板块</th><th>开盘超额</th><th>盘中O2C</th><th>全天C2C</th><th>3日波段</th><th>事件叠层</th><th>综合研判与共振</th></tr></thead>
+                <tbody>${superTableRows}</tbody>
+              </table>
+            </div>` : ""}
+          ${oosRows.length ? `
+            <div style="font-size:12px;font-weight:800;margin-top:12px;">严格 Walk-Forward 样本外历史实证（仅用 T 日前历史实时滚动拟合）</div>
+            <div class="fc-tbl-wrap">
+              <table class="fc-tbl">
+                <thead><tr><th>预测目标</th><th>OOS天数</th><th>全样本胜率</th><th>高置信胜率</th><th>基准上涨率</th><th>前后半段稳定性</th></tr></thead>
+                <tbody>${oosRows.join("")}</tbody>
+              </table>
+            </div>
+            ${secOosBits.length ? `<div class="muted" style="font-size:11.5px;margin-top:6px;">🧭 行业轮动与盘中形态实证：${esc(secOosBits.join(" ｜ "))}</div>` : ""}` : ""}
+          ${ledgerHtml}
+          <div class="muted" style="font-size:11px;margin-top:6px;">${esc(fc.disclaimer || "")}</div>
+        </details>`;
+    }
+
     function renderAll() {
       const dm = currentDual();
       renderHero();
       renderAiJudgmentStrip();
+      renderPreOpenForecast();
       renderNewsQuick();
       renderMacroRotation();
       renderCloudSection();

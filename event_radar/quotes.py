@@ -25,12 +25,16 @@ import urllib.request
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from datetime import time as dt_time
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from event_radar.config import SectorMap
-from event_radar.models import now_utc8_iso
+from event_radar.models import UTC_PLUS_8, now_utc8_iso
 from event_radar.storage import JsonlArchiveStore
+
+_US_EASTERN = ZoneInfo("America/New_York")
 
 # Format: (quote_key, label, sina_code, kind, unit)
 # kind: "ashare" | "hk" | "hf" (overseas futures) | "nf" (CN domestic futures) | "fx" | "gb" (US)
@@ -105,6 +109,12 @@ _SINA_CORE_SPECS: list[tuple[str, str, str, str, str]] = [
     ("US_XLY", "美股消费 ETF (XLY)", "gb_xly", "gb", "美元"),
     ("US_TLT", "20Y+长债 ETF (TLT)", "gb_tlt", "gb", "美元"),
     ("US_XBI", "生物科技 ETF (XBI)", "gb_xbi", "gb", "美元"),
+    # ---- China Overnight Pricing Anchors (A50 Futures & US-Listed China ETFs for Pre-Open Forecasting) ----
+    ("A50_FUT", "富时中国A50期货", "hf_CHA50CFD", "hf", "点"),
+    ("US_ASHR", "沪深300海外ETF (ASHR)", "gb_ashr", "gb", "美元"),
+    ("US_FXI", "中国大盘ETF (FXI)", "gb_fxi", "gb", "美元"),
+    ("US_KWEB", "中概互联ETF (KWEB)", "gb_kweb", "gb", "美元"),
+    ("US_MCHI", "MSCI中国ETF (MCHI)", "gb_mchi", "gb", "美元"),
     # ---- Global Tech & NVIDIA AI Compute Chain Benchmarks ----
     ("NVDA", "NVIDIA (NVDA)", "gb_nvda", "gb", "美元"),
     ("TSM", "台积电 (TSM)", "gb_tsm", "gb", "美元"),
@@ -152,6 +162,10 @@ _YAHOO_FALLBACK_SPECS: list[tuple[str, str, str, str]] = [
     ("US_XLY", "美股消费 ETF (XLY)", "XLY", "美元"),
     ("US_TLT", "20Y+长债 ETF (TLT)", "TLT", "美元"),
     ("US_XBI", "生物科技 ETF (XBI)", "XBI", "美元"),
+    ("US_ASHR", "沪深300海外ETF (ASHR)", "ASHR", "美元"),
+    ("US_FXI", "中国大盘ETF (FXI)", "FXI", "美元"),
+    ("US_KWEB", "中概互联ETF (KWEB)", "KWEB", "美元"),
+    ("US_MCHI", "MSCI中国ETF (MCHI)", "MCHI", "美元"),
     ("NVDA", "NVIDIA (NVDA)", "NVDA", "美元"),
     ("TSM", "台积电 (TSM)", "TSM", "美元"),
     ("ASML", "ASML", "ASML", "美元"),
@@ -306,6 +320,12 @@ def parse_sina_quote_ohlc(raw_val: str, kind: str) -> dict[str, float]:
 
 
 _QUOTE_DATE_TOKEN_RE = re.compile(r"^(\d{4})[-/](\d{2})[-/](\d{2})(?:\b|\s|$)")
+_QUOTE_DT_TOKEN_RE = re.compile(r"^(\d{4})[-/](\d{2})[-/](\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?")
+_US_MON_DAY_RE = re.compile(r"^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})\b", re.IGNORECASE)
+_MON_MAP: dict[str, int] = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+}
 
 
 def _extract_iso_date_token(raw: str) -> str:
@@ -315,9 +335,74 @@ def _extract_iso_date_token(raw: str) -> str:
     return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
 
 
+def _parse_sina_gb_us_trade_date(parts: list[str]) -> str:
+    """Resolve true US regular-session trading date (America/New_York) from a Sina `gb_*` payload.
+
+    Sina `parts[3]` is a Beijing-time refresh timestamp (e.g. `2026-12-15 15:48:24` on Tuesday afternoon
+    before US Tuesday opens!), while `parts[25]` carries the authoritative US regular close stamp
+    (e.g. `Dec 14 04:00PM EST`) and `parts[29]` carries the year (`2026`).
+    """
+    ref_year: int | None = None
+    ref_month: int | None = None
+    if len(parts) > 29 and parts[29].isdigit() and len(parts[29]) == 4:
+        ref_year = int(parts[29])
+    if len(parts) > 3:
+        m3 = _QUOTE_DATE_TOKEN_RE.match(parts[3].strip())
+        if m3:
+            ref_year = ref_year or int(m3.group(1))
+            ref_month = int(m3.group(2))
+
+    # 1. Authoritative regular-session US close timestamp in parts[25]
+    if len(parts) > 25 and parts[25]:
+        m_md = _US_MON_DAY_RE.match(parts[25].strip())
+        if m_md and ref_year is not None:
+            mon = _MON_MAP[m_md.group(1).lower()]
+            day = int(m_md.group(2))
+            yr = ref_year
+            # Handle Jan 1 Beijing poll showing Dec 31 US close
+            if ref_month == 1 and mon == 12:
+                yr -= 1
+            elif ref_month == 12 and mon == 1:
+                yr += 1
+            try:
+                return datetime(yr, mon, day).strftime("%Y-%m-%d")
+            except ValueError:
+                pass
+
+    # 2. Fallback for full-length real Sina gb payloads lacking parts[25]: convert Beijing timestamp in parts[3] to ET
+    if len(parts) >= 20:
+        m_dt = _QUOTE_DT_TOKEN_RE.match(parts[3].strip())
+        if m_dt:
+            try:
+                cn_dt = datetime(
+                    int(m_dt.group(1)),
+                    int(m_dt.group(2)),
+                    int(m_dt.group(3)),
+                    int(m_dt.group(4)),
+                    int(m_dt.group(5)),
+                    int(m_dt.group(6) or 0),
+                    tzinfo=UTC_PLUS_8,
+                )
+                us_dt = cn_dt.astimezone(_US_EASTERN)
+                d_us = us_dt.date()
+                # Before US regular open (09:30 ET), the quote still reflects the previous US trading session
+                if us_dt.time() < dt_time(9, 30):
+                    d_us -= timedelta(days=1)
+                while d_us.weekday() >= 5:
+                    d_us -= timedelta(days=1)
+                return d_us.isoformat()
+            except ValueError:
+                pass
+    return ""
+
+
 def parse_sina_quote_trade_date(raw_val: str, kind: str) -> str:
     """Extract the real exchange trading date (YYYY-MM-DD) embedded in a Sina `hq_str_*` payload."""
     parts = [p.strip() for p in raw_val.split(",")]
+    if kind == "gb":
+        gb_date = _parse_sina_gb_us_trade_date(parts)
+        if gb_date:
+            return gb_date
     preferred_indices: dict[str, tuple[int, ...]] = {
         "ashare": (30,),
         "hk": (17,),
@@ -381,10 +466,10 @@ def _fetch_sina_batch(
     return out
 
 
-def _fetch_yahoo_quote(
+def _fetch_yahoo_quote_with_date(
     symbol: str,
     timeout_sec: float = 6.0,
-) -> tuple[float | None, float | None]:
+) -> tuple[float | None, float | None, str]:
     encoded = urllib.parse.quote(symbol, safe="")
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?range=5d&interval=1d"
     req = urllib.request.Request(
@@ -398,12 +483,22 @@ def _fetch_yahoo_quote(
         payload = json.loads(resp.read().decode("utf-8", errors="replace"))
     results = (payload.get("chart") or {}).get("result") or []
     if not results or not isinstance(results[0], dict):
-        return None, None
+        return None, None, ""
     meta = results[0].get("meta") or {}
     price = _to_float(meta.get("regularMarketPrice"))
     prev = _to_float(meta.get("chartPreviousClose")) or _to_float(meta.get("previousClose"))
     if price is None or price <= 0:
-        return None, None
+        return None, None, ""
+    # Extract authoritative exchange trading date from regularMarketTime
+    trade_date = ""
+    mkt_ts = meta.get("regularMarketTime")
+    if isinstance(mkt_ts, (int, float)) and mkt_ts > 0:
+        tz_name = str(meta.get("exchangeTimezoneName") or "").strip()
+        try:
+            tz_obj = ZoneInfo(tz_name) if tz_name else _US_EASTERN
+        except Exception:
+            tz_obj = _US_EASTERN
+        trade_date = datetime.fromtimestamp(float(mkt_ts), tz=UTC).astimezone(tz_obj).strftime("%Y-%m-%d")
     # Use last two closes if available for accurate 1-day pct
     closes: list[float] = []
     quotes_arr = ((results[0].get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
@@ -413,6 +508,14 @@ def _fetch_yahoo_quote(
             closes.append(fv)
     ref_prev = closes[-2] if len(closes) >= 2 else prev
     pct = ((price - ref_prev) / ref_prev * 100.0) if (ref_prev and ref_prev > 0) else None
+    return price, pct, trade_date
+
+
+def _fetch_yahoo_quote(
+    symbol: str,
+    timeout_sec: float = 6.0,
+) -> tuple[float | None, float | None]:
+    price, pct, _ = _fetch_yahoo_quote_with_date(symbol, timeout_sec=timeout_sec)
     return price, pct
 
 
@@ -610,7 +713,7 @@ def fetch_macro_quotes(
     # 2. Primary Yahoo Finance rates/volatility (^TNX 10Y US Treasury yield, ^VIX)
     for key, label, yf_sym, unit in _YAHOO_PRIMARY_SPECS:
         try:
-            price, pct = _fetch_yahoo_quote(yf_sym, timeout_sec=min(timeout_sec, 6.0))
+            price, pct, tdate = _fetch_yahoo_quote_with_date(yf_sym, timeout_sec=min(timeout_sec, 6.0))
             if price is not None:
                 quotes[key] = _format_quote_entry(
                     key=key,
@@ -620,6 +723,7 @@ def fetch_macro_quotes(
                     unit=unit,
                     captured=captured,
                     source="public_quote",
+                    trade_date=tdate,
                 )
         except Exception:
             continue
@@ -629,7 +733,7 @@ def fetch_macro_quotes(
         if key in quotes:
             continue
         try:
-            price, pct = _fetch_yahoo_quote(yf_sym, timeout_sec=min(timeout_sec, 6.0))
+            price, pct, tdate = _fetch_yahoo_quote_with_date(yf_sym, timeout_sec=min(timeout_sec, 6.0))
             if price is not None:
                 quotes[key] = _format_quote_entry(
                     key=key,
@@ -639,6 +743,7 @@ def fetch_macro_quotes(
                     unit=unit,
                     captured=captured,
                     source="public_quote",
+                    trade_date=tdate,
                 )
         except Exception:
             continue
@@ -978,6 +1083,11 @@ def _default_history_quote_keys(sector_map: SectorMap | None = None) -> list[str
         "US_XLY",
         "US_TLT",
         "US_XBI",
+        "A50_FUT",
+        "US_ASHR",
+        "US_FXI",
+        "US_KWEB",
+        "US_MCHI",
         "NVDA",
         "TSM",
         "ASML",
@@ -996,6 +1106,18 @@ def _default_history_quote_keys(sector_map: SectorMap | None = None) -> list[str
         "ANET",
     ]
     return list(dict.fromkeys([*base_keys, *core_macro_tech, *etf_keys, *stock_keys]))
+
+
+def _is_cloned_ohlc_bar(prev_bar: dict[str, Any], new_bar: dict[str, Any]) -> bool:
+    """Detect stale holiday/pre-open quote cloning previous session OHLC (tolerant to 1-bp rounding noise)."""
+    try:
+        po, ph, pl, pc = float(prev_bar["o"]), float(prev_bar["h"]), float(prev_bar["l"]), float(prev_bar["c"])
+        no, nh, nl, nc = float(new_bar["o"]), float(new_bar["h"]), float(new_bar["l"]), float(new_bar["c"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    ref = max(abs(pc), 1.0)
+    tol = max(1e-4, ref * 1e-4)
+    return abs(no - po) <= tol and abs(nh - ph) <= tol and abs(nl - pl) <= tol and abs(nc - pc) <= tol
 
 
 def _fetch_one_sina_history(
@@ -1152,13 +1274,8 @@ def merge_live_quotes_into_history(
                 "l": _round_price(low_val),
                 "c": _round_price(price),
             }
-            # Guard against holiday / pre-open stale quote cloning the exact previous session OHLC onto a new calendar date
-            if prev_bar is not None and (
-                new_bar["o"] == prev_bar["o"]
-                and new_bar["h"] == prev_bar["h"]
-                and new_bar["l"] == prev_bar["l"]
-                and new_bar["c"] == prev_bar["c"]
-            ):
+            # Guard against holiday / pre-open stale quote cloning the previous session OHLC onto a new calendar date
+            if prev_bar is not None and _is_cloned_ohlc_bar(prev_bar, new_bar):
                 continue
             merged[k] = [*bars, new_bar][-max_days:]
     return merged
@@ -1200,8 +1317,8 @@ def should_refresh_price_history(
     age_sec = (cur - synced_dt).total_seconds()
     if age_sec >= max(0.5, min_interval_hours) * 3600.0:
         return True
-    # Promptly backfill newly added A-share/US excess-return benchmarks once (>30m backoff prevents hot-looping)
-    core_benchmarks = ("CSI300", "CSI500", "CSI1000", "US_SPY", "US_QQQ", "US_IWM")
+    # Promptly backfill newly added A-share/US/China-overnight benchmarks once (>30m backoff prevents hot-looping)
+    core_benchmarks = ("CSI300", "CSI500", "CSI1000", "US_SPY", "US_QQQ", "US_IWM", "US_ASHR", "US_FXI")
     if sum(1 for k in core_benchmarks if k not in series) >= 2 and age_sec >= 1800.0:
         return True
     # Trigger one fresh EOD K-line sync right after US close (06:00-08:59), A-share close (15:00-16:59), or evening digest (20:00-21:59)

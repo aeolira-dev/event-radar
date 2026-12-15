@@ -72,3 +72,10 @@ python3 -m event_radar digest --data-dir /tmp/er_data
 ```
 
 变更任何 Schema、规则表格式或 CLI 接口时，必须同步更新 `docs/architecture.md` 与对应离线单元测试。
+
+---
+
+## 5. 交付与自动上线规范
+
+- **验证通过后直接上线（无需再次询问）**：在本仓库完成开发且全量校验通过（`ruff check`、`pytest` / `unittest`、`doctor` 及必要的隔离冒烟测试全部通过，且确认数据仓无误污染）后，AI 助手应**直接执行 `git commit` + `git push origin main`**，并在涉及网页展示、行情指标、预测模型或工作流变更时，主动通过 `gh workflow run collect.yml -f mode=collect -f dry_run=true` 触发一次线上同步刷新（避免打扰实时推送），确保改动直接上线生效。
+

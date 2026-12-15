@@ -733,8 +733,56 @@ def build_html_dashboard(
     )
 
     from event_radar.ai_judgment import load_cached_ai_judgment
+    from event_radar.pre_open_forecast import build_pre_open_forecast
 
     cached_ai_judgment = load_cached_ai_judgment(store, all_dates[0] if all_dates else None)
+    pre_open_fc: dict[str, Any] | None = None
+    if price_history and "CSI300" in price_history:
+        try:
+            pre_open_fc = build_pre_open_forecast(
+                store=store,
+                as_of_utc8=live_now_utc8,
+                price_history=price_history,
+                quotes=raw_quotes,
+                sector_map=smap,
+                precomputed_pairs=baseline_pairs,
+                include_oos_backtest=True,
+            )
+        except Exception:  # noqa: BLE001
+            pre_open_fc = None
+    if outlook_context_out is not None:
+        outlook_context_out["pre_open_forecast"] = pre_open_fc
+
+    # Keep dashboard HTML compact by trimming full 27-sector driver arrays while keeping top/bottom picks & full 7 super-sectors
+    fc_for_html: dict[str, Any] | None = None
+    if pre_open_fc is not None:
+        secs_fc = pre_open_fc.get("sectors") or {}
+        fc_for_html = {
+            "target_trade_date": pre_open_fc.get("target_trade_date", ""),
+            "session_phase": pre_open_fc.get("session_phase", ""),
+            "session_badge": pre_open_fc.get("session_badge", ""),
+            "calibration_mode": pre_open_fc.get("calibration_mode", ""),
+            "china_adr_enabled": bool(pre_open_fc.get("china_adr_enabled", False)),
+            "train_days_available": pre_open_fc.get("train_days_available", 0),
+            "overnight_us_date": pre_open_fc.get("overnight_us_date", ""),
+            "cn_prev_date": pre_open_fc.get("cn_prev_date", ""),
+            "summary_zh": pre_open_fc.get("summary_zh", ""),
+            "a50_barometer": pre_open_fc.get("a50_barometer"),
+            "broad_market": pre_open_fc.get("broad_market"),
+            "sectors": {
+                "super_sectors": secs_fc.get("super_sectors") or [],
+                "top_bullish_super": secs_fc.get("top_bullish_super") or [],
+                "top_caution_super": secs_fc.get("top_caution_super") or [],
+                "intraday_best_super": secs_fc.get("intraday_best_super") or [],
+                "top_bullish_sw": secs_fc.get("top_bullish_sw") or [],
+                "top_caution_sw": secs_fc.get("top_caution_sw") or [],
+                "intraday_best_sw": secs_fc.get("intraday_best_sw") or [],
+                "divergences": secs_fc.get("divergences") or [],
+            },
+            "oos_scorecard": pre_open_fc.get("oos_scorecard"),
+            "live_ledger": pre_open_fc.get("live_ledger"),
+            "disclaimer": pre_open_fc.get("disclaimer", ""),
+        }
 
     generated_at = now_utc8_iso()
     payload = {
@@ -743,6 +791,7 @@ def build_html_dashboard(
         "dates": all_dates,
         "pool": events_pool,
         "ai_judgment": cached_ai_judgment,
+        "pre_open_forecast": fc_for_html,
         "briefing": briefing_by_date,
         "macro_signals": macro_signals_by_date,
         "clouds": clouds_by_date,

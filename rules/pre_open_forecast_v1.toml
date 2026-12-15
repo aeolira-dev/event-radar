@@ -1,0 +1,76 @@
+# Event Radar — Strict PIT Pre-Open Broad-Market & Industry Forecast Rules (v1)
+# 100% deterministic, zero-LLM subjective scoring, pure Python 3.11+ stdlib.
+# All Ridge weights, feature standardizers, residual sigmas & confidence cutoffs are estimated
+# strictly out-of-sample on historical bars strictly prior to target_trade_date (bar_date < T).
+
+version = "pre-open-forecast-v1"
+
+[model]
+min_train_days = 45              # Minimum strictly prior aligned trading days before walk-forward Ridge activates
+market_ridge_lambda = 60.0       # L2 shrinkage for 7-factor broad-market models
+sector_ridge_lambda = 80.0       # L2 shrinkage for 8-factor cross-market sector excess models
+oos_min_history_for_hc = 15      # Minimum strictly prior OOS days before computing dynamic high-confidence median cutoff
+high_conf_quantile = 0.50        # Expanding median of |pred| separates high-conviction days from low-edge chop
+prob_clamp_min = 0.15            # Prevent overconfident extreme probabilities
+prob_clamp_max = 0.85
+
+[broad_market]
+primary_index = "CSI300"
+indices = [
+  { key = "CSI300", name = "沪深300", role = "大盘核心总锚（300大龙头）" },
+  { key = "SHCOMP", name = "上证指数", role = "沪市大盘综合（权重大金融/周期）" },
+  { key = "CYB", name = "创业板指", role = "成长股风向标（新能源/医药/科技）" },
+  { key = "CSI1000", name = "中证1000", role = "中小盘高弹性与风险偏好" },
+  { key = "STAR50", name = "科创50", role = "硬科技芯片与国产算力" },
+]
+style_spreads = [
+  { key = "STAR50", label = "科创硬科技 vs 沪深300" },
+  { key = "CYB", label = "创业板成长 vs 沪深300" },
+  { key = "CSI1000", label = "中证1000小盘 vs 沪深300" },
+]
+
+[stance_thresholds]
+# CSI300 expected full-day close-to-close return (%) thresholds for 5-tier pre-open stance
+strong_bull_pct = 0.35
+mild_bull_pct = 0.12
+mild_bear_pct = -0.12
+strong_bear_pct = -0.35
+
+[intraday_scenarios]
+# Strict PIT intraday path warnings (empirically verified: gap-down rebound hit 68.8% OOS)
+gap_up_min_pct = 0.20
+gap_up_fade_o2c_max_pct = -0.05
+gap_down_max_pct = -0.20
+gap_down_rebound_o2c_min_pct = 0.05
+trend_c2c_min_pct = 0.20
+
+[sector_composite]
+# Weighted blend favoring tradable post-open intraday (o2c) & multi-day (fwd3) alpha over already-gapped open
+weight_o2c = 0.40
+weight_c2c = 0.30
+weight_fwd3_daily = 0.20
+weight_gap = 0.10
+top_super_count = 3
+bottom_super_count = 2
+top_sw_count = 5
+bottom_sw_count = 5
+crowding_5d_pct = 5.5
+gap_chase_min_pct = 0.40
+gap_chase_o2c_max_pct = -0.10
+
+[event_overlay]
+# Strictly PIT (captured_at < T 09:25) bounded event catalyst overlay so routine noise never wrecks OOS precision
+enabled = true
+max_market_shift_pct = 0.18      # Max ±0.18% c2c shift from domestic macro/policy overnight sentiment
+market_sent_scale = 0.0025       # macro sentiment_index * 0.0025 (e.g. +40 -> +0.10%)
+max_sector_shift_pct = 0.30      # Max ±0.30% composite sector shift from pre-open PIT events
+sector_sent_scale = 0.0032       # sector sentiment_index * 0.0032
+sector_fresh_bonus_scale = 0.0020
+resonance_quant_min_pct = 0.08
+resonance_sent_min = 15.0
+divergence_sent_min = 18.0
+divergence_quant_max_pct = -0.08
+
+[cold_start_priors]
+# Transparent economic-sign priors used ONLY when price_history has < min_train_days bars
+market_weights = [0.35, 0.22, -0.10, -0.14, 0.08, -0.04, -0.04]

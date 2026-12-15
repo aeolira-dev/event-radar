@@ -328,8 +328,12 @@ def run_score_replay(
 
     ic_t1_scores: list[float] = []
     ic_t1_rets: list[float] = []
+    ic_gap_ex_scores: list[float] = []
+    ic_gap_ex_rets: list[float] = []
     ic_t1_ex_scores: list[float] = []
     ic_t1_ex_rets: list[float] = []
+    ic_t1_close_ex_scores: list[float] = []
+    ic_t1_close_ex_rets: list[float] = []
     ic_t3_scores: list[float] = []
     ic_t3_rets: list[float] = []
     ic_t3_ex_scores: list[float] = []
@@ -376,9 +380,15 @@ def run_score_replay(
 
         ic_t1_scores.append(sc)
         ic_t1_rets.append(rec.open_to_close_t1_pct)
+        if "gap" in ex:
+            ic_gap_ex_scores.append(sc)
+            ic_gap_ex_rets.append(ex["gap"])
         if "t1_intraday" in ex:
             ic_t1_ex_scores.append(sc)
             ic_t1_ex_rets.append(ex["t1_intraday"])
+        if "t1_close" in ex:
+            ic_t1_close_ex_scores.append(sc)
+            ic_t1_close_ex_rets.append(ex["t1_close"])
         if rec.close_t3_pct is not None and not rec.has_weekend_t3():
             ic_t3_scores.append(sc)
             ic_t3_rets.append(rec.close_t3_pct)
@@ -478,7 +488,9 @@ def run_score_replay(
         "total_samples": total_matched,
         "ic_summary": {
             "t1_raw": compute_ic_stats(ic_t1_scores, ic_t1_rets),
+            "t1_gap_excess": compute_ic_stats(ic_gap_ex_scores, ic_gap_ex_rets),
             "t1_excess": compute_ic_stats(ic_t1_ex_scores, ic_t1_ex_rets),
+            "t1_close_excess": compute_ic_stats(ic_t1_close_ex_scores, ic_t1_close_ex_rets),
             "t3_raw": compute_ic_stats(ic_t3_scores, ic_t3_rets),
             "t3_excess": compute_ic_stats(ic_t3_ex_scores, ic_t3_ex_rets),
         },
@@ -638,7 +650,14 @@ def format_replay_markdown(report: dict[str, Any]) -> str:
 
     ic_sum = report.get("ic_summary") or {}
     ic_bits: list[str] = []
-    for label, key in (("T1超额", "t1_excess"), ("T3超额", "t3_excess"), ("T1原始", "t1_raw"), ("T3原始", "t3_raw")):
+    for label, key in (
+        ("T1跳空超额", "t1_gap_excess"),
+        ("T1盘中超额", "t1_excess"),
+        ("T1收盘超额", "t1_close_excess"),
+        ("T3超额", "t3_excess"),
+        ("T1原始", "t1_raw"),
+        ("T3原始", "t3_raw"),
+    ):
         st = ic_sum.get(key) or {}
         if st.get("rank_ic") is not None:
             ic_bits.append(f"{label} RankIC=`{st['rank_ic']:+.4f}` (t={st['t_stat']:+.2f}, n={st['n']})")

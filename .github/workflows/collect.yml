@@ -209,6 +209,15 @@ jobs:
             --polish-only \
             $QUOTE_FLAG || true
 
+      - name: Freeze morning pre-open broad-market & industry forecast ledger (09:25 strict PIT)
+        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both') && (steps.mode.outputs.digest_window == 'morning' || steps.mode.outputs.digest_window == 'pre_open')
+        run: |
+          python3 -m event_radar forecast \
+            --data-dir ./_data_repo \
+            --record \
+            --write-views \
+            --format json > /dev/null || true
+
       - name: Run scheduled AI deep research judgment (gemini-4-hydrogen; digest / both / ai_judge mode)
         if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both' || steps.mode.outputs.run_mode == 'ai_judge')
         run: |

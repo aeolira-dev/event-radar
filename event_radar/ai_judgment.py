@@ -432,8 +432,8 @@ def build_judgment_context(
         as_of_utc8=now_dt,
     )
 
-    # 1. Global & CN pricing anchors
-    global_keys = ("SPX", "NDX", "SOX", "VIX", "US10Y", "DXY", "USDCNH", "BRENT", "XAU", "LME_CU")
+    # 1. Global & CN pricing anchors (including China overnight pricing proxies)
+    global_keys = ("SPX", "NDX", "SOX", "VIX", "US10Y", "DXY", "USDCNH", "BRENT", "XAU", "LME_CU", "US_ASHR", "US_FXI", "A50_FUT")
     cn_keys = ("CSI300", "CSI500", "CSI1000", "CYB", "STAR50", "HSTECH", "CN10Y_ETF")
     global_anchors = [x for k in global_keys if (x := _compute_chg_and_pos(k, raw_quotes, price_history))]
     cn_benchmarks = [x for k in cn_keys if (x := _compute_chg_and_pos(k, raw_quotes, price_history))]
@@ -645,6 +645,30 @@ def build_judgment_context(
         "high_open_fade_rate_pct": pit_ov.get("high_open_fade_rate_pct"),
     }
 
+    # 9. Strictly PIT calibrated pre-open broad-market & sector forecast summary (zero LLM)
+    pre_open_fc_summary: dict[str, Any] | None = None
+    if price_history and "CSI300" in price_history:
+        try:
+            from event_radar.pre_open_forecast import (
+                build_pre_open_forecast,
+                compact_forecast_summary,
+            )
+
+            fc_date = target_date if resolved_window == "morning" else None
+            fc_raw = build_pre_open_forecast(
+                store=store,
+                target_date=fc_date,
+                as_of_utc8=now_dt,
+                price_history=price_history,
+                quotes=raw_quotes,
+                sector_map=smap,
+                precomputed_pairs=recent_pairs,
+                include_oos_backtest=True,
+            )
+            pre_open_fc_summary = compact_forecast_summary(fc_raw)
+        except Exception:  # noqa: BLE001
+            pre_open_fc_summary = None
+
     rep = briefing.get("report") or {}
     risk_gate = macro_signals.get("risk_gate") or {}
 
@@ -668,6 +692,7 @@ def build_judgment_context(
             "summary": str(risk_gate.get("summary") or "")[:140],
             "anchors": global_anchors,
         },
+        "pre_open_forecast": pre_open_fc_summary,
         "cn_benchmarks": cn_benchmarks,
         "macro_super_sectors": super_sectors_out,
         "industry_leaders": [_pack_sector(r) for r in leaders],

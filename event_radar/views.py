@@ -320,6 +320,13 @@ def build_archive_views(
     )
     tracker_info = build_path_tracker(store=store)
 
+    from event_radar.pre_open_forecast import write_pre_open_forecast_views
+
+    pre_open_fc = outlook_ctx.get("pre_open_forecast") if outlook_ctx else None
+    forecast_views_info: dict[str, str] | None = None
+    if isinstance(pre_open_fc, dict) and pre_open_fc.get("target_trade_date"):
+        forecast_views_info = write_pre_open_forecast_views(store=store, forecast=pre_open_fc)
+
     # 5. Generate master navigation README under views/README.md
     from event_radar.chain_pages import _CATEGORY_ORDER, _CHAIN_DISPLAY_ORDER
     from event_radar.path_tracker import (
@@ -350,6 +357,11 @@ def build_archive_views(
         "> 🔭 宏观经济导读与趋势前瞻（四支柱 + 四条传导链 + 经济周期时钟 + 趋势推演，`docs/outlook.html`）：本地打开 [`views/outlook.html`](outlook.html)。",
         "> 🌍 世界宏观全景星图 & 多专题子图（`docs/tracker.html`）：本地打开 [`views/tracker.html`](tracker.html)。",
         "> 🧬 跨市场深度产业链手册库（`docs/chains.html` & `docs/chains/<id>.html`）：本地打开 [`views/chains.html`](chains.html)。",
+        *(
+            ["> 🎯 盘前大盘与行业量化预测（严格 PIT · 附 Walk-Forward 样本外实证与复盘账本）：本地打开 [`views/pre_open_forecast.md`](pre_open_forecast.md)。"]
+            if (views_root / "pre_open_forecast.md").is_file()
+            else []
+        ),
         *(
             ["> 🤖 定时 AI 深度研判简报（`views/ai_judgment.json` / `views/ai_judgment.md`）：本地打开 [`views/ai_judgment.md`](ai_judgment.md)。"]
             if (views_root / "ai_judgment.md").is_file()
@@ -457,6 +469,7 @@ def build_archive_views(
             sector_map=smap,
             rebuild_all=rebuild_all,
             mirror_dir=api_mirror_dir,
+            precomputed_forecast=pre_open_fc,
         )
 
     out: dict[str, Any] = {
@@ -471,6 +484,8 @@ def build_archive_views(
         "outlook": outlook_info,
         "tracker": tracker_info,
     }
+    if forecast_views_info is not None:
+        out["pre_open_forecast"] = forecast_views_info
     if api_v1_info is not None:
         out["api_v1"] = api_v1_info
     return out

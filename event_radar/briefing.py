@@ -103,6 +103,10 @@ PLAIN_GLOSSARY: dict[str, dict[str, str]] = {
     "US_SPY": {"plain": "标普500场内ETF", "tip": "全球流动性最高的美股大盘基准 ETF，常用于衡量美股超额收益"},
     "US_QQQ": {"plain": "纳指100场内ETF", "tip": "跟踪纳斯达克 100 科技巨头的流动性最高 ETF"},
     "US_IWM": {"plain": "罗素2000小盘ETF", "tip": "美股小盘股核心基准（美股版中证1000），对降息与内需弹性最敏感"},
+    "A50_FUT": {"plain": "富时中国A50期货", "tip": "几乎全天交易的 A 股大盘夜盘风向标，直接映射次日早盘开盘情绪"},
+    "US_ASHR": {"plain": "海外沪深300 ETF", "tip": "在纽交所交易的沪深300 ETF，其美股盘中走势浓缩了 A 股收盘后的纯隔夜增量信息"},
+    "US_FXI": {"plain": "中国大盘股 ETF", "tip": "海外资金夜间交易中国核心大盘资产的重要窗口"},
+    "US_KWEB": {"plain": "中概互联 ETF", "tip": "跟踪在美上市中国互联网龙头，领先反映外资对中国科技成长的风险偏好"},
 }
 
 _STOP_CLOUD_WORDS: frozenset[str] = frozenset(

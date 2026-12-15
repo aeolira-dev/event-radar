@@ -413,5 +413,18 @@ flowchart LR
   - `validate_ai_judgment_payload()` 强制校验 `ai_judgment.v2`（向下兼容 `v1`）JSON 契约：面向零基础普通人的 `plain_tldr`（30 秒三卡白话速读：今天天气 / 最该知道的 1 件事 / 避坑提醒）+ `jargon_translator`（当天生僻金融/政策热词白话翻译），叠加完整结构化研判（`stance`、`executive_summary`、`core_themes` 含通俗行业翻译、`policy_and_catalysts` 含白话影响、`divergence_watch`、`risk_checklist`、`watchpoints` 简单看盘验证），全量执行禁词守门与 `SecretLeakGuard` 扫描，落盘 `views/ai_judgment.json`、`views/ai_judgments/YYYY/YYYY-MM-DD_{window}.json` 与 `views/ai_judgment.md`；
   - **纯静态无悬浮双视角集成**：`outlook.html` 首屏下方默认展示「🌱 通俗白话版」（30 秒三卡速读 + 生僻词翻译 + 通俗关注方向与避坑清单），支持一键切换「🧠 完整深度拆解」；`index.html` Hero 下方展示 3 张大白话速览卡与今日生僻词预览（无数据自动隐藏，绝无悬浮聊天按钮）；同步接入 Markdown/Telegram 早晚简报、静态契约 `api/v1/ai_judgment.json`（及 Cloudflare 边缘镜像白名单）与只读 MCP 工具 `radar_get_ai_judgment`；GitHub Actions 在每日 `08:28` / `20:28`（周日晚自动切换 `weekly`）与手动 `mode = ai_judge` 时定时运行。
 
+### 3.23 严格 PIT 盘前大盘与行业量化预测引擎、美股交易日自愈与复盘账本（`pre_open_forecast.py`、`rules/pre_open_forecast_v1.toml`、`quotes.py`、`macro_rotation_v1.toml`、`scoring.py`、`dashboard.py`、`templates/dashboard.html`、`digest.py`、`ai_judgment.py`、`api_export.py`、`cli.py`、`mcp_server.py`、`collect.yml`）
+- **美股真实交易日 PIT 修复与中国资产隔夜定价锚补齐（`quotes.py`、`briefing.py`）**：
+  - 修复新浪 `gb_*` 美股行情在盘前/亚太时段将 `parts[3]`（北京时间刷新戳）误写为美股当日交易日、以及 Yahoo Finance 行情缺省 `trade_date` 导致 `price_history.json` 尾部出现克隆假 K 线的隐患：新增 `_parse_sina_gb_us_trade_date()` 优先解析权威美股收盘戳 `parts[25]`（如 `Dec 14 04:00PM EST`）+ `parts[29]`（年份），新增 `_fetch_yahoo_quote_with_date()` 基于 `meta.regularMarketTime` 与 `exchangeTimezoneName` 提取真实交易日，并在 `merge_live_quotes_into_history()` 加入 1bp 容差克隆 bar 拦截（`_is_cloned_ohlc_bar()`）；
+  - 免费零密钥新增 5 路中国资产隔夜定价基准：`A50_FUT`（富时中国 A50 期货 `hf_CHA50CFD`）、`US_ASHR`（沪深 300 海外 ETF）、`US_FXI`（中国大盘 ETF）、`US_KWEB`（中概互联 ETF）与 `US_MCHI`（MSCI 中国 ETF），并纳入 `price_history.json` 180 日自动回填与白话词典。
+- **纯标准库严格 PIT 盘前大盘与行业预测引擎（`event_radar/pre_open_forecast.py` & `rules/pre_open_forecast_v1.toml`）**：
+  - **绝对零未来函数（Strict PIT）**：预测交易日 `T` 严格仅使用 `bar_date < T` 的历史行情（读侧自动剥离历史遗留克隆 bar）与 `captured_at < T 09:25:00+08:00` 的归档事件；所有滚动标准化、L2 Ridge 回归系数、残差标准差、概率校准与高置信门槛均仅基于 `T` 日前历史样本估计；多日目标 `fwd3` 实行精确实现日隔离（`realized_date < current_date`），杜绝标签窗口泄露；
+  - **隔夜纯新增信息解耦**：对海外中国 ETF（`US_ASHR`/`US_FXI`）采用美股盘中 `open-to-close` 收益剥离前一日已收盘 A 股重复定价，历史满 45 日自动激活，不足时自动回退至 `SPX` 兜底与经济符号冷启动先验；通过共享设计矩阵批量求逆（`_walk_forward_expanding_ridge_batch()`）将 5 宽基 + 3 风格差 + 7 大宏观板块 + 27 申万细分行业的 120+ 日完整 Walk-Forward 回测压缩至 `< 1s`；
+  - **盘中形态识别与有界事件叠层**：输出 5 宽基（`CSI300`/`SHCOMP`/`CYB`/`CSI1000`/`STAR50`）开盘缺口与全天涨跌预期、概率与置信度、大小盘风格偏向、盘中形态预警（`低开看承接修复` / `警惕高开回落` / `顺势偏强延续` / `顺势偏弱承压` / `窄幅震荡分化`），以及 7 大宏观板块与 27 申万行业相对 `CSI300` 的开盘/可交易盘中 `O2C`/全天 `C2C`/3 日波段超额预期，并叠加受严格上下限约束的 `09:25` 盘前 PIT 宏观/行业事件情绪与共振/背离标记；
+  - **逐日盘前冻存与收盘自动验真账本**：支持 `record_pre_open_forecast()` 按交易日幂等追加冻存至 `views/forecast_history.jsonl`，并由 `evaluate_forecast_ledger()` 在收盘行情入库后自动核验沪深 300 开盘/全天命中率与行业 Top-Bot 超额价差。
+- **规则校准、全链路集成与 CLI/MCP 入口**：
+  - 修正 `rules/macro_rotation_v1.toml` 中 `cn_fin_dividend_infra`（银行红利）对 `US10Y` 的实证方向符号（`-1.0 → +1.0`）并接入 `US_ASHR`/`US_FXI`；在 `scoring.py` 的 `score-replay` 报表同步暴露 `t1_gap_excess`（T1 跳空超额）与 `t1_close_excess`（T1 收盘超额）RankIC；
+  - 新增 CLI `event-radar forecast [--date] [--record] [--write-views] [--format md|json] [--no-backtest]`、MCP 工具 `get_pre_open_forecast` 与 `doctor` 规则校验；GitHub Actions `collect.yml` 在每日 `morning`/`pre_open` 早报流自动冻存盘前账本并生成 `views/pre_open_forecast.{json,md}`；首页 `dashboard.html` 首屏内嵌紧凑可展开预测卡（含因子归因、7 板块全表与实时 OOS 记分卡），同步接入 Markdown/Telegram 早报、`ai_judgment.py`（+ `prompts/ai_research_judgment.toml` 盘前场景）与 `api/v1/pre_open_forecast.json`（含 Cloudflare 边缘镜像白名单）。
+
 
 

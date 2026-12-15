@@ -1380,6 +1380,7 @@ def export_static_api_v1(
     out_roots: list[Path] | None = None,
     mirror_dir: Path | None = None,
     now_dt: datetime | None = None,
+    precomputed_forecast: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Export standardized read-only `api/v1/` files to `docs/api/v1` (GitHub Pages root) and optional mirror.
 
@@ -1568,6 +1569,50 @@ def export_static_api_v1(
 
     ai_judgment_txt = json.dumps(ai_judgment_api_payload, ensure_ascii=False, indent=2) + "\n"
     rendered_files["ai_judgment.json"] = (ai_judgment_txt, 1 if cached_aj is not None else 0)
+
+    fc_obj: dict[str, Any] | None = precomputed_forecast
+    if fc_obj is None:
+        cached_fc_path = store.data_dir / "views" / "pre_open_forecast.json"
+        if cached_fc_path.is_file():
+            try:
+                loaded_fc = json.loads(cached_fc_path.read_text(encoding="utf-8"))
+                if isinstance(loaded_fc, dict) and loaded_fc.get("target_trade_date"):
+                    fc_obj = loaded_fc
+            except (OSError, ValueError):
+                fc_obj = None
+    if fc_obj is None and price_history and "CSI300" in price_history:
+        try:
+            from event_radar.pre_open_forecast import build_pre_open_forecast
+
+            fc_obj = build_pre_open_forecast(
+                store=store,
+                as_of_utc8=cur_dt,
+                price_history=price_history,
+                quotes=quotes,
+                sector_map=smap,
+                include_oos_backtest=True,
+            )
+        except Exception:  # noqa: BLE001
+            fc_obj = None
+    if fc_obj is not None:
+        fc_clean = {k: v for k, v in fc_obj.items() if k not in ("record_status", "written_views")}
+        pre_open_fc_api_payload: dict[str, Any] = {
+            "schema_version": API_SCHEMA_VERSION,
+            "generated_at": gen_ts,
+            "available": True,
+            "missing_reason": None,
+            "forecast": fc_clean,
+        }
+    else:
+        pre_open_fc_api_payload = {
+            "schema_version": API_SCHEMA_VERSION,
+            "generated_at": gen_ts,
+            "available": False,
+            "missing_reason": "price_history_unavailable",
+            "forecast": None,
+        }
+    fc_txt = json.dumps(pre_open_fc_api_payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+    rendered_files["pre_open_forecast.json"] = (fc_txt, 1 if fc_obj is not None else 0)
 
     for d_str in sorted(daily_payloads.keys()):
         d_txt = json.dumps(daily_payloads[d_str], ensure_ascii=False, separators=(",", ":")) + "\n"

@@ -304,6 +304,145 @@ def maybe_polish_daily_brief(
     )
 
 
+def _resolve_digest_pre_open_forecast(
+    store: JsonlArchiveStore,
+    *,
+    target_date: str,
+    window: str,
+    raw_quotes: dict[str, dict[str, Any]],
+    filtered_pairs: list[tuple[L0Event, L1Fact | None]],
+) -> dict[str, Any] | None:
+    """Resolve pre-open forecast for digest (cached JSON hit first, live PIT build for morning/pre_open/rolling)."""
+    import json
+
+    cached_p = store.data_dir / "views" / "pre_open_forecast.json"
+    if cached_p.is_file():
+        try:
+            obj = json.loads(cached_p.read_text(encoding="utf-8"))
+            if isinstance(obj, dict) and obj.get("target_trade_date") == target_date and (obj.get("broad_market") or {}).get("primary"):
+                return obj
+        except (OSError, ValueError):
+            pass
+
+    if window not in ("morning", "pre_open", "rolling"):
+        return None
+
+    ph = load_price_history_snapshot(store)
+    if not ph or "CSI300" not in ph:
+        return None
+    try:
+        from event_radar.pre_open_forecast import build_pre_open_forecast
+
+        fc = build_pre_open_forecast(
+            store=store,
+            target_date=target_date,
+            price_history=ph,
+            quotes=raw_quotes,
+            precomputed_pairs=filtered_pairs,
+            include_oos_backtest=True,
+        )
+        return fc if (fc.get("broad_market") or {}).get("primary") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _render_digest_forecast_markdown(fc: dict[str, Any]) -> list[str]:
+    bm = fc.get("broad_market") or {}
+    pri = bm.get("primary") or {}
+    secs = fc.get("sectors") or {}
+    oos_csi = ((fc.get("oos_scorecard") or {}).get("broad_market") or {}).get("CSI300") or {}
+    oos_sup = ((fc.get("oos_scorecard") or {}).get("super_sectors") or {})
+    if not pri:
+        return []
+    g = pri.get("gap") or {}
+    c = pri.get("c2c") or {}
+    scn = pri.get("intraday_scenario") or {}
+    st_pref = bm.get("style_preference") or {}
+    lines = [
+        f"## 🎯 盘前大盘与行业量化预测（{fc.get('target_trade_date', '')} · 严格 PIT）",
+        "",
+        f"- **大盘总锚（沪深300）**：**{pri.get('stance_label', '')}** ｜ 预计{g.get('dir_zh', '')} `{g.get('pred_pct', 0.0):+.2f}%`（高开概率 `{g.get('prob_up_pct', 50.0):.0f}%`）｜ 全天预期 `{c.get('pred_pct', 0.0):+.2f}%`（收涨概率 `{c.get('prob_up_pct', 50.0):.0f}%`）",
+        f"- **盘中形态与风格**：{scn.get('icon', '')} **{scn.get('label', '')}** · 风格偏向 **{st_pref.get('label', '')}**（{scn.get('hint', '')}）",
+    ]
+    idx_bits = [
+        f"{r['name']} 开盘 `{r['gap']['pred_pct']:+.2f}%` / 全天 `{r['c2c']['pred_pct']:+.2f}%`"
+        for r in (bm.get("indices") or [])
+        if r.get("key") != "CSI300"
+    ]
+    if idx_bits:
+        lines.append("- **宽基分歧**：" + " ｜ ".join(idx_bits[:4]))
+    top_sup = secs.get("top_bullish_super") or []
+    bot_sup = secs.get("top_caution_super") or []
+    if top_sup:
+        lines.append(
+            "- **相对看强行业**："
+            + " · ".join(
+                f"{r['icon']}**{r['name']}**(`{r['etf_symbol']}` 盘中`{r['o2c_excess_pct']:+.2f}%` / 全天`{r['c2c_excess_pct']:+.2f}%`)"
+                for r in top_sup[:3]
+            )
+        )
+    if bot_sup:
+        lines.append(
+            "- **短期承压行业**："
+            + " · ".join(
+                f"{r['icon']}**{r['name']}**(`{r['etf_symbol']}` 全天`{r['c2c_excess_pct']:+.2f}%`)"
+                for r in bot_sup[:2]
+            )
+        )
+    c2c_oos = oos_csi.get("c2c") or {}
+    gap_oos = oos_csi.get("gap") or {}
+    o2c_sup_oos = oos_sup.get("o2c") or {}
+    if c2c_oos.get("n"):
+        lines.append(
+            f"- **样本外实证（{c2c_oos['n']}天零未来函数）**：沪深300 开盘高置信胜率 **{gap_oos.get('high_conf_hit_pct') or gap_oos.get('all_hit_pct')}%** · 全天胜率 **{c2c_oos.get('all_hit_pct')}%**"
+            + (
+                f" · 行业盘中O2C RankIC **`{o2c_sup_oos['rank_ic']:+.3f}`**（Top-Bot `{o2c_sup_oos['ls_spread_pct']:+.2f}%/日`）"
+                if o2c_sup_oos.get("rank_ic") is not None
+                else ""
+            )
+        )
+    lines.append("")
+    return lines
+
+
+def _render_telegram_forecast_block(fc: dict[str, Any] | None) -> str:
+    if not fc:
+        return ""
+    bm = fc.get("broad_market") or {}
+    pri = bm.get("primary") or {}
+    secs = fc.get("sectors") or {}
+    if not pri:
+        return ""
+    g = pri.get("gap") or {}
+    c = pri.get("c2c") or {}
+    scn = pri.get("intraday_scenario") or {}
+    st_pref = bm.get("style_preference") or {}
+    lines = [
+        f"<b>🎯 盘前大盘与行业量化预测（{html.escape(str(fc.get('target_trade_date') or ''))}）</b>",
+        (
+            f"📊 沪深300 <b>{html.escape(str(pri.get('stance_label') or ''))}</b> · "
+            f"开盘 <code>{float(g.get('pred_pct') or 0.0):+.2f}%</code>({float(g.get('prob_up_pct') or 50.0):.0f}%) · "
+            f"全天 <code>{float(c.get('pred_pct') or 0.0):+.2f}%</code>({float(c.get('prob_up_pct') or 50.0):.0f}%)"
+        ),
+        (
+            f"{html.escape(str(scn.get('icon') or '⚖️'))} 形态：<b>{html.escape(str(scn.get('label') or ''))}</b> · "
+            f"风格：{html.escape(str(st_pref.get('label') or ''))}"
+        ),
+    ]
+    top_sup = secs.get("top_bullish_super") or []
+    bot_sup = secs.get("top_caution_super") or []
+    if top_sup:
+        t_str = " · ".join(
+            f"{html.escape(str(r['name']))}(<code>{float(r['o2c_excess_pct']):+.2f}%</code>)"
+            for r in top_sup[:2]
+        )
+        lines.append(f"🟢 相对占优：{t_str}")
+    if bot_sup:
+        b_str = " · ".join(html.escape(str(r["name"])) for r in bot_sup[:2])
+        lines.append(f"🔴 短期承压：{b_str}")
+    return "\n".join(lines)
+
+
 def _group_struct_panels(
     pairs: list[tuple[L0Event, L1Fact | None]],
 ) -> list[tuple[str, list[tuple[L0Event, L1Fact]]]]:
@@ -401,6 +540,13 @@ def render_daily_digest(
         spec=spec,
     )
     sentiment_table = render_sentiment_markdown_table(sentiment, quotes=raw_quotes)
+    pre_open_fc = _resolve_digest_pre_open_forecast(
+        store,
+        target_date=target_date,
+        window=window,
+        raw_quotes=raw_quotes,
+        filtered_pairs=filtered_pairs,
+    )
 
     cn_w = briefing.get("cn_weather") or {}
     us_w = briefing.get("us_weather") or {}
@@ -423,6 +569,9 @@ def render_daily_digest(
     if hot_words:
         lines.append("- ☁️ **今日热词**：" + " · ".join(f"`#{w}`" for w in hot_words[:8]))
     lines.append("")
+
+    if pre_open_fc:
+        lines.extend(_render_digest_forecast_markdown(pre_open_fc))
 
     from event_radar.ai_judgment import load_cached_ai_judgment
 
@@ -730,6 +879,15 @@ def render_telegram_digest_html(
     from event_radar.ai_judgment import load_cached_ai_judgment, render_ai_judgment_telegram_block
 
     ai_judgment_block = render_ai_judgment_telegram_block(load_cached_ai_judgment(store, target_date))
+    tg_forecast_block = _render_telegram_forecast_block(
+        _resolve_digest_pre_open_forecast(
+            store,
+            target_date=target_date,
+            window=window,
+            raw_quotes=raw_quotes,
+            filtered_pairs=filtered_pairs,
+        )
+    )
 
     def _compose(
         lim_high: int,
@@ -761,6 +919,9 @@ def render_telegram_digest_html(
                 tags_line = " ".join(f"<code>#{html.escape(w)}</code>" for w in hot_words[:6])
                 b_lines.append(f"☁️ 热词：{tags_line}")
             blocks.append("<blockquote>" + "\n".join(b_lines) + "</blockquote>")
+
+        if tg_forecast_block and include_hot_words:
+            blocks.append(f"<blockquote>{tg_forecast_block}</blockquote>")
 
         if ai_judgment_block and include_hot_words:
             blocks.append(f"<blockquote>{ai_judgment_block}</blockquote>")

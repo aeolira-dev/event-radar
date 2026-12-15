@@ -235,6 +235,25 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "get_pre_open_forecast",
+        "description": (
+            "Strict Point-in-Time pre-open broad-market (CSI300/SHCOMP/CYB/CSI1000/STAR50, gap/full-day/intraday path, "
+            "style preference) & industry rotation forecast (7 macro super-sectors + 27 unique-ETF SW industries) with "
+            "live Walk-Forward OOS accuracy scorecard and immutable forecast ledger."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "description": "Optional target A-share trade date YYYY-MM-DD (defaults to today pre-open or next trading day)",
+                },
+                "include_backtest": {"type": "boolean", "default": True},
+                "format": {"type": "string", "enum": ["md", "json"], "default": "md"},
+            },
+        },
+    },
 ]
 
 RADAR_READONLY_TOOLS_SCHEMA: list[dict[str, Any]] = [
@@ -721,6 +740,23 @@ class EventRadarMcpServer:
                 "latest_risk_vetoed_stocks": risk_stks if gran in ("both", "stock") else [],
             }
             return json.dumps(result, ensure_ascii=False, indent=2)
+
+        if name == "get_pre_open_forecast":
+            from event_radar.pre_open_forecast import (
+                build_pre_open_forecast,
+                render_pre_open_forecast_markdown,
+            )
+
+            store = JsonlArchiveStore(data_dir=self.data_dir)
+            include_bt = bool(args.get("include_backtest", True))
+            fc = build_pre_open_forecast(
+                store=store,
+                target_date=args.get("date"),
+                include_oos_backtest=include_bt,
+            )
+            if args.get("format") == "json":
+                return json.dumps(fc, ensure_ascii=False, indent=2)
+            return render_pre_open_forecast_markdown(fc, include_backtest=include_bt)
 
         if name == "radar_get_snapshot":
             res = self.api_reader.get_snapshot(

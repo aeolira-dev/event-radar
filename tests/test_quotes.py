@@ -134,6 +134,60 @@ class TestQuotesEngine(unittest.TestCase):
             self.assertEqual(loaded["BRENT"]["price"], 89.5)
             self.assertEqual(loaded["NVDA"]["price"], 132.8)
 
+    def test_us_gb_trade_date_china_proxies_and_cloned_bar_guard(self) -> None:
+        from event_radar.quotes import (
+            _SINA_CORE_SPECS,
+            merge_live_quotes_into_history,
+            parse_sina_quote_trade_date,
+        )
+
+        # 1. China overnight proxy anchors registered in core specs
+        core_keys = {s[0] for s in _SINA_CORE_SPECS}
+        for key in ("A50_FUT", "US_ASHR", "US_FXI", "US_KWEB", "US_MCHI"):
+            self.assertIn(key, core_keys, f"Missing China overnight anchor {key}")
+
+        # 2. Full Sina gb_* payload polled on Tuesday afternoon Beijing time MUST extract Monday US close date from parts[25]+parts[29]
+        parts = ["0"] * 30
+        parts[0] = "标普500"
+        parts[1] = "6796.86"
+        parts[2] = "-1.15"
+        parts[3] = "2026-12-15 15:48:24"  # Beijing Tuesday afternoon refresh timestamp
+        parts[25] = "Dec 14 04:00PM EST"  # Authoritative US Monday close
+        parts[29] = "2026"
+        self.assertEqual(parse_sina_quote_trade_date(",".join(parts), "gb"), "2026-12-14")
+
+        # Year boundary rollover: Jan 1 Beijing poll showing Dec 31 US close
+        parts_ny = list(parts)
+        parts_ny[3] = "2027-01-01 09:00:00"
+        parts_ny[25] = "Dec 31 04:00PM EST"
+        parts_ny[29] = "2027"
+        self.assertEqual(parse_sina_quote_trade_date(",".join(parts_ny), "gb"), "2026-12-31")
+
+        # Full-length gb_* payload without parts[25] converts Beijing pre-US-open timestamp to previous US session date
+        parts_no25 = list(parts)
+        parts_no25[25] = ""
+        self.assertEqual(parse_sina_quote_trade_date(",".join(parts_no25), "gb"), "2026-12-14")
+
+        # 3. Cloned bar guard rejects identical OHLC stamped with next trading date
+        hist = {
+            "SPX": [
+                {"d": "2026-12-14", "o": 6840.0, "h": 6865.0, "l": 6790.0, "c": 6796.86},
+            ]
+        }
+        merged = merge_live_quotes_into_history(
+            hist,
+            {
+                "SPX": {
+                    "price": 6796.86,
+                    "open": 6840.0,
+                    "high": 6865.0,
+                    "low": 6790.0,
+                    "trade_date": "2026-12-15",
+                }
+            },
+        )
+        self.assertEqual([b["d"] for b in merged["SPX"]], ["2026-12-14"])
+
 
 if __name__ == "__main__":
     unittest.main()

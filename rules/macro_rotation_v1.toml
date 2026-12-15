@@ -157,9 +157,10 @@ us_sector_ids = ["us_consumer_retail"]
 chain_ids = []
 macro_drivers = "国内促消费/以旧换新财政发力 · CPI物价与社零修复 · 猪周期与出海品牌"
 us_spillover_quotes = [
-  { key = "US_XLY", sign = 1.0, weight = 0.45 },
-  { key = "USDCNH", sign = -1.0, weight = 0.35, scale = 30.0 },
-  { key = "SPX", sign = 1.0, weight = 0.20 },
+  { key = "US_XLY", sign = 1.0, weight = 0.35 },
+  { key = "USDCNH", sign = -1.0, weight = 0.30, scale = 30.0 },
+  { key = "US_ASHR", sign = 1.0, weight = 0.20 },
+  { key = "SPX", sign = 1.0, weight = 0.15 },
 ]
 
 [[super_sectors]]
@@ -173,9 +174,10 @@ primary_etf_name = "银行ETF"
 sw_sectors = ["银行", "非银金融", "房地产", "建筑装饰", "建筑材料", "交通运输", "综合"]
 us_sector_ids = ["us_rates_wallstreet"]
 chain_ids = []
-macro_drivers = "央行降准降息与稳市平准资金 · 财政化债与基建 · 美股大跌时的防御红利避风港"
+macro_drivers = "央行降准降息与稳市平准资金 · 财政化债与基建 · 美债利率上行与美股波动时的防御红利避风港"
 us_spillover_quotes = [
-  { key = "US_XLF", sign = 1.0, weight = 0.45 },
-  { key = "CN10Y_ETF", sign = 1.0, weight = 0.35, scale = 40.0 },
-  { key = "US10Y", sign = -1.0, weight = 0.20, scale = 10.0 },
+  { key = "US_XLF", sign = 1.0, weight = 0.35 },
+  { key = "CN10Y_ETF", sign = 1.0, weight = 0.30, scale = 40.0 },
+  { key = "US10Y", sign = 1.0, weight = 0.20, scale = 10.0 },
+  { key = "US_FXI", sign = 1.0, weight = 0.15 },
 ]

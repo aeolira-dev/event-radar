@@ -714,6 +714,7 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
         "rules/sentiment_v1.toml",
         "rules/macro_map.toml",
         "rules/macro_rotation_v1.toml",
+        "rules/pre_open_forecast_v1.toml",
     ]
     sources_d = root / "config" / "sources.d"
     if sources_d.is_dir():
@@ -957,6 +958,54 @@ def _cmd_macro_signals(args: argparse.Namespace) -> int:
     if args.out:
         out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def _cmd_forecast(args: argparse.Namespace) -> int:
+    from event_radar.pre_open_forecast import (
+        build_pre_open_forecast,
+        record_pre_open_forecast,
+        render_pre_open_forecast_markdown,
+        write_pre_open_forecast_views,
+    )
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    sector_map = SectorMap.load(Path(args.sector_map) if args.sector_map else None)
+    if bool(getattr(args, "refresh_quotes", False)):
+        _maybe_refresh_quotes(store=store, sector_map=sector_map, force_history=True)
+
+    include_bt = not bool(getattr(args, "no_backtest", False))
+    forecast = build_pre_open_forecast(
+        store=store,
+        target_date=args.date,
+        sector_map=sector_map,
+        rules_path=Path(args.rules) if args.rules else None,
+        include_oos_backtest=include_bt,
+    )
+
+    if bool(getattr(args, "record", False)):
+        rec_res = record_pre_open_forecast(
+            store=store,
+            forecast=forecast,
+            force=bool(getattr(args, "force_record", False)),
+        )
+        forecast["record_status"] = rec_res
+
+    if bool(getattr(args, "write_views", False)):
+        forecast["written_views"] = write_pre_open_forecast_views(store=store, forecast=forecast)
+
+    if args.format == "json":
+        text = json.dumps(forecast, ensure_ascii=False, indent=2) + "\n"
+    else:
+        text = render_pre_open_forecast_markdown(forecast, include_backtest=include_bt)
+
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        store.guard.assert_clean(text, context="forecast_cli_out")
         out.write_text(text, encoding="utf-8")
     else:
         sys.stdout.write(text)
@@ -1239,6 +1288,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_macro.add_argument("--out", default=None, help="Optional output file path")
     p_macro.add_argument("--refresh-quotes", action="store_true")
     p_macro.set_defaults(func=_cmd_macro_signals)
+
+    # forecast
+    p_fc = sub.add_parser(
+        "forecast",
+        help="Strict PIT pre-open broad-market (CSI300/SHCOMP/CYB/CSI1000/STAR50) & industry rotation forecast with live OOS scorecard.",
+    )
+    p_fc.add_argument("--data-dir", default=default_data_dir)
+    p_fc.add_argument("--date", default=None, help="Target A-share trade date YYYY-MM-DD (default: auto pre-open / next trading day)")
+    p_fc.add_argument("--rules", default=None, help="Optional custom rules/pre_open_forecast_v1.toml")
+    p_fc.add_argument("--sector-map", default=None, help="Optional custom rules/sector_etf_map.toml")
+    p_fc.add_argument("--format", choices=["md", "json"], default="md")
+    p_fc.add_argument("--no-backtest", action="store_true", help="Omit historical walk-forward OOS tables from output")
+    p_fc.add_argument("--record", action="store_true", help="Freeze pre-open forecast into append-only views/forecast_history.jsonl")
+    p_fc.add_argument("--force-record", action="store_true", help="Allow appending even if target date was already recorded")
+    p_fc.add_argument("--write-views", action="store_true", help="Write views/pre_open_forecast.json & views/pre_open_forecast.md")
+    p_fc.add_argument("--out", default=None, help="Optional output file path")
+    p_fc.add_argument("--refresh-quotes", action="store_true", help="Refresh live quotes & price history before forecasting")
+    p_fc.set_defaults(func=_cmd_forecast)
 
     # mcp
     p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server (supports local api/v1/ + URL fallback).")
