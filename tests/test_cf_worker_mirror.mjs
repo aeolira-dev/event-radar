@@ -14,6 +14,7 @@ test("normalizeMirrorPath maps short aliases and blocks traversal", () => {
   assert.equal(normalizeMirrorPath("/chains"), "/chains.html");
   assert.equal(normalizeMirrorPath("/chains/nvidia_ai_chain.html"), "/chains/nvidia_ai_chain.html");
   assert.equal(normalizeMirrorPath("/api/v1/latest.json"), "/api/v1/latest.json");
+  assert.equal(normalizeMirrorPath("/api/v1/ai_judgment.json"), "/api/v1/ai_judgment.json");
   assert.equal(normalizeMirrorPath("/api/v1/daily/2026-12-14.json"), "/api/v1/daily/2026-12-14.json");
   assert.equal(normalizeMirrorPath("/api/v1/events_pit/2026-12.jsonl"), "/api/v1/events_pit/2026-12.jsonl");
 

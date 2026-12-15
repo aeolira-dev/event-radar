@@ -403,5 +403,15 @@ flowchart LR
 - **3 级 LLM 优先级故障切换与 Google 密钥防泄漏守门（`extractor.py`、`briefing.py`、`security.py`、`cli.py`、`.github/workflows/collect.yml`）**：
   - `LlmConfig` 新增可选最高顺位 `LLM_PRIORITY_*`（支持 Google Gemini OpenAI 兼容接口 `https://generativelanguage.googleapis.com/v1beta/openai` + `gemini-3.5-flash-lite`），严格按 `priority` → `primary` → `fallback` 3 级自动容灾；`polish_briefing_with_llm()` 针对 Gemini 3/4 模型自动使用 `reasoning_effort="low"` 避免无效 400 重试；`SecretLeakGuard` 新增 `LLM_PRIORITY_API_KEY` 与 Google `AIza...` / `AQ....` 密钥正则拦截。
 
+### 3.22 外置提示词系统（`prompts/`）与定时 AI 深度研判模块（`prompts.py`、`ai_judgment.py`、`outlook_page.py`、`dashboard.py`、`digest.py`、`api_export.py`、`radar_api.py`、`mcp_server.py`、`cli.py`、`.github/workflows/collect.yml`）
+- **外置版本化提示词系统（`prompts/*.toml` + `event_radar/prompts.py`）**：
+  - 纯标准库加载与 `{{var}}` 占位符安全渲染（绝不冲突 JSON 大括号），集中管理 `prompts/l1_extract.toml`（L1 客观事实抽取）、`prompts/daily_brief.toml`（头版早晚报润色）、`prompts/ai_research_judgment.toml`（定时 AI 深度研判，内置 `morning` 盘前 / `evening` 盘后 / `weekly` 周度三场景指令）与 `prompts/mcp_analyst_guide.toml`（外部 MCP 客户端复用提示词包）；
+  - `L1Extractor` 与 `polish_briefing_with_llm()` 优先加载外置 TOML 并记录 `prompt_version`（缺失时平滑回退内置提示词），`event-radar prompts [--list|--show|--validate]` 与 `event-radar doctor` 提供提示词列表查看、场景预览与完整性校验。
+- **定时 AI 深度研判引擎（`event_radar/ai_judgment.py`，默认 `gemini-4-hydrogen`）**：
+  - `AiJudgmentLlmConfig` 默认优先复用 Gemini 端点（`AI_JUDGMENT_BASE_URL` / `AI_JUDGMENT_API_KEY` 留空时自动继承 `LLM_PRIORITY_*`）并调用 **`gemini-4-hydrogen`**（支持 `AI_JUDGMENT_MODEL` / `AI_JUDGMENT_REASONING_EFFORT` 覆盖，HTTP 400 自动降级 `reasoning_effort` 重试，异常时依次故障切换至 `LLM_*` → `LLM_FALLBACK_*`）；
+  - `build_judgment_context()` 严格从本地 PIT 归档与实时快照拼装紧凑数据包（海外风险闸门与 10 项宏观定价锚、A 股 7 指数、7 大宏观超级板块、31 申万行业领涨/承压/消息-ETF 预期差、国家部委政策、去重突发催化、供应链冲击、6 大产业链热度、未来 7 日日程与 L2 历史实证参考），绝不触碰不可篡改 `data/l0|l1|l2`；
+  - `validate_ai_judgment_payload()` 强制校验 `ai_judgment.v1` JSON 契约（`stance`、`executive_summary`、`core_themes`、`policy_and_catalysts`、`divergence_watch`、`risk_checklist`、`watchpoints` 确认/证伪条件）并执行禁词守门与 `SecretLeakGuard` 全量扫描，落盘 `views/ai_judgment.json`、`views/ai_judgments/YYYY/YYYY-MM-DD_{window}.json` 与 `views/ai_judgment.md`；
+  - **纯静态无悬浮全链路集成**：`outlook.html` 首屏下方展示完整「🤖 定时 AI 深度研判」卡片，`index.html` Hero 下方展示紧凑速览条并直达完整研判（无数据自动隐藏，绝无悬浮聊天按钮）；同步接入 Markdown/Telegram 早晚简报、静态契约 `api/v1/ai_judgment.json`（及 Cloudflare 边缘镜像白名单）与只读 MCP 工具 `radar_get_ai_judgment`；GitHub Actions 在每日 `08:28` / `20:28`（周日晚自动切换 `weekly`）与手动 `mode = ai_judge` 时定时运行。
+
 
 

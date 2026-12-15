@@ -1514,12 +1514,48 @@ def export_static_api_v1(
         max_event_months=max_event_months,
     )
 
-    # 4) PIT empirical evaluation table
+    # 4) PIT empirical evaluation table & latest scheduled AI judgment snapshot
     pit_eval_payload = _build_pit_eval_payload(
         store=store,
         latest_impact=latest_impact,
         generated_at=gen_ts,
     )
+
+    from event_radar.ai_judgment import load_cached_ai_judgment
+
+    cached_aj = load_cached_ai_judgment(store, latest_date)
+    ai_judgment_api_payload: dict[str, Any] = (
+        {
+            "schema_version": API_SCHEMA_VERSION,
+            "generated_at": gen_ts,
+            "available": True,
+            "missing_reason": None,
+            "judgment": cached_aj,
+        }
+        if cached_aj is not None
+        else {
+            "schema_version": API_SCHEMA_VERSION,
+            "generated_at": gen_ts,
+            "available": False,
+            "missing_reason": "no_scheduled_ai_judgment_yet",
+            "judgment": None,
+        }
+    )
+    if latest_payload:
+        latest_payload["ai_judgment"] = (
+            {
+                "date": cached_aj.get("date"),
+                "window": cached_aj.get("window"),
+                "window_label": cached_aj.get("window_label"),
+                "generated_at": cached_aj.get("generated_at"),
+                "model": cached_aj.get("model"),
+                "prompt_version": cached_aj.get("prompt_version"),
+                "stance": cached_aj.get("stance"),
+                "executive_summary": cached_aj.get("executive_summary"),
+            }
+            if cached_aj is not None
+            else None
+        )
 
     # 5) Serialize all files deterministically (compact JSON for large data blobs, pretty for manifest/pit_eval)
     rendered_files: dict[str, tuple[str, int]] = {}
@@ -1528,6 +1564,9 @@ def export_static_api_v1(
 
     pit_eval_txt = json.dumps(pit_eval_payload, ensure_ascii=False, indent=2) + "\n"
     rendered_files["pit_eval.json"] = (pit_eval_txt, int(pit_eval_payload["l2_replay_v2"]["total_samples"]))
+
+    ai_judgment_txt = json.dumps(ai_judgment_api_payload, ensure_ascii=False, indent=2) + "\n"
+    rendered_files["ai_judgment.json"] = (ai_judgment_txt, 1 if cached_aj is not None else 0)
 
     for d_str in sorted(daily_payloads.keys()):
         d_txt = json.dumps(daily_payloads[d_str], ensure_ascii=False, separators=(",", ":")) + "\n"

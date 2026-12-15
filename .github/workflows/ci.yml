@@ -33,5 +33,6 @@ jobs:
       - name: Run offline CLI doctor & smoke test
         run: |
           python3 -m event_radar doctor
+          python3 -m event_radar prompts --validate
           python3 -m event_radar collect --data-dir /tmp/er_ci_data --state-dir /tmp/er_ci_state --dry-run --offline-fixture
           python3 -m event_radar digest --data-dir /tmp/er_ci_data

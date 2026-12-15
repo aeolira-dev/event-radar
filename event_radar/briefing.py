@@ -1555,6 +1555,19 @@ def _extract_json_dict(raw_text: str) -> dict[str, Any] | None:
             return None
 
 
+def _load_daily_brief_prompt() -> tuple[str, str]:
+    """Load daily_brief system prompt & version from prompts/daily_brief.toml with safe fallback."""
+    try:
+        from event_radar.prompts import load_prompt
+
+        spec = load_prompt("daily_brief")
+        if spec.system.strip():
+            return spec.render_system(), spec.version
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Falling back to built-in daily_brief prompt (%s)", exc)
+    return _POLISH_SYSTEM_PROMPT, "daily-brief-builtin"
+
+
 def polish_briefing_with_llm(
     *,
     briefing: dict[str, Any],
@@ -1605,8 +1618,9 @@ def polish_briefing_with_llm(
         for hl in top_headlines[:6]:
             user_lines.append(f"  * {hl[:90]}")
 
+    system_prompt, prompt_version = _load_daily_brief_prompt()
     messages = [
-        {"role": "system", "content": _POLISH_SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": "\n".join(user_lines)},
     ]
 
@@ -1630,7 +1644,7 @@ def polish_briefing_with_llm(
         is_gemini3_plus = ep.model.lower().startswith(("gemini-3", "gemini-4"))
         payload_fast = dict(payload_plain)
         payload_fast["reasoning_effort"] = (
-            ep.reasoning_effort if ep.reasoning_effort in ("low", "high", "max") else "low"
+            ep.reasoning_effort if ep.reasoning_effort in ("low", "medium", "high", "max") else "low"
         ) if is_gemini3_plus else "none"
         variants = [payload_fast, payload_plain]
 
@@ -1706,6 +1720,7 @@ def polish_briefing_with_llm(
         "window": window,
         "generated_at": now_utc8_iso(),
         "model": used_model,
+        "prompt_version": prompt_version,
         "polished_text": polished_text,
         "rule_fallback": briefing.get("rule_one_liner", ""),
         "disclaimer": "客观新闻与行情白话整理，不构成投资建议",

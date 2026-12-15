@@ -15,7 +15,7 @@ on:
     - cron: "28 0,12 * * *"
   repository_dispatch:
     # 支持零成本外部定时器（如 Cloudflare Workers Cron / cron-job.org / VPS）精准触发，规避 GitHub 免费调度延迟
-    types: [collect, digest, both]
+    types: [collect, digest, both, ai_judge]
   workflow_dispatch:
     inputs:
       mode:
@@ -27,19 +27,21 @@ on:
           - collect
           - digest
           - both
+          - ai_judge
       digest_window:
-        description: "Digest window (auto / rolling / pre_open / session_day / post_close / morning / evening / full)"
+        description: "Digest / AI judgment window (auto / morning / evening / weekly / rolling / pre_open / session_day / post_close / full)"
         required: false
         default: "auto"
         type: choice
         options:
           - auto
+          - morning
+          - evening
+          - weekly
           - rolling
           - pre_open
           - session_day
           - post_close
-          - morning
-          - evening
           - full
       dry_run:
         description: "Dry-run notifications (still appends L0/L1 to data repo if new items exist)"
@@ -62,6 +64,10 @@ jobs:
     env:
       DATA_REPO: ${{ vars.DATA_REPO || secrets.DATA_REPO }}
       DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+      AI_JUDGMENT_BASE_URL: ${{ vars.AI_JUDGMENT_BASE_URL || secrets.AI_JUDGMENT_BASE_URL }}
+      AI_JUDGMENT_API_KEY: ${{ secrets.AI_JUDGMENT_API_KEY }}
+      AI_JUDGMENT_MODEL: ${{ vars.AI_JUDGMENT_MODEL || secrets.AI_JUDGMENT_MODEL || 'gemini-4-hydrogen' }}
+      AI_JUDGMENT_REASONING_EFFORT: ${{ vars.AI_JUDGMENT_REASONING_EFFORT || 'medium' }}
       LLM_PRIORITY_BASE_URL: ${{ vars.LLM_PRIORITY_BASE_URL || secrets.LLM_PRIORITY_BASE_URL }}
       LLM_PRIORITY_API_KEY: ${{ secrets.LLM_PRIORITY_API_KEY }}
       LLM_PRIORITY_MODEL: ${{ vars.LLM_PRIORITY_MODEL || secrets.LLM_PRIORITY_MODEL }}
@@ -151,15 +157,30 @@ jobs:
           fi
 
           WIN_INPUT="${{ inputs.digest_window || github.event.client_payload.digest_window || 'auto' }}"
-          if [ "$WIN_INPUT" != "auto" ]; then
+          if [ "$WIN_INPUT" = "weekly" ]; then
+            echo "digest_window=evening" >> "$GITHUB_OUTPUT"
+            echo "ai_judge_window=weekly" >> "$GITHUB_OUTPUT"
+          elif [ "$WIN_INPUT" != "auto" ]; then
             echo "digest_window=${WIN_INPUT}" >> "$GITHUB_OUTPUT"
+            if [ "$WIN_INPUT" = "morning" ] || [ "$WIN_INPUT" = "pre_open" ] || [ "$WIN_INPUT" = "session_day" ]; then
+              echo "ai_judge_window=morning" >> "$GITHUB_OUTPUT"
+            else
+              echo "ai_judge_window=evening" >> "$GITHUB_OUTPUT"
+            fi
           else
             # UTC 08:00 == UTC+8 16:00 (盘后晚报分界，避免早报延迟被误判为晚报)
             UTC_HOUR=$(date -u +%H)
+            DOW_UTC8=$(TZ=Asia/Shanghai date +%u)
             if [ "$((10#$UTC_HOUR))" -lt 8 ]; then
               echo "digest_window=morning" >> "$GITHUB_OUTPUT"
+              echo "ai_judge_window=morning" >> "$GITHUB_OUTPUT"
             else
               echo "digest_window=evening" >> "$GITHUB_OUTPUT"
+              if [ "$DOW_UTC8" = "7" ]; then
+                echo "ai_judge_window=weekly" >> "$GITHUB_OUTPUT"
+              else
+                echo "ai_judge_window=evening" >> "$GITHUB_OUTPUT"
+              fi
             fi
           fi
 
@@ -186,6 +207,18 @@ jobs:
             --data-dir ./_data_repo \
             --window "${{ steps.mode.outputs.digest_window }}" \
             --polish-only \
+            $QUOTE_FLAG || true
+
+      - name: Run scheduled AI deep research judgment (gemini-4-hydrogen; digest / both / ai_judge mode)
+        if: steps.check_cfg.outputs.ready == 'true' && (steps.mode.outputs.run_mode == 'digest' || steps.mode.outputs.run_mode == 'both' || steps.mode.outputs.run_mode == 'ai_judge')
+        run: |
+          QUOTE_FLAG=""
+          if [ "${{ steps.mode.outputs.run_mode }}" = "ai_judge" ]; then
+            QUOTE_FLAG="--refresh-quotes"
+          fi
+          python3 -m event_radar ai-judge \
+            --data-dir ./_data_repo \
+            --window "${{ steps.mode.outputs.ai_judge_window }}" \
             $QUOTE_FLAG || true
 
       - name: Auto-backfill PIT L2 impulse records from closed price_history.json bars (digest / both mode)

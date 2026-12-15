@@ -16,7 +16,7 @@
 //   - `*/15 * * * *`
 
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const VALID_MODES = new Set(["collect", "digest", "both"]);
+const VALID_MODES = new Set(["collect", "digest", "both", "ai_judge"]);
 const VALID_WINDOWS = new Set([
   "auto",
   "rolling",
@@ -25,6 +25,7 @@ const VALID_WINDOWS = new Set([
   "post_close",
   "morning",
   "evening",
+  "weekly",
   "full",
 ]);
 

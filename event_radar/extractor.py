@@ -751,6 +751,16 @@ class L1Extractor:
             if batch_mode
             else "2. Return ONLY a valid JSON object with EXACTLY these 14 keys:\n"
         )
+        try:
+            from event_radar.prompts import load_prompt
+
+            spec = load_prompt("l1_extract")
+            rendered = spec.render_system({"sectors": sectors, "output_rule": output_rule})
+            if rendered.strip():
+                return rendered
+        except Exception as exc:  # noqa: BLE001 — fallback cleanly to built-in prompt
+            logger.debug("Falling back to built-in l1_extract prompt (%s)", exc)
+
         return (
             "You are a strictly objective financial/tech event fact extractor (schema l1.v2).\n"
             "HARD RULES:\n"
@@ -909,7 +919,7 @@ class L1Extractor:
                 ],
             }
             variants: list[dict[str, Any]] = []
-            if ep.reasoning_effort in ("none", "low", "high", "max"):
+            if ep.reasoning_effort in ("none", "low", "medium", "high", "max"):
                 v1 = dict(payload_base)
                 v1["reasoning_effort"] = ep.reasoning_effort
                 variants.append(v1)

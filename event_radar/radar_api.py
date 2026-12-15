@@ -637,3 +637,32 @@ class RadarApiReader:
             "原始规则情绪与事件命中率统计仅作客观 PIT 研究与排雷参考，严禁直接作为追涨或个股买卖信号。",
         )
         return out
+
+    def get_ai_judgment(self) -> dict[str, Any]:
+        """7. `radar_get_ai_judgment`: latest scheduled deep AI research judgment snapshot (read-only)."""
+        try:
+            data, src = self.read_json("ai_judgment.json")
+            out = dict(data)
+            out["data_source"] = src
+            return out
+        except FileNotFoundError:
+            if self.data_dir is not None:
+                from event_radar.ai_judgment import load_cached_ai_judgment
+                from event_radar.storage import JsonlArchiveStore
+
+                cached = load_cached_ai_judgment(JsonlArchiveStore(data_dir=self.data_dir))
+                if cached is not None:
+                    return {
+                        "schema_version": API_SCHEMA_VERSION,
+                        "data_source": "local_views_fallback",
+                        "available": True,
+                        "missing_reason": None,
+                        "judgment": cached,
+                    }
+            return {
+                "schema_version": API_SCHEMA_VERSION,
+                "data_source": "unavailable",
+                "available": False,
+                "missing_reason": "no_scheduled_ai_judgment_yet",
+                "judgment": None,
+            }

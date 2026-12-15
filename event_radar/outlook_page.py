@@ -1586,10 +1586,15 @@ def build_outlook_page(
         as_of_utc8=resolved_as_of,
     )
 
+    from event_radar.ai_judgment import load_cached_ai_judgment
+
+    cached_ai_judgment = load_cached_ai_judgment(store, latest_date)
+
     payload: dict[str, Any] = {
         "schema_version": _OUTLOOK_SCHEMA_VERSION,
         "generated_at": generated_at,
         "date": latest_date,
+        "ai_judgment": cached_ai_judgment,
         "briefing": {
             "cn_weather": briefing.get("cn_weather") or {},
             "us_weather": briefing.get("us_weather") or {},

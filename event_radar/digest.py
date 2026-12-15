@@ -424,6 +424,28 @@ def render_daily_digest(
         lines.append("- ☁️ **今日热词**：" + " · ".join(f"`#{w}`" for w in hot_words[:8]))
     lines.append("")
 
+    from event_radar.ai_judgment import load_cached_ai_judgment
+
+    cached_aj = load_cached_ai_judgment(store, target_date)
+    if cached_aj and cached_aj.get("executive_summary"):
+        aj_st = cached_aj.get("stance") or {}
+        lines.extend(
+            [
+                f"## 🤖 {cached_aj.get('window_label', '定时 AI 深度研判')}（`{cached_aj.get('model', '')}` · `{cached_aj.get('prompt_version', '')}`）",
+                "",
+                f"- **研判定调**：{aj_st.get('label', '')} — {cached_aj.get('executive_summary', '')}",
+            ]
+        )
+        for th in (cached_aj.get("core_themes") or [])[:3]:
+            lines.append(
+                f"- **核心主线 · {th.get('title', '')}**（{th.get('direction', '')} · {th.get('horizon', '')}）：{th.get('logic', '')}"
+            )
+        for wp in (cached_aj.get("watchpoints") or [])[:2]:
+            lines.append(
+                f"- **观察验证 · {wp.get('trigger', '')}**：确认「{wp.get('confirm', '')}」｜证伪「{wp.get('invalidate', '')}」"
+            )
+        lines.append("")
+
     if sentiment_table:
         lines.append(sentiment_table)
 
@@ -700,6 +722,10 @@ def render_telegram_digest_html(
     one_liner_esc = html.escape(str(briefing.get("active_summary") or ""))
     hot_words = briefing.get("top_hot_words") or []
 
+    from event_radar.ai_judgment import load_cached_ai_judgment, render_ai_judgment_telegram_block
+
+    ai_judgment_block = render_ai_judgment_telegram_block(load_cached_ai_judgment(store, target_date))
+
     def _compose(
         lim_high: int,
         lim_risk: int,
@@ -730,6 +756,9 @@ def render_telegram_digest_html(
                 tags_line = " ".join(f"<code>#{html.escape(w)}</code>" for w in hot_words[:6])
                 b_lines.append(f"☁️ 热词：{tags_line}")
             blocks.append("<blockquote>" + "\n".join(b_lines) + "</blockquote>")
+
+        if ai_judgment_block and include_hot_words:
+            blocks.append(f"<blockquote>{ai_judgment_block}</blockquote>")
 
         if include_sentiment_block and lim_sent_bars > 0:
             bar_block = render_telegram_sentiment_bar_html(

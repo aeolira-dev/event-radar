@@ -23,6 +23,7 @@ Use `event-radar` MCP tools to safely query global/A-share macro regimes, 31 She
    - Current overseas risk gate & high-importance 7-day macro calendar.
 5. `radar_query_events_pit(start_date, end_date, as_of_cutoff?, symbol?, industry?, chain_id?, limit?)`: Strictly PIT-clamped event stream retrieval from monthly `api/v1/events_pit/{YYYY-MM}.jsonl`.
 6. `radar_get_pit_stats()`: Objective PIT L2 empirical verification (hit rate, T+1/T+3 excess returns, scoring v2 RankIC, and decay curves) with anti-misuse notice.
+7. `radar_get_ai_judgment()`: Latest scheduled deep AI research judgment (stance, core themes, policy/catalyst chain transmission, divergence watch, risk checklist, and falsifiable watchpoints).
 
 ## Static Export & Research CLI
 ```bash

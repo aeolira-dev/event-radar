@@ -350,6 +350,11 @@ def build_archive_views(
         "> 🔭 宏观经济导读与趋势前瞻（四支柱 + 四条传导链 + 经济周期时钟 + 趋势推演，`docs/outlook.html`）：本地打开 [`views/outlook.html`](outlook.html)。",
         "> 🌍 世界宏观全景星图 & 多专题子图（`docs/tracker.html`）：本地打开 [`views/tracker.html`](tracker.html)。",
         "> 🧬 跨市场深度产业链手册库（`docs/chains.html` & `docs/chains/<id>.html`）：本地打开 [`views/chains.html`](chains.html)。",
+        *(
+            ["> 🤖 定时 AI 深度研判简报（`views/ai_judgment.json` / `views/ai_judgment.md`）：本地打开 [`views/ai_judgment.md`](ai_judgment.md)。"]
+            if (views_root / "ai_judgment.md").is_file()
+            else []
+        ),
         "",
         "## 0. 世界宏观专题子图（总览骨架 + 可扩展专题拆解）",
         "",

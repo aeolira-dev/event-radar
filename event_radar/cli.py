@@ -749,7 +749,14 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
     else:
         checks["configs"]["rules/sw_l1_stock_map.json"] = "missing"
 
+    from event_radar.ai_judgment import AiJudgmentLlmConfig
+    from event_radar.prompts import validate_prompts
+
+    for rel_prompt, status in validate_prompts().items():
+        checks["configs"][rel_prompt] = status
+
     llm_cfg = LlmConfig.from_env()
+    aij_cfg = AiJudgmentLlmConfig.from_env()
     notifier_cfg = NotifierConfig.from_env()
     wl = WatchlistConfig.load()
     # Report ONLY booleans/metadata — NEVER print secret values!
@@ -764,6 +771,10 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
             llm_cfg.priority_reasoning_effort if llm_cfg.has_priority else llm_cfg.reasoning_effort
         ) if llm_cfg.is_enabled else "none",
         "LLM_max_items_per_run": llm_cfg.max_items_per_run,
+        "AI_JUDGMENT_enabled": aij_cfg.is_enabled,
+        "AI_JUDGMENT_dedicated": aij_cfg.has_dedicated,
+        "AI_JUDGMENT_model": aij_cfg.active_model,
+        "AI_JUDGMENT_reasoning_effort": aij_cfg.reasoning_effort if aij_cfg.is_enabled else "none",
         "active_notify_channels": notifier_cfg.active_channels,
         "watchlist_configured": wl.is_configured,
         "tushare_token_set": bool(
@@ -775,6 +786,120 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
     print(json.dumps(checks, ensure_ascii=False, indent=2))
     has_error = any(v != "ok" for v in checks["configs"].values())
     return 1 if has_error else 0
+
+
+def _cmd_ai_judge(args: argparse.Namespace) -> int:
+    from event_radar.ai_judgment import (
+        AiJudgmentLlmConfig,
+        render_ai_judgment_markdown,
+        run_ai_judgment,
+    )
+
+    store = JsonlArchiveStore(data_dir=Path(args.data_dir))
+    if bool(getattr(args, "refresh_quotes", False)):
+        _maybe_refresh_quotes(store=store, force_history=True)
+
+    llm_cfg = AiJudgmentLlmConfig.from_env()
+    if getattr(args, "model", None):
+        llm_cfg.model = str(args.model).strip()
+
+    record = run_ai_judgment(
+        store=store,
+        date_str=args.date,
+        window=str(args.window or "auto"),
+        llm_config=llm_cfg,
+        prompts_dir=Path(args.prompts_dir) if getattr(args, "prompts_dir", None) else None,
+        write_files=not bool(getattr(args, "dry_run", False)),
+    )
+    if record is None:
+        print(
+            json.dumps(
+                {
+                    "generated": False,
+                    "date": args.date or now_utc8().strftime("%Y-%m-%d"),
+                    "window": str(args.window or "auto"),
+                    "llm_enabled": llm_cfg.is_enabled,
+                    "model": llm_cfg.active_model,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    output_text = (
+        render_ai_judgment_markdown(record)
+        if args.format == "md"
+        else json.dumps(record, ensure_ascii=False, indent=2) + "\n"
+    )
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(output_text, encoding="utf-8")
+    else:
+        sys.stdout.write(output_text)
+    return 0
+
+
+def _cmd_prompts(args: argparse.Namespace) -> int:
+    from event_radar.prompts import list_prompts, load_prompt, validate_prompts
+
+    p_dir = Path(args.prompts_dir) if getattr(args, "prompts_dir", None) else None
+
+    if bool(getattr(args, "validate", False)):
+        status_map = validate_prompts(prompts_dir=p_dir)
+        print(json.dumps(status_map, ensure_ascii=False, indent=2))
+        return 1 if any(v != "ok" for v in status_map.values()) else 0
+
+    if getattr(args, "show", None):
+        spec = load_prompt(str(args.show), prompts_dir=p_dir)
+        sc = getattr(args, "scenario", None)
+        if args.format == "json":
+            payload: dict[str, Any] = {
+                **spec.to_summary(),
+                "model_defaults": spec.model_defaults,
+                "guardrails": spec.guardrails,
+                "system": spec.system,
+                "user_template": spec.user_template,
+                "scenarios": spec.scenarios,
+                "templates": spec.templates,
+            }
+            if sc:
+                payload["selected_scenario"] = spec.get_scenario(str(sc))
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        lines = [
+            f"# Prompt: {spec.id} ({spec.version})",
+            f"- Title: {spec.title}",
+            f"- Source: {spec.source_path}",
+            f"- Description: {spec.description}",
+            "",
+            "## System Prompt",
+            spec.system,
+        ]
+        if sc:
+            sc_obj = spec.get_scenario(str(sc))
+            lines.extend(["", f"## Scenario: {sc} ({sc_obj.get('label', '')})", sc_obj.get("instruction", "")])
+        if spec.user_template:
+            lines.extend(["", "## User Template", spec.user_template])
+        if spec.templates:
+            lines.extend(["", "## Reusable Templates"])
+            for tk, tv in spec.templates.items():
+                lines.append(f"### {tk} ({tv.get('label', '')})")
+                lines.append(tv.get("prompt", ""))
+        sys.stdout.write("\n".join(lines).strip() + "\n")
+        return 0
+
+    specs = list_prompts(prompts_dir=p_dir)
+    if args.format == "json":
+        print(json.dumps([s.to_summary() for s in specs], ensure_ascii=False, indent=2))
+        return 0
+    for s in specs:
+        extra = f" | scenarios={','.join(sorted(s.scenarios.keys()))}" if s.scenarios else ""
+        if s.templates:
+            extra += f" | templates={','.join(sorted(s.templates.keys()))}"
+        print(f"- {s.id} ({s.version}) — {s.title} [{s.source_path}]{extra}")
+    return 0
 
 
 def _cmd_source_scorecard(args: argparse.Namespace) -> int:
@@ -1135,6 +1260,40 @@ def build_parser() -> argparse.ArgumentParser:
         help="Expose only read-only radar_* tools (disables collect_now write tool)",
     )
     p_mcp.set_defaults(func=_cmd_mcp)
+
+    # ai-judge
+    p_aij = sub.add_parser(
+        "ai-judge",
+        help="Run scheduled AI deep research & judgment (defaults to gemini-4-hydrogen with strict PIT context & guardrails).",
+    )
+    p_aij.add_argument("--data-dir", default=default_data_dir)
+    p_aij.add_argument("--date", default=None, help="Target date YYYY-MM-DD (UTC+8, default latest archive date)")
+    p_aij.add_argument(
+        "--window",
+        choices=["auto", "morning", "evening", "weekly", "pre_open", "post_close"],
+        default="auto",
+        help="Judgment scenario window (auto selects morning / evening / Sunday weekly)",
+    )
+    p_aij.add_argument("--model", default=None, help="Optional model override (default: AI_JUDGMENT_MODEL / gemini-4-hydrogen)")
+    p_aij.add_argument("--prompts-dir", default=None, help="Optional custom prompts directory")
+    p_aij.add_argument("--refresh-quotes", action="store_true", help="Refresh live quotes & price history first")
+    p_aij.add_argument("--dry-run", action="store_true", help="Do not write views/ai_judgment.* files")
+    p_aij.add_argument("--format", choices=["json", "md"], default="json")
+    p_aij.add_argument("--out", default=None, help="Optional output file path")
+    p_aij.set_defaults(func=_cmd_ai_judge)
+
+    # prompts
+    p_pr = sub.add_parser(
+        "prompts",
+        help="List, inspect, or validate externalized prompt templates under prompts/*.toml.",
+    )
+    p_pr.add_argument("--list", action="store_true", help="List all registered prompts (default)")
+    p_pr.add_argument("--show", default=None, help="Inspect a specific prompt ID (e.g. ai_research_judgment)")
+    p_pr.add_argument("--scenario", default=None, help="Optional scenario to inspect with --show (morning/evening/weekly)")
+    p_pr.add_argument("--validate", action="store_true", help="Validate all prompts/*.toml files")
+    p_pr.add_argument("--prompts-dir", default=None, help="Optional custom prompts directory")
+    p_pr.add_argument("--format", choices=["text", "json"], default="text")
+    p_pr.set_defaults(func=_cmd_prompts)
 
     # doctor
     p_doc = sub.add_parser("doctor", help="Validate configs and runtime environment (never prints secrets).")

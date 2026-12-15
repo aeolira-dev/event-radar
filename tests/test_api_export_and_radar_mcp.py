@@ -351,6 +351,7 @@ class TestApiExportAndRadarMcp(unittest.TestCase):
                     "radar_screen_portfolio_risk",
                     "radar_query_events_pit",
                     "radar_get_pit_stats",
+                    "radar_get_ai_judgment",
                 },
             )
             # Calling write tool `collect_now` in read-only mode MUST return error
@@ -472,7 +473,7 @@ class TestApiExportAndRadarMcp(unittest.TestCase):
                 read_only=True,
             )
             stdio_resp = json.loads(out_buf.getvalue().decode("utf-8").strip())
-            self.assertEqual(len(stdio_resp["result"]["tools"]), 6)
+            self.assertEqual(len(stdio_resp["result"]["tools"]), 7)
 
     def test_plugin_manifests_valid_and_sanitized(self) -> None:
         root = Path(__file__).resolve().parents[1]

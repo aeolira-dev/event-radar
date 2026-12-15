@@ -54,6 +54,10 @@ python3 -m event_radar backfill-history \
 python3 -m event_radar export-api \
   --data-dir /path/to/event-radar-data \
   --mirror-dir /path/to/shared
+
+# Run scheduled AI deep research judgment (defaults to gemini-4-hydrogen) & inspect prompt templates
+python3 -m event_radar ai-judge --data-dir /path/to/event-radar-data --window auto
+python3 -m event_radar prompts --list
 ```
 
 ## MCP Tools (via `python3 -m event_radar mcp [--read-only] [--api-dir ...] [--api-base-url ...]`)
@@ -64,6 +68,7 @@ python3 -m event_radar export-api \
 - `radar_screen_portfolio_risk`: hidden chain-crowding penetration + N-day negative/shock risk screening + macro gate & calendar.
 - `radar_query_events_pit`: strict PIT (`captured_at <= as_of_cutoff`) monthly event stream query with zero lookahead.
 - `radar_get_pit_stats`: objective PIT L2 empirical accuracy & return stats with anti-misuse warning.
+- `radar_get_ai_judgment`: latest scheduled deep AI research judgment (stance, core themes, policy transmission, divergence watch, risk checklist & falsifiable watchpoints).
 
 ### Full Research & Archive Tools (local archive mode)
 - `list_events`: filter L0+L1 records by date range, sector, `event_type`, or `a_share_link_level`.

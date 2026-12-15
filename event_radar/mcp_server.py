@@ -348,6 +348,17 @@ RADAR_READONLY_TOOLS_SCHEMA: list[dict[str, Any]] = [
             "properties": {},
         },
     },
+    {
+        "name": "radar_get_ai_judgment",
+        "description": (
+            "Read the latest scheduled deep AI research judgment (stance, core themes, policy/catalyst "
+            "chain transmission, expectation-gap divergences, risk checklist, and falsifiable watchpoints)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
 ]
 
 _RADAR_READONLY_NAMES = frozenset(t["name"] for t in RADAR_READONLY_TOOLS_SCHEMA)
@@ -761,6 +772,10 @@ class EventRadarMcpServer:
 
         if name == "radar_get_pit_stats":
             res = self.api_reader.get_pit_stats()
+            return json.dumps(res, ensure_ascii=False, indent=2)
+
+        if name == "radar_get_ai_judgment":
+            res = self.api_reader.get_ai_judgment()
             return json.dumps(res, ensure_ascii=False, indent=2)
 
         raise ValueError(f"Unknown MCP tool: {name!r}")

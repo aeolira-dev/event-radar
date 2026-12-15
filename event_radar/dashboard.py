@@ -732,12 +732,17 @@ def build_html_dashboard(
         max_wire=5,
     )
 
+    from event_radar.ai_judgment import load_cached_ai_judgment
+
+    cached_ai_judgment = load_cached_ai_judgment(store, all_dates[0] if all_dates else None)
+
     generated_at = now_utc8_iso()
     payload = {
         "generated_at": generated_at,
         "rules_version": rules_version,
         "dates": all_dates,
         "pool": events_pool,
+        "ai_judgment": cached_ai_judgment,
         "briefing": briefing_by_date,
         "macro_signals": macro_signals_by_date,
         "clouds": clouds_by_date,

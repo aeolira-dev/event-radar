@@ -40,6 +40,7 @@ TRACKING_QUERY_PREFIXES = ("utm_", "spm_", "fb_", "mc_", "ga_")
 SENSITIVE_ENV_EXACT = frozenset(
     {
         "DATA_REPO_TOKEN",
+        "AI_JUDGMENT_API_KEY",
         "LLM_PRIORITY_API_KEY",
         "LLM_API_KEY",
         "LLM_FALLBACK_API_KEY",
