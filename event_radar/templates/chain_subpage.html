@@ -87,12 +87,29 @@
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .muted { color: var(--muted); }
 
-    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 4px 2px 10px; border-bottom: 1px solid var(--border);
+    }
     .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15.5px; }
     .brand-mark {
-      width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
-      background: var(--text); color: var(--bg); font-size: 14px;
+      width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+      background: var(--card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm); font-size: 15px;
     }
+    .nav-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .nav-capsule {
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
+      padding: 3px; border-radius: 999px; background: var(--paper); border: 1px solid var(--border);
+    }
+    .nav-tab {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+      color: var(--text-2); text-decoration: none; transition: all 0.14s ease; white-space: nowrap;
+    }
+    .nav-tab:hover { color: var(--text); background: rgba(128, 128, 128, 0.08); }
+    .nav-tab.active { background: var(--text); color: var(--bg); box-shadow: var(--shadow-sm); }
+    .nav-divider { width: 1px; height: 20px; background: var(--border-strong); }
+    @media (max-width: 860px) { .nav-divider { display: none; } }
     .nav-btn, a.nav-btn {
       display: inline-flex; align-items: center; gap: 5px;
       padding: 6px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
@@ -336,11 +353,14 @@
         <span class="brand-mark">🧬</span>
         <span>Event Radar</span>
       </div>
-      <div class="grp">
-        <a class="nav-btn" href="../index.html">🧭 双市场总览</a>
-        <a class="nav-btn" href="../outlook.html">🔭 宏观导读</a>
-        <a class="nav-btn" href="../tracker.html">🌍 世界宏观星图</a>
-        <a class="nav-btn primary" href="../chains.html">🧬 深度产业链库</a>
+      <div class="nav-right">
+        <nav class="nav-capsule" aria-label="主导航">
+          <a class="nav-tab" href="../index.html">🧭 总览</a>
+          <a class="nav-tab" href="../outlook.html">🔭 宏观导读</a>
+          <a class="nav-tab" href="../tracker.html">🌍 宏观星图</a>
+          <a class="nav-tab active" href="../chains.html">🧬 产业链</a>
+        </nav>
+        <span class="nav-divider" aria-hidden="true"></span>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
       </div>
     </header>
@@ -362,9 +382,10 @@
             <button id="gran-daily" type="button" onclick="setGran('daily')">按日</button>
             <button id="gran-session" type="button" onclick="setGran('session')">按时段</button>
           </div>
-          <div class="seg">
-            <button id="win-frame" type="button" onclick="setWin('frame')">仅看当期</button>
-            <button id="win-all" type="button" onclick="setWin('all')">累计至当期</button>
+          <div class="seg" role="tablist" aria-label="时间流加权方式">
+            <button id="win-decay" type="button" onclick="setWin('decay')" title="按时间差平滑指数衰减（36h半衰），不断流、无硬截断">⏳ 连续衰减</button>
+            <button id="win-frame" type="button" onclick="setWin('frame')" title="仅筛选当前单个时间切片内的新增事件">单期切片</button>
+            <button id="win-all" type="button" onclick="setWin('all')" title="等权累计截至当前锚点的全部历史事件">全量累计</button>
           </div>
           <button id="play-btn" class="nav-btn" type="button" onclick="togglePlay()">▶ 回放</button>
         </div>
@@ -501,7 +522,7 @@
 
     const state = {
       gran: "session",
-      win: "all",
+      win: "decay",
       frameIdx: 0,
       routeId: "all",
       stageFilter: "all",
@@ -572,36 +593,76 @@
       const frames = curFrames();
       const idx = Math.max(0, Math.min(state.frameIdx, frames.length - 1));
       const frame = frames[idx] || null;
+      const isLatestCum = (state.win === "decay" || state.win === "all") && (frames.length === 0 || idx === frames.length - 1);
       const inRange = CHAIN.events.filter(ev => {
         if (!frame) return true;
         if (state.win === "frame") return state.gran === "session" ? ev.bucket_id === frame.id : ev.date === frame.date;
         return ev.captured_at <= frame.end_at;
       });
+
+      let anchorMs = frame && frame.end_at ? Date.parse(frame.end_at) : NaN;
+      let latestInRangeMs = NaN;
+      for (const ev of inRange) {
+        const ms = Date.parse(ev.captured_at || "");
+        if (Number.isFinite(ms) && (!Number.isFinite(latestInRangeMs) || ms > latestInRangeMs)) latestInRangeMs = ms;
+      }
+      const genMs = Date.parse(PAGE.generated_at || "");
+      if (isLatestCum && Number.isFinite(anchorMs)) {
+        const liveFloor = Number.isFinite(genMs)
+          ? (Number.isFinite(latestInRangeMs) ? Math.max(genMs, latestInRangeMs) : genMs)
+          : latestInRangeMs;
+        if (Number.isFinite(liveFloor) && liveFloor < anchorMs) anchorMs = liveFloor;
+      } else if (!Number.isFinite(anchorMs)) {
+        anchorMs = Number.isFinite(latestInRangeMs) ? latestInRangeMs : genMs;
+      }
+      const decayOf = ev => {
+        if (state.win !== "decay" || !Number.isFinite(anchorMs)) return 1.0;
+        const evMs = Date.parse(ev.captured_at || "");
+        if (!Number.isFinite(evMs)) return 1.0;
+        const ageH = Math.max(0, (anchorMs - evMs) / 3600000);
+        return Math.max(0.06, Math.pow(0.5, ageH / 36.0));
+      };
+
       const routineHidden = inRange.filter(ev => ev.is_company_routine && !state.includeCompany).length;
       const events = inRange.filter(ev => state.includeCompany || !ev.is_company_routine).sort((a, b) =>
-        (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at)
+        ((Number(b.impact_weight) * Math.pow(decayOf(b), 0.55)) - (Number(a.impact_weight) * Math.pow(decayOf(a), 0.55))) || b.captured_at.localeCompare(a.captured_at)
       );
 
-      // Compute PIT trailing daily baseline per node across prior dates (< curDate)
+      // Compute continuous PIT trailing 24-hour baseline per node (zero midnight hard reset)
       const curDate = frame ? frame.date : "";
-      const priorDateSet = new Set();
+      const priorBucketSet = new Set();
       const priorNodeSum = {};
       const curDayNodeW = {};
-      if (curDate) {
+      if (Number.isFinite(anchorMs)) {
+        for (const ev of CHAIN.events) {
+          if (ev.is_company_routine && !state.includeCompany) continue;
+          const evMs = Date.parse(ev.captured_at || "");
+          if (!Number.isFinite(evMs) || evMs > anchorMs) continue;
+          const bucketIdx = Math.floor((anchorMs - evMs) / 86400000);
+          if (bucketIdx < 0) continue;
+          const w = Number(ev.impact_weight) || 10;
+          if (bucketIdx === 0) {
+            for (const nid of (ev.matched_nodes || [])) curDayNodeW[nid] = (curDayNodeW[nid] || 0) + w;
+          } else {
+            priorBucketSet.add(bucketIdx);
+            for (const nid of (ev.matched_nodes || [])) priorNodeSum[nid] = (priorNodeSum[nid] || 0) + w;
+          }
+        }
+      } else if (curDate) {
         for (const ev of CHAIN.events) {
           if (ev.is_company_routine && !state.includeCompany) continue;
           const d = ev.date || String(ev.captured_at || "").slice(0, 10);
           if (!d || d > curDate) continue;
           const w = Number(ev.impact_weight) || 10;
           if (d < curDate) {
-            priorDateSet.add(d);
+            priorBucketSet.add(d);
             for (const nid of (ev.matched_nodes || [])) priorNodeSum[nid] = (priorNodeSum[nid] || 0) + w;
           } else if (d === curDate) {
             for (const nid of (ev.matched_nodes || [])) curDayNodeW[nid] = (curDayNodeW[nid] || 0) + w;
           }
         }
       }
-      const nPriorDays = priorDateSet.size;
+      const nPriorDays = priorBucketSet.size;
 
       const nodeMap = Object.fromEntries(CHAIN.nodes.map(n => [n.id, n]));
       const byNode = {};
@@ -609,7 +670,7 @@
         byNode[n.id] = { node: n, events: [], priceHints: [], rawTotal: 0, bullW: 0, bearW: 0 };
       }
       for (const ev of events) {
-        const w = Number(ev.impact_weight) || 10;
+        const w = (Number(ev.impact_weight) || 10) * decayOf(ev);
         const perNode = (ev.price_hints_by_node && Object.keys(ev.price_hints_by_node).length > 0) ? ev.price_hints_by_node : null;
         for (const nid of ev.matched_nodes) {
           const st = byNode[nid];
@@ -626,7 +687,7 @@
         }
       }
       for (const st of Object.values(byNode)) {
-        st.events.sort((a, b) => (b.impact_weight - a.impact_weight) || b.captured_at.localeCompare(a.captured_at));
+        st.events.sort((a, b) => ((Number(b.impact_weight) * Math.pow(decayOf(b), 0.55)) - (Number(a.impact_weight) * Math.pow(decayOf(a), 0.55))) || b.captured_at.localeCompare(a.captured_at));
         let burstInfo = null;
         if (nPriorDays >= 3) {
           const pSum = priorNodeSum[st.node.id] || 0;
@@ -1331,12 +1392,14 @@
       const { frames, idx, frame, events, routineHidden, ranked } = state.comp;
       document.getElementById("gran-daily").classList.toggle("active", state.gran === "daily");
       document.getElementById("gran-session").classList.toggle("active", state.gran === "session");
+      document.getElementById("win-decay").classList.toggle("active", state.win === "decay");
       document.getElementById("win-frame").classList.toggle("active", state.win === "frame");
       document.getElementById("win-all").classList.toggle("active", state.win === "all");
       document.getElementById("play-btn").textContent = state.playing ? "⏸ 暂停" : "▶ 回放";
       if (frame) {
-        document.getElementById("pit-summary").textContent = `活跃 ${ranked.length}/${CHAIN.nodes.length} 环节 · ${events.length} 条催化${routineHidden > 0 ? ` · 折叠 ${routineHidden} 条个股公告` : ""}`;
-        document.getElementById("tl-dots").innerHTML = frames.map((f, i) => `<button type="button" class="tl-pill ${i === idx ? "active" : (state.win === "all" && i < idx ? "in-win" : "")}" onclick="jumpFrame(${i})">${esc(f.short_label)}</button>`).join("");
+        const modeTag = state.win === "decay" ? "连续衰减 · " : (state.win === "frame" ? "单期切片 · " : "全量累计 · ");
+        document.getElementById("pit-summary").textContent = `${modeTag}活跃 ${ranked.length}/${CHAIN.nodes.length} 环节 · ${events.length} 条催化${routineHidden > 0 ? ` · 折叠 ${routineHidden} 条个股公告` : ""}`;
+        document.getElementById("tl-dots").innerHTML = frames.map((f, i) => `<button type="button" class="tl-pill ${i === idx ? "active" : ((state.win === "all" || state.win === "decay") && i < idx ? "in-win" : "")}" onclick="jumpFrame(${i})">${esc(f.short_label)}</button>`).join("");
         const sl = document.getElementById("tl-slider");
         sl.max = String(Math.max(0, frames.length - 1));
         sl.value = String(idx);

@@ -9,6 +9,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from event_radar.provenance import (
     extract_origin_publisher,
     is_non_financial_local_incident,
     is_non_market_entertainment_noise,
+    is_official_policy_source,
     is_routine_it_patch_or_recovery,
     source_tier_label,
     source_tier_rank,
@@ -34,7 +36,7 @@ from event_radar.sessions import (
     elapsed_trading_sessions,
     is_fresh_for_trading_day,
     publish_lag_hours,
-    recommended_lookback_calendar_days,
+    resolve_continuous_lookback_days,
 )
 from event_radar.supply_chain import analyze_supply_chain_context
 
@@ -627,27 +629,31 @@ _COMMON_STOP_SHINGLES: frozenset[str] = frozenset(
 )
 
 
-def _text_shingles(text: str) -> set[str]:
+@lru_cache(maxsize=65536)
+def _text_shingles(text: str) -> frozenset[str]:
     """Build deterministic CJK bigram + ASCII word token set for cross-source story clustering."""
-    cleaned = _TOKEN_CLEAN_RE.sub("", text.lower())
+    low = text.lower()
+    cleaned = _TOKEN_CLEAN_RE.sub("", low)
     shingles: set[str] = set()
     cjk_chars = [ch for ch in cleaned if "\u4e00" <= ch <= "\u9fff"]
     for i in range(len(cjk_chars) - 1):
         shingles.add(cjk_chars[i] + cjk_chars[i + 1])
-    for tok in _ALNUM_RE.findall(text.lower()):
+    for tok in _ALNUM_RE.findall(low):
         shingles.add(tok)
     if not shingles and cleaned:
         shingles.add(cleaned)
-    return shingles
+    return frozenset(shingles)
 
 
-def _jaccard(a: set[str], b: set[str]) -> float:
+def _jaccard(a: set[str] | frozenset[str], b: set[str] | frozenset[str]) -> float:
     if not a or not b:
         return 0.0
+    if len(a) > len(b):
+        a, b = b, a
     inter = len(a & b)
     if inter == 0:
         return 0.0
-    return inter / len(a | b)
+    return inter / (len(a) + len(b) - inter)
 
 
 _GENERIC_ASCII_ENTITIES: frozenset[str] = frozenset(
@@ -685,7 +691,7 @@ def _cluster_pairs_cross_source(
     for ev, fact in ordered:
         text = fact.fact_summary.strip() or ev.title
         shingles = _text_shingles(text)
-        sel_shingles = {sh for sh in shingles if sh not in _COMMON_STOP_SHINGLES} or set(shingles)
+        sel_shingles = frozenset(sh for sh in shingles if sh not in _COMMON_STOP_SHINGLES) or shingles
         index_shingles = list(sel_shingles)
         pol = _effective_polarity(fact)
         entities_lc = {
@@ -701,26 +707,39 @@ def _cluster_pairs_cross_source(
         ev_pub_dt = parse_iso_utc8(ev.published_at)
         ev_cap_dt = parse_iso_utc8(ev.captured_at)
 
-        # Gather candidate clusters via selective shingles + shared entity posting lists
-        cand_hits: dict[int, int] = defaultdict(int)
+        # Gather candidate clusters via selective shingles + shared entity posting lists.
+        # Skip saturated common-bigram lists (>=64) on normal headlines and require >=1 shared shingle
+        # before expanding frequent entity lists (>16 postings) to keep large rolling windows linear.
+        cand_hits: dict[int, int] = {}
+        n_idx_sh = len(index_shingles)
         for sh in index_shingles:
-            for cidx in shingle_index.get((pol, sh), ()):
-                cand_hits[cidx] += 1
-        min_overlap = 1 if len(index_shingles) <= 5 else 2
+            plist = shingle_index.get((pol, sh))
+            if not plist or (n_idx_sh > 8 and len(plist) >= 64):
+                continue
+            for cidx in plist:
+                cand_hits[cidx] = cand_hits.get(cidx, 0) + 1
+        min_overlap = 1 if n_idx_sh <= 5 else 2
         cand_set = {cidx for cidx, cnt in cand_hits.items() if cnt >= min_overlap}
         if entities_lc:
             for ent in entities_lc:
-                for cidx in entity_index.get((pol, ent), ()):
-                    cand_set.add(cidx)
+                elist = entity_index.get((pol, ent))
+                if not elist:
+                    continue
+                if len(elist) <= 16:
+                    cand_set.update(elist)
+                elif cand_hits:
+                    for cidx in elist:
+                        if cidx in cand_hits:
+                            cand_set.add(cidx)
 
         matched_idx: int | None = None
         for idx in sorted(cand_set):
             cl = clusters[idx]
             c_fact: L1Fact = cl[1]
-            c_shingles: set[str] = cl[2]
+            c_shingles: frozenset[str] = cl[2]
             c_entities: set[str] = cl[3]
             c_nums: set[str] = cl[4]
-            c_sel_shingles: set[str] = cl[9]
+            c_sel_shingles: frozenset[str] = cl[9]
             sim = _jaccard(shingles, c_shingles)
             if sim >= jaccard_threshold:
                 matched_idx = idx
@@ -808,15 +827,44 @@ def _resolve_sentiment_sectors(
     fact: L1Fact,
     sector_map: SectorMap,
 ) -> list[str]:
+    cache = getattr(sector_map, "_sentiment_sector_cache", None)
+    cache_key: tuple[Any, ...] | None = None
+    if cache is not None:
+        cache_key = (
+            ev.event_id,
+            fact.extracted_at,
+            ev.source,
+            ev.title,
+            ev.snippet,
+            fact.fact_summary,
+            fact.a_share_link_level,
+            fact.impact_scope,
+            fact.event_type,
+            fact.origin_market,
+            fact.fact_polarity,
+            tuple(fact.sectors),
+            tuple(fact.linked_targets),
+        )
+        hit = cache.get(cache_key)
+        if hit is not None:
+            return list(hit)
+
     sectors: list[str] = []
     seen: set[str] = set()
     text_hint = f"{ev.title} {fact.fact_summary} {ev.snippet}"
 
+    def _finish(res: list[str]) -> list[str]:
+        if cache is not None and cache_key is not None:
+            if len(cache) >= 65536:
+                cache.clear()
+            cache[cache_key] = tuple(res)
+        return res
+
     # Hard guard: keep non-market entertainment trivia & non-financial military/civic skirmishes out of SW sectors
     if is_non_market_entertainment_noise(text_hint):
-        return []
+        return _finish([])
     if is_non_financial_local_incident(text_hint):
-        return [MACRO_FALLBACK_SECTOR] if fact.impact_scope == "macro" else []
+        return _finish([MACRO_FALLBACK_SECTOR] if fact.impact_scope == "macro" else [])
 
     def _add(name: str) -> None:
         cleaned = name.strip()
@@ -873,7 +921,7 @@ def _resolve_sentiment_sectors(
     ):
         _add(MACRO_FALLBACK_SECTOR)
 
-    return sectors
+    return _finish(sectors)
 
 
 def _compute_session_decay(
@@ -1034,18 +1082,10 @@ def compute_market_sentiment(
 
     fresh_cfg = rules.get("freshness", {})
     max_publish_lag_hours = float(fresh_cfg.get("max_publish_lag_hours", 48.0))
-    lookback_days = int(fresh_cfg.get("rolling_lookback_days", 14))
+    official_policy_max_lag_hours = float(fresh_cfg.get("official_policy_max_publish_lag_hours", 168.0))
+    lookback_days = resolve_continuous_lookback_days(rules)
     retention_cfg = rules.get("session_retention", {})
-    min_eff_weight = float(retention_cfg.get("min_effective_weight", 0.10))
-
-    if bool(fresh_cfg.get("rolling_lookback_auto", True)) and retention_cfg:
-        gammas = [
-            float(v)
-            for k, v in retention_cfg.items()
-            if k not in ("rumor_multiplier", "min_effective_weight") and isinstance(v, (int, float))
-        ]
-        if gammas:
-            lookback_days = max(lookback_days, recommended_lookback_calendar_days(max(gammas), min_eff_weight))
+    min_eff_weight = float(retention_cfg.get("min_effective_weight", 0.02))
 
     spec = build_session_window_spec(date_str=date_str, window=window, lookback_days=lookback_days)
     resolved_as_of = as_of_utc8 or spec.as_of_utc8
@@ -1115,13 +1155,18 @@ def compute_market_sentiment(
     total_events = len(pair_list)
     noise_events = sum(1 for _ev, f in pair_list if f is not None and f.is_noise)
 
-    # Filter out noise and stale cold-start/historical articles (> 48h publish lag)
+    # Filter out noise and stale cold-start/historical articles (> 48h wire lag; 168h for backdated official policy docs)
     fresh_valid_pairs: list[tuple[L0Event, L1Fact]] = []
     stale_skipped = 0
     for ev, fact in pair_list:
         if fact is None or fact.is_noise:
             continue
-        if max_publish_lag_hours > 0 and publish_lag_hours(ev) > max_publish_lag_hours:
+        eff_max_lag = (
+            official_policy_max_lag_hours
+            if is_official_policy_source(ev.source)
+            else max_publish_lag_hours
+        )
+        if eff_max_lag > 0 and publish_lag_hours(ev) > eff_max_lag:
             stale_skipped += 1
             continue
         fresh_valid_pairs.append((ev, fact))
@@ -1144,9 +1189,14 @@ def compute_market_sentiment(
     for ev, fact, source_count in clustered:
         cap_utc8 = parse_iso_utc8(ev.captured_at)
         pub_utc8 = parse_iso_utc8(ev.published_at)
+        eff_max_lag = (
+            official_policy_max_lag_hours
+            if is_official_policy_source(ev.source)
+            else max_publish_lag_hours
+        )
         # Dual-anchor: PIT visibility strictly uses captured_at; pre-capture lag receives partial staleness weight
         info_dt = (
-            effective_info_timestamp(ev, max_publish_lag_hours=max_publish_lag_hours)
+            effective_info_timestamp(ev, max_publish_lag_hours=eff_max_lag)
             if use_pub_anchor
             else cap_utc8
         )
@@ -1769,12 +1819,13 @@ def compute_sector_heat_baselines(
     sector_map: SectorMap | None = None,
     min_prior_days: int = 3,
     max_prior_days: int = 30,
+    as_of_utc8: datetime | None = None,
 ) -> dict[str, Any]:
     """Compute PIT trailing daily attention baselines & burst ratios per CN SW sector and US core sector.
 
-    Uses Bayesian shrinkage toward a mild prior floor so cold-start quiet sectors do not fire false
-    alarms on a single stray headline, while genuine breakouts in normally quiet sectors clearly
-    surface above chronically noisy mega-sectors.
+    When `as_of_utc8` is provided, aggregates over continuous trailing 24-hour buckets
+    `(as_of - 24h*(k+1), as_of - 24h*k]` (zero midnight drop-off at 09:30 AM!).
+    When `as_of_utc8` is None, falls back to calendar-day bucketing on `target_date`.
     """
     from event_radar.dual_market import (
         _US_GLOBAL_ANCHOR_RE,
@@ -1787,18 +1838,33 @@ def compute_sector_heat_baselines(
     us_daily: dict[str, dict[str, float]] = {}
     seen_ids: set[str] = set()
     dates_seen: set[str] = set()
+    bucket_indices_seen: set[int] = set()
 
     for ev, fact in pairs:
         if fact is None or fact.is_noise or ev.event_id in seen_ids:
             continue
         seen_ids.add(ev.event_id)
-        d = str(ev.captured_at or "")[:10]
-        if len(d) != 10 or d > target_date:
-            continue
+        if as_of_utc8 is not None:
+            cap_dt = parse_iso_utc8(ev.captured_at)
+            delta_hours = (as_of_utc8 - cap_dt).total_seconds() / 3600.0
+            if delta_hours < 0.0:
+                continue
+            b_idx = int(delta_hours // 24.0)
+            if b_idx > max_prior_days:
+                continue
+            bucket_key = str(b_idx)
+        else:
+            d = str(ev.captured_at or "")[:10]
+            if len(d) != 10 or d > target_date:
+                continue
+            bucket_key = d
         blob = f"{fact.fact_summary} {ev.title} {ev.snippet}"
         if is_non_market_entertainment_noise(blob) or is_non_financial_local_incident(blob):
             continue
-        dates_seen.add(d)
+        if as_of_utc8 is not None:
+            bucket_indices_seen.add(int(bucket_key))
+        else:
+            dates_seen.add(bucket_key)
 
         w = 1.0
         if fact.is_unexpected:
@@ -1811,7 +1877,7 @@ def compute_sector_heat_baselines(
             w *= 0.15
 
         secs = _resolve_sentiment_sectors(ev, fact, smap)
-        cn_bucket = cn_daily.setdefault(d, {})
+        cn_bucket = cn_daily.setdefault(bucket_key, {})
         for sec in secs:
             if sec and sec != MACRO_FALLBACK_SECTOR:
                 cn_bucket[sec] = cn_bucket.get(sec, 0.0) + w
@@ -1828,20 +1894,25 @@ def compute_sector_heat_baselines(
                     scored_us.append((hits, str(spec["id"])))
             if scored_us:
                 scored_us.sort(key=lambda x: -x[0])
-                us_bucket = us_daily.setdefault(d, {})
+                us_bucket = us_daily.setdefault(bucket_key, {})
                 for _, sid in scored_us[:2]:
                     us_bucket[sid] = us_bucket.get(sid, 0.0) + w
 
-    prior_dates = [d for d in sorted(dates_seen) if d < target_date][-max_prior_days:]
-    n_prior = len(prior_dates)
+    if as_of_utc8 is not None:
+        cur_key = "0"
+        prior_keys = [str(idx) for idx in sorted(bucket_indices_seen) if 1 <= idx <= max_prior_days]
+    else:
+        cur_key = target_date
+        prior_keys = [d for d in sorted(dates_seen) if d < target_date][-max_prior_days:]
+    n_prior = len(prior_keys)
     if n_prior < min_prior_days:
         return {"cn": {}, "us": {}, "prior_days": n_prior}
 
     def _summarize(daily_map: dict[str, dict[str, float]], keys: set[str]) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
-        cur_day_map = daily_map.get(target_date, {})
+        cur_day_map = daily_map.get(cur_key, {})
         for k in keys:
-            prior_sum = sum(daily_map.get(d, {}).get(k, 0.0) for d in prior_dates)
+            prior_sum = sum(daily_map.get(pk, {}).get(k, 0.0) for pk in prior_keys)
             prior_mean = prior_sum / float(n_prior)
             # Bayesian shrinkage with pseudo-count=2 days @ 1.6 weight and floor=1.8
             smoothed_base = max(1.8, (prior_sum + 3.2) / float(n_prior + 2))

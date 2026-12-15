@@ -497,10 +497,136 @@ class SessionWindowSpec:
     target_session_label: str
 
 
+def resolve_continuous_lookback_days(
+    rules: dict[str, Any] | None = None,
+    *,
+    min_days: int = 14,
+    max_days: int = 35,
+) -> int:
+    """Compute continuous calendar lookback days covering the full smooth decay tail without hard cliffs."""
+    cfg = rules or {}
+    fresh_cfg = cfg.get("freshness") or {}
+    ret_cfg = cfg.get("session_retention") or {}
+    base_days = int(fresh_cfg.get("rolling_lookback_days", 21))
+    min_eff_w = float(ret_cfg.get("min_effective_weight", 0.02))
+    lookback = base_days
+    if bool(fresh_cfg.get("rolling_lookback_auto", True)) and ret_cfg:
+        gammas = [
+            float(v)
+            for k, v in ret_cfg.items()
+            if k not in ("rumor_multiplier", "min_effective_weight") and isinstance(v, (int, float))
+        ]
+        if gammas:
+            lookback = max(
+                lookback,
+                recommended_lookback_calendar_days(
+                    max(gammas),
+                    min_eff_w,
+                    min_days=min_days,
+                    max_days=max_days,
+                ),
+            )
+    return max(min_days, min(max_days, lookback))
+
+
+def build_continuous_checkpoint_spec(
+    date_str: str,
+    checkpoint: str = "rolling",
+    lookback_days: int = 21,
+    *,
+    live_now_utc8: datetime | None = None,
+    latest_captured_utc8: datetime | None = None,
+) -> SessionWindowSpec:
+    """Build a strictly PIT, continuous-decay window anchored at a live or intraday checkpoint.
+
+    Unlike legacy hard-sliced `pre_open`/`session_day`/`post_close` buckets that drop all history
+    prior to yesterday's close (or today's 15:00), every checkpoint here carries the full continuous
+    multi-week history (`start = D - lookback_days`) with continuous trading-clock decay (`apply_decay=True`)
+    evaluated strictly as of the checkpoint timestamp (`<= as_of_utc8`, zero lookahead, zero hard cutoff).
+    """
+    d = date.fromisoformat(date_str)
+    next_td = next_trading_day(d)
+    norm = (checkpoint or "rolling").strip().lower()
+    start = datetime.combine(d - timedelta(days=max(7, int(lookback_days))), time(0, 0, 0), tzinfo=UTC_PLUS_8)
+    eod = datetime.combine(d, time(23, 59, 59), tzinfo=UTC_PLUS_8)
+
+    # Effective live clock on today's date (clamped to >= latest_captured_utc8 if events exist later on date d)
+    live_cap: datetime | None = None
+    if live_now_utc8 is not None:
+        now_cn = live_now_utc8.astimezone(UTC_PLUS_8).replace(microsecond=0)
+        if now_cn.date() == d and now_cn < eod:
+            live_cap = now_cn
+            if latest_captured_utc8 is not None:
+                lat_cn = latest_captured_utc8.astimezone(UTC_PLUS_8).replace(microsecond=0)
+                if lat_cn.date() == d and lat_cn > live_cap:
+                    live_cap = min(eod, lat_cn)
+
+    if norm == "pre_open":
+        end = datetime.combine(d, OPEN_AUCTION_CUTOFF, tzinfo=UTC_PLUS_8)
+        as_of = min(end, live_cap) if live_cap is not None else end
+        target_open = d if is_trading_day(d) else next_td
+        return SessionWindowSpec(
+            window="pre_open",
+            target_date=date_str,
+            start_utc8=start,
+            end_utc8=end,
+            as_of_utc8=as_of,
+            apply_decay=True,
+            display_label="盘前 09:25",
+            target_session_label=f"截至 {as_of.strftime('%m-%d %H:%M')} 连续存续（作用于 {target_open.isoformat()} 开盘，不断流）",
+        )
+
+    if norm == "session_day":
+        end = datetime.combine(d, MARKET_CLOSE_TIME, tzinfo=UTC_PLUS_8)
+        as_of = min(end, live_cap) if live_cap is not None else end
+        return SessionWindowSpec(
+            window="session_day",
+            target_date=date_str,
+            start_utc8=start,
+            end_utc8=end,
+            as_of_utc8=as_of,
+            apply_decay=True,
+            display_label="收盘 15:00",
+            target_session_label=f"截至 {as_of.strftime('%m-%d %H:%M')} 连续存续（含盘中与历日平滑衰减）",
+        )
+
+    if norm == "post_close":
+        as_of = live_cap if live_cap is not None else eod
+        return SessionWindowSpec(
+            window="post_close",
+            target_date=date_str,
+            start_utc8=start,
+            end_utc8=eod,
+            as_of_utc8=as_of,
+            apply_decay=True,
+            display_label="晚间 23:59",
+            target_session_label=f"截至 {as_of.strftime('%m-%d %H:%M')} 连续存续（含盘后新催化，作用于 {next_td.isoformat()} 开盘）",
+        )
+
+    # Default: "rolling" — clamp to real live clock when viewing today so intraday news doesn't prematurely decay!
+    anchor = live_cap if live_cap is not None else eod
+    if live_cap is not None:
+        lbl = f"截至 {anchor.strftime('%m-%d %H:%M')} 连续实时衰减（交易时钟不断流 · 无硬截断）"
+    else:
+        lbl = f"截至 {d.strftime('%m-%d')} 23:59 连续存续（交易时钟连续衰减 & 反转覆盖）"
+    return SessionWindowSpec(
+        window="rolling",
+        target_date=date_str,
+        start_utc8=start,
+        end_utc8=anchor,
+        as_of_utc8=anchor,
+        apply_decay=True,
+        display_label="连续实时",
+        target_session_label=lbl,
+    )
+
+
 def build_session_window_spec(
     date_str: str,
     window: str = "rolling",
-    lookback_days: int = 7,
+    lookback_days: int = 21,
+    *,
+    as_of_utc8: datetime | None = None,
 ) -> SessionWindowSpec:
     """Resolve a trading-aligned UTC+8 window specification for `date_str`."""
     d = date.fromisoformat(date_str)
@@ -583,15 +709,20 @@ def build_session_window_spec(
         )
 
     if norm == "full":
-        # Full natural day archive view (with rolling decay anchored at end of day D)
+        # Full natural day archive view (with rolling decay anchored at end of day D or live as_of)
         start = datetime.combine(d - timedelta(days=lookback_days), time(0, 0, 0), tzinfo=UTC_PLUS_8)
         end = datetime.combine(d, time(23, 59, 59), tzinfo=UTC_PLUS_8)
+        anchor = end
+        if as_of_utc8 is not None:
+            cand = as_of_utc8.astimezone(UTC_PLUS_8)
+            if cand.date() == d and cand < end:
+                anchor = cand.replace(microsecond=0)
         return SessionWindowSpec(
             window="full",
             target_date=date_str,
             start_utc8=start,
-            end_utc8=end,
-            as_of_utc8=end,
+            end_utc8=anchor,
+            as_of_utc8=anchor,
             apply_decay=True,
             display_label="综合存续",
             target_session_label=f"作用于 {next_td.isoformat()} 开盘（综合存续 · UTC+8）",
@@ -600,12 +731,17 @@ def build_session_window_spec(
     # Default: "rolling"
     start = datetime.combine(d - timedelta(days=lookback_days), time(0, 0, 0), tzinfo=UTC_PLUS_8)
     end = datetime.combine(d, time(23, 59, 59), tzinfo=UTC_PLUS_8)
+    anchor = end
+    if as_of_utc8 is not None:
+        cand = as_of_utc8.astimezone(UTC_PLUS_8)
+        if cand.date() == d and cand < end:
+            anchor = cand.replace(microsecond=0)
     return SessionWindowSpec(
         window="rolling",
         target_date=date_str,
         start_utc8=start,
-        end_utc8=end,
-        as_of_utc8=end,
+        end_utc8=anchor,
+        as_of_utc8=anchor,
         apply_decay=True,
         display_label="综合存续",
         target_session_label=f"作用于 {next_td.isoformat()} 开盘（含交易时钟连续衰减 & 反转覆盖）",

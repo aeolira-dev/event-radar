@@ -156,6 +156,7 @@ ADAPTER_REGISTRY: dict[str, str] = {
     "gov_cn_json": "gov_cn:GovCnPolicyAdapter",
     "html_list": "html_list:HtmlListAdapter",
     "miit_search": "miit_search:MiitSearchAdapter",
+    "nfra_json": "nfra:NfraPolicyAdapter",
     "flash_eastmoney": "flash_news:EastmoneyFlashAdapter",
     "flash_sina": "flash_news:SinaFlashAdapter",
     "flash_cls": "flash_news:ClsFlashAdapter",

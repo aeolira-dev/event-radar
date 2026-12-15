@@ -33,12 +33,87 @@ _TIER1_EXACT = {
     "rss:eia_press",
     "rss:eia_today",
     "rss:sec_press",
+    "rss:whitehouse_actions",
     "rss:hkex_news",
     "rss:nvidia",
     "rss:openai",
     "rss:google_deepmind",
     "rss:google_blog",
     "rss:apple",
+}
+
+_OFFICIAL_POLICY_EXACT = {
+    "rss:fed_monetary",
+    "rss:fed_all",
+    "rss:fed_speeches",
+    "rss:ecb_press",
+    "rss:boj_whatsnew",
+    "rss:boe_news",
+    "rss:whitehouse_actions",
+    "rss:eia_press",
+    "rss:sec_press",
+}
+_OFFICIAL_POLICY_PREFIXES = ("gov_cn:", "nbs:", "bls:", "us_treasury:")
+
+_SOURCE_HUMAN_LABELS: dict[str, str] = {
+    "us_treasury:auctions": "美国财政部",
+    "tushare:eco_calendar": "全球宏观日历",
+    "em:eco_calendar": "全球宏观日历",
+    "em:unlock": "东财解禁日历",
+    "nasdaq:earnings": "纳斯达克财报",
+    "em:us_earnings": "美股财报数据",
+    "em:northbound": "北向资金",
+    "em:southbound": "港股通南向",
+    "em:margin_market": "两融余额",
+    "em:buyback": "上市公司回购",
+    "em:holder_trade": "重要股东增减持",
+    "em:block_trade": "大宗交易",
+    "em:top_list_inst": "龙虎榜机构",
+    "em:survey": "机构调研",
+    "em:earnings_preannounce": "A股业绩预告",
+    "em:research_rating": "券商研报评级",
+    "sse:etf_share": "上交所ETF份额",
+    "sse:block_trade": "上交所大宗",
+    "shfe:futures_daily": "上期所期货",
+    "tushare:futures_daily": "国内期货主力",
+    "tushare:market_sentiment": "A股涨跌停情绪",
+    "tushare:sector_flow": "申万行业资金流",
+    "tushare:etf_flow": "全市场ETF申赎",
+    "tushare:consensus_revision": "盈利预期调整",
+    "tushare:cn_macro": "央行/统计局月报",
+    "tushare:capital_backfill": "资本动作数据",
+    "nbs:macro_releases": "国家统计局",
+    "bls:macro_releases": "美国劳工统计局",
+    "sec:form4_insiders": "SEC高管买卖",
+    "sina:index_futures_basis": "股指期货基差",
+    "cninfo:interactive_qa": "互动易/e互动",
+    "cninfo:announcements": "巨潮官方公告",
+    "gov_cn:policy": "中国政府网",
+    "gov_cn:yaowen_policy": "国务院要闻",
+    "gov_cn:zhengce_jiedu": "国务院政策解读",
+    "gov_cn:pbc": "中国人民银行",
+    "gov_cn:pbc_omo": "央行公开市场",
+    "gov_cn:nfra_policy": "金融监管总局",
+    "gov_cn:nfra_news": "金融监管总局",
+    "gov_cn:csrc": "证监会",
+    "gov_cn:csrc_news": "证监会要闻",
+    "gov_cn:ndrc": "国家发改委",
+    "gov_cn:ndrc_gh": "发改委规划",
+    "gov_cn:ndrc_news": "发改委发布",
+    "gov_cn:mof": "财政部",
+    "gov_cn:mof_news": "财政部新闻",
+    "gov_cn:mofcom": "商务部",
+    "gov_cn:miit": "工信部",
+    "gov_cn:safe": "外汇管理局",
+    "gov_cn:nhsa": "国家医保局",
+    "gov_cn:most": "科技部",
+    "gov_cn:most_news": "科技部发布",
+    "gov_cn:sasac": "国务院国资委",
+    "gov_cn:nda_policy": "国家数据局",
+    "gov_cn:nda_news": "国家数据局",
+    "gov_cn:mee_policy": "生态环境部",
+    "gov_cn:moa_news": "农业农村部",
+    "gov_cn:nbs_releases": "国家统计局",
 }
 
 _TIER1_PREFIXES = ("gov_cn:", "cninfo:", "sec_edgar:", "sec:", "sse:", "nbs:", "us_treasury:", "bls:", "shfe:", "backfill:cninfo:")
@@ -100,6 +175,23 @@ _ROUTINE_CVE_PATCH_RE = re.compile(
     r"|提醒.{0,32}(?:远程代码执行|安全)漏洞|PoC已公开|\bCVE-\d{4}-\d+\b",
     re.IGNORECASE,
 )
+
+
+def is_official_policy_source(source_id: str) -> bool:
+    """True for primary government ministry, statistics bureau, or central-bank policy portals."""
+    sid = str(source_id or "").strip().lower()
+    return sid in _OFFICIAL_POLICY_EXACT or sid.startswith(_OFFICIAL_POLICY_PREFIXES)
+
+
+def human_source_label(source_id: str) -> str:
+    """Translate raw snake_case source IDs into crisp reader-friendly Chinese provenance names."""
+    sid = str(source_id or "").strip()
+    if sid in _SOURCE_HUMAN_LABELS:
+        return _SOURCE_HUMAN_LABELS[sid]
+    low = sid.lower()
+    if low in _SOURCE_HUMAN_LABELS:
+        return _SOURCE_HUMAN_LABELS[low]
+    return source_tier_label(sid)
 
 
 def classify_source_tier(source_id: str) -> str:

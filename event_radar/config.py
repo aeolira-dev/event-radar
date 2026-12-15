@@ -189,6 +189,25 @@ class SectorMap:
             if str(k).strip()
         }
         self.stock_to_sector: dict[str, str] = dict(stock_to_sector or {})
+        self._compiled_matchers: tuple[
+            tuple[
+                str,
+                tuple[tuple[str, re.Pattern[str] | None], ...],
+                tuple[tuple[str, re.Pattern[str] | None], ...],
+                tuple[tuple[str, re.Pattern[str] | None], ...],
+            ],
+            ...,
+        ] = tuple(
+            (
+                s.name,
+                tuple(_compile_keyword_spec(kw) for kw in s.theme_only_exclusions),
+                tuple(_compile_keyword_spec(kw) for kw in s.direct_keywords),
+                tuple(_compile_keyword_spec(kw) for kw in s.supply_chain_anchors),
+            )
+            for s in sectors
+        )
+        self._match_cache: dict[str, tuple[tuple[str, ...], tuple[str, ...], bool]] = {}
+        self._sentiment_sector_cache: dict[tuple[Any, ...], tuple[str, ...]] = {}
 
     _load_cache: dict[tuple[str, float, str, float], SectorMap] = {}
 
@@ -310,21 +329,47 @@ class SectorMap:
         Returns:
             (direct_sectors, supply_chain_sectors, hit_theme_only_exclusion)
         """
+        cache = self._match_cache
+        cached = cache.get(text)
+        if cached is not None:
+            return list(cached[0]), list(cached[1]), cached[2]
+
         lower_text = text.lower()
         direct_hits: list[str] = []
         supply_hits: list[str] = []
         excluded = False
 
-        for sec in self.sectors:
-            if any(_keyword_match(lower_text, kw) for kw in sec.theme_only_exclusions):
+        for name, excl_m, direct_m, supply_m in self._compiled_matchers:
+            if excl_m and _match_compiled_any(lower_text, excl_m):
                 excluded = True
                 continue
-            if any(_keyword_match(lower_text, kw) for kw in sec.direct_keywords):
-                direct_hits.append(sec.name)
-            elif any(_keyword_match(lower_text, kw) for kw in sec.supply_chain_anchors):
-                supply_hits.append(sec.name)
+            if direct_m and _match_compiled_any(lower_text, direct_m):
+                direct_hits.append(name)
+            elif supply_m and _match_compiled_any(lower_text, supply_m):
+                supply_hits.append(name)
 
+        if len(cache) >= 65536:
+            cache.clear()
+        cache[text] = (tuple(direct_hits), tuple(supply_hits), excluded)
         return direct_hits, supply_hits, excluded
+
+
+def _compile_keyword_spec(keyword: str) -> tuple[str, re.Pattern[str] | None]:
+    kw = keyword.lower()
+    if kw.isascii() and kw.replace("-", "").replace(" ", "").isalnum():
+        return kw, re.compile(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])")
+    return kw, None
+
+
+def _match_compiled_any(
+    lower_text: str,
+    specs: tuple[tuple[str, re.Pattern[str] | None], ...],
+) -> bool:
+    for kw, pat in specs:
+        if kw in lower_text:
+            if pat is None or pat.search(lower_text) is not None:
+                return True
+    return False
 
 
 def _keyword_match(lower_text: str, keyword: str) -> bool:

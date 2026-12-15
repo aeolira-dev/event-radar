@@ -152,6 +152,18 @@ include_keywords = [
 ]
 exclude_keywords = ["致电", "贺电", "慰问电", "会见外宾", "唁电"]
 
+# 中国政府网 · 权威政策解读（官方一手 JSON；覆盖国常会/财税/消费税/金融部委答记者问）
+[[sources]]
+id = "gov_cn:zhengce_jiedu"
+type = "gov_cn_json"
+enabled = true
+url = "https://www.gov.cn/zhengce/jiedu/ZCJD_QZ.json"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 15
+exclude_keywords = ["致电", "贺电", "慰问电", "会见外宾", "唁电", "宪法宣誓"]
+
 # Google News 中文政策聚合（国常会/发改委/工信部/央行/证监会/财政部/商务部/以旧换新/反内卷）
 [[sources]]
 id = "rss:gnews_cn_policy"
@@ -162,6 +174,19 @@ origin_market = "A_share"
 lang = "zh"
 timeout_sec = 12
 max_items = 15
+
+# Google News 补缺部委政策聚合（覆盖官网存在反爬/JS限制的能源局/住建部/市监总局/海关总署/税务总局/药监局）
+[[sources]]
+id = "rss:gnews_cn_ministries_extra"
+type = "rss"
+enabled = true
+url = "https://news.google.com/rss/search?q=(%E5%9B%BD%E5%AE%B6%E8%83%BD%E6%BA%90%E5%B1%80+OR+%E4%BD%8F%E5%BB%BA%E9%83%A8+OR+%E5%B8%82%E5%9C%BA%E7%9B%91%E7%AE%A1%E6%80%BB%E5%B1%80+OR+%E6%B5%B7%E5%85%B3%E6%80%BB%E7%BD%B2+OR+%E5%9B%BD%E5%AE%B6%E7%A8%8E%E5%8A%A1%E6%80%BB%E5%B1%80+OR+%E5%9B%BD%E5%AE%B6%E8%8D%AF%E7%9B%91%E5%B1%80)+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 12
+max_items = 12
+max_age_hours = 48
+exclude_keywords = ["招考", "公务员", "招聘", "宪法宣誓", "慰问", "地震"]
 
 [[sources]]
 id = "rss:fed_monetary"
@@ -1159,12 +1184,12 @@ link_pattern = '/art/\d{4}/\d{1,2}/\d{1,2}/'
 author = "国家医保局"
 max_age_days = 120
 
-# 科技部 · 规范性文件（官方一手 HTML）
+# 科技部 · 规范性文件（官方一手 HTML；动态 {year} 避免跨年失效）
 [[sources]]
 id = "gov_cn:most"
 type = "html_list"
 enabled = true
-url = "https://www.most.gov.cn/xxgk/xinxifenlei/fdzdgknr/fgzc/gfxwj/gfxwj2026/index.html"
+url = "https://www.most.gov.cn/xxgk/xinxifenlei/fdzdgknr/fgzc/gfxwj/gfxwj{year}/index.html"
 origin_market = "A_share"
 lang = "zh"
 timeout_sec = 15
@@ -1186,3 +1211,205 @@ max_items = 15
 link_pattern = 't\d{8}_'
 author = "国家发改委"
 max_age_days = 60
+
+# 中国人民银行 · 公开市场业务交易公告（官方一手 HTML；每日逆回购/MLF/国债买卖实时投放）
+[[sources]]
+id = "gov_cn:pbc_omo"
+type = "html_list"
+enabled = true
+url = "http://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/index.html"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 10
+link_pattern = '/125475/\d+/index\.html'
+author = "中国人民银行"
+max_age_days = 21
+
+# 国家金融监督管理总局 · 政策法规（官方一手 JSON；覆盖银行/保险/险资入市/金融监管新规）
+[[sources]]
+id = "gov_cn:nfra_policy"
+type = "nfra_json"
+enabled = true
+url = "https://www.nfra.gov.cn/cbircweb/DocInfo/SelectDocByItemIdAndChild"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+item_id = 925
+page_size = 20
+author = "国家金融监督管理总局"
+max_age_days = 60
+exclude_keywords = ["宪法宣誓", "招考", "笔试", "面试", "录用", "任职", "任命", "干部", "地震", "救灾", "应急响应", "慰问", "党建"]
+
+# 国家金融监督管理总局 · 监管要闻（官方一手 JSON；中央经济工作会议落实/险资/信贷政策）
+[[sources]]
+id = "gov_cn:nfra_news"
+type = "nfra_json"
+enabled = true
+url = "https://www.nfra.gov.cn/cbircweb/DocInfo/SelectDocByItemIdAndChild"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+item_id = 915
+page_size = 20
+author = "国家金融监督管理总局"
+max_age_days = 30
+exclude_keywords = ["宪法宣誓", "招考", "笔试", "面试", "录用", "任职", "任命", "干部", "地震", "救灾", "应急响应", "慰问", "党建", "宣讲报告会"]
+
+# 证监会 · 监管要闻与执法动态（官方一手 HTML；覆盖资本市场政策/IPO/退市/重大查处）
+[[sources]]
+id = "gov_cn:csrc_news"
+type = "html_list"
+enabled = true
+url = "https://www.csrc.gov.cn/csrc/c100035/common_list.shtml"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = '/content\.shtml'
+allow_mmdd_date = true
+author = "证监会"
+max_age_days = 30
+exclude_keywords = ["宪法宣誓", "会见", "任职", "任命", "干部", "慰问", "党校", "进修班"]
+
+# 国家发改委 · 新闻发布（官方一手 HTML；覆盖成品油调价/重大项目/宏观运行通报）
+[[sources]]
+id = "gov_cn:ndrc_news"
+type = "html_list"
+enabled = true
+url = "https://www.ndrc.gov.cn/xwdt/xwfb/"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = 't\d{8}_'
+author = "国家发改委"
+max_age_days = 30
+exclude_keywords = ["宪法宣誓", "任职", "任命", "干部", "慰问", "党校", "联席会议", "定点帮扶"]
+
+# 财政部 · 财政新闻（官方一手 HTML；覆盖消费税/关税/专项债/超长期国债/财政收支）
+[[sources]]
+id = "gov_cn:mof_news"
+type = "html_list"
+enabled = true
+url = "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = 't\d{8}_'
+author = "财政部"
+max_age_days = 30
+exclude_keywords = ["党校", "进修班", "宪法宣誓", "任职", "任命", "干部", "慰问", "救灾资金", "应急抢险", "毕业典礼"]
+
+# 科技部 · 科技部工作（官方一手 HTML；仅保留科技政策/重大专项/前沿技术相关动态）
+[[sources]]
+id = "gov_cn:most_news"
+type = "html_list"
+enabled = true
+url = "https://www.most.gov.cn/kjbgz/index.html"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 12
+link_pattern = 't\d{8}_'
+author = "科技部"
+max_age_days = 30
+include_keywords = ["经济工作会议", "科技", "人工智能", "量子", "芯片", "集成电路", "聚变", "生物医药", "创新", "专项", "政策", "计划", "成果转化", "算力", "商业航天"]
+exclude_keywords = ["定点帮扶", "慰问", "宪法宣誓", "颁奖", "党校", "任职", "干部", "会见"]
+
+# 国务院国资委 · 央企动态（官方一手 HTML；严格过滤救灾/党建，仅保留重组并购/改革/市值/战新产业）
+[[sources]]
+id = "gov_cn:sasac"
+type = "html_list"
+enabled = true
+url = "http://www.sasac.gov.cn/n2588025/n2588119/index.html"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 12
+link_pattern = '/content\.html'
+author = "国务院国资委"
+max_age_days = 30
+include_keywords = ["重组", "并购", "国企改革", "市值管理", "增持", "回购", "分红", "人工智能", "算力", "战新产业", "新能源", "芯片", "核电", "央企", "经济工作会议", "投资", "产业链", "出海"]
+exclude_keywords = ["抗震救灾", "抢险", "救援", "地震", "宪法宣誓", "党建", "慰问", "培训", "进修", "帮扶", "志愿者"]
+
+# 国家数据局 · 政策发布（官方一手 HTML；覆盖“人工智能+”/全国一体化算力网/数据要素）
+[[sources]]
+id = "gov_cn:nda_policy"
+type = "html_list"
+enabled = true
+url = "https://www.nda.gov.cn/sjj/zwgk/zcfb/list/index_pc_1.html"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 12
+link_pattern = '_pc\.html'
+author = "国家数据局"
+max_age_days = 120
+exclude_keywords = ["宪法宣誓", "任职", "任命", "干部", "招考"]
+
+# 国家数据局 · 要闻频道（官方一手 HTML；数据空间/算力基础设施/数字中国）
+[[sources]]
+id = "gov_cn:nda_news"
+type = "html_list"
+enabled = true
+url = "https://www.nda.gov.cn/sjj/ywpd/list/index_pc_1.html"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 12
+link_pattern = '_pc\.html'
+author = "国家数据局"
+max_age_days = 45
+include_keywords = ["人工智能", "算力", "数据要素", "数据空间", "数字经济", "数字中国", "行动计划", "政策", "经济工作会议", "数据产权", "大模型"]
+exclude_keywords = ["调研", "会见", "宪法宣誓", "培训", "慰问", "干部"]
+
+# 生态环境部 · 部文件（官方一手 HTML；仅保留碳市场/排放/环评/产能/绿电等产业政策）
+[[sources]]
+id = "gov_cn:mee_policy"
+type = "html_list"
+enabled = true
+url = "https://www.mee.gov.cn/zcwj/bwj/index.shtml"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 12
+link_pattern = 't\d{8}_'
+author = "生态环境部"
+max_age_days = 90
+include_keywords = ["碳", "排放", "双碳", "减污降碳", "排污", "氢氟碳", "规划", "新能源", "绿电", "钢铁", "水泥", "化工", "石化", "有色", "煤炭", "环保", "固废", "法典"]
+exclude_keywords = ["重点实验室", "工程技术中心", "大比武", "示范区", "验收", "评选", "任命", "干部"]
+
+# 农业农村部 · 政务动态（官方一手 HTML；严格白名单保留生猪/粮食/种业/补贴等农业基本面催化）
+[[sources]]
+id = "gov_cn:moa_news"
+type = "html_list"
+enabled = true
+url = "https://www.moa.gov.cn/xw/zwdt/index.htm"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 12
+link_pattern = 't\d{8}_'
+author = "农业农村部"
+max_age_days = 30
+include_keywords = ["生猪", "畜牧", "猪肉", "粮食", "大豆", "玉米", "小麦", "种业", "农机", "补贴", "中央财政", "农资", "化肥", "产能", "夏粮", "秋粮", "丰收", "经济工作会议"]
+exclude_keywords = ["会见", "出访", "慰问", "宪法宣誓", "干部", "党建", "定点帮扶", "尼日利亚"]
+
+# 国家统计局 · 最新发布（官方一手 HTML；补充官方文字解读与全套月度工业/社零/投资公报）
+[[sources]]
+id = "gov_cn:nbs_releases"
+type = "html_list"
+enabled = true
+url = "https://www.stats.gov.cn/sj/zxfb/"
+origin_market = "A_share"
+lang = "zh"
+timeout_sec = 15
+max_items = 15
+link_pattern = 't\d{8}_'
+author = "国家统计局"
+max_age_days = 30
+exclude_keywords = ["宪法宣誓", "任职", "干部", "党校"]

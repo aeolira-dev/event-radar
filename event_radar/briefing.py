@@ -25,6 +25,7 @@ from typing import Any
 
 from event_radar.extractor import LlmConfig, _default_llm_post, is_provider_error_banner
 from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso, parse_iso_utc8
+from event_radar.provenance import human_source_label
 from event_radar.sentiment import MACRO_FALLBACK_SECTOR, MarketSentimentSnapshot
 from event_radar.sources.structured import STRUCT_MODEL_VERSION, fact_kind_from_url
 from event_radar.storage import JsonlArchiveStore
@@ -298,45 +299,129 @@ def build_sector_cloud_data(
     return {"cn": cn_items, "us": us_items}
 
 
+_WORD_CLOUD_ALIASES: dict[str, str] = {
+    "apple": "苹果",
+    "aapl": "苹果",
+    "nvidia": "英伟达",
+    "nvda": "英伟达",
+    "tsmc": "台积电",
+    "tsm": "台积电",
+    "microsoft": "微软",
+    "msft": "微软",
+    "google": "谷歌",
+    "alphabet": "谷歌",
+    "googl": "谷歌",
+    "amazon": "亚马逊",
+    "amzn": "亚马逊",
+    "tesla": "特斯拉",
+    "tsla": "特斯拉",
+    "samsung": "三星",
+    "intel": "英特尔",
+    "micron": "美光",
+    "broadcom": "博通",
+    "asml": "阿斯麦",
+    "openai": "OpenAI",
+    "anthropic": "Anthropic",
+    "meta": "Meta",
+    "amd": "AMD",
+    "fed": "美联储",
+    "federal reserve": "美联储",
+    "fomc": "FOMC",
+    "ecb": "欧央行",
+    "boj": "日央行",
+    "pboc": "中国央行",
+    "pbc": "中国央行",
+    "人民银行": "中国央行",
+    "tariff": "关税",
+    "tariffs": "关税",
+    "加征关税": "关税",
+    "美国关税": "关税",
+    "对等关税": "关税",
+    "人工智能": "AI",
+    "aigc": "AI",
+    "人形机器人": "机器人",
+    "原油价格": "原油",
+    "国际油价": "原油",
+    "布伦特原油": "原油",
+    "现货黄金": "黄金",
+    "国际金价": "黄金",
+    "美债收益率": "美债",
+    "10年期美债": "美债",
+    "降息预期": "降息",
+    "半导体芯片": "半导体",
+    "新能源汽车": "新能源车",
+    "算力中心": "AI算力",
+    "数据中心": "AI算力",
+}
+
+_SINGLE_SNAPSHOT_STRUCT_KINDS: frozenset[str] = frozenset(
+    {
+        "macro_calendar",
+        "unlock_calendar",
+        "earnings_calendar_us",
+        "market_sentiment",
+        "northbound",
+        "southbound",
+        "margin_market",
+        "etf_flow_summary",
+    }
+)
+
+
+def _normalize_cloud_term(raw: str) -> str:
+    cleaned = raw.strip().lstrip("#").strip()
+    if not cleaned:
+        return ""
+    alias = _WORD_CLOUD_ALIASES.get(cleaned.lower()) or _WORD_CLOUD_ALIASES.get(cleaned)
+    return alias or cleaned
+
+
 def build_topic_word_cloud(
     pairs: list[tuple[L0Event, L1Fact | None]],
     *,
     target_date: str | None = None,
+    as_of_utc8: datetime | None = None,
     max_words: int = 36,
+    half_life_hours: float = 36.0,
+    max_age_days: int = 14,
 ) -> list[dict[str, Any]]:
-    """Build interactive topic/catalyst word cloud data from fresh non-noise L1 tags & entities."""
+    """Build interactive topic/catalyst word cloud using continuous exponential recency decay (no midnight cliff)."""
     word_stats: dict[str, dict[str, Any]] = {}
     seen_eids: set[str] = set()
 
-    # Prefer events captured on target_date (fallback to all provided pairs if too few)
-    scoped: list[tuple[L0Event, L1Fact]] = []
-    if target_date:
-        for ev, fact in pairs:
-            if fact is None or fact.is_noise or ev.event_id in seen_eids:
-                continue
-            if parse_iso_utc8(ev.captured_at).strftime("%Y-%m-%d") == target_date:
-                seen_eids.add(ev.event_id)
-                scoped.append((ev, fact))
-    if len(scoped) < 15:
-        scoped = []
-        seen_eids.clear()
-        for ev, fact in pairs:
-            if fact is None or fact.is_noise or ev.event_id in seen_eids:
-                continue
-            seen_eids.add(ev.event_id)
-            scoped.append((ev, fact))
+    anchor_dt: datetime | None = as_of_utc8
+    if anchor_dt is None and target_date:
+        try:
+            anchor_dt = parse_iso_utc8(f"{target_date[:10]}T23:59:59+08:00")
+        except ValueError:
+            anchor_dt = None
 
-    # Sort newest/unexpected first so attached event_ids are the most relevant
+    scoped: list[tuple[L0Event, L1Fact, float]] = []
+    max_age_h = float(max(1, max_age_days) * 24)
+    hl = max(6.0, float(half_life_hours))
+    for ev, fact in pairs:
+        if fact is None or fact.is_noise or ev.event_id in seen_eids:
+            continue
+        seen_eids.add(ev.event_id)
+        recency_w = 1.0
+        if anchor_dt is not None:
+            cap_dt = parse_iso_utc8(ev.captured_at)
+            age_h = (anchor_dt - cap_dt).total_seconds() / 3600.0
+            if age_h < -0.25 or age_h > max_age_h:
+                continue
+            recency_w = max(0.05, 0.5 ** (max(0.0, age_h) / hl))
+        scoped.append((ev, fact, recency_w))
+
+    # Sort highest continuous weight / newest / unexpected first so attached event_ids are the freshest & sharpest
     scoped.sort(
         key=lambda p: (
-            1 if p[1].is_unexpected else 0,
-            1 if p[1].confirmation_level == "official" else 0,
+            round(p[2] * (1.45 if p[1].is_unexpected else 1.0) * (1.15 if p[1].confirmation_level == "official" else 1.0), 4),
             p[0].captured_at,
         ),
         reverse=True,
     )
 
-    for ev, fact in scoped:
+    for ev, fact, recency_w in scoped:
         raw_terms: list[str] = []
         for t in fact.tags[:4]:
             raw_terms.append(t)
@@ -348,8 +433,9 @@ def build_topic_word_cloud(
 
         pol = (fact.fact_polarity or "neutral").strip().lower()
         used_in_ev: set[str] = set()
+        ev_score = recency_w * (1.45 if fact.is_unexpected else 1.0)
         for term in raw_terms:
-            w = term.strip().lstrip("#").strip()
+            w = _normalize_cloud_term(term)
             if len(w) < 2 or len(w) > 14:
                 continue
             wl = w.lower()
@@ -364,6 +450,8 @@ def build_topic_word_cloud(
                     "word": w,
                     "count": 0,
                     "score": 0.0,
+                    "pos_w": 0.0,
+                    "neg_w": 0.0,
                     "pos": 0,
                     "neg": 0,
                     "neu": 0,
@@ -372,11 +460,13 @@ def build_topic_word_cloud(
                 }
                 word_stats[wl] = st
             st["count"] += 1
-            st["score"] += 1.45 if fact.is_unexpected else 1.0
+            st["score"] += ev_score
             if pol == "positive":
                 st["pos"] += 1
+                st["pos_w"] += recency_w
             elif pol == "negative":
                 st["neg"] += 1
+                st["neg_w"] += recency_w
             else:
                 st["neu"] += 1
             for sec in fact.sectors[:2]:
@@ -392,15 +482,17 @@ def build_topic_word_cloud(
 
     out: list[dict[str, Any]] = []
     for st in ranked:
+        pos_w = st["pos_w"]
+        neg_w = st["neg_w"]
         pos_c = st["pos"]
         neg_c = st["neg"]
         if pos_c > 0 and neg_c == 0:
             pol_out = "positive"
         elif neg_c > 0 and pos_c == 0:
             pol_out = "negative"
-        elif pos_c >= neg_c * 1.6 and pos_c >= 2:
+        elif pos_w >= neg_w * 1.55 and pos_c >= 2:
             pol_out = "positive"
-        elif neg_c >= pos_c * 1.6 and neg_c >= 2:
+        elif neg_w >= pos_w * 1.55 and neg_c >= 2:
             pol_out = "negative"
         elif pos_c > 0 and neg_c > 0:
             pol_out = "mixed"
@@ -454,24 +546,46 @@ def build_structured_signals_panel(
     *,
     max_per_tab: int = 12,
 ) -> dict[str, Any]:
-    """Extract deterministic struct-v1 facts into 4 frontend tabs (calendar/flows/futures/capital)."""
+    """Extract deterministic struct-v1 facts into 4 frontend tabs with rolling-snapshot dedupe and human labels."""
     buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    seen: set[str] = set()
-    for ev, fact in pairs:
-        if fact is None or fact.is_noise or fact.model_version != STRUCT_MODEL_VERSION:
+    seen_ids: set[str] = set()
+    seen_snapshot_kinds: set[str] = set()
+    seen_summary_keys: set[tuple[str, str]] = set()
+
+    # Sort newest first so rolling daily snapshots keep only the freshest version per kind
+    ordered_pairs = sorted(
+        (
+            (ev, fact)
+            for ev, fact in pairs
+            if fact is not None and not fact.is_noise and fact.model_version == STRUCT_MODEL_VERSION
+        ),
+        key=lambda p: p[0].captured_at,
+        reverse=True,
+    )
+    for ev, fact in ordered_pairs:
+        if ev.event_id in seen_ids:
             continue
-        if ev.event_id in seen:
-            continue
-        seen.add(ev.event_id)
+        seen_ids.add(ev.event_id)
         kind = fact_kind_from_url(ev.url)
+        if kind in _SINGLE_SNAPSHOT_STRUCT_KINDS:
+            if kind in seen_snapshot_kinds:
+                continue
+            seen_snapshot_kinds.add(kind)
+        summary = (fact.fact_summary or ev.title).strip()[:100]
+        sum_key = (kind, re.sub(r"[\s\W_]+", "", summary.lower())[:26])
+        if sum_key[1] and sum_key in seen_summary_keys:
+            continue
+        if sum_key[1]:
+            seen_summary_keys.add(sum_key)
         tab = _STRUCT_TAB_MAP.get(kind, "capital")
         buckets[tab].append(
             {
                 "event_id": ev.event_id,
                 "kind": kind,
-                "summary": (fact.fact_summary or ev.title).strip()[:100],
+                "summary": summary,
                 "url": ev.url,
                 "source": ev.source,
+                "source_label": human_source_label(ev.source),
                 "polarity": fact.fact_polarity,
                 "is_unexpected": fact.is_unexpected,
                 "sectors": list(fact.sectors[:2]),
@@ -996,26 +1110,41 @@ def build_market_report(
     overseas_para = "".join(p1_bits)
 
     p2_bits: list[str] = []
+    cn_lbl = (cn_weather or {}).get("label") or "震荡整理"
     if csi_chg is not None:
-        cn_lbl = (cn_weather or {}).get("label") or "震荡整理"
-        p2_bits.append(f"回到 A 股自身，沪深300 最新波动 {csi_chg:+.2f}%，整体盘面温度属于「{cn_lbl}」。")
-    if favored:
-        f0 = favored[0]
-        f0_plain = f"（主要涵盖{f0['plain']}）" if f0["plain"] else ""
-        p2_bits.append(f"当前最值得重点跟踪的是「{f0['name']}」{f0_plain}——{f0['reason'].rstrip('。')}。")
-        if len(favored) >= 2:
-            f1 = favored[1]
-            p2_bits.append(f"其次可留意「{f1['name']}」（{f1['tag']}），{f1['reason'].rstrip('。')}。")
+        p2_bits.append(f"回到 A 股自身，沪深300 最新波动 {csi_chg:+.2f}%，整体盘面温度处于「{cn_lbl}」。")
     else:
-        p2_bits.append("当前各主线力量相对均衡，没有单一板块大幅一枝独秀，行情以板块轮动为主。")
+        p2_bits.append(f"回到 A 股自身，当前盘面与消息面综合温度处于「{cn_lbl}」。")
+
+    if favored and caution:
+        fav_names = "、".join(f["name"] for f in favored[:2])
+        caut_names = "、".join(c["name"] for c in caution[:2])
+        has_defensive = any(
+            any(k in str(f.get("name") or "") for k in ("红利", "金融", "公用", "黄金", "防御"))
+            for f in favored[:2]
+        )
+        style_hint = (
+            "防御红利与低位赔率方向占优，资金更看重现金流与位置安全边际"
+            if has_defensive
+            else "顺周期或景气主线占优，资金愿意沿着政策与产业催化做结构扩散"
+        )
+        p2_bits.append(
+            f"资金风格呈现明显分化：{style_hint}；节奏上更宜围绕「{fav_names}」观察主线承接力，对「{caut_names}」则先等情绪与量能企稳再评估。"
+        )
+    elif favored:
+        fav_names = "、".join(f["name"] for f in favored[:2])
+        p2_bits.append(f"盘面结构相对积极，资金主攻方向集中在「{fav_names}」，重点跟踪板块领涨ETF与成交放量能否形成共振。")
+    elif caution:
+        caut_names = "、".join(c["name"] for c in caution[:2])
+        p2_bits.append(f"整体进攻意愿偏弱，「{caut_names}」短期承压较明显，市场以防守轮动与等待企稳为主。")
+    else:
+        p2_bits.append("当前各主线力量相对均衡，没有单一板块大幅一枝独秀，行情以高低切换与板块轮动为主。")
+
     if spotlight is not None:
         p2_bits.append(
-            f"另需重点关注隔夜重磅产业催化：「{spotlight['sector']}」出现「{spotlight['summary']}」，"
-            "即便外盘情绪偏谨慎，相关细分主线仍存在逆势博弈与结构活跃机会。"
+            f"产业催化方面，「{spotlight['sector']}」出现「{spotlight['summary']}」，"
+            "即使大盘震荡，具备硬催化的细分方向仍容易出现独立活跃窗口。"
         )
-    if caution:
-        c0 = caution[0]
-        p2_bits.append(f"反过来，「{c0['name']}」属于{c0['tag']}方向：{c0['reason'].rstrip('。')}，短期宜多看少动、耐心等企稳。")
     logic_para = "".join(p2_bits)
 
     p3_bits: list[str] = []

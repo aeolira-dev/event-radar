@@ -60,16 +60,30 @@
       -webkit-font-smoothing: antialiased;
     }
     .page { max-width: 1320px; margin: 0 auto; padding: 16px 18px 68px; display: flex; flex-direction: column; gap: 20px; }
-    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15.5px; }
     .brand-mark {
-      width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
-      background: var(--text); color: var(--bg); font-size: 14px;
+      width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+      background: var(--card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm); font-size: 15px;
     }
     .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .nav-capsule {
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
+      padding: 3px; border-radius: 999px; background: var(--paper); border: 1px solid var(--border);
+    }
+    .nav-tab {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+      color: var(--text-2); text-decoration: none; transition: all 0.14s ease; white-space: nowrap;
+    }
+    .nav-tab:hover { color: var(--text); background: rgba(128, 128, 128, 0.08); }
+    .nav-tab.active { background: var(--text); color: var(--bg); box-shadow: var(--shadow-sm); }
     .nav-btn, a.nav-btn {
       display: inline-flex; align-items: center; gap: 5px;
-      padding: 6px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
       border: 1px solid var(--border); background: var(--card); color: var(--text-2);
       text-decoration: none; cursor: pointer; transition: all 0.14s ease; box-shadow: var(--shadow-sm);
     }
@@ -162,10 +176,12 @@
         <span>Event Radar · 产业链手册</span>
       </div>
       <div class="grp">
-        <a class="nav-btn" href="./index.html">🧭 双市场总览</a>
-        <a class="nav-btn" href="./outlook.html">🔭 宏观导读</a>
-        <a class="nav-btn" href="./tracker.html">🌍 世界宏观星图</a>
-        <span class="nav-btn primary">🧬 深度产业链库</span>
+        <nav class="nav-capsule" aria-label="主导航">
+          <a class="nav-tab" href="./index.html">🧭 总览</a>
+          <a class="nav-tab" href="./outlook.html">🔭 宏观导读</a>
+          <a class="nav-tab" href="./tracker.html">🌍 宏观星图</a>
+          <span class="nav-tab active">🧬 产业链</span>
+        </nav>
         <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
       </div>
     </header>
@@ -178,7 +194,7 @@
 
     <section class="filter-bar">
       <div id="cat-pills" class="cat-pills"></div>
-      <input id="q-search" class="search-in" type="search" placeholder="🔍 搜索产业链（如 英伟达 / 黄金 / 塑胶 / 固态电池）..." oninput="renderCatalog()" />
+      <input id="q-search" class="search-in" type="search" placeholder="🔍 搜产业链（英伟达 / 黄金 / 芯片 / 电池…）" oninput="renderCatalog()" />
     </section>
 
     <div id="catalog-root" style="display:flex;flex-direction:column;gap:24px;"></div>

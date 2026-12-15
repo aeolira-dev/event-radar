@@ -122,13 +122,13 @@
     .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
     .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-    /* Top Bar */
+    /* Unified Top Bar */
     .topbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       padding-bottom: 10px;
       border-bottom: 1px solid var(--border);
     }
@@ -137,28 +137,61 @@
       align-items: center;
       gap: 9px;
       font-weight: 800;
-      font-size: 16px;
+      font-size: 15.5px;
       letter-spacing: -0.01em;
     }
     .brand-mark {
-      width: 32px;
-      height: 32px;
-      border-radius: 10px;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
       background: var(--card);
       border: 1px solid var(--border-strong);
       box-shadow: var(--shadow-sm);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 16px;
+      font-size: 15px;
     }
+    .nav-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .nav-capsule {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+    }
+    .nav-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-2);
+      text-decoration: none;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+    .nav-tab:hover { color: var(--text); background: rgba(128, 128, 128, 0.08); }
+    .nav-tab.active { background: var(--text); color: var(--bg); box-shadow: var(--shadow-sm); }
+    .nav-divider { width: 1px; height: 20px; background: var(--border-strong); }
+    @media (max-width: 860px) { .nav-divider { display: none; } }
     .nav-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 5px;
-      min-height: 36px;
-      padding: 6px 13px;
+      min-height: 34px;
+      padding: 5px 12px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--card);
@@ -236,11 +269,11 @@
       background: var(--card);
       border: 1px solid var(--border-strong);
       border-radius: 20px;
-      padding: 22px 24px;
+      padding: 20px 22px;
       box-shadow: var(--shadow-md);
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
     .hero h1 {
       margin: 0;
@@ -248,7 +281,7 @@
       font-size: var(--fs-h1);
       font-weight: 800;
       letter-spacing: -0.02em;
-      line-height: 1.28;
+      line-height: 1.26;
     }
     .hero-sub {
       margin: 4px 0 0;
@@ -260,9 +293,9 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 13px;
+      padding: 5px 12px;
       border-radius: 999px;
-      font-size: var(--fs-sm);
+      font-size: var(--fs-xs);
       font-weight: 700;
       background: var(--paper);
       color: var(--text);
@@ -275,12 +308,12 @@
     .hero-brief-box {
       background: var(--paper);
       border-radius: 16px;
-      padding: 16px 18px;
+      padding: 15px 18px;
       border: 1px solid var(--border);
       border-left: 4px solid var(--accent);
       display: flex;
       flex-direction: column;
-      gap: 13px;
+      gap: 12px;
     }
     .paper-edition-bar {
       display: flex;
@@ -288,7 +321,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding-bottom: 10px;
+      padding-bottom: 9px;
       border-bottom: 1px dashed var(--border-strong);
     }
     .edition-tag {
@@ -310,7 +343,7 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 5px 13px;
+      padding: 4px 12px;
       border-radius: 999px;
       font-size: var(--fs-sm);
       font-weight: 800;
@@ -327,7 +360,7 @@
       flex: 1 1 260px;
       font-size: var(--fs-lead);
       font-weight: 800;
-      line-height: 1.65;
+      line-height: 1.62;
       color: var(--text);
     }
     .dir-grid {
@@ -345,7 +378,7 @@
       gap: 7px;
     }
     .dir-box.fav { border-top: 3px solid var(--up); }
-    .dir-box.caut { border-top: 3px solid var(--down); }
+    .dir-box.caut { border-top: 3px solid var(--warn); }
     .dir-head { font-size: var(--fs-xs); font-weight: 800; color: var(--text-2); letter-spacing: 0.02em; }
     .dir-item { display: flex; flex-direction: column; gap: 2px; }
     .dir-item-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 800; color: var(--text); }
@@ -362,15 +395,15 @@
     .paper-sec { display: flex; flex-direction: column; gap: 3px; }
     .paper-sec + .paper-sec { padding-top: 9px; border-top: 1px solid var(--border); }
     .paper-kicker { font-size: var(--fs-xs); font-weight: 800; color: var(--accent-2); }
-    .paper-body { margin: 0; font-size: var(--fs-sm); color: var(--text); line-height: 1.72; }
+    .paper-body { margin: 0; font-size: var(--fs-sm); color: var(--text); line-height: 1.7; }
     .session-note {
       font-size: var(--fs-xs);
       color: var(--text-2);
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 8px 11px;
-      line-height: 1.55;
+      padding: 7px 11px;
+      line-height: 1.52;
     }
     .hero-brief-foot {
       display: flex;
@@ -384,35 +417,39 @@
     .takeaway-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
+      gap: 11px;
     }
     .tk-card {
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 13px 15px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
+    .tk-card.hot { border-top: 3px solid var(--up); }
+    .tk-card.risk { border-top: 3px solid var(--warn); }
+    .tk-card.divergence { border-top: 3px solid var(--accent-2); }
     .tk-title { font-size: var(--fs-sm); font-weight: 800; color: var(--text); }
-    .tk-sub { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.55; }
+    .tk-sub { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.52; }
 
-    .toc-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+    .toc-strip { display: flex; flex-wrap: wrap; gap: 7px; }
     .toc-link {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 6px 13px;
-      border-radius: 10px;
+      padding: 5px 12px;
+      border-radius: 999px;
       background: var(--paper);
       border: 1px solid var(--border);
       color: var(--text-2);
       font-size: var(--fs-xs);
       font-weight: 700;
       text-decoration: none;
+      transition: all 0.14s ease;
     }
-    .toc-link:hover { border-color: var(--accent); color: var(--accent); }
+    .toc-link:hover { border-color: var(--accent); color: var(--accent); background: var(--card); }
 
     /* Part 01: 4 Macro Pillars */
     .pillars-grid {
@@ -487,6 +524,12 @@
       align-items: center;
       gap: 6px;
     }
+    .step-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
     .step-node {
       padding: 5px 10px;
       border-radius: 8px;
@@ -496,7 +539,7 @@
       font-weight: 700;
       color: var(--text);
     }
-    .step-arrow { color: var(--accent); font-weight: 800; font-size: 13px; }
+    .step-arrow { color: var(--accent); font-weight: 800; font-size: 13px; flex-shrink: 0; }
     .chain-live {
       padding: 8px 12px;
       border-radius: 10px;
@@ -538,8 +581,8 @@
       border: 0;
       background: transparent;
       color: var(--text-2);
-      min-height: 38px;
-      padding: 7px 14px;
+      min-height: 36px;
+      padding: 6px 13px;
       border-radius: 9px;
       font-size: var(--fs-sm);
       font-weight: 700;
@@ -561,25 +604,26 @@
       box-shadow: var(--shadow-sm);
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 15px;
     }
     .method-banner {
       background: var(--paper);
       border-radius: 13px;
-      padding: 13px 16px;
+      padding: 12px 15px;
       font-size: var(--fs-sm);
       color: var(--text-2);
-      line-height: 1.65;
+      line-height: 1.62;
     }
     .method-banner strong { color: var(--text); }
-    .verdict-lead { margin: 0; font-size: var(--fs-base); font-weight: 700; color: var(--text); line-height: 1.7; }
+    .verdict-lead { margin: 0; font-size: var(--fs-base); font-weight: 700; color: var(--text); line-height: 1.68; }
 
     .hz-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .hz-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     .focus-card {
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 14px 16px;
+      padding: 14px 15px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -617,7 +661,7 @@
     .mini-link { font-size: var(--fs-xs); font-weight: 700; color: var(--accent-2); text-decoration: none; }
     .mini-link:hover { text-decoration: underline; }
 
-    /* Asset Cycle Cards inside Cycle View / Board */
+    /* Asset Cycle Cards inside Cycle View / Board (exact 3x3 / 3x2 / 3x5 grids) */
     .asset-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -643,23 +687,24 @@
     .asset-note {
       font-size: var(--fs-xs);
       color: var(--text-2);
-      line-height: 1.55;
+      line-height: 1.52;
       padding-top: 6px;
+      margin-top: auto;
       border-top: 1px solid var(--border);
     }
 
-    /* Calendar */
-    .cal-list { display: flex; flex-direction: column; gap: 9px; }
+    /* Calendar: Balanced 2-column desktop grid */
+    .cal-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .cal-item {
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 13px;
-      padding: 12px 15px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
       gap: 5px;
     }
-    .cal-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .cal-top { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
     .cal-date {
       font-family: var(--mono);
       font-size: var(--fs-xs);
@@ -669,36 +714,36 @@
       padding: 2px 8px;
       border-radius: 6px;
     }
-    .cal-title { font-weight: 800; font-size: var(--fs-sm); }
-    .cal-watch { font-size: var(--fs-xs); color: var(--text-2); }
+    .cal-title { font-weight: 800; font-size: var(--fs-sm); line-height: 1.45; }
+    .cal-watch { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.5; margin-top: auto; }
 
-    /* Part 04: News */
-    .news-list { display: flex; flex-direction: column; gap: 10px; }
+    /* Part 04: News — Crisp 2-column desktop research digest */
+    .news-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
     .news-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 13px 16px;
+      padding: 13px 15px;
       box-shadow: var(--shadow-sm);
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 7px;
     }
-    .news-link { color: var(--text); text-decoration: none; font-weight: 700; font-size: var(--fs-base); line-height: 1.55; }
+    .news-link { color: var(--text); text-decoration: none; font-weight: 700; font-size: var(--fs-sm); line-height: 1.55; }
     .news-link:hover { color: var(--accent); text-decoration: underline; }
-    .news-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: var(--fs-xs); color: var(--muted); }
+    .news-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); margin-top: auto; }
 
-    /* Part 05: Site Map, Channels & 12-Term Glossary */
-    .guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+    /* Part 05: Site Map, Collapsible Study Coordinates & Compact 3-Column 12-Term Glossary */
+    .guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .guide-card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px 18px;
+      border-radius: 15px;
+      padding: 15px 17px;
       box-shadow: var(--shadow-sm);
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
       text-decoration: none;
       color: inherit;
       transition: border-color 0.14s ease, transform 0.14s ease;
@@ -707,21 +752,42 @@
     .ch-card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px 18px;
+      border-radius: 15px;
+      padding: 15px 17px;
       box-shadow: var(--shadow-sm);
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
-    .ch-line { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.62; }
+    .ch-line { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.58; }
     .ch-line strong { color: var(--text); }
+
+    details.ref-collapse {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    details.ref-collapse summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 800;
+      font-size: var(--fs-base);
+    }
+    details.ref-collapse summary::-webkit-details-marker { display: none; }
+    .ref-collapse-body { margin-top: 14px; display: flex; flex-direction: column; gap: 14px; }
 
     .discipline-box {
       background: var(--paper);
       border: 1px solid var(--border-strong);
-      border-radius: 16px;
-      padding: 16px 20px;
+      border-radius: 14px;
+      padding: 15px 18px;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -747,18 +813,18 @@
       flex-direction: column;
       gap: 14px;
     }
-    .terms-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .terms-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     .term-item {
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px 14px;
+      padding: 11px 13px;
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
     .term-name { font-weight: 800; font-size: var(--fs-sm); }
-    .term-desc { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.58; }
+    .term-desc { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.55; }
 
     footer {
       text-align: center;
@@ -771,22 +837,27 @@
     .mobile-dock { display: none; }
 
     @media (max-width: 960px) {
-      .asset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .asset-grid, .hz-grid-3, .terms-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 760px) {
       body { padding-bottom: 92px; }
       .page { padding: 10px 13px 0; gap: 20px; }
       .topbar { gap: 8px; padding-bottom: 8px; }
-      .topbar .grp {
+      .topbar .nav-right {
         width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 7px;
+      }
+      .topbar .nav-capsule, .topbar .nav-right .grp {
         flex-wrap: nowrap;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
-        padding-bottom: 2px;
       }
-      .topbar .grp::-webkit-scrollbar { display: none; }
-      .topbar .nav-btn { flex: 0 0 auto; min-height: 34px; padding: 5px 11px; }
+      .topbar .nav-capsule { width: 100%; justify-content: space-between; }
+      .topbar .nav-capsule::-webkit-scrollbar, .topbar .nav-right .grp::-webkit-scrollbar { display: none; }
+      .topbar .nav-btn, .topbar .nav-tab { flex: 0 0 auto; }
       .hero { padding: 16px 15px; border-radius: 16px; }
       .panel-card, .glossary-card { padding: 16px 15px; border-radius: 16px; }
       .takeaway-grid,
@@ -795,8 +866,11 @@
       .chains-grid,
       .clock-grid,
       .hz-grid-2,
+      .hz-grid-3,
       .swing-list,
       .asset-grid,
+      .cal-list,
+      .news-list,
       .guide-grid,
       .terms-grid { grid-template-columns: 1fr; }
       .metric-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -842,30 +916,44 @@
         <span class="brand-mark">🔭</span>
         <span>Event Radar · 宏观导读与趋势前瞻</span>
       </div>
-      <div class="grp">
-        <span class="nav-btn primary">🔭 宏观导读</span>
-        <a class="nav-btn" href="./index.html">🧭 首页总览</a>
-        <a class="nav-btn" href="./tracker.html">🌍 宏观星图</a>
-        <a class="nav-btn" href="./chains.html">🧬 产业链库</a>
-        <button id="font-toggle" class="nav-btn" type="button" onclick="toggleFont()" title="切换标准字号 / 舒适大字">A+ 舒适大字</button>
-        <button id="color-toggle" class="nav-btn" type="button" onclick="toggleColor()" title="切换红涨绿跌 / 绿涨红跌">🔴 红涨绿跌</button>
-        <button id="theme-toggle" class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌙</button>
+      <div class="nav-right">
+        <nav class="nav-capsule" aria-label="主导航">
+          <a class="nav-tab" href="./index.html">🧭 总览</a>
+          <span class="nav-tab active">🔭 宏观导读</span>
+          <a class="nav-tab" href="./tracker.html">🌍 宏观星图</a>
+          <a class="nav-tab" href="./chains.html">🧬 产业链</a>
+        </nav>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div class="grp">
+          <button id="font-toggle" class="nav-btn" type="button" onclick="toggleFont()" title="切换标准字号 / 舒适大字">A+ 舒适大字</button>
+          <button id="color-toggle" class="nav-btn" type="button" onclick="toggleColor()" title="切换红涨绿跌 / 绿涨红跌">🔴 红涨绿跌</button>
+          <button id="theme-toggle" class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌙</button>
+        </div>
       </div>
     </header>
 
-    <!-- HERO: Newspaper-Style Morning/Live Macro Report + Study Desk -->
+    <!-- HERO: Compact Executive Macro Report + Above-the-Fold Quick Navigation -->
     <section class="hero" id="sec-hero">
       <div class="row">
         <div>
           <h1>今日宏观早报与趋势导读</h1>
-          <p class="hero-sub">先看今日多空定调与通俗新闻解读，再对照下方四大支柱、传导链与周期规律深入学习。</p>
+          <p class="hero-sub">先看今日多空定调与核心方向，再对照下方四大支柱、传导链与周期规律深入学习。</p>
         </div>
         <div class="grp">
           <span id="hero-date" class="badge info mono">--</span>
         </div>
       </div>
 
-      <div id="hero-weather" class="weather-row"></div>
+      <div class="row" style="gap:10px;">
+        <div id="hero-weather" class="weather-row"></div>
+        <nav class="toc-strip" aria-label="本页快速跳转">
+          <a class="toc-link" href="#sec-pillars">① 四支柱</a>
+          <a class="toc-link" href="#sec-chains">② 传导与周期</a>
+          <a class="toc-link" href="#sec-horizons">③ 三步推演</a>
+          <a class="toc-link" href="#sec-news">④ 宏观要闻</a>
+          <a class="toc-link" href="#sec-guide">⑤ 导览词典</a>
+        </nav>
+      </div>
 
       <div class="hero-brief-box">
         <div class="paper-edition-bar">
@@ -873,6 +961,7 @@
           <div class="grp">
             <span id="hero-us-status" class="badge">--</span>
             <button id="hero-report-switch" type="button" class="nav-btn" style="display:none;min-height:30px;padding:3px 10px;font-size:12px;" onclick="toggleReportVariant()">切看实时规则版</button>
+            <button id="hero-story-toggle" type="button" class="nav-btn" style="min-height:30px;padding:3px 10px;font-size:12px;" onclick="togglePaperStory()">展开三段早报详读 ▾</button>
           </div>
         </div>
 
@@ -882,7 +971,7 @@
         </div>
 
         <div id="hero-dir-grid" class="dir-grid"></div>
-        <div id="hero-paper-story" class="paper-story"></div>
+        <div id="hero-paper-story" class="paper-story" style="display:none;"></div>
         <div id="hero-session-note" class="session-note"></div>
 
         <div class="hero-brief-foot">
@@ -892,14 +981,6 @@
       </div>
 
       <div id="hero-takeaways" class="takeaway-grid"></div>
-
-      <nav class="toc-strip" aria-label="本页快速跳转">
-        <a class="toc-link" href="#sec-pillars">① 四根宏观支柱</a>
-        <a class="toc-link" href="#sec-chains">② 传导链与周期时钟</a>
-        <a class="toc-link" href="#sec-horizons">③ 未来推演与日程</a>
-        <a class="toc-link" href="#sec-news">④ 近期重磅要闻</a>
-        <a class="toc-link" href="#sec-guide">⑤ 导览与术语词典</a>
-      </nav>
     </section>
 
     <!-- PART 01: 4 Classic Macroeconomics Pillars -->
@@ -979,7 +1060,7 @@
         <div>
           <div class="sec-kicker">PART 04 · 结合时事学宏观</div>
           <h2 class="sec-title">近期国内与全球重磅宏观要闻</h2>
-          <p class="sec-desc">自动筛选去重官方公报与财经专线，点击标题直达原始出处，可配合上方四根支柱练习自行研判影响方向。</p>
+          <p class="sec-desc">按连续指数时间衰减筛选去重官方公报与财经专线，点击标题直达原始出处，可配合上方四根支柱练习研判方向。</p>
         </div>
         <div id="news-tabs" class="seg" role="tablist" aria-label="要闻分类切换">
           <button type="button" data-cat="all" class="active" onclick="setNewsCat('all')">全部精选</button>
@@ -992,7 +1073,7 @@
       <div id="news-list" class="news-list"></div>
     </section>
 
-    <!-- PART 05: Site Map, Practical Coordinates & 12-Term Macro Dictionary -->
+    <!-- PART 05: Site Map, Practical Coordinates & Compact 12-Term Macro Dictionary -->
     <section class="sec" id="sec-guide">
       <div class="sec-head">
         <div>
@@ -1004,17 +1085,23 @@
 
       <div id="site-guide-grid" class="guide-grid"></div>
 
-      <div style="font-weight:800;font-size:var(--fs-base);margin-top:4px;">日常学习与跟踪宏观的四个信息坐标</div>
-      <div id="channels-grid" class="guide-grid"></div>
-
-      <div class="discipline-box">
-        <div style="font-weight:800;font-size:var(--fs-base);">📌 观察宏观与市场的三条通用原则</div>
-        <ol class="discipline-list">
-          <li><strong>先定宏观大势与周期位置，再看具体行业</strong>：先确认利率、汇率和大环境是否顺风，再看行业是不是在相对低位，往往比盯着单日涨跌更清楚。</li>
-          <li><strong>区分“单日消息情绪”和“跨月供需趋势”</strong>：一条突发新闻常带来 1～3 天的情绪波动，但真正决定几个月方向的是利率趋势、政策落地与盈利数据。</li>
-          <li><strong>坚持官方一手信源与正规持牌渠道</strong>：政策和经济数据以部委、央行、统计局原文为准；任何波动型资产配置都应基于自身理解，仅用长期闲余资金量力而行。</li>
-        </ol>
-      </div>
+      <details class="ref-collapse">
+        <summary>
+          <span>📚 日常学习与跟踪宏观的四个信息坐标 &amp; 三条通用原则</span>
+          <span class="badge info">点击展开参考</span>
+        </summary>
+        <div class="ref-collapse-body">
+          <div id="channels-grid" class="guide-grid"></div>
+          <div class="discipline-box">
+            <div style="font-weight:800;font-size:var(--fs-base);">📌 观察宏观与市场的三条通用原则</div>
+            <ol class="discipline-list">
+              <li><strong>先定宏观大势与周期位置，再看具体行业</strong>：先确认利率、汇率和大环境是否顺风，再看行业是不是在相对低位，往往比盯着单日涨跌更清楚。</li>
+              <li><strong>区分“单日消息情绪”和“跨月供需趋势”</strong>：一条突发新闻常带来 1～3 天的情绪波动，但真正决定几个月方向的是利率趋势、政策落地与盈利数据。</li>
+              <li><strong>坚持官方一手信源与正规持牌渠道</strong>：政策和经济数据以部委、央行、统计局原文为准；任何波动型资产配置都应基于自身理解，仅用长期闲余资金量力而行。</li>
+            </ol>
+          </div>
+        </div>
+      </details>
 
       <div class="glossary-card" id="glossary-box">
         <div class="row">
@@ -1058,6 +1145,7 @@
       color: "cn",
       font: "normal",
       showRuleReport: false,
+      storyOpen: false,
     };
 
     const esc = s => String(s == null ? "" : s)
@@ -1136,6 +1224,10 @@
       STATE.showRuleReport = !STATE.showRuleReport;
       renderHero();
     }
+    function togglePaperStory() {
+      STATE.storyOpen = !STATE.storyOpen;
+      renderHero();
+    }
 
     function renderHero() {
       const br = DATA.briefing || {};
@@ -1206,7 +1298,7 @@
                 <div class="dir-item">
                   <div class="dir-item-top">
                     <span>${esc(c.name)}</span>
-                    ${c.tag ? `<span class="badge down">${esc(c.tag)}</span>` : ""}
+                    ${c.tag ? `<span class="badge warn">${esc(c.tag)}</span>` : ""}
                   </div>
                   <div class="dir-item-sub">${esc(c.reason || c.plain || "")}</div>
                 </div>`).join("") : `<div class="dir-item-sub">当前未见明显系统性承压板块，留意高位震荡即可。</div>`}
@@ -1220,16 +1312,24 @@
         ? rep.polished_sections
         : (rep.rule_sections || rep.sections || []);
       const storyEl = document.getElementById("hero-paper-story");
+      const storyBtn = document.getElementById("hero-story-toggle");
       if (storyEl) {
-        if (sections.length) {
-          storyEl.style.display = "flex";
-          storyEl.innerHTML = sections.map(s => `
-            <div class="paper-sec">
-              <div class="paper-kicker">${esc(s.kicker || "")}</div>
-              <p class="paper-body">${esc(s.body || "")}</p>
-            </div>`).join("");
-        } else {
+        if (!sections.length) {
           storyEl.style.display = "none";
+          if (storyBtn) storyBtn.style.display = "none";
+        } else {
+          if (storyBtn) {
+            storyBtn.style.display = "inline-flex";
+            storyBtn.textContent = STATE.storyOpen ? "收起三段早报详读 ▴" : "展开三段早报详读 ▾";
+          }
+          storyEl.style.display = STATE.storyOpen ? "flex" : "none";
+          if (STATE.storyOpen) {
+            storyEl.innerHTML = sections.map(s => `
+              <div class="paper-sec">
+                <div class="paper-kicker">${esc(s.kicker || "")}</div>
+                <p class="paper-body">${esc(s.body || "")}</p>
+              </div>`).join("");
+          }
         }
       }
 
@@ -1247,7 +1347,7 @@
 
       const tks = br.takeaways || [];
       document.getElementById("hero-takeaways").innerHTML = tks.map(tk => `
-        <div class="tk-card">
+        <div class="tk-card ${esc(tk.kind || "")}">
           <div class="tk-title">${esc(tk.icon || "")} ${esc(tk.title || "")}</div>
           <div class="tk-sub">${esc(tk.sub || "")}</div>
         </div>
@@ -1288,8 +1388,9 @@
     function renderChainsAndClock() {
       const chains = DATA.chains || [];
       document.getElementById("chains-grid").innerHTML = chains.map(ch => {
-        const stepsHtml = (ch.steps || []).map((st, idx) =>
-          (idx > 0 ? `<span class="step-arrow">→</span>` : "") + `<span class="step-node">${esc(st)}</span>`
+        const steps = ch.steps || [];
+        const stepsHtml = steps.map((st, idx) =>
+          `<span class="step-item"><span class="step-node">${esc(st)}</span>${idx < steps.length - 1 ? `<span class="step-arrow">→</span>` : ""}</span>`
         ).join("");
         return `
           <article class="chain-card">
@@ -1332,7 +1433,9 @@
       const box = document.getElementById("hz-panel");
       if (STATE.horizon === "short") {
         const s = hs.short_term || {};
-        const focusHtml = (s.focus_list || []).map(item => `
+        const focusList = s.focus_list || [];
+        const focusGridCls = focusList.length === 3 ? "hz-grid-3" : "hz-grid-2";
+        const focusHtml = focusList.map(item => `
           <div class="focus-card">
             <div class="row">
               <span class="focus-name">${esc(item.icon)} ${esc(item.name)}</span>
@@ -1347,15 +1450,17 @@
             </div>
             ${item.crowded ? `<div class="badge warn" style="width:fit-content;">短期涨幅偏快，留意消化节奏</div>` : ""}
             ${item.lead ? `<div class="focus-lead">近期催化：${esc(item.lead)}</div>` : ""}
-            <div><a class="mini-link" href="./index.html?macro=${encodeURIComponent(item.id)}">在首页罗盘查看细项 ↗</a></div>
+            <div style="margin-top:auto;"><a class="mini-link" href="./index.html?macro=${encodeURIComponent(item.id)}">在首页罗盘查看细项 ↗</a></div>
           </div>
         `).join("");
 
-        const cautionHtml = (s.caution_list || []).length
+        const cautList = s.caution_list || [];
+        const cautGridCls = cautList.length === 3 ? "hz-grid-3" : "hz-grid-2";
+        const cautionHtml = cautList.length
           ? `<div style="display:flex;flex-direction:column;gap:8px;">
                <div style="font-weight:800;font-size:var(--fs-sm);">短期宜多一份耐心的方向</div>
-               <div class="hz-grid-2">
-                 ${s.caution_list.map(c => `
+               <div class="${cautGridCls}">
+                 ${cautList.map(c => `
                    <div class="focus-card">
                      <div class="row">
                        <span class="focus-name">${esc(c.icon)} ${esc(c.name)}</span>
@@ -1375,7 +1480,7 @@
           </div>
           <div class="method-banner"><strong>短线推演心法：</strong>${esc(s.method || "")}</div>
           <p class="verdict-lead">${esc(s.verdict || "")}</p>
-          ${focusHtml ? `<div class="hz-grid-2">${focusHtml}</div>` : `<div class="muted">当前各主要板块节奏平稳，暂无突出异动。</div>`}
+          ${focusHtml ? `<div class="${focusGridCls}">${focusHtml}</div>` : `<div class="muted">当前各主要板块节奏平稳，暂无突出异动。</div>`}
           ${cautionHtml}
         `;
         return;

@@ -380,5 +380,18 @@ flowchart LR
 - **通用无状态 Cloudflare Worker 静态镜像模板（`scripts/cf_worker_mirror.js`、`workers/site-mirror/wrangler.jsonc`）**：
   - 面向国内直连 GitHub Pages 不稳定的部署场景，支持通过自有域名绑定零构建上限的 Cloudflare Edge 镜像代理：双源自动容灾（GitHub Pages 主源 + `raw.githubusercontent.com` 备源）、3 分钟边缘缓存（`caches.default`）、路径白名单校验与 `/health` 健康检查，零私有域名硬编码。
 
+### 3.20 连续时间流无硬截断改造、国家部委一手政策源补全与全站视觉排版重构（`sessions.py`、`sentiment.py`、`briefing.py`、`outlook_page.py`、`impact.py`、`dashboard.py`、`digest.py`、`path_tracker.py`、`sources/nfra.py`、`sources/html_list.py`、`config/sources.toml`、`templates/*.html`）
+- **消除全链路硬时间截断，全面切换连续时间流（Continuous Time Flow）**：
+  - **实时观测锚与零断流复盘点（`sessions.py`、`dashboard.py`、`outlook_page.py`、`path_tracker.py`、`rules/sentiment_v1.toml`）**：新增 `build_continuous_checkpoint_spec()` 与 `resolve_continuous_lookback_days()`（基础回看扩至 `21` 天、自动延伸至 `35` 天，`min_effective_weight` 下调至 `0.02`）。当日实时运行自动将衰减时钟钳制至真实当前 `UTC+8` 时刻（并保护已捕获最新时间戳），彻底杜绝盘中运行拿未来 `23:59:59` 提前过度衰减当日新闻；首页 4 个时段切签（`⏳ 连续实时` / `盘前 09:25` / `收盘 15:00` / `晚间 23:59`，保留 `rolling`/`pre_open`/`session_day`/`post_close` 协议键）全部改为以对应时刻为严格 PIT 观测锚的连续多周衰减流，不再在 `00:00` 或 `15:00` 硬清零；
+  - **连续 24 小时滚动异动基线与 36h 指数衰减**：`compute_sector_heat_baselines(as_of_utc8=...)` 升级为连续滚动 24 小时桶 `(as_of - 24h*(k+1), as_of - 24h*k]`，消除跨午夜热度倍数断崖；`build_topic_word_cloud()`、`curate_macro_news()` 与星图/产业链页（`tracker.html` / `chain_subpage.html` 默认新增 `⏳ 连续衰减` 模式）全面采用 `36h` 半衰期平滑指数衰减与连续 24 小时异动基线，并移除日历与结构化面板的 4 天硬截断；
+  - **官方政策发布时滞容忍（`provenance.py`、`sentiment.py`、`dual_market.py`、`digest.py`、`path_tracker.py`）**：部委公文落款日期常早于官网上网公示 3~5 日，现对 `is_official_policy_source()` 放宽发布时滞阈值至 `official_policy_max_publish_lag_hours = 168.0`（7 天），同时保留普通专线/RSS 的 48 小时旧闻拦截，防止部委重磅新政被冷启动旧闻过滤误杀。
+- **国家部委与核心监管一手政策源补全（`sources/nfra.py`、`sources/html_list.py`、`sources/base.py`、`config/sources.toml`）**：
+  - 新增纯标准库 `NfraPolicyAdapter`（`type = "nfra_json"`），直连国家金融监督管理总局公开 JSON 接口（`SelectDocByItemIdAndChild`），自动清洗 `docTitle` 换行符并支持关键词/时间窗过滤；
+  - 增强 `HtmlListAdapter`：支持动态 `{year}` URL 模板（1 月初自动 404 回退上一年份目录）、按需启用 `allow_mmdd_date = true` 解析无年份 `MM-DD` 列表日期，并扩充国家数据局/央行公开市场业务公告时间戳 URL 日期正则；
+  - 在 `config/sources.toml` 中增补 15 路已实测验证的官方政策与权威补充源：央行公开市场操作公告（`gov_cn:pbc_omo`）、金融监管总局政策/要闻（`gov_cn:nfra_policy` / `gov_cn:nfra_news`）、证监会要闻（`gov_cn:csrc_news`）、发改委新闻（`gov_cn:ndrc_news`）、财政部财税要闻（`gov_cn:mof_news`）、科技部工作动态（`gov_cn:most_news`，同步将 `gov_cn:most` 升级为 `gfxwj{year}/index.html`）、国资委政策（`gov_cn:sasac`）、国家数据局政策/动态（`gov_cn:nda_policy` / `gov_cn:nda_news`）、生态环境部政策（`gov_cn:mee_policy`）、农业农村部要闻（`gov_cn:moa_news`）、国家统计局最新数据发布（`gov_cn:nbs_releases`）、国务院政策解读（`gov_cn:zhengce_jiedu`）及面向反爬拦截部委的聚合补盲（`rss:gnews_cn_ministries_extra`），严守不绕过任何 WAF/验证码红线。
+- **全站统一排版导航、去重去噪与语义视觉打磨（`briefing.py`、`outlook_page.py`、`impact.py`、`dual_market.py`、`templates/*.html`）**：
+  - 全站 5 套模板（`dashboard.html`、`outlook.html`、`tracker.html`、`chains_index.html`、`chain_subpage.html`）统一采用 4 页段式胶囊顶栏（`🧭 总览` / `🔭 宏观导读` / `🌍 宏观星图` / `🧬 产业链`）与分隔线；首屏三段早报详情默认收起按需展开，大幅降低首屏垂直冗余；短期谨慎提示卡片统一采用琥珀警示色，避免与 A 股红涨绿跌方向色冲突；
+  - 修复各类孤儿网格与信息重复：首页 7 大宏观板块采用 3+4 平衡两行布局并隐藏重复指数文字行、宏观导读锚点表收敛为精准 9 宏观（3×3）+ 6 股指（3×2）且新增 2 列日程/要闻与 3 列词条网格、因果传导链箭头防断行孤立；词云增加中英同义合并与动态图例切换，结构化面板与日历按快照类型去重并展示中文信源名，突发冲击雷达按供应链实体上限 2 条保证题材多样性，`HSTECH` ETF 代理自动标注 `HSTECH ETF`。
+
 
 

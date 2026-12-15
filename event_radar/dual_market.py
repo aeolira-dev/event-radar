@@ -23,6 +23,7 @@ from event_radar.provenance import (
     extract_origin_publisher,
     is_non_financial_local_incident,
     is_non_market_entertainment_noise,
+    is_official_policy_source,
     is_routine_it_patch_or_recovery,
     source_tier_label,
 )
@@ -592,25 +593,23 @@ _US_GLOBAL_ANCHOR_RE = re.compile(
 def _match_us_keyword(blob: str, blob_lower: str, kw: str) -> bool:
     """Boundary-aware & geo-collision-safe US sector keyword matcher."""
     k = kw.lower().strip()
-    if not k:
+    if not k or k not in blob_lower:
         return False
     if k == "白银":
-        return "白银" in blob and not bool(_GEO_SILVER_RE.search(blob))
+        return not bool(_GEO_SILVER_RE.search(blob))
     if k == "黄金":
-        return "黄金" in blob and not bool(_NON_GOLD_RE.search(blob))
+        return not bool(_NON_GOLD_RE.search(blob))
     if k == "苹果":
-        return "苹果" in blob and not bool(_APPLE_FRUIT_RE.search(blob))
+        return not bool(_APPLE_FRUIT_RE.search(blob))
     if k == "美国消费":
-        return "美国消费" in blob and not bool(_DIPLO_US_CONSUMER_RE.search(blob))
-    if all(ord(ch) < 128 for ch in k):
-        if k not in blob_lower:
-            return False
+        return not bool(_DIPLO_US_CONSUMER_RE.search(blob))
+    if k.isascii():
         rx = _ASCII_KW_CACHE.get(k)
         if rx is None:
-            rx = re.compile(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", re.IGNORECASE)
+            rx = re.compile(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])")
             _ASCII_KW_CACHE[k] = rx
         return rx.search(blob_lower) is not None
-    return k in blob_lower
+    return True
 
 
 def _score_single_event(
@@ -664,9 +663,11 @@ def _score_single_event(
     use_pub = bool(decay_cfg.get("use_published_anchor", True))
     pub_lag_w = max(0.0, min(1.0, float(decay_cfg.get("published_lag_weight", 0.45))))
     max_lag_h = float(fresh_cfg.get("max_publish_lag_hours", 48.0))
+    official_lag_h = float(fresh_cfg.get("official_policy_max_publish_lag_hours", 168.0))
+    eff_lag_h = official_lag_h if is_official_policy_source(ev.source) else max_lag_h
 
     cap_dt = parse_iso_utc8(ev.captured_at)
-    info_dt = effective_info_timestamp(ev, max_publish_lag_hours=max_lag_h) if use_pub else cap_dt
+    info_dt = effective_info_timestamp(ev, max_publish_lag_hours=eff_lag_h) if use_pub else cap_dt
     sessions_elapsed = count_completed_closes(cap_dt, as_of_utc8, market=resolved_market) if apply_decay else 0
     if apply_decay and decay_mode == "continuous":
         post_cap = elapsed_trading_sessions(cap_dt, as_of_utc8, market=resolved_market, open_auction_digestion=open_dig)
@@ -690,7 +691,7 @@ def _score_single_event(
             gamma = float(ret_cfg.get(fact.event_type, 0.45))
         if fact.confirmation_level == "rumor_or_commentary":
             gamma *= float(ret_cfg.get("rumor_multiplier", 0.55))
-        floor = float(ret_cfg.get("min_effective_weight", 0.10))
+        floor = float(ret_cfg.get("min_effective_weight", 0.02))
         decay = max(0.0, min(1.0, gamma)) ** trading_elapsed
         if decay < floor:
             decay = 0.0
@@ -749,6 +750,14 @@ def _event_card_dict(
     }
 
 
+_HAS_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_NON_MACRO_COMMERCIAL_RE = re.compile(
+    r"shopping\s+center|retail\s+property|clarion\s+partners|multifamily|apartment\s+complex|"
+    r"hotel\s+resort|strip\s+mall|office\s+lease|cre\s+firm|real\s+estate\s+trust\s+buys",
+    re.IGNORECASE,
+)
+
+
 def _dedup_and_sort_events(
     items: list[dict[str, Any]],
     cap: int = 16,
@@ -758,13 +767,17 @@ def _dedup_and_sort_events(
     seen_titles: set[str] = set()
     out: list[dict[str, Any]] = []
     if prefer_impact:
-        # Macro headline feed: prioritize fresh high-impact official/market catalysts over minor chatter
+        # Macro headline feed: smooth continuous weight + official provenance + Chinese readability bonus
         ranked = sorted(
             items,
             key=lambda x: (
-                1 if int(x.get("sessions_elapsed", 0)) == 0 else 0,
-                1 if x.get("confirmation_level") == "official" else 0,
-                round(max(float(x.get("bull_delta", 0.0)), float(x.get("bear_delta", 0.0))), 1),
+                round(
+                    max(float(x.get("bull_delta", 0.0)), float(x.get("bear_delta", 0.0)))
+                    + (3.0 if float(x.get("decay_factor", 1.0)) >= 0.70 else 0.0)
+                    + (2.5 if x.get("confirmation_level") == "official" else 0.0)
+                    + (2.5 if _HAS_CJK_RE.search(str(x.get("summary") or "")) else 0.0),
+                    2,
+                ),
                 x.get("captured_at", ""),
             ),
             reverse=True,
@@ -857,7 +870,10 @@ def _dedup_for_gauge(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         elif len(sel_sh) >= 4:
             cand_hits: dict[int, int] = {}
             for sh in sel_sh:
-                for ci in shingle_idx.get((pol, sh), ()):
+                plist = shingle_idx.get((pol, sh))
+                if not plist or len(plist) > 250:
+                    continue
+                for ci in plist:
                     cand_hits[ci] = cand_hits.get(ci, 0) + 1
             for ci, shared in cand_hits.items():
                 if shared < 3:
@@ -950,10 +966,14 @@ def _pack_quote_tile(
 ) -> dict[str, Any]:
     price, chg_1d, chg_5d, as_of = _quote_1d_and_5d(qkey, quotes, price_history)
     raw = quotes.get(qkey) or {}
+    resolved_short = short_label
+    # Clarify ETF proxy pricing (e.g., HSTECH fallback ETF trading ~0.45-6.0 vs index ~4000+)
+    if qkey == "HSTECH" and price is not None and float(price) < 50.0 and "ETF" not in resolved_short.upper():
+        resolved_short = f"{resolved_short}ETF"
     return {
         "key": qkey,
-        "short_label": short_label,
-        "label": str(raw.get("label") or short_label),
+        "short_label": resolved_short,
+        "label": str(raw.get("label") or resolved_short),
         "price": price,
         "change_pct": chg_1d,
         "change_5d_pct": chg_5d,
@@ -968,7 +988,7 @@ def _is_cn_macro_event(ev: L0Event, fact: L1Fact, blob_lower: str) -> bool:
         ck in blob_lower for ck in _CN_EXPLICIT_ANCHORS
     ):
         return False
-    if ev.source.startswith("gov_cn:") or ev.source == "rss:gnews_cn_policy":
+    if ev.source.startswith("gov_cn:") or ev.source in ("rss:gnews_cn_policy", "rss:gnews_cn_ministries_extra"):
         return True
     if "财政部" in blob_lower and not any(ck in blob_lower for ck in _CN_EXPLICIT_ANCHORS):
         return False
@@ -984,8 +1004,10 @@ def _is_cn_macro_event(ev: L0Event, fact: L1Fact, blob_lower: str) -> bool:
 
 
 def _is_us_macro_event(ev: L0Event, fact: L1Fact, blob_lower: str) -> bool:
-    if ev.source in ("rss:fed_monetary", "rss:fed_all", "rss:sec_press"):
+    if ev.source in ("rss:fed_monetary", "rss:fed_all", "rss:sec_press", "rss:whitehouse_actions"):
         return True
+    if _NON_MACRO_COMMERCIAL_RE.search(blob_lower):
+        return False
     is_macro_like = (
         fact.impact_scope == "macro"
         or fact.event_type == "policy_macro"
@@ -998,6 +1020,10 @@ def _is_us_macro_event(ev: L0Event, fact: L1Fact, blob_lower: str) -> bool:
 
 
 def _is_global_macro_event(ev: L0Event, fact: L1Fact, blob_lower: str) -> bool:
+    if _NON_MACRO_COMMERCIAL_RE.search(blob_lower) and not any(
+        k in blob_lower for k in ("federal reserve", "fomc", "tariff", "central bank", "美联储", "央行", "关税")
+    ):
+        return False
     if ev.source in (
         "rss:fed_monetary",
         "rss:fed_all",
@@ -1007,6 +1033,7 @@ def _is_global_macro_event(ev: L0Event, fact: L1Fact, blob_lower: str) -> bool:
         "rss:bis_speeches",
         "rss:eia_press",
         "rss:eia_today",
+        "rss:whitehouse_actions",
         "flash:wallstreetcn_global",
         "flash:eastmoney_macro",
     ):

@@ -38,14 +38,18 @@ from event_radar.config import SectorMap
 from event_radar.dual_market import build_dual_market_summary
 from event_radar.impact import build_market_impact_report
 from event_radar.macro_rotation import build_macro_sector_signals
-from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso
+from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso, parse_iso_utc8
 from event_radar.quotes import load_macro_quotes_snapshot, load_price_history_snapshot
 from event_radar.sentiment import (
     compute_market_sentiment,
     compute_sector_heat_baselines,
     load_sentiment_rules,
 )
-from event_radar.sessions import build_session_window_spec, filter_pairs_for_window
+from event_radar.sessions import (
+    build_continuous_checkpoint_spec,
+    filter_pairs_for_window,
+    resolve_continuous_lookback_days,
+)
 from event_radar.storage import JsonlArchiveStore
 from event_radar.templates import load_template as _load_template
 
@@ -366,7 +370,7 @@ def build_html_dashboard(
     """Generate standalone zero-CDN Dual-Market Cockpit (`docs/index.html`) + lightweight redirect stubs."""
     smap = sector_map or SectorMap.load()
     rules = load_sentiment_rules(rules_path)
-    lookback_days = int(rules.get("freshness", {}).get("rolling_lookback_days", 7))
+    lookback_days = resolve_continuous_lookback_days(rules)
     # Only process up to max_days (default 7) instead of computing unused 30-day snapshots
     display_days = max(1, min(int(max_days), 14))
     all_dates = sorted(store.list_dates("l0"), reverse=True)[:display_days]
@@ -426,33 +430,64 @@ def build_html_dashboard(
         sector_chains = {}
         featured_chains = []
 
+    live_now_utc8 = now_utc8()
+    latest_cap_by_date: dict[str, Any] = {}
+    for ev in l0_all:
+        cap_dt = parse_iso_utc8(ev.captured_at)
+        d_key = cap_dt.strftime("%Y-%m-%d")
+        prev_dt = latest_cap_by_date.get(d_key)
+        if prev_dt is None or cap_dt > prev_dt:
+            latest_cap_by_date[d_key] = cap_dt
+
     rules_version = str(rules.get("version", "sentiment-v2"))
     latest_rolling_snap = None
     etf_lookup: dict[str, dict[str, Any]] = {}
     win_cache: dict[tuple[str, str], tuple[Any, Any, list[tuple[L0Event, L1Fact | None]]]] = {}
 
-    # Compute sentiment strictly for the rendered dates (latest date all 4 windows; older dates rolling only for speed!)
+    # Compute continuous-decay checkpoints (no hard midnight/session cutoff; latest date anchored to live clock)
+    # Deduplicate identical live intraday checkpoints (e.g. rolling == session_day == post_close before 15:00)
+    from dataclasses import replace as _dc_replace
+
+    snap_memo: dict[tuple[str, int, str, str], Any] = {}
     for date_idx, date_str in enumerate(all_dates):
-        windows_to_build = ("rolling", "pre_open", "session_day", "post_close") if date_idx < 2 else ("rolling",)
+        windows_to_build = ("rolling", "pre_open", "session_day", "post_close") if date_idx == 0 else ("rolling",)
         for win in windows_to_build:
-            spec = build_session_window_spec(
+            spec = build_continuous_checkpoint_spec(
                 date_str=date_str,
-                window=win,
+                checkpoint=win,
                 lookback_days=lookback_days,
+                live_now_utc8=live_now_utc8 if date_idx == 0 else None,
+                latest_captured_utc8=latest_cap_by_date.get(date_str),
             )
             win_pairs = filter_pairs_for_window(all_pairs, spec)
-            snap = compute_market_sentiment(
-                pairs=win_pairs,
-                date_str=date_str,
-                window=win,
-                rules_path=rules_path,
-                sector_map=smap,
-                as_of_utc8=spec.as_of_utc8,
-                apply_decay=spec.apply_decay,
-                target_session_label=spec.target_session_label,
-                price_history=price_history,
-                quotes=raw_quotes,
+            memo_key = (
+                spec.as_of_utc8.isoformat(),
+                len(win_pairs),
+                win_pairs[0][0].event_id if win_pairs else "",
+                win_pairs[-1][0].event_id if win_pairs else "",
             )
+            base_snap = snap_memo.get(memo_key)
+            if base_snap is not None:
+                snap = _dc_replace(
+                    base_snap,
+                    date=date_str,
+                    window=win,
+                    target_session_label=spec.target_session_label,
+                )
+            else:
+                snap = compute_market_sentiment(
+                    pairs=win_pairs,
+                    date_str=date_str,
+                    window=win,
+                    rules_path=rules_path,
+                    sector_map=smap,
+                    as_of_utc8=spec.as_of_utc8,
+                    apply_decay=spec.apply_decay,
+                    target_session_label=spec.target_session_label,
+                    price_history=price_history,
+                    quotes=raw_quotes,
+                )
+                snap_memo[memo_key] = snap
             if date_idx == 0 and win == "rolling":
                 latest_rolling_snap = snap
             rules_version = snap.rules_version
@@ -502,13 +537,7 @@ def build_html_dashboard(
 
     from event_radar.outlook_page import parse_upcoming_calendar_entries
 
-    recent_pairs_for_cal = [
-        (ev, fact)
-        for ev, fact in all_pairs
-        if not all_dates or ev.date_shard() >= (date.fromisoformat(all_dates[0]) - timedelta(days=4)).isoformat()
-    ]
-    upcoming_cal_items = parse_upcoming_calendar_entries(recent_pairs_for_cal, max_items=6).get("items") or []
-    live_now_utc8 = now_utc8()
+    upcoming_cal_items = parse_upcoming_calendar_entries(all_pairs, max_items=6).get("items") or []
 
     for date_idx, date_str in enumerate(all_dates):
         dm_win_map: dict[str, Any] = {}
@@ -516,29 +545,49 @@ def build_html_dashboard(
         cl_win_map: dict[str, Any] = {}
         ms_win_map: dict[str, Any] = {}
         cached_polish = load_cached_daily_brief(store, date_str)
+        rolling_entry = win_cache.get((date_str, "rolling"))
+        day_as_of = rolling_entry[0].as_of_utc8 if rolling_entry is not None else None
         day_baselines = compute_sector_heat_baselines(
             baseline_pairs,
             target_date=date_str,
             sector_map=smap,
+            as_of_utc8=day_as_of,
         )
-        windows_to_build = ("rolling", "pre_open", "session_day", "post_close") if date_idx < 2 else ("rolling",)
+        dm_memo: dict[tuple[str, int, str, str], tuple[dict[str, Any], list[dict[str, Any]]]] = {}
+        windows_to_build = ("rolling", "pre_open", "session_day", "post_close") if date_idx == 0 else ("rolling",)
         for win in windows_to_build:
             cached = win_cache.get((date_str, win))
             if cached is None:
                 continue
             spec, snap, win_pairs = cached
-            dm_full = build_dual_market_summary(
-                pairs=win_pairs,
-                cn_snapshot=snap,
-                quotes=raw_quotes,
-                price_history=price_history,
-                etf_lookup=etf_lookup,
-                chain_cfgs=chain_cfgs,
-                as_of_utc8=spec.as_of_utc8,
-                apply_decay=spec.apply_decay,
-                rules_path=rules_path,
+            d_key = (
+                spec.as_of_utc8.isoformat(),
+                len(win_pairs),
+                win_pairs[0][0].event_id if win_pairs else "",
+                win_pairs[-1][0].event_id if win_pairs else "",
             )
-            word_cloud = build_topic_word_cloud(win_pairs, target_date=date_str, max_words=36)
+            cached_dm = dm_memo.get(d_key)
+            if cached_dm is not None:
+                dm_full, word_cloud = cached_dm
+            else:
+                dm_full = build_dual_market_summary(
+                    pairs=win_pairs,
+                    cn_snapshot=snap,
+                    quotes=raw_quotes,
+                    price_history=price_history,
+                    etf_lookup=etf_lookup,
+                    chain_cfgs=chain_cfgs,
+                    as_of_utc8=spec.as_of_utc8,
+                    apply_decay=spec.apply_decay,
+                    rules_path=rules_path,
+                )
+                word_cloud = build_topic_word_cloud(
+                    win_pairs,
+                    target_date=date_str,
+                    as_of_utc8=spec.as_of_utc8,
+                    max_words=36,
+                )
+                dm_memo[d_key] = (dm_full, word_cloud)
             for w_item in word_cloud:
                 for eid in w_item.get("eids") or []:
                     ev_obj = l0_lookup.get(eid)
@@ -571,7 +620,7 @@ def build_html_dashboard(
                 cached_polish=cached_polish,
                 macro_signals=ms_full,
                 calendar_entries=upcoming_cal_items if date_idx == 0 else None,
-                as_of_utc8=live_now_utc8 if (date_idx == 0 and win == "rolling") else spec.as_of_utc8,
+                as_of_utc8=spec.as_of_utc8,
             )
             dm_win_map[win] = _compact_dual_market_payload(
                 dm_full,
@@ -582,6 +631,7 @@ def build_html_dashboard(
                 outlook_context_out.update(
                     {
                         "latest_date": date_str,
+                        "as_of_utc8": spec.as_of_utc8,
                         "quotes": raw_quotes,
                         "price_history": price_history,
                         "briefing": br_win_map[win],
@@ -598,7 +648,12 @@ def build_html_dashboard(
     # Empty-archive graceful fallback
     if not dual_market_by_date:
         today_str = now_utc8_iso()[:10]
-        spec = build_session_window_spec(date_str=today_str, window="rolling", lookback_days=lookback_days)
+        spec = build_continuous_checkpoint_spec(
+            date_str=today_str,
+            checkpoint="rolling",
+            lookback_days=lookback_days,
+            live_now_utc8=live_now_utc8,
+        )
         empty_snap = compute_market_sentiment(
             pairs=[],
             date_str=today_str,
@@ -650,6 +705,7 @@ def build_html_dashboard(
             outlook_context_out.update(
                 {
                     "latest_date": today_str,
+                    "as_of_utc8": live_now_utc8,
                     "quotes": raw_quotes,
                     "price_history": price_history,
                     "briefing": briefing_by_date[today_str]["rolling"],
@@ -658,13 +714,8 @@ def build_html_dashboard(
                 }
             )
 
-    # Structured signals panel from recent 4 days
-    recent_pairs_struct = [
-        (ev, fact)
-        for ev, fact in all_pairs
-        if not all_dates or ev.date_shard() >= (date.fromisoformat(all_dates[0]) - timedelta(days=4)).isoformat()
-    ]
-    structured_panel = build_structured_signals_panel(recent_pairs_struct)
+    # Structured signals panel from full continuous window (latest-per-kind deduped inside panel builder)
+    structured_panel = build_structured_signals_panel(all_pairs)
 
     generated_at = now_utc8_iso()
     payload = {

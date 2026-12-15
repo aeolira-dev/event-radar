@@ -41,12 +41,20 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from event_radar.config import SectorMap, load_toml, project_root
-from event_radar.models import L0Event, L1Fact, L2ImpulseRecord, now_utc8_iso, parse_iso_utc8
+from event_radar.models import (
+    L0Event,
+    L1Fact,
+    L2ImpulseRecord,
+    now_utc8,
+    now_utc8_iso,
+    parse_iso_utc8,
+)
 from event_radar.provenance import (
     classify_source_tier,
     compute_publish_lag_minutes,
     extract_origin_publisher,
     is_non_financial_local_incident,
+    is_official_policy_source,
     source_tier_label,
     source_tier_rank,
 )
@@ -1208,7 +1216,8 @@ def collect_macro_map_dataset(
         fact = l1_by_id.get(ev.event_id)
         if fact is None:
             continue
-        if max_publish_lag_hours > 0 and publish_lag_hours(ev) > max_publish_lag_hours:
+        eff_max_lag = 168.0 if is_official_policy_source(ev.source) else max_publish_lag_hours
+        if eff_max_lag > 0 and publish_lag_hours(ev) > eff_max_lag:
             continue
 
         # Even pure-price L0 flashes marked is_noise=True can provide verified PIT spot price hints
@@ -1466,13 +1475,32 @@ def collect_sw_industry_dataset(
     macro_cfg = load_macro_map_rules()
     company_noise_patterns = _compile_company_noise_patterns(macro_cfg)
 
-    # 1:1 Sync with Sentiment v2 (rolling window on latest archive date)
+    # 1:1 Sync with Sentiment v2 (continuous live checkpoint on latest archive date)
+    from event_radar.sentiment import load_sentiment_rules
+    from event_radar.sessions import (
+        build_continuous_checkpoint_spec,
+        resolve_continuous_lookback_days,
+    )
+
+    rules = load_sentiment_rules()
+    lookback_days = resolve_continuous_lookback_days(rules)
+    latest_cap_dt = max((parse_iso_utc8(ev.captured_at) for ev in l0_list), default=None)
+    sync_spec = build_continuous_checkpoint_spec(
+        date_str=date_to,
+        checkpoint="rolling",
+        lookback_days=lookback_days,
+        live_now_utc8=now_utc8(),
+        latest_captured_utc8=latest_cap_dt,
+    )
     sentiment_pairs = [(ev, l1_by_id.get(ev.event_id)) for ev in l0_list]
     snap = compute_market_sentiment(
         pairs=sentiment_pairs,
         date_str=date_to,
         window="rolling",
         sector_map=smap,
+        as_of_utc8=sync_spec.as_of_utc8,
+        apply_decay=sync_spec.apply_decay,
+        target_session_label=sync_spec.target_session_label,
     )
     synced_active = 0
     for row in snap.sectors:
@@ -1500,7 +1528,8 @@ def collect_sw_industry_dataset(
         if fact is None or fact.is_noise:
             continue
         scanned += 1
-        if max_publish_lag_hours > 0 and publish_lag_hours(ev) > max_publish_lag_hours:
+        eff_max_lag = 168.0 if is_official_policy_source(ev.source) else max_publish_lag_hours
+        if eff_max_lag > 0 and publish_lag_hours(ev) > eff_max_lag:
             continue
         secs = _resolve_sw_sectors_for_event(ev, fact, smap)
         matched_ids = [sec_to_id[s] for s in secs if s in sec_to_id]
@@ -1827,9 +1856,10 @@ def collect_tracker_dataset(
         if fact is None or fact.is_noise:
             continue
         scanned += 1
-        if max_publish_lag_hours > 0:
+        eff_max_lag = 168.0 if is_official_policy_source(ev.source) else max_publish_lag_hours
+        if eff_max_lag > 0:
             lag_h = publish_lag_hours(ev)
-            if lag_h > max_publish_lag_hours:
+            if lag_h > eff_max_lag:
                 stale_skipped += 1
                 continue
 
@@ -1945,13 +1975,20 @@ def _build_tracker_market_moods(store: JsonlArchiveStore) -> dict[str, dict[str,
         is_non_market_entertainment_noise,
     )
     from event_radar.sentiment import load_sentiment_rules
-    from event_radar.sessions import build_session_window_spec, filter_pairs_for_window
+    from event_radar.sessions import (
+        build_continuous_checkpoint_spec,
+        filter_pairs_for_window,
+        resolve_continuous_lookback_days,
+    )
 
     dates = store.list_dates("l0")
     if not dates:
         return {}
-    latest_date = sorted(dates)[-1]
-    lookback = sorted(dates)[-7:]
+    rules = load_sentiment_rules()
+    lookback_days = resolve_continuous_lookback_days(rules)
+    sorted_dates = sorted(dates)
+    latest_date = sorted_dates[-1]
+    lookback = sorted_dates[-lookback_days:]
     l0_by_id: dict[str, L0Event] = {}
     for d in lookback:
         for ev in store.iter_l0(d):
@@ -1962,10 +1999,16 @@ def _build_tracker_market_moods(store: JsonlArchiveStore) -> dict[str, dict[str,
             l1_by_id[fact.event_id] = fact
 
     all_pairs = [(ev, l1_by_id.get(eid)) for eid, ev in l0_by_id.items()]
-    spec = build_session_window_spec(latest_date, "rolling")
+    latest_cap_dt = max((parse_iso_utc8(ev.captured_at) for ev in l0_by_id.values()), default=None)
+    spec = build_continuous_checkpoint_spec(
+        latest_date,
+        "rolling",
+        lookback_days=lookback_days,
+        live_now_utc8=now_utc8(),
+        latest_captured_utc8=latest_cap_dt,
+    )
     win_pairs = filter_pairs_for_window(all_pairs, spec)
 
-    rules = load_sentiment_rules()
     sat_cfg = rules.get("saturation") or {}
     macro_slope = float(sat_cfg.get("macro_rank_slope", 0.30))
     index_scale = float(sat_cfg.get("index_scale", 85.0))

@@ -253,10 +253,13 @@ def _build_top_shocks(
             if prev is None or score > prev[0]:
                 best_by_id[c.event_id] = (score, row.sector, c)
 
-    # Story-level deduplication so syndicated rewrites of the exact same shock do not dominate the top board
+    # Story-level deduplication + per-entity diversity cap so one company does not crowd out the shock radar
     selected_shingles: list[tuple[str, str, set[str]]] = []
+    entity_counts: dict[str, int] = {}
     items: list[dict[str, Any]] = []
     for score, sec, c in sorted(best_by_id.values(), key=lambda x: -x[0]):
+        if c.supply_chain_entity and entity_counts.get(c.supply_chain_entity, 0) >= 2:
+            continue
         sh = _text_shingles(c.summary or c.title)
         is_dup = False
         for p_ent, p_cat, p_sh in selected_shingles:
@@ -272,6 +275,8 @@ def _build_top_shocks(
         if is_dup:
             continue
         selected_shingles.append((c.supply_chain_entity, c.shock_category, sh))
+        if c.supply_chain_entity:
+            entity_counts[c.supply_chain_entity] = entity_counts.get(c.supply_chain_entity, 0) + 1
         sec_info = align_map.get(sec)
         stock_quotes = _enrich_stock_quotes(c.a_share_stocks, quotes)
         reverse_etfs: list[dict[str, Any]] = []

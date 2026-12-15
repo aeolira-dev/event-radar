@@ -85,7 +85,7 @@
       line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
-    .page { max-width: 1440px; margin: 0 auto; padding: 12px 18px 0; display: flex; flex-direction: column; gap: 13px; }
+    .page { max-width: 1440px; margin: 0 auto; padding: 14px 20px 0; display: flex; flex-direction: column; gap: 16px; }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .muted { color: var(--muted); }
     .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -93,20 +93,43 @@
     .pos { color: var(--up); }
     .neg { color: var(--down); }
 
-    /* Top Bar */
-    .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 2px; }
-    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15px; letter-spacing: -0.015em; }
+    /* Unified Top Bar */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 4px 2px 10px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15.5px; letter-spacing: -0.015em; }
     .brand-mark {
-      width: 28px; height: 28px; border-radius: 9px;
-      background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-sm);
+      width: 30px; height: 30px; border-radius: 9px;
+      background: var(--card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm);
       display: inline-flex; align-items: center; justify-content: center; font-size: 15px;
+    }
+    .nav-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .nav-capsule {
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
+      padding: 3px; border-radius: 999px; background: var(--paper); border: 1px solid var(--border);
+    }
+    .nav-tab {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+      color: var(--text-2); text-decoration: none; transition: all 0.14s ease; white-space: nowrap;
+    }
+    .nav-tab:hover { color: var(--text); background: rgba(128, 128, 128, 0.08); }
+    .nav-tab.active { background: var(--text); color: var(--bg); box-shadow: var(--shadow-sm); }
+    .nav-divider { width: 1px; height: 20px; background: var(--border-strong); }
+    @media (max-width: 860px) { .nav-divider { display: none; } }
+    @media (max-width: 760px) {
+      .topbar .nav-right { width: 100%; flex-direction: column; align-items: stretch; gap: 7px; }
+      .topbar .nav-capsule, .topbar .nav-right .grp { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      .topbar .nav-capsule { width: 100%; justify-content: space-between; }
+      .topbar .nav-capsule::-webkit-scrollbar, .topbar .nav-right .grp::-webkit-scrollbar { display: none; }
     }
     .nav-btn {
       display: inline-flex; align-items: center; gap: 5px;
-      padding: 6px 12px; border-radius: 999px;
+      padding: 5px 11px; border-radius: 999px;
       border: 1px solid var(--border); background: var(--card); color: var(--text-2);
-      font-size: 12.5px; font-weight: 600; text-decoration: none; cursor: pointer;
-      box-shadow: var(--shadow-sm); transition: all 0.14s ease;
+      font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer;
+      box-shadow: var(--shadow-sm); transition: all 0.14s ease; white-space: nowrap;
     }
     .nav-btn:hover { border-color: var(--border-strong); color: var(--text); transform: translateY(-1px); }
     .nav-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
@@ -179,17 +202,17 @@
     .hero-stance-pill.up { background: var(--up-soft); color: var(--up); border-color: var(--up); }
     .hero-stance-pill.down { background: var(--down-soft); color: var(--down); border-color: var(--down); }
     .hero-stance-pill.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
-    .hero-text { font-size: 15.5px; font-weight: 800; line-height: 1.62; color: var(--text); margin: 0; flex: 1 1 260px; }
-    .hero-dir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .hero-text { font-size: 15.5px; font-weight: 800; line-height: 1.6; color: var(--text); margin: 0; flex: 1 1 260px; }
+    .hero-dir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     @media (max-width: 780px) { .hero-dir-grid { grid-template-columns: 1fr; } }
     .hero-dir-box {
       background: var(--paper); border: 1px solid var(--border); border-radius: 11px;
-      padding: 9px 12px; display: flex; flex-direction: column; gap: 5px;
+      padding: 10px 13px; display: flex; flex-direction: column; gap: 5px;
     }
     .hero-dir-box.fav { border-top: 2.5px solid var(--up); }
-    .hero-dir-box.caut { border-top: 2.5px solid var(--down); }
+    .hero-dir-box.caut { border-top: 2.5px solid var(--warn); }
     .hero-dir-head { font-size: 11.5px; font-weight: 800; color: var(--text-2); }
-    .hero-dir-item { font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+    .hero-dir-item { font-size: 12.5px; line-height: 1.52; color: var(--text-2); }
     .hero-dir-item strong { color: var(--text); }
     .hero-story {
       background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
@@ -209,14 +232,14 @@
     @media (max-width: 880px) { .takeaway-grid { grid-template-columns: 1fr; } }
     .takeaway-pill {
       background: var(--card); border: 1px solid var(--border); border-radius: 13px;
-      padding: 10px 13px; display: flex; flex-direction: column; gap: 4px;
+      padding: 11px 14px; display: flex; flex-direction: column; gap: 4px;
       box-shadow: var(--shadow-sm);
     }
     .takeaway-pill.hot { border-top: 3px solid var(--up); }
-    .takeaway-pill.risk { border-top: 3px solid var(--down); }
-    .takeaway-pill.divergence { border-top: 3px solid var(--warn); }
+    .takeaway-pill.risk { border-top: 3px solid var(--warn); }
+    .takeaway-pill.divergence { border-top: 3px solid var(--accent-2); }
     .tk-title { font-size: 13px; font-weight: 800; color: var(--text); }
-    .tk-sub { font-size: 12px; color: var(--text-2); line-height: 1.45; }
+    .tk-sub { font-size: 12px; color: var(--text-2); line-height: 1.48; }
 
     /* DUAL CLOUD CARD (Treemap Heatmap + Interactive Word Cloud) */
     .cloud-card {
@@ -457,7 +480,7 @@
     .ev-item a:hover { color: var(--accent); text-decoration: underline; }
     .ev-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); }
 
-    .struct-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .struct-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
     @media (max-width: 820px) { .struct-grid { grid-template-columns: 1fr; } }
 
     .shock-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -518,11 +541,17 @@
       padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; cursor: pointer;
     }
     .mr-jump-chip:hover { border-color: var(--accent); color: var(--accent); }
+    .mr-stack { display: flex; flex-direction: column; gap: 10px; }
     .mr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(295px, 1fr)); gap: 10px; }
+    .mr-grid.mr-top3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .mr-grid.mr-rest4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (max-width: 1199px) { .mr-grid.mr-rest4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 1079px) { .mr-grid.mr-top3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 759px) { .mr-grid.mr-top3, .mr-grid.mr-rest4 { grid-template-columns: 1fr; } }
     .mr-grid.single-focus { grid-template-columns: 1fr; }
     .mr-card {
       background: var(--paper); border: 1px solid var(--border); border-radius: 14px;
-      padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; height: 100%;
       cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .12s;
     }
     .mr-card:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
@@ -542,8 +571,14 @@
     .mr-hbox.hl { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
     .mr-hbox-lbl { font-size: 10.5px; color: var(--muted); font-weight: 700; display: flex; justify-content: space-between; gap: 4px; }
     .mr-hbox-val { font-family: var(--mono); font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .mr-reason-line { font-size: 11.5px; color: var(--text-2); line-height: 1.4; }
-    .mr-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--muted); }
+    .mr-reason-line {
+      font-size: 11.5px; color: var(--text-2); line-height: 1.45;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .mr-card-foot {
+      margin-top: auto; padding-top: 7px; border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--muted);
+    }
     .mr-drawer {
       background: var(--paper); border: 1.5px solid var(--accent); border-radius: 16px;
       padding: 15px 17px; display: flex; flex-direction: column; gap: 12px;
@@ -574,23 +609,27 @@
 </head>
 <body>
   <div class="page">
-    <!-- Top Navigation & Preference Controls -->
-    <div class="topbar">
+    <!-- Unified Top Navigation & Preference Controls -->
+    <header class="topbar">
       <div class="brand">
         <span class="brand-mark">🧭</span>
         <span>Event Radar · 一眼看懂全球市场</span>
       </div>
-      <div class="grp">
-        <a class="nav-btn primary" href="./index.html" title="首页：10秒人话总览 + 双云图 + A股/美股">🧭 首页总览</a>
-        <a class="nav-btn accent" href="./outlook.html" title="宏观经济导读与趋势前瞻：四支柱框架、因果传导链、经济周期时钟与近中远推演">🔭 宏观导读</a>
-        <a class="nav-btn" href="./tracker.html" title="世界宏观全景星图 & 可扩展专题子图">🌍 世界宏观星图</a>
-        <a class="nav-btn" href="./tracker.html?view=sw_industries" title="全行业景气与关联星图">🏭 行业星图</a>
-        <a class="nav-btn" href="./chains.html" title="跨市场深度产业链图谱与百科手册">🧬 产业链专题</a>
-        <button id="mode-toggle" class="nav-btn pill-on" type="button" onclick="toggleMode()" title="切换小白白话模式与完整专业投研模式">🎓 小白白话</button>
-        <button id="color-toggle" class="nav-btn" type="button" onclick="toggleColor()" title="切换中国红涨绿跌与国际绿涨红跌">🔴 红涨绿跌</button>
-        <button id="theme-toggle" class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色/深色主题">🌙</button>
+      <div class="nav-right">
+        <nav class="nav-capsule" aria-label="主导航">
+          <a class="nav-tab active" href="./index.html" aria-current="page" title="首页：10秒人话总览 + 双云图 + A股/美股">🧭 总览</a>
+          <a class="nav-tab" href="./outlook.html" title="宏观经济导读与趋势前瞻：四支柱框架、因果传导链、经济周期时钟与近中远推演">🔭 宏观导读</a>
+          <a class="nav-tab" href="./tracker.html" title="世界宏观全景星图 & 申万行业景气星图">🌍 宏观星图</a>
+          <a class="nav-tab" href="./chains.html" title="跨市场深度产业链图谱与百科手册">🧬 产业链</a>
+        </nav>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div class="grp">
+          <button id="mode-toggle" class="nav-btn pill-on" type="button" onclick="toggleMode()" title="切换小白白话模式与完整专业投研模式">🎓 小白白话</button>
+          <button id="color-toggle" class="nav-btn" type="button" onclick="toggleColor()" title="切换中国红涨绿跌与国际绿涨红跌">🔴 红涨绿跌</button>
+          <button id="theme-toggle" class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色/深色主题">🌙</button>
+        </div>
       </div>
-    </div>
+    </header>
 
     <!-- SCREEN 1 HERO: 10-Second Plain-Language Market Briefing -->
     <section class="hero-card" id="hero-briefing">
@@ -602,11 +641,11 @@
             <strong id="snap-ts">--</strong>
           </div>
           <select id="date-select" class="ctrl-select" onchange="onDateChange(this.value)" title="切换归档日期"></select>
-          <div id="win-seg" class="seg" role="tablist" aria-label="交易时段窗口">
-            <button type="button" data-win="rolling" class="active" onclick="onWinChange('rolling')">实时</button>
-            <button type="button" data-win="pre_open" onclick="onWinChange('pre_open')">盘前</button>
-            <button type="button" data-win="session_day" onclick="onWinChange('session_day')">盘中</button>
-            <button type="button" data-win="post_close" onclick="onWinChange('post_close')">盘后</button>
+          <div id="win-seg" class="seg" role="tablist" aria-label="连续复盘观测锚点">
+            <button type="button" data-win="rolling" class="active" onclick="onWinChange('rolling')" title="截至此刻的连续时间流平滑衰减（无硬截断）">⏳ 连续实时</button>
+            <button type="button" data-win="pre_open" onclick="onWinChange('pre_open')" title="截至当日 09:25 盘前的连续衰减快照（含隔夜与持续主线）">盘前 09:25</button>
+            <button type="button" data-win="session_day" onclick="onWinChange('session_day')" title="截至当日 15:00 收盘的连续衰减快照">收盘 15:00</button>
+            <button type="button" data-win="post_close" onclick="onWinChange('post_close')" title="截至当日 23:59 晚间的连续衰减快照">晚间 23:59</button>
           </div>
         </div>
       </div>
@@ -617,7 +656,7 @@
           <div class="grp">
             <span id="hero-us-status" class="badge">--</span>
             <button id="hero-brief-switch" type="button" class="nav-btn sm" style="display:none;" onclick="toggleBriefVariant()">切看实时规则版</button>
-            <button id="hero-story-toggle" type="button" class="nav-btn sm" onclick="toggleHeroStory()">收起早报详情 ▴</button>
+            <button id="hero-story-toggle" type="button" class="nav-btn sm" onclick="toggleHeroStory()">展开早报全文 ▾</button>
           </div>
         </div>
         <div class="hero-stance-row">
@@ -625,7 +664,7 @@
           <p id="hero-one-liner" class="hero-text">正在加载今日走势定调…</p>
         </div>
         <div id="hero-dir-grid" class="hero-dir-grid"></div>
-        <div id="hero-story" class="hero-story"></div>
+        <div id="hero-story" class="hero-story" style="display:none;"></div>
         <div id="hero-session-note" class="hero-session-note" style="display:none;"></div>
         <div class="hero-sub">
           <span id="hero-weather-hint">--</span>
@@ -821,6 +860,7 @@
       mode: "simple",
       color: "cn",
       deepOpen: false,
+      heroStoryClosed: true,
       showRuleBrief: false,
       cloudTab: "heatmap",
       hmMarket: "cn",
@@ -1244,6 +1284,9 @@
       const gateAdjHint = gate.offensive_penalty > 0
         ? `<span class="badge bear">进攻板块短线 -${gate.offensive_penalty}分 · 防御红利 +${gate.defensive_lift}分</span>`
         : `<span class="badge ${gTone === "bull" ? "bull" : "info"}">外盘评分 ${gate.risk_score >= 0 ? "+" : ""}${Number(gate.risk_score || 0).toFixed(1)}</span>`;
+      const tapeLineHtml = !anchorPills && gate.tape_line
+        ? `<span class="mono muted" style="font-size:11.5px;">${esc(gate.tape_line)}</span>`
+        : "";
       document.getElementById("mr-risk-gate").innerHTML = `
         <div class="risk-gate-bar ${esc(gTone)}">
           <div class="risk-gate-top">
@@ -1251,7 +1294,7 @@
               <span>🌐 海外风险总闸门：${esc(gate.icon || "⛅")} ${esc(gate.label || "")}</span>
               ${gateAdjHint}
             </div>
-            <span class="mono muted" style="font-size:11.5px;">${esc(gate.tape_line || "")}</span>
+            ${tapeLineHtml}
           </div>
           <div style="font-size:12px;color:var(--text-2);line-height:1.45;">${esc(gate.advice || "")}</div>
           ${anchorPills ? `<div class="risk-gate-anchors">${anchorPills}</div>` : ""}
@@ -1284,9 +1327,7 @@
       else if (STATE.mrHorizon === "swing") displayRows.sort((a, b) => Number(b.swing_score || 0) - Number(a.swing_score || 0));
 
       const styleMap = { offensive: "进攻成长", cyclical: "周期资源", defensive: "防御红利" };
-      const gridEl = document.getElementById("mr-grid");
-      gridEl.classList.toggle("single-focus", STATE.mrFocus !== "all");
-      gridEl.innerHTML = displayRows.map(r => {
+      const renderMrCard = r => {
         const isOpen = STATE.mrOpenId === r.id;
         const pHl = STATE.mrHorizon === "pulse" ? " hl" : (STATE.mrHorizon === "swing" ? " dim" : "");
         const sHl = STATE.mrHorizon === "swing" ? " hl" : (STATE.mrHorizon === "pulse" ? " dim" : "");
@@ -1327,13 +1368,23 @@
                 </div>
               </div>
             </div>
-            <div class="mr-reason-line">${esc(firstReason)}</div>
+            <div class="mr-reason-line" title="${esc(firstReason)}">${esc(firstReason)}</div>
             <div class="mr-card-foot">
               <div class="grp" style="gap:4px;">${posBadge}${burstTag}${crowdTag}</div>
               <span class="mono">美股映射 <strong class="${pctCls(r.us_spillover)}">${r.us_spillover >= 0 ? "+" : ""}${Number(r.us_spillover || 0).toFixed(0)}</strong> · ${isOpen ? "收起 ▴" : "穿透 ▾"}</span>
             </div>
           </div>`;
-      }).join("");
+      };
+      const gridEl = document.getElementById("mr-grid");
+      if (STATE.mrFocus === "all" && displayRows.length === 7) {
+        gridEl.className = "mr-stack";
+        gridEl.innerHTML = `
+          <div class="mr-grid mr-top3">${displayRows.slice(0, 3).map(renderMrCard).join("")}</div>
+          <div class="mr-grid mr-rest4">${displayRows.slice(3).map(renderMrCard).join("")}</div>`;
+      } else {
+        gridEl.className = STATE.mrFocus !== "all" ? "mr-grid single-focus" : "mr-grid";
+        gridEl.innerHTML = displayRows.map(renderMrCard).join("");
+      }
 
       // Layer 2 & 3: Drill-Down Drawer
       const drawerEl = document.getElementById("mr-drawer");
@@ -1608,7 +1659,7 @@
               <div class="hero-dir-head">🛡️ 短期谨慎 / 留意承压</div>
               ${cauts.length ? cauts.map(c => `
                 <div class="hero-dir-item">
-                  <strong>${esc(c.name)}</strong>${c.tag ? ` <span class="badge bear" style="font-size:10.5px;">${esc(c.tag)}</span>` : ""}：${esc(c.reason || c.plain || "")}
+                  <strong>${esc(c.name)}</strong>${c.tag ? ` <span class="badge warn" style="font-size:10.5px;">${esc(c.tag)}</span>` : ""}：${esc(c.reason || c.plain || "")}
                 </div>`).join("") : `<div class="hero-dir-item">当前未见明显系统性承压方向。</div>`}
             </div>`;
         } else {
@@ -1775,17 +1826,27 @@
       document.getElementById("hm-market-seg").style.display = isHm ? "inline-flex" : "none";
       document.getElementById("hm-metric-seg").style.display = isHm ? "inline-flex" : "none";
 
-      document.getElementById("lg-left").textContent = STATE.hmMetric === "price" ? "跌" : "偏冷";
-      document.getElementById("lg-right").textContent = STATE.hmMetric === "price" ? "涨" : "偏暖";
+      const lgLeft = document.getElementById("lg-left");
+      const lgRight = document.getElementById("lg-right");
+      const lgBar = document.querySelector("#cloud-legend .legend-bar");
       const lgNote = document.getElementById("lg-note");
-      if (lgNote) {
-        if (STATE.hmMetric === "price") {
-          lgNote.textContent = STATE.hmMarket === "us"
-            ? "· 颜色 = 美股最近收盘涨跌 · 面积 = 关注热度（🔥×倍=较平时罕见升温 · ⚡温差=消息与盘面背离）"
-            : "· 颜色 = 今日实盘ETF涨跌 · 面积 = 关注热度（🔥×倍=较平时罕见升温 · ⚡温差=消息与盘面背离）";
-        } else {
-          lgNote.textContent = "· 颜色 = 近1~3日存续消息温度（🔥×倍=较平时罕见升温 · ⚡温差=与实盘背离）";
+      if (lgLeft) lgLeft.style.display = isHm ? "inline" : "none";
+      if (lgRight) lgRight.style.display = isHm ? "inline" : "none";
+      if (lgBar) lgBar.style.display = isHm ? "inline-block" : "none";
+      if (isHm) {
+        if (lgLeft) lgLeft.textContent = STATE.hmMetric === "price" ? "跌" : "偏冷";
+        if (lgRight) lgRight.textContent = STATE.hmMetric === "price" ? "涨" : "偏暖";
+        if (lgNote) {
+          if (STATE.hmMetric === "price") {
+            lgNote.textContent = STATE.hmMarket === "us"
+              ? "· 颜色 = 美股最近收盘涨跌 · 面积 = 关注热度（🔥×倍=较平时罕见升温 · ⚡温差=消息与盘面背离）"
+              : "· 颜色 = 今日实盘ETF涨跌 · 面积 = 关注热度（🔥×倍=较平时罕见升温 · ⚡温差=消息与盘面背离）";
+          } else {
+            lgNote.textContent = "· 颜色 = 连续衰减存续消息温度（🔥×倍=较平时罕见升温 · ⚡温差=与实盘背离）";
+          }
         }
+      } else if (lgNote) {
+        lgNote.textContent = "字号 = 近36h连续衰减加权热度 · 颜色 = 催化极性 · 点击词条查看关联事实";
       }
 
       const insp = document.getElementById("cloud-inspector");
@@ -1992,7 +2053,7 @@
           <div class="ev-item ${esc(pol)}">
             <a href="${esc(it.url || "#")}" target="_blank" rel="noopener noreferrer">${it.is_unexpected ? "⚡ " : ""}${esc(it.summary)}</a>
             <div class="ev-foot">
-              <span class="badge" style="padding:1px 6px;font-size:10.5px;">${esc(it.source)}</span>
+              <span class="badge" style="padding:1px 6px;font-size:10.5px;">${esc(it.source_label || it.source)}</span>
               ${(it.sectors || []).map(s => `<span>${esc(s)}</span>`).join("")}
               <span class="mono">${esc(ts)}</span>
               ${nums}
@@ -2029,7 +2090,7 @@
       regEl.textContent = gm.regime || "中性观望";
       regEl.className = "badge " + regimeClass(gm.regime, gm.net_score || 0);
       document.getElementById("gm-counts").textContent =
-        `共 ${gm.total_count || 0} 条全球宏观事实（利多 ${gm.pos_count || 0} / 利空 ${gm.neg_count || 0} · 突发 ${gm.unexpected_count || 0}）`;
+        `连续存续 ${gm.total_count || 0} 条全球宏观事实（利多 ${gm.pos_count || 0} / 利空 ${gm.neg_count || 0} · 突发 ${gm.unexpected_count || 0}）· 按时间流平滑衰减加权`;
       document.getElementById("gm-gauge").innerHTML = renderMoodBar(gm);
       document.getElementById("gm-quotes").innerHTML =
         (gm.quotes || []).map(q => renderQuoteTile(q, "macro_global")).join("");

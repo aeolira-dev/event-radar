@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import datetime, timedelta, timezone
+import urllib.error
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urljoin
 
 from event_radar.models import RawFeedItem
@@ -15,10 +16,12 @@ _HREF_RE = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.I)
 _TITLE_ATTR_RE = re.compile(r"""title\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.I)
 _TAG_RE = re.compile(r"<[^>]+>")
 _DATE_RE = re.compile(r"(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})")
+_MMDD_DATE_RE = re.compile(r"(?<!\d)(0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])(?!\d)")
 _URL_DATE_RES = (
-    re.compile(r"t(20\d{2})(\d{2})(\d{2})_"),  # ndrc / mof / mee style: t20261201_123.html
+    re.compile(r"t(20\d{2})(\d{2})(\d{2})_"),  # ndrc / mof / mee / stats style: t20261201_123.html
     re.compile(r"/(20\d{2})/(\d{1,2})/(\d{1,2})/"),  # nhsa style: /art/2026/11/14/
     re.compile(r"/(20\d{2})/(\d{2})(\d{2})/"),  # safe style: /safe/2026/0929/
+    re.compile(r"/(20\d{2})(\d{2})(\d{2})\d{6,}(?:_pc\.html|/index\.html)"),  # nda & pbc_omo style
 )
 _BJT = timezone(timedelta(hours=8))
 
@@ -27,27 +30,54 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(_TAG_RE.sub("", text))).strip()
 
 
+def _resolve_mmdd_date(mo: int, d: int, today_bjt: date) -> date | None:
+    """Resolve an MM-DD list timestamp to the latest valid Beijing date <= today (+2d tolerance)."""
+    for yr in (today_bjt.year, today_bjt.year - 1):
+        try:
+            cand = date(yr, mo, d)
+        except ValueError:
+            continue
+        if cand <= today_bjt + timedelta(days=2):
+            return cand
+    return None
+
+
 class HtmlListAdapter(BaseSourceAdapter):
     """Scrape `<a href>title</a> ... date` rows from an official list page.
 
     Extra config: `link_pattern` (regex a href must match), `base_url`, `author`,
     `max_age_days` (drop older rows; rows without any date are dropped when set),
+    `allow_mmdd_date` (opt-in MM-DD parsing for feeds like CSRC news that omit YYYY),
     `include_keywords` / `exclude_keywords`, `encoding`.
+    Supports `{year}` placeholder in `url` / `base_url` with graceful prior-year fallback.
     """
 
     def fetch(self) -> list[RawFeedItem]:
+        today_bjt = datetime.now(_BJT).date()
         headers = self._headers({"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"})
-        raw = self.http_fetch(self.config.url, headers, None, self.config.timeout_sec)
+        raw_url = self.config.url
+        resolved_year = today_bjt.year
+        fetch_url = raw_url.replace("{year}", str(resolved_year))
+        try:
+            raw = self.http_fetch(fetch_url, headers, None, self.config.timeout_sec)
+        except urllib.error.HTTPError as exc:
+            if "{year}" in raw_url and exc.code == 404:
+                resolved_year = today_bjt.year - 1
+                fetch_url = raw_url.replace("{year}", str(resolved_year))
+                raw = self.http_fetch(fetch_url, headers, None, self.config.timeout_sec)
+            else:
+                raise
         page = raw.decode(str(self.config.extra.get("encoding", "utf-8")), errors="replace")
 
         extra = self.config.extra
         link_re = re.compile(str(extra["link_pattern"])) if extra.get("link_pattern") else None
-        base = str(extra.get("base_url") or self.config.url)
+        base = str(extra.get("base_url") or fetch_url).replace("{year}", str(resolved_year))
         author = str(extra.get("author") or "官方网站")
         include_kws = [str(k) for k in extra.get("include_keywords", []) if str(k).strip()]
         exclude_kws = [str(k) for k in extra.get("exclude_keywords", []) if str(k).strip()]
+        allow_mmdd = bool(extra.get("allow_mmdd_date", False))
         max_age = int(extra.get("max_age_days", 0) or 0)
-        cutoff = datetime.now(_BJT).date() - timedelta(days=max_age) if max_age else None
+        cutoff = today_bjt - timedelta(days=max_age) if max_age else None
 
         items: list[RawFeedItem] = []
         seen: set[str] = set()
@@ -75,22 +105,29 @@ class HtmlListAdapter(BaseSourceAdapter):
             if include_kws and not any(k in title for k in include_kws):
                 continue
 
-            dm = _DATE_RE.search(_clean(tail))
+            clean_tail = _clean(tail)
+            dm = _DATE_RE.search(clean_tail)
             for url_re in _URL_DATE_RES:
                 if dm:
                     break
                 dm = url_re.search(url)
-            pub: str | None = None
+            day: date | None = None
             if dm:
                 y, mo, d = (int(x) for x in dm.groups())
                 try:
-                    day = datetime(y, mo, d).date()
+                    day = date(y, mo, d)
                 except ValueError:
                     day = None
-                if day is not None:
-                    if cutoff and day < cutoff:
-                        continue
-                    pub = f"{day.isoformat()}T09:00:00+08:00"
+            elif allow_mmdd:
+                mm = _MMDD_DATE_RE.search(clean_tail)
+                if mm:
+                    day = _resolve_mmdd_date(int(mm.group(1)), int(mm.group(2)), today_bjt)
+
+            pub: str | None = None
+            if day is not None:
+                if cutoff and day < cutoff:
+                    continue
+                pub = f"{day.isoformat()}T09:00:00+08:00"
 
             if cutoff and pub is None:
                 continue  # strict PIT: with an age window, undated rows are not trusted

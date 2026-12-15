@@ -3,10 +3,11 @@
 
 version = "sentiment-v2"
 
-# 1. 时效与滚动回看门禁（全部统一按 UTC+08:00 计算）
+# 1. 时效与滚动回看门禁（全部统一按 UTC+08:00 计算，连续衰减不硬截断）
 [freshness]
-max_publish_lag_hours = 48.0   # published_at 早于 captured_at 超过 48h 的冷启动/历史旧稿自动不计入交易情绪
-rolling_lookback_days = 14     # 综合存续默认回看 14 自然日（支持按最慢衰减自动扩窗，避免慢政策 7 日硬截断）
+max_publish_lag_hours = 48.0              # 财经快讯/媒体源 published_at 早于 captured_at 超过 48h 的冷启动旧稿不计入
+official_policy_max_publish_lag_hours = 168.0  # 官方部委/央行公文常按成文日期标示，允许 7 天内按交易时钟平滑折损而非硬丢弃
+rolling_lookback_days = 21                # 综合存续默认回看 21 自然日（并按最慢衰减自动扩窗至最多 35 日，彻底消除硬截断）
 rolling_lookback_auto = true
 
 # 2. 事件类型基础催化强度（多空对称基准，方向由 fact_polarity 决定）
@@ -96,7 +97,7 @@ capital_action = 0.45          # 股东/资本动作：1~2 个交易日
 fund_flow = 0.30               # 资金流：次日即大幅消化
 other = 0.20
 rumor_multiplier = 0.55        # 传闻类额外折损留存率
-min_effective_weight = 0.10    # 低于 10% 自动退场
+min_effective_weight = 0.02    # 平滑衰减至 2% 以下自然退场，杜绝 10%→0% 悬崖截断
 
 # 10. 同主题政策反转 / 辟谣澄清覆盖机制（专治政策宏观朝令夕改）
 [reversal]

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,7 @@ from event_radar.config import SectorMap
 from event_radar.dual_market import build_dual_market_summary
 from event_radar.impact import build_market_impact_report
 from event_radar.macro_rotation import build_macro_sector_signals
-from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso
+from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso, parse_iso_utc8
 from event_radar.provenance import (
     is_non_financial_local_incident,
     is_non_market_entertainment_noise,
@@ -41,9 +41,10 @@ from event_radar.sentiment import (
     load_sentiment_rules,
 )
 from event_radar.sessions import (
-    build_session_window_spec,
+    build_continuous_checkpoint_spec,
     filter_pairs_for_window,
     is_fresh_for_trading_day,
+    resolve_continuous_lookback_days,
 )
 from event_radar.sources.structured import STRUCT_MODEL_VERSION, fact_kind_from_url
 from event_radar.storage import JsonlArchiveStore, ReadOnlyCachedStore
@@ -168,14 +169,6 @@ _MACRO_ANCHOR_SPECS: tuple[dict[str, Any], ...] = (
         "logic": "直观反映国内工程施工、基建投资与内需链条的真实活跃程度。",
     },
     {
-        "key": "BANK_ETF",
-        "fallback_keys": ("ETF_512800.SH",),
-        "name": "银行红利 ETF",
-        "icon": "🏦",
-        "role": "A股高股息稳健防御锚",
-        "logic": "分红稳定、波动相对温和，在市场震荡或避险期往往比成长板块更抗跌。",
-    },
-    {
         "key": "VIX",
         "name": "VIX 恐慌指数",
         "icon": "📉",
@@ -228,7 +221,7 @@ SITE_GUIDE_CARDS: tuple[dict[str, str], ...] = (
         "name": "宏观导读与趋势前瞻（当前页）",
         "href": "./outlook.html",
         "badge": "每日导读",
-        "gets": "边看实盘边学宏观：四根核心支柱、五条必懂因果传导链、经济周期时钟、未来近中远三步推演与 7 日宏观日程。",
+        "gets": "边看实盘边学宏观：四根核心支柱、四条必懂因果传导链、经济周期时钟、未来近中远三步推演与 7 日宏观日程。",
         "best_for": "建立完整的宏观思考框架，每天花 2 分钟定调当下与未来方向。",
     },
     {
@@ -565,39 +558,41 @@ def _classify_cycle_state(
     chg_5d: float | None,
     chg_20d: float | None,
 ) -> tuple[str, str, str]:
-    """Deterministically translate 60-day range percentile + 5d/20d trend into plain cycle status."""
+    """Deterministically translate 60-day range percentile + 5d/20d trend into concrete plain cycle status."""
     if pos_60d is None:
         if chg_5d is not None and chg_5d >= 1.5:
-            return "短线走强", "up", "近期走势偏强，结合宏观催化持续观察。"
+            return "短线走强", "up", f"近 5 日走强 {chg_5d:+.1f}%，结合宏观催化持续观察。"
         if chg_5d is not None and chg_5d <= -1.5:
-            return "短线回落", "down", "近期有所回落，关注是否逐步企稳。"
+            return "短线回落", "down", f"近 5 日回落 {chg_5d:+.1f}%，关注是否逐步企稳。"
         return "平稳运行", "neutral", "近期波动温和，整体保持区间整理。"
 
     c5 = float(chg_5d) if chg_5d is not None else 0.0
     c20 = float(chg_20d) if chg_20d is not None else 0.0
+    pos_int = int(round(pos_60d))
+    m20_txt = f"近 20 日 {c20:+.1f}%" if chg_20d is not None else f"近 5 日 {c5:+.1f}%"
 
     if pos_60d <= 25.0:
         if c5 >= 1.0:
-            return "低位企稳", "up", "处在近三个月偏低区间，短期出现止跌回暖信号。"
-        return "低位磨底", "down", "处在近三个月偏低区间，向下缓冲相对更厚，仍在筑底阶段。"
+            return "低位企稳", "up", f"位于近 60 日 {pos_int}% 低位区，近 5 日企稳反弹 {c5:+.1f}%。"
+        return "低位磨底", "down", f"位于近 60 日 {pos_int}% 低位区（{m20_txt}），向下缓冲较厚，仍在筑底。"
     if pos_60d <= 40.0:
         if c5 >= 1.2 or c20 >= 2.0:
-            return "偏低转暖", "up", "重心仍在近三个月中下沿，短期动量有所回升。"
-        return "偏低震荡", "neutral", "位于近三个月中下沿，整体偏温和蓄势。"
+            return "偏低转暖", "up", f"重心处于 {pos_int}% 中下沿（{m20_txt}），短期动量转暖。"
+        return "偏低震荡", "neutral", f"位于近 60 日 {pos_int}% 中下沿（{m20_txt}），温和蓄势整理。"
     if pos_60d >= 80.0:
         if c5 >= 1.5:
-            return "高位强势", "warn", "位于近三个月高位区间且短期涨幅偏快，需防高位波动与消化。"
-        return "高位震荡", "warn", "位于近三个月高位区，高位换手常见，留意边际变化。"
+            return "高位强势", "warn", f"已达近 60 日 {pos_int}% 高位区且近 5 日涨 {c5:+.1f}%，留意高位换手波动。"
+        return "高位震荡", "warn", f"处于近 60 日 {pos_int}% 高位区（{m20_txt}），高位分歧与消化常见。"
     if pos_60d >= 65.0:
         if c20 >= 3.0 or c5 >= 1.0:
-            return "中位偏强", "up", "运行在近三个月中上沿，趋势延续性较好。"
-        return "中位整固", "neutral", "位于近三个月中上沿，短期进入横盘消化阶段。"
+            return "中位偏强", "up", f"运行于近 60 日 {pos_int}% 中上沿（{m20_txt}），趋势延续性较好。"
+        return "中位整固", "neutral", f"位于近 60 日 {pos_int}% 中上沿（{m20_txt}），高位下方横盘整固。"
 
     if c5 >= 1.5 and c20 >= 0.0:
-        return "中位偏强", "up", "处在近三个月均衡中轴，近期走强态势清晰。"
+        return "中位偏强", "up", f"处于近 60 日 {pos_int}% 中轴附近，近 5 日上行 {c5:+.1f}%。"
     if c5 <= -1.5 and c20 <= 0.0:
-        return "中位偏弱", "down", "处在近三个月均衡中轴，近期略偏弱整理。"
-    return "中位震荡", "neutral", "处在近三个月均衡中轴，涨跌节奏相对温和。"
+        return "中位偏弱", "down", f"处于近 60 日 {pos_int}% 中轴附近，近 5 日走弱 {c5:+.1f}%。"
+    return "中位震荡", "neutral", f"位于近 60 日 {pos_int}% 均衡中轴（{m20_txt}），波动节奏相对温和。"
 
 
 def _is_date_stale(quote_date: str, ref_date: str, max_gap_days: int = 5) -> bool:
@@ -643,11 +638,14 @@ def build_macro_asset_board(
                 stats["chg_5d"],
                 stats["chg_20d"],
             )
+            disp_name = str(spec["name"])
+            if str(spec["key"]) == "HSTECH" and px < 50.0 and "ETF" not in disp_name.upper():
+                disp_name = f"{disp_name} ETF"
             rows.append(
                 {
                     "key": key,
                     "icon": spec["icon"],
-                    "name": spec["name"],
+                    "name": disp_name,
                     "role": spec["role"],
                     "logic": spec["logic"],
                     "price": px,
@@ -686,9 +684,12 @@ def _metric_chip(
         return None
     px = float(q["price"])
     stats = _compute_series_stats(bars, live_price=px)
+    disp_label = label
+    if primary_key == "HSTECH" and px < 50.0 and "ETF" not in disp_label.upper():
+        disp_label = f"{disp_label}ETF"
     return {
         "key": key,
-        "label": label,
+        "label": disp_label,
         "price": px,
         "unit": str(q.get("unit") or ""),
         "chg_1d": round(float(q["change_pct"]), 2) if q.get("change_pct") is not None else None,
@@ -966,6 +967,7 @@ def parse_upcoming_calendar_entries(
     primary_entries: list[dict[str, str]] = []
     secondary_entries: list[dict[str, str]] = []
     cal_parsed = False
+    seen_singleton_kinds: set[str] = set()
     for ev, fact in struct_pairs:
         kind = fact_kind_from_url(ev.url)
         if kind == "macro_calendar" and not cal_parsed:
@@ -992,7 +994,11 @@ def parse_upcoming_calendar_entries(
                         "url": ev.url,
                     }
                 )
-        elif kind in ("treasury_auction", "unlock_calendar") and len(secondary_entries) < 3:
+        elif kind in ("treasury_auction", "unlock_calendar", "earnings_calendar_us") and len(secondary_entries) < 3:
+            if kind in ("unlock_calendar", "earnings_calendar_us"):
+                if kind in seen_singleton_kinds:
+                    continue
+                seen_singleton_kinds.add(kind)
             title = (fact.fact_summary or ev.title).strip()
             if not title or title in seen_titles:
                 continue
@@ -1224,19 +1230,50 @@ def _char_bigrams(text: str) -> set[str]:
     return {s[i : i + 2] for i in range(len(s) - 1)}
 
 
+_BARE_PCT_RE = re.compile(r"^\d{1,2}(?:\.\d+)?%$")
+
+
+def _clean_news_key_numbers(raw_nums: list[str] | tuple[str, ...] | None, summary: str) -> list[str]:
+    """Keep informative quantitative chips while dropping bare meaningless % or verbatim repeats."""
+    if not raw_nums:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    sum_norm = summary.replace(" ", "")
+    for raw in raw_nums:
+        val = str(raw or "").strip()
+        if not val or val in seen:
+            continue
+        if _BARE_PCT_RE.match(val):
+            continue
+        if val.replace(" ", "") in sum_norm:
+            continue
+        seen.add(val)
+        out.append(val)
+        if len(out) >= 2:
+            break
+    return out
+
+
 def curate_macro_news(
     pairs: list[tuple[L0Event, L1Fact | None]],
     *,
     target_date: str,
-    lookback_days: int = 4,
+    lookback_days: int = 21,
     max_per_bucket: int = 8,
+    as_of_utc8: datetime | None = None,
+    half_life_hours: float = 36.0,
 ) -> dict[str, Any]:
-    """Curate deduplicated, high-signal macro & market news across 4 clean categories."""
-    try:
-        anchor = date.fromisoformat(target_date[:10])
-        min_date = (anchor - timedelta(days=lookback_days)).isoformat()
-    except ValueError:
-        min_date = ""
+    """Curate deduplicated, high-signal macro & market news with continuous exponential recency decay."""
+    anchor_dt = as_of_utc8
+    if anchor_dt is None and target_date:
+        try:
+            anchor_dt = parse_iso_utc8(f"{target_date[:10]}T23:59:59+08:00")
+        except ValueError:
+            anchor_dt = None
+
+    max_age_hours = float(max(4, int(lookback_days)) * 24)
+    hl = max(6.0, float(half_life_hours))
 
     candidates: list[tuple[float, str, L0Event, L1Fact]] = []
     seen_ids: set[str] = set()
@@ -1246,11 +1283,15 @@ def curate_macro_news(
             continue
         seen_ids.add(ev.event_id)
         d_str = ev.date_shard()
-        if min_date and d_str < min_date:
-            continue
+        age_hours = 0.0
+        if anchor_dt is not None:
+            cap_dt = parse_iso_utc8(ev.captured_at)
+            age_hours = (anchor_dt - cap_dt).total_seconds() / 3600.0
+            if age_hours < -0.25 or age_hours > max_age_hours:
+                continue
         if fact.model_version == STRUCT_MODEL_VERSION:
             kind = fact_kind_from_url(ev.url)
-            if kind in ("macro_calendar", "unlock_calendar", "earnings_calendar_us"):
+            if kind in ("macro_calendar", "unlock_calendar", "earnings_calendar_us", "treasury_auction"):
                 continue
         summary = (fact.fact_summary or ev.title).strip()
         if len(summary) < 8:
@@ -1291,9 +1332,11 @@ def curate_macro_news(
         else:
             continue
 
-        score = 10.0
+        # Smooth continuous exponential recency weighting (zero midnight/4-day hard cliff)
+        recency_bonus = 10.0 * (0.5 ** (max(0.0, age_hours) / hl))
+        score = 8.0 + recency_bonus
         if d_str == target_date[:10] or is_fresh_for_trading_day(ev.captured_at, target_date, market="A_share"):
-            score += 8.0
+            score += 2.0
         if fact.confirmation_level == "official":
             score += 6.0
         if fact.is_unexpected:
@@ -1308,7 +1351,7 @@ def curate_macro_news(
             score -= 8.0
         if _MINOR_NOISE_NEWS_RE.search(blob):
             score -= 14.0
-        if bucket == "cn_macro" and re.search(r"国务院|财政部|人民银行|央行|统计局|LPR|社融|逆回购|消费税|CPI|GDP", summary):
+        if bucket == "cn_macro" and re.search(r"国务院|财政部|人民银行|央行|统计局|LPR|社融|逆回购|消费税|CPI|GDP|金融监管总局|发改委|证监会", summary):
             score += 6.0
         if bucket == "global_macro" and re.search(r"美联储|FOMC|美债|美国.*(?:CPI|非农|GDP)|欧央行|日央行|关税", summary):
             score += 6.0
@@ -1348,7 +1391,7 @@ def curate_macro_news(
         for prev_bg in seen_bigrams:
             if bg and prev_bg:
                 overlap = len(bg & prev_bg) / max(1, min(len(bg), len(prev_bg)))
-                if overlap >= 0.45:
+                if overlap >= 0.38:
                     is_dup = True
                     break
         if is_dup:
@@ -1357,17 +1400,18 @@ def curate_macro_news(
         seen_bigrams.append(bg)
 
         cap = str(ev.captured_at or "")
+        trimmed_sum = summary[:110]
         buckets[bucket].append(
             {
                 "event_id": ev.event_id,
                 "bucket": bucket,
-                "summary": summary[:110],
+                "summary": trimmed_sum,
                 "url": ev.url,
                 "source_tier": source_tier_label(ev.source),
                 "polarity": fact.fact_polarity or "neutral",
                 "polarity_zh": pol_zh.get(fact.fact_polarity or "neutral", "中性"),
                 "is_unexpected": bool(fact.is_unexpected),
-                "key_numbers": list((fact.key_numbers or [])[:3]),
+                "key_numbers": _clean_news_key_numbers(fact.key_numbers, trimmed_sum),
                 "time": cap[5:16].replace("T", " ") if len(cap) >= 16 else cap[:10],
             }
         )
@@ -1397,9 +1441,12 @@ def build_outlook_page(
     store = ReadOnlyCachedStore.wrap(store)
     smap = sector_map or SectorMap.load()
     generated_at = now_utc8_iso()
+    live_now = now_utc8()
+    resolved_as_of: datetime | None = None
 
     if precomputed is not None:
         latest_date = str(precomputed.get("latest_date") or generated_at[:10])
+        resolved_as_of = precomputed.get("as_of_utc8")
         raw_quotes = precomputed.get("quotes") or {}
         price_history = precomputed.get("price_history") or {}
         briefing = precomputed.get("briefing") or {}
@@ -1407,12 +1454,12 @@ def build_outlook_page(
         recent_pairs = list(precomputed.get("recent_pairs") or [])
     else:
         rules = load_sentiment_rules(rules_path)
-        lookback_days = int(rules.get("freshness", {}).get("rolling_lookback_days", 14))
+        lookback_days = resolve_continuous_lookback_days(rules)
         all_dates = sorted(store.list_dates("l0"), reverse=True)
         latest_date = all_dates[0] if all_dates else generated_at[:10]
 
         earliest_win = (date.fromisoformat(latest_date) - timedelta(days=lookback_days + 2)).isoformat()
-        earliest_base = (date.fromisoformat(latest_date) - timedelta(days=34)).isoformat()
+        earliest_base = min(earliest_win, (date.fromisoformat(latest_date) - timedelta(days=34)).isoformat())
         l0_base = list(store.iter_l0(date_from=earliest_base, date_to=latest_date))
         l1_base = {f.event_id: f for f in store.iter_l1(date_from=earliest_base, date_to=latest_date)}
         base_pairs = [(ev, l1_base.get(ev.event_id)) for ev in l0_base]
@@ -1421,11 +1468,15 @@ def build_outlook_page(
         raw_quotes = load_macro_quotes_snapshot(store)
         price_history = load_price_history_snapshot(store)
 
-        spec = build_session_window_spec(
+        latest_cap_dt = max((parse_iso_utc8(ev.captured_at) for ev, _ in recent_pairs), default=None)
+        spec = build_continuous_checkpoint_spec(
             date_str=latest_date,
-            window="rolling",
+            checkpoint="rolling",
             lookback_days=lookback_days,
+            live_now_utc8=live_now,
+            latest_captured_utc8=latest_cap_dt,
         )
+        resolved_as_of = spec.as_of_utc8
         win_pairs = filter_pairs_for_window(recent_pairs, spec)
         snap = compute_market_sentiment(
             pairs=win_pairs,
@@ -1480,7 +1531,12 @@ def build_outlook_page(
             rules_path=rules_path,
         )
         cached_polish = load_cached_daily_brief(store, latest_date)
-        day_baselines = compute_sector_heat_baselines(base_pairs, target_date=latest_date, sector_map=smap)
+        day_baselines = compute_sector_heat_baselines(
+            base_pairs,
+            target_date=latest_date,
+            sector_map=smap,
+            as_of_utc8=spec.as_of_utc8,
+        )
         l2_all = list(store.iter_l2())
         macro_signals = build_macro_sector_signals(
             dual_market=dm_full,
@@ -1503,7 +1559,7 @@ def build_outlook_page(
             cached_polish=cached_polish,
             macro_signals=macro_signals,
             calendar_entries=cal_preview.get("items") or [],
-            as_of_utc8=now_utc8(),
+            as_of_utc8=spec.as_of_utc8,
         )
 
     asset_board = build_macro_asset_board(
@@ -1524,7 +1580,11 @@ def build_outlook_page(
         asset_board=asset_board,
         calendar_info=calendar_info,
     )
-    news_feed = curate_macro_news(recent_pairs, target_date=latest_date, lookback_days=4)
+    news_feed = curate_macro_news(
+        recent_pairs,
+        target_date=latest_date,
+        as_of_utc8=resolved_as_of,
+    )
 
     payload: dict[str, Any] = {
         "schema_version": _OUTLOOK_SCHEMA_VERSION,

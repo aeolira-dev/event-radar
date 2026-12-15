@@ -17,6 +17,7 @@ from event_radar.briefing import (
 from event_radar.config import SectorMap
 from event_radar.dual_market import build_dual_market_summary
 from event_radar.models import L0Event, L1Fact, now_utc8, parse_iso_utc8
+from event_radar.provenance import is_official_policy_source
 from event_radar.quotes import load_macro_quotes_snapshot, load_price_history_snapshot
 from event_radar.sentiment import (
     MarketSentimentSnapshot,
@@ -30,7 +31,9 @@ from event_radar.sessions import (
     SessionWindowSpec,
     build_session_window_spec,
     filter_pairs_for_window,
+    is_fresh_for_trading_day,
     publish_lag_hours,
+    resolve_continuous_lookback_days,
 )
 from event_radar.sources.structured import (
     STRUCT_MODEL_VERSION,
@@ -75,7 +78,7 @@ def _load_window_pairs(
 ) -> tuple[str, list[tuple[L0Event, L1Fact | None]], SessionWindowSpec]:
     target_date = date_str or now_utc8().strftime("%Y-%m-%d")
     rules = load_sentiment_rules()
-    lookback_days = int(rules.get("freshness", {}).get("rolling_lookback_days", 7))
+    lookback_days = resolve_continuous_lookback_days(rules)
     spec = build_session_window_spec(
         date_str=target_date,
         window=window,
@@ -100,19 +103,22 @@ def _filter_fresh_highlights(
     target_date: str,
     window: str,
     max_publish_lag_hours: float = 48.0,
+    official_policy_max_lag_hours: float = 168.0,
 ) -> list[tuple[L0Event, L1Fact | None]]:
-    """Keep fresh non-stale items within the current headline horizon (excluding >48h cold-start old articles)."""
+    """Keep fresh non-stale items continuously across the overnight/trading-day horizon (no midnight hard drop)."""
     d = date.fromisoformat(target_date)
-    # For rolling/morning/evening/full headline lists, highlight fresh events from target_date or previous trading evening
     cutoff_date = (d - timedelta(days=1)).isoformat() if window in ("pre_open", "morning", "session_day") else target_date
     out: list[tuple[L0Event, L1Fact | None]] = []
     for ev, fact in pairs:
-        if max_publish_lag_hours > 0 and publish_lag_hours(ev) > max_publish_lag_hours:
+        eff_max_lag = official_policy_max_lag_hours if is_official_policy_source(ev.source) else max_publish_lag_hours
+        if eff_max_lag > 0 and publish_lag_hours(ev) > eff_max_lag:
             continue
         cap_date = parse_iso_utc8(ev.captured_at).strftime("%Y-%m-%d")
-        if window in ("rolling", "full", "evening") and cap_date < target_date:
-            continue
-        if cap_date < cutoff_date:
+        is_td_fresh = is_fresh_for_trading_day(ev.captured_at, target_date, market="A_share")
+        if window in ("rolling", "full", "evening"):
+            if cap_date < target_date and not is_td_fresh:
+                continue
+        elif cap_date < cutoff_date and not is_td_fresh:
             continue
         out.append((ev, fact))
     return out
