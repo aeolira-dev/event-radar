@@ -393,5 +393,15 @@ flowchart LR
   - 全站 5 套模板（`dashboard.html`、`outlook.html`、`tracker.html`、`chains_index.html`、`chain_subpage.html`）统一采用 4 页段式胶囊顶栏（`🧭 总览` / `🔭 宏观导读` / `🌍 宏观星图` / `🧬 产业链`）与分隔线；首屏三段早报详情默认收起按需展开，大幅降低首屏垂直冗余；短期谨慎提示卡片统一采用琥珀警示色，避免与 A 股红涨绿跌方向色冲突；
   - 修复各类孤儿网格与信息重复：首页 7 大宏观板块采用 3+4 平衡两行布局并隐藏重复指数文字行、宏观导读锚点表收敛为精准 9 宏观（3×3）+ 6 股指（3×2）且新增 2 列日程/要闻与 3 列词条网格、因果传导链箭头防断行孤立；词云增加中英同义合并与动态图例切换，结构化面板与日历按快照类型去重并展示中文信源名，突发冲击雷达按供应链实体上限 2 条保证题材多样性，`HSTECH` ETF 代理自动标注 `HSTECH ETF`。
 
+### 3.21 独立政策与新闻中心（`news.html`）、全站 5 栏视觉统一减负与 3 级 LLM 优先级故障切换（`news_page.py`、`templates/news.html`、`templates/*.html`、`briefing.py`、`chain_pages.py`、`provenance.py`、`extractor.py`、`security.py`、`scripts/cf_worker_mirror.js`）
+- **独立政策与新闻中心专页（`views/news.html` & `docs/news.html`，`news-v1`）**：
+  - 随 `build-views` 零 LLM 确定性派生，提供 6 大可一键切换分类（`🏛️ 国家政策` 默认、`🔥 全部精选`、`⚡ 重要突发`、`🇨🇳 国内财经`、`🌍 海外与央行`、`📅 未来日程`）、动态部委快捷筛选胶囊、关键字搜索、`🏛️ 仅看官方一手` 开关与极性筛选；政策留存 14 天且配独立配额不被海量财经快讯挤出，支持 `?tab=` 与 `?ministry=` 深链直达，并同步加入 `scripts/cf_worker_mirror.js` 白名单（`/news` → `/news.html`）。
+  - 首页 `index.html` 首屏 Hero 下方新增双列 **「🏛️ 国家部委最新政策 & ⚡ 市场重磅快讯」** 速览卡（`build_homepage_news_preview()`），一眼直达国家部委政策与快讯中心。
+- **全站 6 套模板像素级统一顶栏与去冗减负**：
+  - 全站 6 套页面（`dashboard.html`、`news.html`、`outlook.html`、`tracker.html`、`chains_index.html`、`chain_subpage.html`）统一 `max-width: 1360px`、`.nav-btn` 固定 `height: 31px`、统一样式 5 栏 `.nav-capsule`（`🧭 总览` | `📰 政策新闻` | `🔭 宏观导读` | `🌍 宏观星图` | `🧬 产业链`）与胶囊分段器 `.seg`，彻底消除跨页切换抖动；
+  - `briefing.py:build_market_report()` 强化方向极性校验（严格禁止 `polarity == "negative"` 或同比下降/亏损等负面措辞混入「相对看好」理由），精简头条定调（消除重复叠词）与单行卡片理由；`outlook.html` 将四支柱原理、因果传导说明、经济周期四阶段时钟、推演心法、大类资产解读及 12 项核心术语统一折叠为按需展开的 `<details>`，实现「先看指标/图表/结论、按需展开细读」；全站 `chains.html` / `chains/*.html` / `tracker.html` 全面采用 `human_source_label()` 中文信源名替代原始 ID。
+- **3 级 LLM 优先级故障切换与 Google 密钥防泄漏守门（`extractor.py`、`briefing.py`、`security.py`、`cli.py`、`.github/workflows/collect.yml`）**：
+  - `LlmConfig` 新增可选最高顺位 `LLM_PRIORITY_*`（支持 Google Gemini OpenAI 兼容接口 `https://generativelanguage.googleapis.com/v1beta/openai` + `gemini-3.5-flash-lite`），严格按 `priority` → `primary` → `fallback` 3 级自动容灾；`polish_briefing_with_llm()` 针对 Gemini 3/4 模型自动使用 `reasoning_effort="low"` 避免无效 400 重试；`SecretLeakGuard` 新增 `LLM_PRIORITY_API_KEY` 与 Google `AIza...` / `AQ....` 密钥正则拦截。
+
 
 

@@ -83,18 +83,18 @@
       font-family: var(--sans); font-size: 14px; line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
-    .page { max-width: 1400px; margin: 0 auto; padding: 14px 18px 64px; display: flex; flex-direction: column; gap: 16px; }
+    .page { max-width: 1360px; margin: 0 auto; padding: 14px 18px 64px; display: flex; flex-direction: column; gap: 16px; }
     .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .muted { color: var(--muted); }
 
-    /* Unified Topbar */
+    /* Unified Topbar (Pixel-Matched Across All 6 Pages) */
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
       padding: 4px 2px 10px; border-bottom: 1px solid var(--border);
     }
-    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15.5px; letter-spacing: -0.015em; }
     .brand-mark {
       width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
       background: var(--card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm); font-size: 15px;
@@ -113,13 +113,20 @@
     .nav-tab.active { background: var(--text); color: var(--bg); box-shadow: var(--shadow-sm); }
     .nav-divider { width: 1px; height: 20px; background: var(--border-strong); }
     @media (max-width: 860px) { .nav-divider { display: none; } }
-    .nav-btn, a.nav-btn {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 6px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
-      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
-      text-decoration: none; cursor: pointer; transition: all 0.14s ease; box-shadow: var(--shadow-sm);
+    @media (max-width: 760px) {
+      .topbar .nav-right { width: 100%; flex-direction: column; align-items: stretch; gap: 7px; }
+      .topbar .nav-capsule, .topbar .nav-right .grp { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      .topbar .nav-capsule { width: 100%; justify-content: space-between; }
+      .topbar .nav-capsule::-webkit-scrollbar, .topbar .nav-right .grp::-webkit-scrollbar { display: none; }
+      .topbar .nav-btn, .topbar .nav-tab { flex: 0 0 auto; }
     }
-    .nav-btn:hover, a.nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn, a.nav-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 31px; padding: 0 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
+      text-decoration: none; cursor: pointer; transition: all 0.14s ease; box-shadow: var(--shadow-sm); white-space: nowrap;
+    }
+    .nav-btn:hover, a.nav-btn:hover { border-color: var(--border-strong); color: var(--text); }
     .nav-btn.primary, span.nav-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
     .nav-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 
@@ -144,14 +151,15 @@
       display: flex; flex-direction: column; gap: 8px;
     }
     .seg {
-      display: inline-flex; padding: 3px; border-radius: 999px;
+      display: inline-flex; padding: 2px; border-radius: 999px;
       background: var(--paper); border: 1px solid var(--border); gap: 2px;
     }
     .seg button {
-      border: 0; background: transparent; color: var(--muted);
+      border: 0; background: transparent; color: var(--text-2);
       padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: all 0.14s ease;
     }
-    .seg button.active { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .seg button.active { background: var(--text); color: var(--bg); }
     .tl-dots { display: flex; align-items: center; gap: 6px; overflow-x: auto; flex: 1 1 280px; }
     .tl-pill {
       display: inline-flex; align-items: center; gap: 6px;
@@ -566,13 +574,16 @@
       </div>
       <div class="nav-right">
         <nav class="nav-capsule" aria-label="主导航">
-          <a class="nav-tab" href="./index.html" title="首页：时间锚 + 全球宏观条 + A股/美股左右分栏总览">🧭 总览</a>
-          <a class="nav-tab" href="./outlook.html" title="宏观经济导读与趋势前瞻：四支柱框架、因果传导链、经济周期时钟与近中远推演">🔭 宏观导读</a>
+          <a class="nav-tab" href="./index.html" title="首页：3秒定调 + 政策快讯 + 行业云图">🧭 总览</a>
+          <a class="nav-tab" href="./news.html" title="国家部委政策 + 连续时间流财经快讯中心">📰 政策新闻</a>
+          <a class="nav-tab" href="./outlook.html" title="宏观四支柱、传导链与趋势前瞻">🔭 宏观导读</a>
           <span class="nav-tab active">🌍 宏观星图</span>
-          <a class="nav-tab" href="./chains.html" title="按行业大类浏览跨市场产业链深度介绍专页">🧬 产业链</a>
+          <a class="nav-tab" href="./chains.html" title="跨市场深度产业链图谱与手册">🧬 产业链</a>
         </nav>
         <span class="nav-divider" aria-hidden="true"></span>
-        <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色星图">🌓</button>
+        <div class="grp">
+          <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色纸面 / 深色星图">🌓</button>
+        </div>
       </div>
     </header>
 
@@ -2099,7 +2110,7 @@
                   <span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span>
                   <span>${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span>
                   ${ev.source_count > 1 ? `<span style="color:var(--accent-2);font-weight:700;">跨源×${ev.source_count}</span>` : ""}
-                  <span>${esc(ev.source)}</span>
+                  <span>${esc(ev.source_label || ev.origin_publisher || ev.source)}</span>
                 </div>
               </div>
             `).join("") : `<div class="empty" style="padding:14px 8px;">当前时间窗暂无直接命中事件。</div>`}
@@ -2212,7 +2223,7 @@
                 ${st.events.length ? st.events.slice(0, 6).map(ev => `
                   <div class="ev-card">
                     <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
-                    <div class="ev-meta">${fmtTierBadge(ev)}${fmtLagBadge(ev)}<span class="mono">🕒 ${esc((ev.published_at || ev.captured_at).slice(5, 16).replace("T"," "))}</span><span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span><span>${esc(ev.source)}</span></div>
+                    <div class="ev-meta">${fmtTierBadge(ev)}${fmtLagBadge(ev)}<span class="mono">🕒 ${esc((ev.published_at || ev.captured_at).slice(5, 16).replace("T"," "))}</span><span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span><span>${esc(ev.source_label || ev.origin_publisher || ev.source)}</span></div>
                   </div>
                 `).join("") : `<div class="muted" style="font-size:12.5px;">当前窗口暂无直接动态。</div>`}
               </div>
@@ -2281,7 +2292,7 @@
             </div>
           </div>
           <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
-          <div class="muted" style="font-size:12px;">🕒 源头发布 ${esc(pubDisp)} · 📥 程序捕获 ${esc(capDisp)} (UTC+8) · 来源：${esc(ev.source)}</div>
+          <div class="muted" style="font-size:12px;">🕒 源头发布 ${esc(pubDisp)} · 📥 程序捕获 ${esc(capDisp)} (UTC+8) · 来源：${esc(ev.source_label || ev.origin_publisher || ev.source)}</div>
         </div>`;
       }).join("")}</div>`;
     }

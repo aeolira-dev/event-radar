@@ -107,12 +107,12 @@
     }
 
     .page {
-      max-width: 1120px;
+      max-width: 1360px;
       margin: 0 auto;
       padding: 14px 18px 0;
       display: flex;
       flex-direction: column;
-      gap: 26px;
+      gap: 18px;
     }
 
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
@@ -120,16 +120,16 @@
     .up { color: var(--up); }
     .down { color: var(--down); }
     .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 
-    /* Unified Top Bar */
+    /* Unified Top Bar (Pixel-Matched Across All 6 Pages) */
     .topbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding-bottom: 10px;
+      padding: 4px 2px 10px;
       border-bottom: 1px solid var(--border);
     }
     .brand {
@@ -138,7 +138,7 @@
       gap: 9px;
       font-weight: 800;
       font-size: 15.5px;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
     }
     .brand-mark {
       width: 30px;
@@ -190,21 +190,23 @@
       align-items: center;
       justify-content: center;
       gap: 5px;
-      min-height: 34px;
-      padding: 5px 12px;
+      height: 31px;
+      padding: 0 11px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--card);
       color: var(--text-2);
-      font-size: var(--fs-xs);
+      font-size: 12px;
       font-weight: 600;
       text-decoration: none;
       cursor: pointer;
       box-shadow: var(--shadow-sm);
-      transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+      transition: all 0.14s ease;
       white-space: nowrap;
     }
-    .nav-btn:hover { border-color: var(--border-strong); color: var(--text); }
+    .nav-btn:hover { border-color: var(--border-strong); color: var(--text); transform: translateY(-1px); }
+    .nav-btn.sm { height: 26px; padding: 0 10px; font-size: 11.5px; }
+    .nav-btn.accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(184, 74, 34, 0.35); }
     .nav-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
     .nav-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 
@@ -567,44 +569,74 @@
     .clock-line { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.6; }
     .clock-line strong { color: var(--text); }
 
-    /* Segmented Tabs */
+    /* Segmented Tabs (Unified Pill Style Matching Dashboard & News) */
     .seg {
       display: inline-flex;
       flex-wrap: wrap;
       background: var(--paper);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 3px;
-      gap: 3px;
+      border-radius: 999px;
+      padding: 2px;
+      gap: 2px;
     }
     .seg button {
       border: 0;
       background: transparent;
       color: var(--text-2);
-      min-height: 36px;
-      padding: 6px 13px;
-      border-radius: 9px;
-      font-size: var(--fs-sm);
-      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
       cursor: pointer;
-      transition: background 0.14s ease, color 0.14s ease;
+      transition: all 0.14s ease;
     }
     .seg button.active {
       background: var(--text);
       color: var(--bg);
-      box-shadow: var(--shadow-sm);
     }
+
+    /* Inline Collapsible Learn-More Toggles (Zero Text Walls) */
+    details.inline-learn {
+      margin-top: 2px;
+    }
+    details.inline-learn summary {
+      cursor: pointer;
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-2);
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      user-select: none;
+    }
+    details.inline-learn summary::-webkit-details-marker { display: none; }
+    details.inline-learn[open] summary { background: var(--paper); color: var(--text-2); }
+    .learn-body {
+      margin-top: 7px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--text-2);
+      line-height: 1.58;
+    }
+    .learn-body strong { color: var(--text); }
 
     /* Part 03: 3-Horizon Outlook + Asset Cycle Board + Calendar */
     .panel-card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 20px 22px;
+      border-radius: 16px;
+      padding: 16px 18px;
       box-shadow: var(--shadow-sm);
       display: flex;
       flex-direction: column;
-      gap: 15px;
+      gap: 12px;
     }
     .method-banner {
       background: var(--paper);
@@ -919,13 +951,14 @@
       <div class="nav-right">
         <nav class="nav-capsule" aria-label="主导航">
           <a class="nav-tab" href="./index.html">🧭 总览</a>
+          <a class="nav-tab" href="./news.html">📰 政策新闻</a>
           <span class="nav-tab active">🔭 宏观导读</span>
           <a class="nav-tab" href="./tracker.html">🌍 宏观星图</a>
           <a class="nav-tab" href="./chains.html">🧬 产业链</a>
         </nav>
         <span class="nav-divider" aria-hidden="true"></span>
         <div class="grp">
-          <button id="font-toggle" class="nav-btn" type="button" onclick="toggleFont()" title="切换标准字号 / 舒适大字">A+ 舒适大字</button>
+          <button id="font-toggle" class="nav-btn" type="button" onclick="toggleFont()" title="切换标准字号 / 舒适大字">A+ 大字</button>
           <button id="color-toggle" class="nav-btn" type="button" onclick="toggleColor()" title="切换红涨绿跌 / 绿涨红跌">🔴 红涨绿跌</button>
           <button id="theme-toggle" class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌙</button>
         </div>
@@ -935,49 +968,38 @@
     <!-- HERO: Compact Executive Macro Report + Above-the-Fold Quick Navigation -->
     <section class="hero" id="sec-hero">
       <div class="row">
-        <div>
-          <h1>今日宏观早报与趋势导读</h1>
-          <p class="hero-sub">先看今日多空定调与核心方向，再对照下方四大支柱、传导链与周期规律深入学习。</p>
-        </div>
         <div class="grp">
+          <h1 style="font-size:clamp(20px, 3vw, 26px);">今日宏观早报与趋势导读</h1>
           <span id="hero-date" class="badge info mono">--</span>
         </div>
-      </div>
-
-      <div class="row" style="gap:10px;">
-        <div id="hero-weather" class="weather-row"></div>
         <nav class="toc-strip" aria-label="本页快速跳转">
           <a class="toc-link" href="#sec-pillars">① 四支柱</a>
-          <a class="toc-link" href="#sec-chains">② 传导与周期</a>
-          <a class="toc-link" href="#sec-horizons">③ 三步推演</a>
+          <a class="toc-link" href="#sec-chains">② 传导图</a>
+          <a class="toc-link" href="#sec-horizons">③ 推演与资产</a>
           <a class="toc-link" href="#sec-news">④ 宏观要闻</a>
           <a class="toc-link" href="#sec-guide">⑤ 导览词典</a>
         </nav>
       </div>
+
+      <div id="hero-weather" class="weather-row"></div>
 
       <div class="hero-brief-box">
         <div class="paper-edition-bar">
           <span id="hero-edition-badge" class="edition-tag">📰 今日宏观头条</span>
           <div class="grp">
             <span id="hero-us-status" class="badge">--</span>
-            <button id="hero-report-switch" type="button" class="nav-btn" style="display:none;min-height:30px;padding:3px 10px;font-size:12px;" onclick="toggleReportVariant()">切看实时规则版</button>
-            <button id="hero-story-toggle" type="button" class="nav-btn" style="min-height:30px;padding:3px 10px;font-size:12px;" onclick="togglePaperStory()">展开三段早报详读 ▾</button>
+            <button id="hero-report-switch" type="button" class="nav-btn sm" style="display:none;" onclick="toggleReportVariant()">切看规则版</button>
+            <button id="hero-story-toggle" type="button" class="nav-btn sm" onclick="togglePaperStory()">早报全文 ▾</button>
           </div>
         </div>
 
         <div class="stance-banner">
           <span id="hero-stance-pill" class="stance-pill">⚖️ 中性震荡</span>
-          <p id="hero-summary" class="hero-brief-text">正在加载今日定调与早报解读…</p>
+          <p id="hero-summary" class="hero-brief-text">正在加载今日定调…</p>
         </div>
 
         <div id="hero-dir-grid" class="dir-grid"></div>
         <div id="hero-paper-story" class="paper-story" style="display:none;"></div>
-        <div id="hero-session-note" class="session-note"></div>
-
-        <div class="hero-brief-foot">
-          <span id="hero-hint">--</span>
-          <span id="hero-updated" class="mono">--</span>
-        </div>
       </div>
 
       <div id="hero-takeaways" class="takeaway-grid"></div>
@@ -987,63 +1009,59 @@
     <section class="sec" id="sec-pillars">
       <div class="sec-head">
         <div>
-          <div class="sec-kicker">PART 01 · 宏观经济怎么看</div>
-          <h2 class="sec-title">看懂宏观大势，紧盯四根支柱</h2>
-          <p class="sec-desc">无论新闻多复杂，金融市场最终都由这四个底层变量牵引。每张卡先讲清楚规律，再对照今日真实数据。</p>
+          <div class="sec-kicker">PART 01 · 核心指标</div>
+          <h2 class="sec-title">紧盯四根宏观支柱</h2>
         </div>
-        <a class="nav-btn" href="./tracker.html">打开完整宏观因果星图 ↗</a>
+        <a class="nav-btn" href="./tracker.html">打开完整宏观星图 ↗</a>
       </div>
       <div id="pillars-grid" class="pillars-grid"></div>
     </section>
 
-    <!-- PART 02: 4 Causal Transmission Chains + 4-Stage Investment Clock -->
+    <!-- PART 02: 4 Causal Transmission Chains + Collapsible 4-Stage Cycle Clock -->
     <section class="sec" id="sec-chains">
       <div class="sec-head">
         <div>
-          <div class="sec-kicker">PART 02 · 宏观怎么传到股市</div>
-          <h2 class="sec-title">四条必懂因果传导链 &amp; 经济周期时钟</h2>
-          <p class="sec-desc">学宏观最关键的是记住“谁先动、再传给谁”。掌握下面四条传导链与四阶段周期，就能看懂大多数涨跌背后的原因。</p>
+          <div class="sec-kicker">PART 02 · 因果传导</div>
+          <h2 class="sec-title">四条核心宏观传导链</h2>
         </div>
       </div>
 
       <div id="chains-grid" class="chains-grid"></div>
 
-      <div class="row" style="margin-top:6px;">
-        <div>
-          <strong style="font-size:calc(var(--fs-base) + 1px);">🕰️ 经典经济周期四阶段（投资时钟通俗版）</strong>
-          <div class="muted" style="font-size:var(--fs-xs);">看“经济增长快慢”与“物价通胀高低”两个维度，就能大致判断不同阶段哪类资产更占优</div>
+      <details class="ref-collapse">
+        <summary>
+          <span>🕰️ 经典经济周期四阶段（复苏 / 过热 / 滞胀 / 衰退 · 投资时钟）</span>
+          <span class="badge info">点击展开学习 ▾</span>
+        </summary>
+        <div class="ref-collapse-body">
+          <div id="clock-grid" class="clock-grid"></div>
         </div>
-      </div>
-      <div id="clock-grid" class="clock-grid"></div>
+      </details>
     </section>
 
-    <!-- PART 03: 3-Horizon Future Trend Deduction + Asset Board + Always-Visible Calendar -->
+    <!-- PART 03: 3-Horizon Future Trend Deduction + Asset Board + Calendar -->
     <section class="sec" id="sec-horizons">
       <div class="sec-head">
         <div>
-          <div class="sec-kicker">PART 03 · 如何推演未来走势</div>
-          <h2 class="sec-title">近、中、远三步推演：当下与未来怎么看</h2>
-          <p class="sec-desc">不同时间长度决定走势的规律不同——按天看外盘与催化，按周看位置高低与轮动，按月看大类资产周期与关键日程。</p>
+          <div class="sec-kicker">PART 03 · 趋势推演</div>
+          <h2 class="sec-title">近、中、远三步推演与核心资产位置</h2>
         </div>
         <div id="hz-tabs" class="seg" role="tablist" aria-label="推演周期切换">
-          <button type="button" data-hz="short" class="active" onclick="setHorizon('short')">⚡ 短期 1～3 天</button>
-          <button type="button" data-hz="medium" onclick="setHorizon('medium')">🧭 中期 1～2 周</button>
-          <button type="button" data-hz="cycle" onclick="setHorizon('cycle')">🔭 周期 1～3 个月</button>
+          <button type="button" data-hz="short" class="active" onclick="setHorizon('short')">⚡ 1～3天</button>
+          <button type="button" data-hz="medium" onclick="setHorizon('medium')">🧭 1～2周</button>
+          <button type="button" data-hz="cycle" onclick="setHorizon('cycle')">🔭 1～3月</button>
         </div>
       </div>
 
       <div id="hz-panel" class="panel-card"></div>
 
-      <!-- Global & China Macro Asset Cycle Board (always browsable with tabs) -->
+      <!-- Global & China Macro Asset Cycle Board -->
       <div class="panel-card" id="asset-board-card">
         <div class="row">
-          <div>
-            <strong style="font-size:calc(var(--fs-base) + 1px);">📊 全球与中国核心资产 · 近三个月位置透视</strong>
-            <div class="muted" style="font-size:var(--fs-xs);">每个指标自带近两月走势曲线与近三个月高低区间，方便对照学习“位置高低”与趋势强弱</div>
-          </div>
+          <strong style="font-size:calc(var(--fs-base) + 1px);">📊 全球与中国核心资产 · 近 3 个月位置</strong>
           <div id="asset-tabs" class="seg" role="tablist" aria-label="资产类别切换">
-            <button type="button" data-grp="macro_anchors" class="active" onclick="setAssetGroup('macro_anchors')">🌐 利率、汇率与大宗</button>
-            <button type="button" data-grp="equities" onclick="setAssetGroup('equities')">📈 中美核心股指</button>
+            <button type="button" data-grp="macro_anchors" class="active" onclick="setAssetGroup('macro_anchors')">🌐 利率/汇率/大宗</button>
+            <button type="button" data-grp="equities" onclick="setAssetGroup('equities')">📈 中美股指</button>
             <button type="button" data-grp="all" onclick="setAssetGroup('all')">全部</button>
           </div>
         </div>
@@ -1057,29 +1075,30 @@
     <!-- PART 04: Curated Global & Domestic Macro News -->
     <section class="sec" id="sec-news">
       <div class="sec-head">
-        <div>
-          <div class="sec-kicker">PART 04 · 结合时事学宏观</div>
-          <h2 class="sec-title">近期国内与全球重磅宏观要闻</h2>
-          <p class="sec-desc">按连续指数时间衰减筛选去重官方公报与财经专线，点击标题直达原始出处，可配合上方四根支柱练习研判方向。</p>
+        <div class="grp">
+          <div>
+            <div class="sec-kicker">PART 04 · 宏观要闻</div>
+            <h2 class="sec-title">近期重磅政策与宏观动态</h2>
+          </div>
+          <a class="nav-btn accent" href="./news.html">📰 进入政策与新闻中心 →</a>
         </div>
         <div id="news-tabs" class="seg" role="tablist" aria-label="要闻分类切换">
-          <button type="button" data-cat="all" class="active" onclick="setNewsCat('all')">全部精选</button>
+          <button type="button" data-cat="all" class="active" onclick="setNewsCat('all')">全部</button>
           <button type="button" data-cat="cn_macro" onclick="setNewsCat('cn_macro')">🇨🇳 国内政策</button>
           <button type="button" data-cat="global_macro" onclick="setNewsCat('global_macro')">🌍 海外央行</button>
-          <button type="button" data-cat="commodity" onclick="setNewsCat('commodity')">⛽ 能源大宗</button>
+          <button type="button" data-cat="commodity" onclick="setNewsCat('commodity')">⛽ 大宗能源</button>
           <button type="button" data-cat="market" onclick="setNewsCat('market')">📈 产业主线</button>
         </div>
       </div>
       <div id="news-list" class="news-list"></div>
     </section>
 
-    <!-- PART 05: Site Map, Practical Coordinates & Compact 12-Term Macro Dictionary -->
+    <!-- PART 05: Site Map & Collapsible Reference Guides / 12-Term Dictionary -->
     <section class="sec" id="sec-guide">
       <div class="sec-head">
         <div>
-          <div class="sec-kicker">PART 05 · 从哪里获取什么 &amp; 术语词典</div>
-          <h2 class="sec-title">全站使用地图、信息坐标与高频概念速查</h2>
-          <p class="sec-desc">理清本站每个页面的用途与日常阅读顺序，随时查阅宏观经济中最常见的 12 个核心术语。</p>
+          <div class="sec-kicker">PART 05 · 导航与速查</div>
+          <h2 class="sec-title">全站页面地图 &amp; 术语速查</h2>
         </div>
       </div>
 
@@ -1087,37 +1106,37 @@
 
       <details class="ref-collapse">
         <summary>
-          <span>📚 日常学习与跟踪宏观的四个信息坐标 &amp; 三条通用原则</span>
-          <span class="badge info">点击展开参考</span>
+          <span>📚 日常跟踪宏观的四个信息坐标 &amp; 三条通用原则</span>
+          <span class="badge info">点击展开 ▾</span>
         </summary>
         <div class="ref-collapse-body">
           <div id="channels-grid" class="guide-grid"></div>
           <div class="discipline-box">
             <div style="font-weight:800;font-size:var(--fs-base);">📌 观察宏观与市场的三条通用原则</div>
             <ol class="discipline-list">
-              <li><strong>先定宏观大势与周期位置，再看具体行业</strong>：先确认利率、汇率和大环境是否顺风，再看行业是不是在相对低位，往往比盯着单日涨跌更清楚。</li>
-              <li><strong>区分“单日消息情绪”和“跨月供需趋势”</strong>：一条突发新闻常带来 1～3 天的情绪波动，但真正决定几个月方向的是利率趋势、政策落地与盈利数据。</li>
-              <li><strong>坚持官方一手信源与正规持牌渠道</strong>：政策和经济数据以部委、央行、统计局原文为准；任何波动型资产配置都应基于自身理解，仅用长期闲余资金量力而行。</li>
+              <li><strong>先定宏观大势与周期位置，再看具体行业</strong>：先确认利率、汇率和大环境是否顺风，再看行业是否处于相对低位。</li>
+              <li><strong>区分“单日情绪波动”和“跨月供需趋势”</strong>：突发新闻带来 1～3 天脉冲，利率、政策落地与盈利数据决定中期方向。</li>
+              <li><strong>坚持官方一手信源与正规渠道</strong>：政策与数据以部委、央行、统计局原文为准，量力而行。</li>
             </ol>
           </div>
         </div>
       </details>
 
-      <div class="glossary-card" id="glossary-box">
-        <div class="row">
-          <div>
-            <strong style="font-size:calc(var(--fs-base) + 1px);">📖 宏观经济 12 个必懂核心词条</strong>
-            <div class="muted" style="font-size:var(--fs-xs);">新闻里最常出现的概念，按三大类别整理，随时翻看</div>
-          </div>
-          <div id="term-tabs" class="seg" role="tablist" aria-label="术语分类切换">
+      <details class="ref-collapse" id="glossary-box">
+        <summary>
+          <span>📖 宏观经济 12 个核心术语速查词典</span>
+          <span class="badge info">点击展开 ▾</span>
+        </summary>
+        <div class="ref-collapse-body">
+          <div id="term-tabs" class="seg" role="tablist" aria-label="术语分类切换" style="width:fit-content;">
             <button type="button" data-tg="all" class="active" onclick="setTermGroup('all')">全部 12 项</button>
             <button type="button" data-tg="货币与利率" onclick="setTermGroup('货币与利率')">货币与利率</button>
             <button type="button" data-tg="经济与物价" onclick="setTermGroup('经济与物价')">经济与物价</button>
             <button type="button" data-tg="市场与工具" onclick="setTermGroup('市场与工具')">市场与工具</button>
           </div>
+          <div id="terms-grid" class="terms-grid"></div>
         </div>
-        <div id="terms-grid" class="terms-grid"></div>
-      </div>
+      </details>
     </section>
 
     <footer id="page-footer">
@@ -1211,7 +1230,7 @@
       document.documentElement.setAttribute("data-font", STATE.font);
       const btn = document.getElementById("font-toggle");
       if (btn) {
-        btn.textContent = STATE.font === "large" ? "A- 标准字号" : "A+ 舒适大字";
+        btn.textContent = STATE.font === "large" ? "A- 标准" : "A+ 大字";
         btn.classList.toggle("on", STATE.font === "large");
       }
       try { localStorage.setItem("event_radar_font", STATE.font); } catch (e) {}
@@ -1236,13 +1255,13 @@
       const usW = br.us_weather || {};
       const gate = (DATA.horizons && DATA.horizons.short_term) || {};
 
-      document.getElementById("hero-date").textContent = "数据日 " + (DATA.date || "--");
-      document.getElementById("hero-updated").textContent = "更新于 " + String(DATA.generated_at || "").slice(0, 16).replace("T", " ");
+      const dateEl = document.getElementById("hero-date");
+      if (dateEl) dateEl.textContent = (DATA.date || "--") + " · " + String(DATA.generated_at || "").slice(11, 16);
 
       const pills = [];
       if (cnW.label) pills.push(`<span class="w-pill ${toneBadgeCls(cnW.tone)}">${esc(cnW.icon || "🌤️")} A股：${esc(cnW.label)}</span>`);
       if (usW.label) pills.push(`<span class="w-pill ${toneBadgeCls(usW.tone)}">${esc(usW.icon || "🌍")} 海外：${esc(usW.label)}</span>`);
-      if (gate.gate_label) pills.push(`<span class="w-pill ${toneBadgeCls(gate.gate_tone)}">外盘风向：${esc(gate.gate_label)}</span>`);
+      if (gate.gate_label) pills.push(`<span class="w-pill ${toneBadgeCls(gate.gate_tone)}">外盘闸门：${esc(gate.gate_label)}</span>`);
       document.getElementById("hero-weather").innerHTML = pills.join("");
 
       const hasPolishedRep = Boolean(rep.is_llm_polished && rep.polished_headline);
@@ -1250,7 +1269,7 @@
       const editionEl = document.getElementById("hero-edition-badge");
       if (editionEl) {
         const baseBadge = rep.edition_badge || "📰 今日宏观头条";
-        editionEl.textContent = usePolished && rep.polished_meta ? `${baseBadge} · ✨ 专栏润色(${rep.polished_meta})` : baseBadge;
+        editionEl.textContent = usePolished && rep.polished_meta ? `${baseBadge} · ✨ 润色(${rep.polished_meta})` : baseBadge;
       }
       const usStatEl = document.getElementById("hero-us-status");
       if (usStatEl) {
@@ -1260,7 +1279,7 @@
       const swBtn = document.getElementById("hero-report-switch");
       if (swBtn) {
         swBtn.style.display = hasPolishedRep ? "inline-flex" : "none";
-        swBtn.textContent = usePolished ? "切看实时规则版" : "切回早晚润色版";
+        swBtn.textContent = usePolished ? "切看规则版" : "切回润色版";
       }
 
       const stanceEl = document.getElementById("hero-stance-pill");
@@ -1280,28 +1299,23 @@
       if (dirEl) {
         if (favs.length || cauts.length) {
           dirEl.style.display = "grid";
+          const renderDir = (x, badgeCls) => `
+            <div class="dir-item">
+              <div class="dir-item-top">
+                <span>${esc(x.name)}</span>
+                ${x.etf_1d != null ? `<span class="mono ${pctCls(x.etf_1d)}" style="font-size:12px;">${fmtPct1(x.etf_1d)}</span>` : ""}
+                ${x.tag ? `<span class="badge ${badgeCls}">${esc(x.tag)}</span>` : ""}
+              </div>
+              <div class="dir-item-sub">${esc(x.reason || x.plain || "")}</div>
+            </div>`;
           dirEl.innerHTML = `
             <div class="dir-box fav">
               <div class="dir-head">✨ 相对看好 / 重点关注</div>
-              ${favs.length ? favs.map(f => `
-                <div class="dir-item">
-                  <div class="dir-item-top">
-                    <span>${esc(f.name)}</span>
-                    ${f.tag ? `<span class="badge up">${esc(f.tag)}</span>` : ""}
-                  </div>
-                  <div class="dir-item-sub">${esc(f.reason || f.plain || "")}</div>
-                </div>`).join("") : `<div class="dir-item-sub">当前暂无单一领涨方向，以均衡观察为主。</div>`}
+              ${favs.length ? favs.map(f => renderDir(f, "up")).join("") : `<div class="dir-item-sub">当前以均衡观察为主</div>`}
             </div>
             <div class="dir-box caut">
               <div class="dir-head">🛡️ 短期谨慎 / 留意承压</div>
-              ${cauts.length ? cauts.map(c => `
-                <div class="dir-item">
-                  <div class="dir-item-top">
-                    <span>${esc(c.name)}</span>
-                    ${c.tag ? `<span class="badge warn">${esc(c.tag)}</span>` : ""}
-                  </div>
-                  <div class="dir-item-sub">${esc(c.reason || c.plain || "")}</div>
-                </div>`).join("") : `<div class="dir-item-sub">当前未见明显系统性承压板块，留意高位震荡即可。</div>`}
+              ${cauts.length ? cauts.map(c => renderDir(c, "warn")).join("") : `<div class="dir-item-sub">当前未见明显承压板块</div>`}
             </div>`;
         } else {
           dirEl.style.display = "none";
@@ -1320,30 +1334,21 @@
         } else {
           if (storyBtn) {
             storyBtn.style.display = "inline-flex";
-            storyBtn.textContent = STATE.storyOpen ? "收起三段早报详读 ▴" : "展开三段早报详读 ▾";
+            storyBtn.textContent = STATE.storyOpen ? "收起早报 ▴" : "早报全文 ▾";
           }
           storyEl.style.display = STATE.storyOpen ? "flex" : "none";
           if (STATE.storyOpen) {
+            const noteLine = rep.session_note
+              ? `<div class="session-note">🕒 ${esc(rep.session_note)}</div>`
+              : "";
             storyEl.innerHTML = sections.map(s => `
               <div class="paper-sec">
                 <div class="paper-kicker">${esc(s.kicker || "")}</div>
                 <p class="paper-body">${esc(s.body || "")}</p>
-              </div>`).join("");
+              </div>`).join("") + noteLine;
           }
         }
       }
-
-      const noteEl = document.getElementById("hero-session-note");
-      if (noteEl) {
-        if (rep.session_note) {
-          noteEl.style.display = "block";
-          noteEl.textContent = "🕒 " + rep.session_note;
-        } else {
-          noteEl.style.display = "none";
-        }
-      }
-
-      document.getElementById("hero-hint").textContent = rep.disclaimer || br.disclaimer || cnW.hint || "";
 
       const tks = br.takeaways || [];
       document.getElementById("hero-takeaways").innerHTML = tks.map(tk => `
@@ -1373,13 +1378,15 @@
               <div>
                 <div class="pillar-num">PILLAR ${esc(p.num)} · ${esc(p.icon)}</div>
                 <h3 class="pillar-title">${esc(p.title)}</h3>
-                <div class="pillar-q">${esc(p.question)}</div>
               </div>
               <span class="badge ${toneBadgeCls(p.tone)}">${esc(p.status)}</span>
             </div>
-            <div class="pillar-method"><strong>核心规律：</strong>${esc(p.rule_method)}</div>
-            <p class="pillar-verdict"><strong>今日信号：</strong>${esc(p.verdict)}</p>
             ${metricsHtml ? `<div class="metric-row">${metricsHtml}</div>` : ""}
+            <p class="pillar-verdict">${esc(p.verdict)}</p>
+            <details class="inline-learn">
+              <summary>💡 核心规律 ▾</summary>
+              <div class="learn-body"><strong>${esc(p.question)}：</strong>${esc(p.rule_method)}</div>
+            </details>
           </article>
         `;
       }).join("");
@@ -1399,9 +1406,14 @@
               <span class="badge warm">${esc(ch.num)}</span>
             </div>
             <div class="step-flow">${stepsHtml}</div>
-            <div class="ch-line">${esc(ch.explanation)}</div>
-            <div class="chain-live mono"><strong>今日实盘对照：</strong>${esc(ch.live_strip)}</div>
-            <div style="margin-top:auto;"><a class="mini-link" href="${esc(ch.href || "./tracker.html")}">在宏观星图查看实时专题连线 ↗</a></div>
+            <div class="chain-live mono"><strong>实盘：</strong>${esc(ch.live_strip)}</div>
+            <div class="row" style="margin-top:auto;">
+              <details class="inline-learn">
+                <summary>💡 传导解读 ▾</summary>
+                <div class="learn-body">${esc(ch.explanation)}</div>
+              </details>
+              <a class="mini-link" href="${esc(ch.href || "./tracker.html")}">星图连线 ↗</a>
+            </div>
           </article>
         `;
       }).join("");
@@ -1413,9 +1425,9 @@
             <strong style="font-size:var(--fs-base);">${esc(st.stage)}</strong>
             <span class="badge ${toneBadgeCls(st.tone)}">${esc(st.tag)}</span>
           </div>
-          <div class="clock-line"><strong>阶段特征：</strong>${esc(st.features)}</div>
-          <div class="clock-line"><strong>常见占优资产：</strong>${esc(st.asset_order)}</div>
-          <div class="clock-line muted"><strong>怎么识别：</strong>${esc(st.how_to_spot)}</div>
+          <div class="clock-line"><strong>特征：</strong>${esc(st.features)}</div>
+          <div class="clock-line"><strong>占优资产：</strong>${esc(st.asset_order)}</div>
+          <div class="clock-line muted"><strong>识别：</strong>${esc(st.how_to_spot)}</div>
         </article>
       `).join("");
     }
@@ -1441,16 +1453,15 @@
               <span class="focus-name">${esc(item.icon)} ${esc(item.name)}</span>
               <span class="badge ${toneBadgeCls(item.tone)}">${esc(item.tier_label)}</span>
             </div>
-            <div class="focus-plain">${esc(item.plain)}</div>
             <div class="grp mono" style="font-size:var(--fs-xs);">
-              <span>${esc(item.etf_name || "行业ETF")}</span>
-              <span class="${pctCls(item.etf_1d)}">今日 ${fmtPct1(item.etf_1d)}</span>
+              <span>${esc(item.etf_name || "ETF")}</span>
+              <span class="${pctCls(item.etf_1d)}">今 ${fmtPct1(item.etf_1d)}</span>
               <span class="${pctCls(item.etf_5d)}">5日 ${fmtPct1(item.etf_5d)}</span>
-              ${item.pos_60d != null ? `<span class="muted">3月位置 ${Math.round(item.pos_60d)}%</span>` : ""}
+              ${item.pos_60d != null ? `<span class="muted">60日 ${Math.round(item.pos_60d)}%</span>` : ""}
             </div>
-            ${item.crowded ? `<div class="badge warn" style="width:fit-content;">短期涨幅偏快，留意消化节奏</div>` : ""}
-            ${item.lead ? `<div class="focus-lead">近期催化：${esc(item.lead)}</div>` : ""}
-            <div style="margin-top:auto;"><a class="mini-link" href="./index.html?macro=${encodeURIComponent(item.id)}">在首页罗盘查看细项 ↗</a></div>
+            ${item.crowded ? `<div class="badge warn" style="width:fit-content;">短线偏快，留意消化</div>` : ""}
+            ${item.lead ? `<div class="focus-lead">${esc(item.lead)}</div>` : ""}
+            <div style="margin-top:auto;"><a class="mini-link" href="./index.html?macro=${encodeURIComponent(item.id)}">首页罗盘 ↗</a></div>
           </div>
         `).join("");
 
@@ -1458,7 +1469,7 @@
         const cautGridCls = cautList.length === 3 ? "hz-grid-3" : "hz-grid-2";
         const cautionHtml = cautList.length
           ? `<div style="display:flex;flex-direction:column;gap:8px;">
-               <div style="font-weight:800;font-size:var(--fs-sm);">短期宜多一份耐心的方向</div>
+               <div style="font-weight:800;font-size:var(--fs-sm);">🛡️ 短期保持耐心</div>
                <div class="${cautGridCls}">
                  ${cautList.map(c => `
                    <div class="focus-card">
@@ -1478,9 +1489,9 @@
             <strong style="font-size:calc(var(--fs-base) + 1px);">${esc(s.title || "短期 1～3 天")}</strong>
             ${s.gate_tape ? `<span class="muted mono" style="font-size:var(--fs-xs);">${esc(s.gate_tape)}</span>` : ""}
           </div>
-          <div class="method-banner"><strong>短线推演心法：</strong>${esc(s.method || "")}</div>
           <p class="verdict-lead">${esc(s.verdict || "")}</p>
-          ${focusHtml ? `<div class="${focusGridCls}">${focusHtml}</div>` : `<div class="muted">当前各主要板块节奏平稳，暂无突出异动。</div>`}
+          ${s.method ? `<details class="inline-learn"><summary>💡 怎么看这一周期？▾</summary><div class="learn-body">${esc(s.method)}</div></details>` : ""}
+          ${focusHtml ? `<div class="${focusGridCls}">${focusHtml}</div>` : `<div class="muted">当前各板块节奏平稳，暂无突出异动。</div>`}
           ${cautionHtml}
         `;
         return;
@@ -1494,18 +1505,17 @@
           const rangeHtml = pos != null ? `
             <div class="range-wrap">
               <div class="range-meta">
-                <span>近三个月价格位置</span>
+                <span>近 3 月位置</span>
                 <strong class="mono">${Math.round(pos)}% · ${esc(sec.pos_label || "")}</strong>
               </div>
               <div class="range-track">
                 <div class="range-fill" style="width:${pos}%;"></div>
                 <div class="range-dot" style="left:${pos}%;"></div>
               </div>
-              <div class="range-meta"><span>低位区</span><span>中轴</span><span>高位区</span></div>
             </div>
           ` : "";
           const reasonsHtml = (sec.reasons || []).length
-            ? `<ul class="reason-ul">${sec.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>`
+            ? `<ul class="reason-ul">${sec.reasons.slice(0, 2).map(r => `<li>${esc(r)}</li>`).join("")}</ul>`
             : "";
           const chainLinks = (sec.chains || []).map(c =>
             `<a class="mini-link" href="./chains/${encodeURIComponent(c.id)}.html">${esc(c.icon || "🧬")} ${esc(c.short_name)} ↗</a>`
@@ -1517,17 +1527,15 @@
                 <span class="focus-name">${esc(sec.icon)} ${esc(sec.name)}</span>
                 <span class="badge ${toneBadgeCls(sec.swing_tone)}">${esc(sec.plain_tag)}</span>
               </div>
-              <div class="focus-plain">${esc(sec.plain)}</div>
               <div class="grp mono" style="font-size:var(--fs-xs);">
                 <span>${esc(sec.etf_name)}</span>
-                <span class="${pctCls(sec.etf_1d)}">今日 ${fmtPct1(sec.etf_1d)}</span>
+                <span class="${pctCls(sec.etf_1d)}">今 ${fmtPct1(sec.etf_1d)}</span>
                 <span class="${pctCls(sec.etf_5d)}">5日 ${fmtPct1(sec.etf_5d)}</span>
               </div>
               ${rangeHtml}
               ${reasonsHtml}
-              ${sec.top_event ? `<div class="muted" style="font-size:var(--fs-xs);">主线动态：${esc(sec.top_event)}</div>` : ""}
               <div class="grp" style="margin-top:auto;padding-top:4px;">
-                <a class="mini-link" href="./index.html?macro=${encodeURIComponent(sec.id)}">查看板块细项 ↗</a>
+                <a class="mini-link" href="./index.html?macro=${encodeURIComponent(sec.id)}">查看细项 ↗</a>
                 ${chainLinks ? `<span class="muted">｜</span>${chainLinks}` : ""}
               </div>
             </article>
@@ -1536,8 +1544,8 @@
 
         box.innerHTML = `
           <strong style="font-size:calc(var(--fs-base) + 1px);">${esc(m.title || "中期 1～2 周")}</strong>
-          <div class="method-banner"><strong>中期推演心法：</strong>${esc(m.method || "")}</div>
           <p class="verdict-lead">${esc(m.verdict || "")}</p>
+          ${m.method ? `<details class="inline-learn"><summary>💡 怎么看中期轮动？▾</summary><div class="learn-body">${esc(m.method)}</div></details>` : ""}
           <div class="swing-list">${cardsHtml}</div>
         `;
         return;
@@ -1548,30 +1556,28 @@
       const lowList = (c.low_zone || []).map(x => `
         <div class="row" style="padding:6px 0;border-bottom:1px dashed var(--border);">
           <strong>${esc(x.icon)} ${esc(x.name)}</strong>
-          <span class="badge info mono">${Math.round(x.pos_60d)}%分位 · ${esc(x.cycle_state)}</span>
+          <span class="badge info mono">${Math.round(x.pos_60d)}% · ${esc(x.cycle_state)}</span>
         </div>
-      `).join("") || `<div class="muted" style="font-size:var(--fs-sm);">目前暂无核心大类资产落在近三个月极低区间。</div>`;
+      `).join("") || `<div class="muted" style="font-size:var(--fs-sm);">暂无核心资产落在极低区间。</div>`;
 
       const highList = (c.high_zone || []).map(x => `
         <div class="row" style="padding:6px 0;border-bottom:1px dashed var(--border);">
           <strong>${esc(x.icon)} ${esc(x.name)}</strong>
-          <span class="badge warn mono">${Math.round(x.pos_60d)}%分位 · ${esc(x.cycle_state)}</span>
+          <span class="badge warn mono">${Math.round(x.pos_60d)}% · ${esc(x.cycle_state)}</span>
         </div>
-      `).join("") || `<div class="muted" style="font-size:var(--fs-sm);">目前暂无核心大类资产落在近三个月高位区。</div>`;
+      `).join("") || `<div class="muted" style="font-size:var(--fs-sm);">暂无核心资产落在高位区间。</div>`;
 
       box.innerHTML = `
         <strong style="font-size:calc(var(--fs-base) + 1px);">${esc(c.title || "周期 1～3 个月")}</strong>
-        <div class="method-banner"><strong>周期推演心法：</strong>${esc(c.method || "")}</div>
         <p class="verdict-lead">${esc(c.verdict || "")}</p>
+        ${c.method ? `<details class="inline-learn"><summary>💡 怎么看大周期位置？▾</summary><div class="learn-body">${esc(c.method)}</div></details>` : ""}
         <div class="hz-grid-2">
           <div class="focus-card">
-            <div style="font-weight:800;margin-bottom:4px;">🟢 近三个月处于相对低位的资产</div>
-            <div class="muted" style="font-size:var(--fs-xs);margin-bottom:6px;">风险已提前消化，重点观察政策或基本面企稳拐点</div>
+            <div style="font-weight:800;margin-bottom:4px;">🟢 相对低位区（近3月）</div>
             ${lowList}
           </div>
           <div class="focus-card">
-            <div style="font-weight:800;margin-bottom:4px;">🟠 近三个月处于相对高位的资产</div>
-            <div class="muted" style="font-size:var(--fs-xs);margin-bottom:6px;">趋势偏强但高位波动同步加大，留意预期兑现节奏</div>
+            <div style="font-weight:800;margin-bottom:4px;">🟠 相对高位区（近3月）</div>
             ${highList}
           </div>
         </div>
@@ -1629,7 +1635,7 @@
         const rangeBar = pos != null ? `
           <div class="range-wrap">
             <div class="range-meta">
-              <span>近3月 ${esc(item.low_60d)} ～ ${esc(item.high_60d)}</span>
+              <span>3月 ${esc(item.low_60d)} ～ ${esc(item.high_60d)}</span>
               <strong class="mono">${Math.round(pos)}%</strong>
             </div>
             <div class="range-track">
@@ -1640,7 +1646,7 @@
         ` : "";
 
         const dateTag = item.as_of_date
-          ? `<span class="${item.is_stale ? "badge warn" : "muted"} mono" style="font-size:11px;">${item.is_stale ? "最近收盘 " : ""}${esc(item.as_of_date.slice(5))}</span>`
+          ? `<span class="${item.is_stale ? "badge warn" : "muted"} mono" style="font-size:11px;">${item.is_stale ? "收盘 " : ""}${esc(item.as_of_date.slice(5))}</span>`
           : "";
 
         return `
@@ -1663,10 +1669,13 @@
               <span>20日 <strong class="${pctCls(item.chg_20d)}">${fmtPct1(item.chg_20d)}</strong></span>
               ${dateTag}
             </div>
-            <div class="asset-note">
-              <div>${esc(item.cycle_note)}</div>
-              <div class="muted" style="margin-top:3px;">${esc(item.logic)}</div>
-            </div>
+            <details class="inline-learn">
+              <summary>💡 走势解读 ▾</summary>
+              <div class="learn-body">
+                <div>${esc(item.cycle_note)}</div>
+                ${item.logic ? `<div class="muted" style="margin-top:4px;">${esc(item.logic)}</div>` : ""}
+              </div>
+            </details>
           </article>
         `;
       }).join("");
@@ -1680,7 +1689,7 @@
         if (box) box.style.display = "none";
         return;
       }
-      const calTitle = cal.is_live ? "未来 7 日关键宏观日程（实时同步）" : "每月固定宏观日程节奏（常规参考）";
+      const calTitle = cal.is_live ? "未来 7 日关键宏观日程" : "常规宏观日程节奏";
       const calHtml = items.map(it => `
         <div class="cal-item">
           <div class="cal-top">
@@ -1688,13 +1697,13 @@
             <span class="badge">${esc(it.category)}</span>
             <span class="cal-title">${esc(it.title)}</span>
           </div>
-          <div class="cal-watch"><strong>看什么：</strong>${esc(it.watch_point)}</div>
+          <div class="cal-watch">${esc(it.watch_point)}</div>
         </div>
       `).join("");
       box.innerHTML = `
         <div class="row">
           <strong style="font-size:calc(var(--fs-base) + 1px);">📅 ${esc(calTitle)}</strong>
-          <span class="muted" style="font-size:var(--fs-xs);">重要数据公布与议息前后，常是行情方向切换窗口</span>
+          <a class="mini-link" href="./news.html?tab=calendar">完整日程 ↗</a>
         </div>
         <div class="cal-list">${calHtml}</div>
       `;

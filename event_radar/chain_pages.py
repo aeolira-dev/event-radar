@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from event_radar.models import now_utc8_iso
+from event_radar.provenance import human_source_label
 from event_radar.storage import JsonlArchiveStore
 from event_radar.templates import load_template as _load_template
 
@@ -97,6 +98,7 @@ def build_chain_catalog_meta(chains: list[dict[str, Any]]) -> list[dict[str, Any
                         "captured_at": str(e.get("captured_at", "")),
                         "polarity": str(e.get("polarity", "neutral")),
                         "source": str(e.get("source", "")),
+                        "source_label": human_source_label(str(e.get("source", ""))),
                         "url": str(e.get("url", "")),
                     }
                     for e in top_events
@@ -177,6 +179,7 @@ def _slim_chain_for_subpage(
         se.pop("l2", None)
         if se.get("title") and se.get("summary") and se["title"] == se["summary"]:
             se.pop("title", None)
+        se["source_label"] = human_source_label(str(se.get("source", "")))
         slim_evs.append(se)
 
     slim_ds = dict(chain_ds)

@@ -40,9 +40,12 @@ TRACKING_QUERY_PREFIXES = ("utm_", "spm_", "fb_", "mc_", "ga_")
 SENSITIVE_ENV_EXACT = frozenset(
     {
         "DATA_REPO_TOKEN",
+        "LLM_PRIORITY_API_KEY",
         "LLM_API_KEY",
         "LLM_FALLBACK_API_KEY",
         "OPENAI_API_KEY",
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
         "WECOM_WEBHOOK_URL",
         "FEISHU_WEBHOOK_URL",
         "FEISHU_WEBHOOK_SECRET",
@@ -65,6 +68,8 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"(?<![A-Za-z0-9_/\-])sk-(?:(?:proj|live|test|ant|svcacct)-[A-Za-z0-9_\-]{16,}|[A-Za-z][A-Za-z0-9]{1,15}-[A-Za-z0-9_\-]{20,}|[A-Za-z0-9]{16,})(?![A-Za-z0-9_\-])"
         ),
     ),
+    ("google_aiza_api_key", re.compile(r"(?<![A-Za-z0-9_/\-])AIza[0-9A-Za-z_\-]{35}(?![A-Za-z0-9_\-])")),
+    ("google_aq_api_key", re.compile(r"(?<![A-Za-z0-9_/\-])AQ\.[A-Za-z0-9_\-]{32,}(?![A-Za-z0-9_\-])")),
     ("bearer_credential", re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-]{16,}\b")),
     (
         "wecom_webhook_url",

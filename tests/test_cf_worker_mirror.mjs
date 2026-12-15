@@ -5,6 +5,9 @@ import worker, { inferContentType, normalizeMirrorPath } from "../scripts/cf_wor
 
 test("normalizeMirrorPath maps short aliases and blocks traversal", () => {
   assert.equal(normalizeMirrorPath("/"), "/index.html");
+  assert.equal(normalizeMirrorPath("/news"), "/news.html");
+  assert.equal(normalizeMirrorPath("/news/"), "/news.html");
+  assert.equal(normalizeMirrorPath("/news.html"), "/news.html");
   assert.equal(normalizeMirrorPath("/outlook"), "/outlook.html");
   assert.equal(normalizeMirrorPath("/outlook/"), "/outlook.html");
   assert.equal(normalizeMirrorPath("/tracker"), "/tracker.html");

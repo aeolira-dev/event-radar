@@ -81,9 +81,9 @@
       font-family: var(--sans); font-size: 14px; line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
-    .page { max-width: 1400px; margin: 0 auto; padding: 14px 18px 68px; display: flex; flex-direction: column; gap: 18px; }
+    .page { max-width: 1360px; margin: 0 auto; padding: 14px 18px 64px; display: flex; flex-direction: column; gap: 18px; }
     .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .muted { color: var(--muted); }
 
@@ -91,7 +91,7 @@
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
       padding: 4px 2px 10px; border-bottom: 1px solid var(--border);
     }
-    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15.5px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15.5px; letter-spacing: -0.015em; }
     .brand-mark {
       width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
       background: var(--card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm); font-size: 15px;
@@ -110,13 +110,20 @@
     .nav-tab.active { background: var(--text); color: var(--bg); box-shadow: var(--shadow-sm); }
     .nav-divider { width: 1px; height: 20px; background: var(--border-strong); }
     @media (max-width: 860px) { .nav-divider { display: none; } }
-    .nav-btn, a.nav-btn {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 6px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
-      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
-      text-decoration: none; cursor: pointer; transition: all 0.14s ease; box-shadow: var(--shadow-sm);
+    @media (max-width: 760px) {
+      .topbar .nav-right { width: 100%; flex-direction: column; align-items: stretch; gap: 7px; }
+      .topbar .nav-capsule, .topbar .nav-right .grp { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      .topbar .nav-capsule { width: 100%; justify-content: space-between; }
+      .topbar .nav-capsule::-webkit-scrollbar, .topbar .nav-right .grp::-webkit-scrollbar { display: none; }
+      .topbar .nav-btn, .topbar .nav-tab { flex: 0 0 auto; }
     }
-    .nav-btn:hover, a.nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn, a.nav-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 31px; padding: 0 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
+      text-decoration: none; cursor: pointer; transition: all 0.14s ease; box-shadow: var(--shadow-sm); white-space: nowrap;
+    }
+    .nav-btn:hover, a.nav-btn:hover { border-color: var(--border-strong); color: var(--text); }
     .nav-btn.primary, span.nav-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
     .nav-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 
@@ -198,9 +205,9 @@
       background: var(--card); border: 1px solid var(--border); border-radius: 16px;
       padding: 10px 16px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 8px;
     }
-    .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--paper); border: 1px solid var(--border); gap: 2px; }
-    .seg button { border: 0; background: transparent; color: var(--muted); padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .seg button.active { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .seg { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--paper); border: 1px solid var(--border); gap: 2px; }
+    .seg button { border: 0; background: transparent; color: var(--text-2); padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.14s ease; }
+    .seg button.active { background: var(--text); color: var(--bg); }
     .tl-dots { display: flex; align-items: center; gap: 6px; overflow-x: auto; flex: 1 1 240px; }
     .tl-pill { padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--paper); color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .tl-pill.in-win { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
@@ -351,17 +358,20 @@
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark">🧬</span>
-        <span>Event Radar</span>
+        <span>Event Radar · 产业链图谱</span>
       </div>
       <div class="nav-right">
         <nav class="nav-capsule" aria-label="主导航">
           <a class="nav-tab" href="../index.html">🧭 总览</a>
+          <a class="nav-tab" href="../news.html">📰 政策新闻</a>
           <a class="nav-tab" href="../outlook.html">🔭 宏观导读</a>
           <a class="nav-tab" href="../tracker.html">🌍 宏观星图</a>
           <a class="nav-tab active" href="../chains.html">🧬 产业链</a>
         </nav>
         <span class="nav-divider" aria-hidden="true"></span>
-        <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
+        <div class="grp">
+          <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
+        </div>
       </div>
     </header>
 
@@ -1247,7 +1257,7 @@
               <div class="ev-card">
                 <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
                 ${evNumsHtml(ev)}
-                <div class="ev-meta"><span class="mono">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span><span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span><span>${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span><span>${esc(ev.source)}</span></div>
+                <div class="ev-meta"><span class="mono">${esc(ev.captured_at.slice(0, 16).replace("T"," "))}</span><span>${esc(SCOPE_ZH[ev.impact_scope] || "行业")}</span><span>${esc(CONF_ZH[ev.confirmation_level] || "媒体")}</span><span>${esc(ev.source_label || ev.source)}</span></div>
               </div>
             `).join("") : `<div class="empty" style="padding:12px;">当前时间窗暂无直接命中事件。</div>`}
           </div>
@@ -1301,7 +1311,7 @@
                     ${topEv ? `
                       <div class="ev-card">
                         <a href="${esc(safeUrl(topEv.url))}" target="_blank" rel="noopener noreferrer">${esc(topEv.summary)}</a>
-                        <div class="ev-meta"><span class="mono">${esc(topEv.captured_at.slice(5, 16).replace("T"," "))}</span><span>${esc(topEv.source)}</span><span>共 ${st.events.length} 条相关动态</span></div>
+                        <div class="ev-meta"><span class="mono">${esc(topEv.captured_at.slice(5, 16).replace("T"," "))}</span><span>${esc(topEv.source_label || topEv.source)}</span><span>共 ${st.events.length} 条相关动态</span></div>
                       </div>
                     ` : ""}
                     <div style="display:flex;justify-content:flex-end;margin-top:auto;">
@@ -1361,7 +1371,7 @@
       const q = state.search.trim().toLowerCase();
       const filtered = events.filter(ev => {
         if (state.routeId !== "all" && !ev.matched_nodes.some(id => ((nodeMap[id] || {}).routes || ["all"]).includes(state.routeId))) return false;
-        if (q && !`${ev.summary} ${ev.source}`.toLowerCase().includes(q)) return false;
+        if (q && !`${ev.summary} ${ev.source} ${ev.source_label || ""}`.toLowerCase().includes(q)) return false;
         return true;
       });
       document.getElementById("bottom-meta").textContent = `按影响权重排序 · 共 ${filtered.length} 条`;
@@ -1382,7 +1392,7 @@
           </div>
           <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer" style="font-size:13.5px;">${esc(ev.summary)}</a>
           ${evNumsHtml(ev)}
-          <div class="muted" style="font-size:11.5px;">来源：${esc(ev.source)}</div>
+          <div class="muted" style="font-size:11.5px;">来源：${esc(ev.source_label || ev.source)}</div>
         </div>
       `).join("")}</div>`;
     }

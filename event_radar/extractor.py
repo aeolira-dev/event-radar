@@ -489,14 +489,30 @@ class LlmConfig:
     max_items_per_run: int = 100
     concurrency: int = 6
     batch_size: int = 6
+    priority_base_url: str = ""
+    priority_api_key: str = ""
+    priority_model: str = ""
+    priority_reasoning_effort: str = "low"
     fallback_base_url: str = ""
     fallback_api_key: str = ""
     fallback_model: str = ""
     fallback_reasoning_effort: str = "none"
 
     @property
+    def has_priority(self) -> bool:
+        return bool(
+            self.priority_base_url.strip()
+            and self.priority_api_key.strip()
+            and self.priority_model.strip()
+        )
+
+    @property
+    def has_primary(self) -> bool:
+        return bool(self.base_url.strip() and self.api_key.strip() and self.model.strip())
+
+    @property
     def is_enabled(self) -> bool:
-        return bool(self.base_url.strip() and self.api_key.strip() and self.model.strip()) or self.has_fallback
+        return self.has_priority or self.has_primary or self.has_fallback
 
     @property
     def has_fallback(self) -> bool:
@@ -506,9 +522,32 @@ class LlmConfig:
             and self.fallback_model.strip()
         )
 
+    @property
+    def active_model(self) -> str:
+        if self.has_priority:
+            return self.priority_model.strip()
+        if self.has_primary:
+            return self.model.strip()
+        if self.has_fallback:
+            return self.fallback_model.strip()
+        return "rule-fallback-v2"
+
     def iter_endpoints(self) -> Iterator[LlmEndpoint]:
-        """Yield ordered active endpoints lazily: primary first, then optional fallback."""
-        if self.base_url.strip() and self.api_key.strip() and self.model.strip():
+        """Yield ordered active endpoints lazily: priority (optional) -> primary -> fallback."""
+        if self.has_priority:
+            pm = self.priority_model.strip()
+            if pm.lower() == "auto":
+                pm = resolve_auto_model(self.priority_base_url.strip(), self.priority_api_key.strip())
+            if pm:
+                yield LlmEndpoint(
+                    name="priority",
+                    base_url=self.priority_base_url.strip(),
+                    api_key=self.priority_api_key.strip(),
+                    model=pm,
+                    reasoning_effort=self.priority_reasoning_effort.strip().lower(),
+                    timeout_sec=self.timeout_sec,
+                )
+        if self.has_primary:
             m = self.model.strip()
             if m.lower() == "auto":
                 m = resolve_auto_model(self.base_url.strip(), self.api_key.strip())
@@ -548,6 +587,10 @@ class LlmConfig:
             max_items_per_run=int(os.environ.get("LLM_MAX_ITEMS_PER_RUN", "100")),
             concurrency=max(1, min(16, raw_conc)),
             batch_size=max(1, min(12, raw_batch)),
+            priority_base_url=os.environ.get("LLM_PRIORITY_BASE_URL", "").strip(),
+            priority_api_key=os.environ.get("LLM_PRIORITY_API_KEY", "").strip(),
+            priority_model=os.environ.get("LLM_PRIORITY_MODEL", "").strip(),
+            priority_reasoning_effort=os.environ.get("LLM_PRIORITY_REASONING_EFFORT", "low").strip().lower(),
             fallback_base_url=os.environ.get("LLM_FALLBACK_BASE_URL", "").strip(),
             fallback_api_key=os.environ.get("LLM_FALLBACK_API_KEY", "").strip(),
             fallback_model=os.environ.get("LLM_FALLBACK_MODEL", "").strip(),

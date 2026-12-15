@@ -489,5 +489,172 @@ class TestCurationAndLayoutPolish(unittest.TestCase):
         self.assertNotIn("重点看好的方向主要是", rep["sections"][1]["body"])
 
 
+class TestPolicyNewsCenterAndPolish(unittest.TestCase):
+    def test_favored_direction_never_uses_negative_or_decline_event(self) -> None:
+        rep = build_market_report(
+            date_str="2026-12-15",
+            snapshot=None,
+            quotes={"SPX": {"price": 6100, "change_pct": 0.4}},
+            impact_report=None,
+            macro_signals={
+                "us_risk_gate": {"status": "neutral", "score": 5.0, "label": "中性"},
+                "super_sectors": [
+                    {
+                        "id": "finance_div",
+                        "name": "金融地产与红利底仓",
+                        "plain": "银行保险与高股息",
+                        "style": "defensive",
+                        "pulse_score": 16.0,
+                        "swing_score": 12.0,
+                        "etf_1d": 0.9,
+                        "pos_60d": 30.0,
+                        "reasons": ["板块消息与产业催化较活跃"],
+                        "macro_drivers": "利率下行利好高股息防御配置",
+                        "top_events": [
+                            {
+                                "summary": "统计局：1-11月全国房地产开发投资60761亿元同比降22.1%",
+                                "polarity": "negative",
+                                "fresh": True,
+                            },
+                            {
+                                "summary": "国家统计局公布1-11月商品房销售额同比下降19.3%",
+                                "polarity": "neutral",
+                                "fresh": True,
+                            },
+                        ],
+                    }
+                ],
+            },
+            dual_market={"cn_macro": {"sentiment_index": 12.0}, "us_macro": {"sentiment_index": 5.0}},
+        )
+        self.assertTrue(rep["favored"])
+        reason = rep["favored"][0]["reason"]
+        self.assertNotIn("同比降", reason)
+        self.assertNotIn("同比下降", reason)
+        self.assertEqual(rep["favored"][0]["etf_1d"], 0.9)
+
+    def test_news_page_and_homepage_preview_preserve_policy_quota(self) -> None:
+        import tempfile
+
+        from event_radar.news_page import build_homepage_news_preview, build_news_page
+        from event_radar.storage import JsonlArchiveStore
+
+        as_of = datetime(2026, 12, 14, 15, 0, 0, tzinfo=UTC_PLUS_8)
+        pairs: list[tuple[L0Event, L1Fact]] = []
+        # 120 distinct wire items on Dec 14
+        topics = [
+            "半导体晶圆代工产能利用率回升",
+            "固态电池电解质中试线投产提速",
+            "光伏多晶硅现货报价企稳回暖",
+            "原油期货库存超预期下降带动油价",
+            "商业航天可回收火箭首飞窗口临近",
+            "低空经济城市起降场规划密集落地",
+            "创新药海外授权交易首付款创新高",
+            "特高压直流输电主设备招标放量",
+            "人形机器人灵巧手减速器量产突破",
+            "数据中心液冷散热机柜渗透率提升",
+            "黄金央行购金连续增长支撑金价",
+            "电解铝产能天花板叠加需求韧性",
+        ]
+        for i in range(120):
+            ts = (as_of - timedelta(minutes=i + 1)).isoformat(timespec="seconds")
+            t_base = topics[i % len(topics)]
+            pairs.append(
+                _mk_pair(
+                    f"ev_wire_{i}",
+                    source="flash:cls",
+                    title=f"{t_base}，第{i + 1}期调研显示核心环节订单环比增{10 + (i % 35)}%（批次{chr(65 + i % 26)}{i}）",
+                    published_at=ts,
+                    captured_at=ts,
+                    event_type="industry_supply",
+                    impact_scope="industry",
+                    confirmation_level="media_reported",
+                    is_unexpected=(i < 3),
+                )
+            )
+        # 2 national ministry policies from 5 days earlier (must NOT be crowded out!)
+        pairs.append(
+            _mk_pair(
+                "ev_pol_pbc",
+                source="gov_cn:pbc",
+                title="中国人民银行印发关于加大科技创新金融支持的指导意见",
+                published_at="2026-12-09T10:00:00+08:00",
+                captured_at="2026-12-09T10:30:00+08:00",
+                event_type="policy_macro",
+                impact_scope="macro",
+                confirmation_level="official",
+            )
+        )
+        pairs.append(
+            _mk_pair(
+                "ev_pol_nfra",
+                source="gov_cn:nfra_policy",
+                title="国家金融监督管理总局发布保险资金长期投资改革试点通知",
+                published_at="2026-12-10T09:00:00+08:00",
+                captured_at="2026-12-10T09:20:00+08:00",
+                event_type="policy_macro",
+                impact_scope="macro",
+                confirmation_level="official",
+            )
+        )
+
+        preview = build_homepage_news_preview(pairs, as_of_utc8=as_of, max_policy=5, max_wire=5)
+        self.assertGreaterEqual(len(preview["policy"]), 2)
+        self.assertEqual(len(preview["wire"]), 5)
+        self.assertEqual(preview["wire"][0]["src_lbl"], "财联社")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = JsonlArchiveStore(Path(tmp) / "data")
+            info = build_news_page(store, precomputed_pairs=pairs)
+            self.assertGreaterEqual(info["policy_count"], 2)
+            self.assertTrue((store.data_dir / "docs" / "news.html").is_file())
+            html = (store.data_dir / "docs" / "news.html").read_text(encoding="utf-8")
+            self.assertIn("news-v1", html)
+            self.assertIn("中国人民银行", html)
+
+    def test_three_tier_llm_priority_and_google_secret_guard(self) -> None:
+        from event_radar.extractor import LlmConfig
+        from event_radar.security import SecretLeakError, SecretLeakGuard
+
+        cfg = LlmConfig(
+            priority_base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+            priority_api_key="dummy-priority-key",
+            priority_model="gemini-3.5-flash-lite",
+            priority_reasoning_effort="low",
+            base_url="https://api.deepseek.com/v1",
+            api_key="dummy-primary-key",
+            model="deepseek-flash",
+            fallback_base_url="https://relay.example.com/v1",
+            fallback_api_key="dummy-fallback-key",
+            fallback_model="relay-flash",
+        )
+        eps = list(cfg.iter_endpoints())
+        self.assertEqual([ep.name for ep in eps], ["priority", "primary", "fallback"])
+        self.assertEqual([ep.model for ep in eps], ["gemini-3.5-flash-lite", "deepseek-flash", "relay-flash"])
+        self.assertEqual(cfg.active_model, "gemini-3.5-flash-lite")
+
+        guard = SecretLeakGuard(env={})
+        with self.assertRaises(SecretLeakError):
+            guard.assert_clean("leaked AQ.DummyTestKey0123456789abcdefghijklmnopqrstuvwxyz", context="test")
+        with self.assertRaises(SecretLeakError):
+            guard.assert_clean("leaked AIzaSyDummyKey1234567890123456789012345", context="test")
+
+    def test_all_six_templates_share_unified_topbar_and_five_nav_tabs(self) -> None:
+        tpl_dir = Path(__file__).resolve().parent.parent / "event_radar" / "templates"
+        for name in (
+            "dashboard.html",
+            "news.html",
+            "outlook.html",
+            "tracker.html",
+            "chains_index.html",
+            "chain_subpage.html",
+        ):
+            html = (tpl_dir / name).read_text(encoding="utf-8")
+            self.assertIn("max-width: 1360px", html, f"{name} missing unified 1360px width")
+            self.assertIn("height: 31px", html, f"{name} missing unified 31px nav-btn height")
+            for tab_lbl in ("总览", "政策新闻", "宏观导读", "宏观星图", "产业链"):
+                self.assertIn(tab_lbl, html, f"{name} missing nav tab {tab_lbl}")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -637,6 +637,7 @@ def build_html_dashboard(
                         "briefing": br_win_map[win],
                         "macro_signals": ms_full,
                         "recent_pairs": all_pairs,
+                        "policy_pairs": baseline_pairs,
                     }
                 )
             ms_win_map[win] = _compact_macro_signals(ms_full, events_pool)
@@ -711,11 +712,25 @@ def build_html_dashboard(
                     "briefing": briefing_by_date[today_str]["rolling"],
                     "macro_signals": empty_ms,
                     "recent_pairs": [],
+                    "policy_pairs": [],
                 }
             )
 
-    # Structured signals panel from full continuous window (latest-per-kind deduped inside panel builder)
+    # Structured signals panel + homepage Policy & Breaking News preview from continuous archive
+    from event_radar.news_page import build_homepage_news_preview
+
     structured_panel = build_structured_signals_panel(all_pairs)
+    latest_as_of = (
+        win_cache[(all_dates[0], "rolling")][0].as_of_utc8
+        if all_dates and (all_dates[0], "rolling") in win_cache
+        else live_now_utc8
+    )
+    news_preview = build_homepage_news_preview(
+        baseline_pairs,
+        as_of_utc8=latest_as_of,
+        max_policy=5,
+        max_wire=5,
+    )
 
     generated_at = now_utc8_iso()
     payload = {
@@ -728,6 +743,7 @@ def build_html_dashboard(
         "clouds": clouds_by_date,
         "sparks": sector_sparks,
         "structured": structured_panel,
+        "news_preview": news_preview,
         "dual_market": dual_market_by_date,
         "impact": impact_payload,
         "glossary": PLAIN_GLOSSARY,

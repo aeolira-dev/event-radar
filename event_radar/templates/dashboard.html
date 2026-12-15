@@ -85,7 +85,7 @@
       line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
-    .page { max-width: 1440px; margin: 0 auto; padding: 14px 20px 0; display: flex; flex-direction: column; gap: 16px; }
+    .page { max-width: 1360px; margin: 0 auto; padding: 14px 18px 0; display: flex; flex-direction: column; gap: 14px; }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .muted { color: var(--muted); }
     .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -93,7 +93,7 @@
     .pos { color: var(--up); }
     .neg { color: var(--down); }
 
-    /* Unified Top Bar */
+    /* Unified Top Bar (Pixel-Matched Across All 6 Pages) */
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
       padding: 4px 2px 10px; border-bottom: 1px solid var(--border);
@@ -125,8 +125,8 @@
       .topbar .nav-capsule::-webkit-scrollbar, .topbar .nav-right .grp::-webkit-scrollbar { display: none; }
     }
     .nav-btn {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 5px 11px; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 31px; padding: 0 11px; border-radius: 999px;
       border: 1px solid var(--border); background: var(--card); color: var(--text-2);
       font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer;
       box-shadow: var(--shadow-sm); transition: all 0.14s ease; white-space: nowrap;
@@ -135,7 +135,7 @@
     .nav-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
     .nav-btn.accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(201, 86, 40, 0.35); }
     .nav-btn.blue { background: var(--blue-soft); color: var(--accent-2); border-color: rgba(29, 91, 150, 0.32); }
-    .nav-btn.sm { padding: 4px 10px; font-size: 11.5px; }
+    .nav-btn.sm { height: 26px; padding: 0 10px; font-size: 11.5px; }
     .nav-btn.pill-on { background: var(--accent-soft); color: var(--accent); border-color: rgba(201, 86, 40, 0.38); }
 
     /* Badges */
@@ -153,7 +153,7 @@
     select.ctrl-select {
       appearance: none; background: var(--paper); color: var(--text);
       border: 1px solid var(--border); border-radius: 999px;
-      padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+      height: 30px; padding: 0 12px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
     .seg {
       display: inline-flex; flex-wrap: wrap; background: var(--paper); border: 1px solid var(--border);
@@ -166,18 +166,18 @@
     }
     .seg button.active { background: var(--text); color: var(--bg); }
 
-    /* HERO: 10-Second Plain-Language Market Briefing Card */
+    /* HERO: 3-Second Scannable Market Briefing Card */
     .hero-card {
       background: linear-gradient(135deg, var(--card) 0%, var(--paper) 100%);
-      border: 1.5px solid var(--border-strong); border-radius: 20px;
-      padding: 16px 20px; box-shadow: var(--shadow-md);
-      display: flex; flex-direction: column; gap: 12px;
+      border: 1.5px solid var(--border-strong); border-radius: 18px;
+      padding: 14px 18px; box-shadow: var(--shadow-md);
+      display: flex; flex-direction: column; gap: 10px; min-width: 0;
     }
-    .hero-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-    .weather-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .hero-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .weather-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
     .weather-pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 800;
       background: var(--card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm);
     }
     .weather-pill.up { border-color: var(--up); color: var(--up); background: var(--up-soft); }
@@ -186,60 +186,103 @@
 
     .hero-conclusion {
       background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--accent);
-      border-radius: 15px; padding: 14px 17px; display: flex; flex-direction: column; gap: 10px;
+      border-radius: 14px; padding: 12px 15px; display: flex; flex-direction: column; gap: 9px; min-width: 0;
     }
     .hero-edition-bar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-      padding-bottom: 8px; border-bottom: 1px dashed var(--border-strong);
+      padding-bottom: 6px; border-bottom: 1px dashed var(--border);
     }
-    .hero-edition-tag { font-size: 12px; font-weight: 800; color: var(--accent); }
-    .hero-stance-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 9px; }
+    .hero-edition-tag { font-size: 11.5px; font-weight: 800; color: var(--accent); }
+    .hero-stance-row { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
     .hero-stance-pill {
       display: inline-flex; align-items: center; gap: 5px;
-      padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; flex-shrink: 0;
+      padding: 3px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 800; flex-shrink: 0;
       background: var(--paper); color: var(--text); border: 1.5px solid var(--border-strong);
     }
     .hero-stance-pill.up { background: var(--up-soft); color: var(--up); border-color: var(--up); }
     .hero-stance-pill.down { background: var(--down-soft); color: var(--down); border-color: var(--down); }
     .hero-stance-pill.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
-    .hero-text { font-size: 15.5px; font-weight: 800; line-height: 1.6; color: var(--text); margin: 0; flex: 1 1 260px; }
-    .hero-dir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    @media (max-width: 780px) { .hero-dir-grid { grid-template-columns: 1fr; } }
+    .hero-text { font-size: 15px; font-weight: 800; line-height: 1.45; color: var(--text); margin: 0; flex: 1 1 240px; min-width: 0; }
+    .hero-dir-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    @media (max-width: 780px) {
+      .hero-dir-grid { grid-template-columns: minmax(0, 1fr); }
+      .hero-dir-reason { white-space: normal; overflow: visible; text-overflow: clip; }
+    }
     .hero-dir-box {
       background: var(--paper); border: 1px solid var(--border); border-radius: 11px;
-      padding: 10px 13px; display: flex; flex-direction: column; gap: 5px;
+      padding: 9px 12px; display: flex; flex-direction: column; gap: 5px; min-width: 0; overflow: hidden;
     }
     .hero-dir-box.fav { border-top: 2.5px solid var(--up); }
     .hero-dir-box.caut { border-top: 2.5px solid var(--warn); }
-    .hero-dir-head { font-size: 11.5px; font-weight: 800; color: var(--text-2); }
-    .hero-dir-item { font-size: 12.5px; line-height: 1.52; color: var(--text-2); }
-    .hero-dir-item strong { color: var(--text); }
+    .hero-dir-head { font-size: 11px; font-weight: 800; color: var(--text-2); }
+    .hero-dir-item {
+      font-size: 12.5px; line-height: 1.45; color: var(--text-2);
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; min-width: 0;
+    }
+    .hero-dir-item strong { color: var(--text); white-space: nowrap; }
+    .hero-dir-reason {
+      color: var(--text-2); flex: 1 1 140px; min-width: 0;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
     .hero-story {
-      background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
-      padding: 11px 14px; display: flex; flex-direction: column; gap: 8px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 11px;
+      padding: 10px 13px; display: flex; flex-direction: column; gap: 7px;
     }
     .hero-story-sec { display: flex; flex-direction: column; gap: 2px; }
-    .hero-story-sec + .hero-story-sec { padding-top: 7px; border-top: 1px solid var(--border); }
+    .hero-story-sec + .hero-story-sec { padding-top: 6px; border-top: 1px solid var(--border); }
     .hero-story-kicker { font-size: 11.5px; font-weight: 800; color: var(--accent-2); }
-    .hero-story-body { margin: 0; font-size: 13px; color: var(--text); line-height: 1.65; }
-    .hero-session-note {
-      font-size: 11.5px; color: var(--text-2); background: var(--paper);
-      border-radius: 9px; padding: 6px 10px; line-height: 1.5;
-    }
-    .hero-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
+    .hero-story-body { margin: 0; font-size: 12.5px; color: var(--text); line-height: 1.6; }
+    .hero-story-note { font-size: 11px; color: var(--muted); padding-top: 6px; border-top: 1px dashed var(--border); }
 
-    .takeaway-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-    @media (max-width: 880px) { .takeaway-grid { grid-template-columns: 1fr; } }
+    .takeaway-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 880px) { .takeaway-grid { grid-template-columns: minmax(0, 1fr); } }
     .takeaway-pill {
-      background: var(--card); border: 1px solid var(--border); border-radius: 13px;
-      padding: 11px 14px; display: flex; flex-direction: column; gap: 4px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 11px;
+      padding: 8px 11px; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden;
       box-shadow: var(--shadow-sm);
     }
-    .takeaway-pill.hot { border-top: 3px solid var(--up); }
-    .takeaway-pill.risk { border-top: 3px solid var(--warn); }
-    .takeaway-pill.divergence { border-top: 3px solid var(--accent-2); }
-    .tk-title { font-size: 13px; font-weight: 800; color: var(--text); }
-    .tk-sub { font-size: 12px; color: var(--text-2); line-height: 1.48; }
+    .takeaway-pill.hot { border-left: 3px solid var(--up); }
+    .takeaway-pill.risk { border-left: 3px solid var(--warn); }
+    .takeaway-pill.divergence { border-left: 3px solid var(--accent-2); }
+    .tk-title { font-size: 12.5px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tk-sub { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* First-Glance National Policy & Breaking News Quick Feed */
+    .news-quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 840px) { .news-quick-grid { grid-template-columns: minmax(0, 1fr); } }
+    .nq-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 13px 15px; box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow: hidden;
+    }
+    .nq-box.policy { border-top: 3px solid var(--accent); }
+    .nq-box.wire { border-top: 3px solid var(--accent-2); }
+    .nq-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .nq-title { font-size: 14px; font-weight: 800; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+    .nq-list { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .nq-row {
+      display: flex; align-items: center; gap: 7px; padding: 6px 8px; min-width: 0; max-width: 100%; overflow: hidden;
+      border-radius: 9px; background: var(--paper); border: 1px solid transparent;
+      text-decoration: none; color: var(--text); transition: border-color .12s, background .12s;
+    }
+    .nq-row:hover { border-color: var(--accent); background: var(--bg); }
+    .nq-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+    .nq-dot.positive { background: var(--up); }
+    .nq-dot.negative { background: var(--down); }
+    .nq-dot.mixed { background: var(--warn); }
+    .nq-ministry {
+      font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 5px;
+      background: var(--accent-soft); color: var(--accent); flex-shrink: 0; white-space: nowrap;
+    }
+    .nq-src {
+      font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px;
+      background: var(--card); border: 1px solid var(--border); color: var(--text-2); flex-shrink: 0; white-space: nowrap;
+    }
+    .nq-text {
+      flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .nq-ts { font-family: var(--mono); font-size: 10.5px; color: var(--muted); flex-shrink: 0; }
 
     /* DUAL CLOUD CARD (Treemap Heatmap + Interactive Word Cloud) */
     .cloud-card {
@@ -416,11 +459,11 @@
 
     /* Dual-Market Split */
     .dual-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
-    @media (max-width: 1040px) { .dual-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 1040px) { .dual-grid { grid-template-columns: minmax(0, 1fr); } }
     .market-col {
       background: var(--card); border: 1px solid var(--border); border-radius: 18px;
       padding: 16px 18px; box-shadow: var(--shadow-sm);
-      display: flex; flex-direction: column; gap: 12px;
+      display: flex; flex-direction: column; gap: 12px; min-width: 0;
     }
     .market-col.cn { border-top: 3.5px solid var(--accent); }
     .market-col.us { border-top: 3.5px solid var(--accent-2); }
@@ -481,10 +524,10 @@
     .ev-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); }
 
     .struct-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
-    @media (max-width: 820px) { .struct-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 820px) { .struct-grid { grid-template-columns: minmax(0, 1fr); } }
 
     .shock-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    @media (max-width: 860px) { .shock-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 860px) { .shock-grid { grid-template-columns: minmax(0, 1fr); } }
     .shock-card {
       background: var(--paper); border: 1px solid var(--border); border-radius: 13px;
       padding: 11px 13px; display: flex; flex-direction: column; gap: 6px; border-left: 3.5px solid var(--accent);
@@ -509,7 +552,7 @@
     .macro-rot-card {
       background: var(--card); border: 1px solid var(--border); border-radius: 20px;
       padding: 16px 20px; box-shadow: var(--shadow-sm);
-      display: flex; flex-direction: column; gap: 12px;
+      display: flex; flex-direction: column; gap: 12px; min-width: 0;
       border-top: 3.5px solid var(--accent);
     }
     .mr-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -529,7 +572,7 @@
       font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--text-2);
     }
     .mr-summary-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    @media (max-width: 820px) { .mr-summary-strip { grid-template-columns: 1fr; } }
+    @media (max-width: 820px) { .mr-summary-strip { grid-template-columns: minmax(0, 1fr); } }
     .mr-sum-pill {
       background: var(--paper); border: 1px solid var(--border); border-radius: 12px;
       padding: 8px 11px; display: flex; flex-direction: column; gap: 4px;
@@ -547,11 +590,11 @@
     .mr-grid.mr-rest4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     @media (max-width: 1199px) { .mr-grid.mr-rest4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 1079px) { .mr-grid.mr-top3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 759px) { .mr-grid.mr-top3, .mr-grid.mr-rest4 { grid-template-columns: 1fr; } }
-    .mr-grid.single-focus { grid-template-columns: 1fr; }
+    @media (max-width: 759px) { .mr-grid.mr-top3, .mr-grid.mr-rest4 { grid-template-columns: minmax(0, 1fr); } }
+    .mr-grid.single-focus { grid-template-columns: minmax(0, 1fr); }
     .mr-card {
       background: var(--paper); border: 1px solid var(--border); border-radius: 14px;
-      padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; height: 100%;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; height: 100%; min-width: 0;
       cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .12s;
     }
     .mr-card:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
@@ -584,7 +627,7 @@
       padding: 15px 17px; display: flex; flex-direction: column; gap: 12px;
     }
     .mr-factor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    @media (max-width: 780px) { .mr-factor-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 780px) { .mr-factor-grid { grid-template-columns: minmax(0, 1fr); } }
     .mr-factor-box {
       background: var(--card); border: 1px solid var(--border); border-radius: 12px;
       padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
@@ -613,37 +656,38 @@
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark">🧭</span>
-        <span>Event Radar · 一眼看懂全球市场</span>
+        <span>Event Radar · 全球投研总览</span>
       </div>
       <div class="nav-right">
         <nav class="nav-capsule" aria-label="主导航">
-          <a class="nav-tab active" href="./index.html" aria-current="page" title="首页：10秒人话总览 + 双云图 + A股/美股">🧭 总览</a>
-          <a class="nav-tab" href="./outlook.html" title="宏观经济导读与趋势前瞻：四支柱框架、因果传导链、经济周期时钟与近中远推演">🔭 宏观导读</a>
-          <a class="nav-tab" href="./tracker.html" title="世界宏观全景星图 & 申万行业景气星图">🌍 宏观星图</a>
-          <a class="nav-tab" href="./chains.html" title="跨市场深度产业链图谱与百科手册">🧬 产业链</a>
+          <a class="nav-tab active" href="./index.html" aria-current="page" title="首页：3秒定调 + 政策快讯 + 行业云图">🧭 总览</a>
+          <a class="nav-tab" href="./news.html" title="国家部委政策 + 连续时间流财经快讯中心">📰 政策新闻</a>
+          <a class="nav-tab" href="./outlook.html" title="宏观四支柱、传导链与趋势前瞻">🔭 宏观导读</a>
+          <a class="nav-tab" href="./tracker.html" title="世界宏观全景星图 & 多专题子图">🌍 宏观星图</a>
+          <a class="nav-tab" href="./chains.html" title="跨市场深度产业链图谱与手册">🧬 产业链</a>
         </nav>
         <span class="nav-divider" aria-hidden="true"></span>
         <div class="grp">
-          <button id="mode-toggle" class="nav-btn pill-on" type="button" onclick="toggleMode()" title="切换小白白话模式与完整专业投研模式">🎓 小白白话</button>
+          <button id="mode-toggle" class="nav-btn pill-on" type="button" onclick="toggleMode()" title="切换精简视图与完整专业双栏视图">✨ 精简视图</button>
           <button id="color-toggle" class="nav-btn" type="button" onclick="toggleColor()" title="切换中国红涨绿跌与国际绿涨红跌">🔴 红涨绿跌</button>
           <button id="theme-toggle" class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色/深色主题">🌙</button>
         </div>
       </div>
     </header>
 
-    <!-- SCREEN 1 HERO: 10-Second Plain-Language Market Briefing -->
+    <!-- SCREEN 1 HERO: 3-Second Scannable Market Briefing -->
     <section class="hero-card" id="hero-briefing">
       <div class="hero-top">
         <div class="weather-strip" id="hero-weather"></div>
         <div class="grp">
           <div class="clock-pill">
-            <span class="muted">📡 更新</span>
+            <span class="muted">📡</span>
             <strong id="snap-ts">--</strong>
           </div>
           <select id="date-select" class="ctrl-select" onchange="onDateChange(this.value)" title="切换归档日期"></select>
           <div id="win-seg" class="seg" role="tablist" aria-label="连续复盘观测锚点">
-            <button type="button" data-win="rolling" class="active" onclick="onWinChange('rolling')" title="截至此刻的连续时间流平滑衰减（无硬截断）">⏳ 连续实时</button>
-            <button type="button" data-win="pre_open" onclick="onWinChange('pre_open')" title="截至当日 09:25 盘前的连续衰减快照（含隔夜与持续主线）">盘前 09:25</button>
+            <button type="button" data-win="rolling" class="active" onclick="onWinChange('rolling')" title="截至此刻的连续时间流平滑衰减（无硬截断）">⏳ 实时连续</button>
+            <button type="button" data-win="pre_open" onclick="onWinChange('pre_open')" title="截至当日 09:25 盘前的连续衰减快照">盘前 09:25</button>
             <button type="button" data-win="session_day" onclick="onWinChange('session_day')" title="截至当日 15:00 收盘的连续衰减快照">收盘 15:00</button>
             <button type="button" data-win="post_close" onclick="onWinChange('post_close')" title="截至当日 23:59 晚间的连续衰减快照">晚间 23:59</button>
           </div>
@@ -652,53 +696,66 @@
 
       <div class="hero-conclusion">
         <div class="hero-edition-bar">
-          <span id="hero-source-badge" class="hero-edition-tag">📰 今日走势头条</span>
+          <span id="hero-source-badge" class="hero-edition-tag">📰 今日定调</span>
           <div class="grp">
             <span id="hero-us-status" class="badge">--</span>
-            <button id="hero-brief-switch" type="button" class="nav-btn sm" style="display:none;" onclick="toggleBriefVariant()">切看实时规则版</button>
-            <button id="hero-story-toggle" type="button" class="nav-btn sm" onclick="toggleHeroStory()">展开早报全文 ▾</button>
+            <button id="hero-brief-switch" type="button" class="nav-btn sm" style="display:none;" onclick="toggleBriefVariant()">切看规则版</button>
+            <button id="hero-story-toggle" type="button" class="nav-btn sm" onclick="toggleHeroStory()">早报全文 ▾</button>
           </div>
         </div>
         <div class="hero-stance-row">
           <span id="hero-stance-pill" class="hero-stance-pill">⚖️ 中性震荡</span>
-          <p id="hero-one-liner" class="hero-text">正在加载今日走势定调…</p>
+          <p id="hero-one-liner" class="hero-text">正在加载今日定调…</p>
         </div>
         <div id="hero-dir-grid" class="hero-dir-grid"></div>
         <div id="hero-story" class="hero-story" style="display:none;"></div>
-        <div id="hero-session-note" class="hero-session-note" style="display:none;"></div>
-        <div class="hero-sub">
-          <span id="hero-weather-hint">--</span>
-          <span>基于隔夜外盘、公开资讯与量化规则合成的走势早报，供观察参考，不构成买卖建议</span>
-        </div>
       </div>
 
       <div id="hero-takeaways" class="takeaway-grid"></div>
     </section>
 
-    <!-- SCREEN 1.5: Top-Down A-Share Macro Super-Sector Dual-Horizon Prediction Compass -->
+    <!-- FIRST-GLANCE ENTRY: National Ministry Policies & Breaking Wires -->
+    <section class="news-quick-grid" id="news-quick-section" style="display:none;">
+      <div class="nq-box policy">
+        <div class="nq-head">
+          <div class="nq-title">
+            <span>🏛️ 国家部委最新政策</span>
+            <span id="nq-policy-badge" class="badge warm">--</span>
+          </div>
+          <a class="nav-btn sm accent" href="./news.html?tab=policy">全部政策 →</a>
+        </div>
+        <div id="nq-policy-list" class="nq-list"></div>
+      </div>
+      <div class="nq-box wire">
+        <div class="nq-head">
+          <div class="nq-title">
+            <span>⚡ 市场重磅快讯</span>
+            <span id="nq-wire-badge" class="badge info">--</span>
+          </div>
+          <a class="nav-btn sm blue" href="./news.html?tab=all">新闻中心 →</a>
+        </div>
+        <div id="nq-wire-list" class="nq-list"></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 1.5: Top-Down A-Share Macro Super-Sector Rotation Compass -->
     <section class="macro-rot-card" id="macro-rotation-section" style="display:none;">
       <div class="mr-head">
-        <div>
-          <div class="mr-title">
-            <span>🧭 A股宏观大板块轮动预测罗盘</span>
-            <span class="badge warm" id="mr-rules-badge">纯规则双周期 · 零主观预测</span>
-          </div>
-          <div class="muted" style="font-size:12px;margin-top:2px;">
-            自上而下：先看美股/海外风险总闸门 → 再定 A 股 7 大宏观板块（⚡1~3日短线脉冲 + 🧭3~10日波段轮动）→ 点击下钻细分 ETF 与供应链标的
-          </div>
+        <div class="mr-title">
+          <span>🧭 A股 7 大板块轮动罗盘</span>
+          <span class="badge warm" id="mr-rules-badge">点击卡片看 ETF 走势与归因</span>
         </div>
         <div class="grp">
           <div id="mr-horizon-seg" class="seg" role="tablist" aria-label="预测周期切换">
-            <button type="button" data-hz="all" class="active" onclick="onMrHorizon('all')">综合双周期</button>
-            <button type="button" data-hz="pulse" onclick="onMrHorizon('pulse')">⚡ 短线脉冲(1~3日)</button>
-            <button type="button" data-hz="swing" onclick="onMrHorizon('swing')">🧭 波段轮动(3~10日)</button>
+            <button type="button" data-hz="all" class="active" onclick="onMrHorizon('all')">双周期</button>
+            <button type="button" data-hz="pulse" onclick="onMrHorizon('pulse')">⚡ 1~3日</button>
+            <button type="button" data-hz="swing" onclick="onMrHorizon('swing')">🧭 3~10日</button>
           </div>
           <select id="mr-focus-select" class="ctrl-select" onchange="onMrFocus(this.value)" title="聚焦单个 A 股宏观大板块"></select>
         </div>
       </div>
 
       <div id="mr-risk-gate"></div>
-      <div id="mr-summary-strip" class="mr-summary-strip"></div>
       <div id="mr-grid" class="mr-grid"></div>
       <div id="mr-drawer" class="mr-drawer" style="display:none;"></div>
     </section>
@@ -724,7 +781,7 @@
           <span id="lg-left">跌</span>
           <span class="legend-bar"></span>
           <span id="lg-right">涨</span>
-          <span id="lg-note">· 颜色 = 今日实盘ETF涨跌 · 面积 = 关注热度（⚡=消息与盘面有温差）</span>
+          <span id="lg-note">· 颜色 = 今日涨跌 · 面积 = 热度（⚡有温差）</span>
         </div>
       </div>
 
@@ -759,9 +816,9 @@
     <!-- Structured Signals & Upcoming 7-Day Calendar -->
     <section class="section-card" id="struct-section" style="display:none;">
       <div class="row">
-        <div>
-          <div style="font-size:15px;font-weight:800;">📊 硬核数据信号 &amp; 未来 7 日大事日历</div>
-          <div class="muted" style="font-size:12px;">交易所/统计局/监管一手结构化数据（零大模型，直看资金流、期货异动、财报与宏观日程）</div>
+        <div class="grp">
+          <div style="font-size:14.5px;font-weight:800;">📊 数据信号 &amp; 未来 7 日日程</div>
+          <span class="badge info">交易所 / 统计局一手</span>
         </div>
         <div id="struct-tabs" class="seg"></div>
       </div>
@@ -934,7 +991,7 @@
       document.documentElement.setAttribute("data-mode", STATE.mode);
       const btn = document.getElementById("mode-toggle");
       if (btn) {
-        btn.textContent = STATE.mode === "simple" ? "🎓 小白白话" : "🧠 专业投研";
+        btn.textContent = STATE.mode === "simple" ? "✨ 精简视图" : "🧠 专业双栏";
         btn.classList.toggle("pill-on", STATE.mode === "simple");
       }
       if (STATE.mode === "pro") STATE.deepOpen = true;
@@ -1275,50 +1332,27 @@
         selEl.value = STATE.mrFocus;
       }
 
-      // Layer 0: US / Global Risk Gate
+      // Layer 0: Compact US / Global Risk Gate (full advice in tooltip, zero essay bloat)
       const gate = ms.us_risk_gate || {};
       const gTone = gate.tone || "info";
       const anchorPills = (gate.anchors || []).slice(0, 7).map(a =>
         `<span class="mr-anchor-pill">${esc(a.label)} <span class="${pctCls(a.change_pct)}">${esc(fmtPct(a.change_pct))}</span></span>`
       ).join("");
       const gateAdjHint = gate.offensive_penalty > 0
-        ? `<span class="badge bear">进攻板块短线 -${gate.offensive_penalty}分 · 防御红利 +${gate.defensive_lift}分</span>`
-        : `<span class="badge ${gTone === "bull" ? "bull" : "info"}">外盘评分 ${gate.risk_score >= 0 ? "+" : ""}${Number(gate.risk_score || 0).toFixed(1)}</span>`;
+        ? `<span class="badge bear">进攻 -${gate.offensive_penalty} · 防御 +${gate.defensive_lift}</span>`
+        : `<span class="badge ${gTone === "bull" ? "bull" : "info"}">${gate.risk_score >= 0 ? "+" : ""}${Number(gate.risk_score || 0).toFixed(1)}</span>`;
       const tapeLineHtml = !anchorPills && gate.tape_line
         ? `<span class="mono muted" style="font-size:11.5px;">${esc(gate.tape_line)}</span>`
         : "";
       document.getElementById("mr-risk-gate").innerHTML = `
-        <div class="risk-gate-bar ${esc(gTone)}">
+        <div class="risk-gate-bar ${esc(gTone)}" title="${esc(gate.advice || "")}">
           <div class="risk-gate-top">
-            <div style="font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
-              <span>🌐 海外风险总闸门：${esc(gate.icon || "⛅")} ${esc(gate.label || "")}</span>
+            <div style="font-size:13px;font-weight:800;display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              <span>🌐 海外闸门：${esc(gate.icon || "⛅")} ${esc(gate.label || "")}</span>
               ${gateAdjHint}
             </div>
-            ${tapeLineHtml}
+            ${anchorPills ? `<div class="risk-gate-anchors">${anchorPills}</div>` : tapeLineHtml}
           </div>
-          <div style="font-size:12px;color:var(--text-2);line-height:1.45;">${esc(gate.advice || "")}</div>
-          ${anchorPills ? `<div class="risk-gate-anchors">${anchorPills}</div>` : ""}
-        </div>`;
-
-      // Quick Summary Strip
-      function _jumpChips(arr, emptyTxt) {
-        if (!arr || !arr.length) return `<span class="muted" style="font-size:11.5px;">${esc(emptyTxt)}</span>`;
-        return arr.map(x =>
-          `<button type="button" class="mr-jump-chip" onclick="toggleMrDrawer('${esc(x.id)}')">${esc(x.icon)} ${esc(x.name)} <span class="mono ${pctCls(x.score)}">${x.score >= 0 ? "+" : ""}${Number(x.score).toFixed(0)}</span></button>`
-        ).join("");
-      }
-      document.getElementById("mr-summary-strip").innerHTML = `
-        <div class="mr-sum-pill">
-          <span class="mr-sum-lbl">⚡ 短线脉冲关注（1~3日催化）</span>
-          <div class="mr-sum-links">${_jumpChips(ms.top_pulse_focus, "今日暂无强短线脉冲，以观望为主")}</div>
-        </div>
-        <div class="mr-sum-pill">
-          <span class="mr-sum-lbl">🧭 波段轮动主线（3~10日赔率）</span>
-          <div class="mr-sum-links">${_jumpChips(ms.top_swing_focus, "大板块震荡分化，等待低位拐点")}</div>
-        </div>
-        <div class="mr-sum-pill">
-          <span class="mr-sum-lbl">⛔ 逆风回避 / 防追高</span>
-          <div class="mr-sum-links">${_jumpChips(ms.top_avoid, "今日无系统性逆风红牌方向")}</div>
         </div>`;
 
       // Sort & Filter Super-Sectors
@@ -1326,52 +1360,48 @@
       if (STATE.mrHorizon === "pulse") displayRows.sort((a, b) => Number(b.pulse_score || 0) - Number(a.pulse_score || 0));
       else if (STATE.mrHorizon === "swing") displayRows.sort((a, b) => Number(b.swing_score || 0) - Number(a.swing_score || 0));
 
-      const styleMap = { offensive: "进攻成长", cyclical: "周期资源", defensive: "防御红利" };
+      const styleMap = { offensive: "进攻", cyclical: "周期", defensive: "防御" };
       const renderMrCard = r => {
         const isOpen = STATE.mrOpenId === r.id;
         const pHl = STATE.mrHorizon === "pulse" ? " hl" : (STATE.mrHorizon === "swing" ? " dim" : "");
         const sHl = STATE.mrHorizon === "swing" ? " hl" : (STATE.mrHorizon === "pulse" ? " dim" : "");
         const posBadge = r.pos_60d != null
-          ? `<span class="ds-pill ${r.pos_60d >= 75 ? "high" : (r.pos_60d <= 28 ? "low" : "")}">60日 ${Math.round(r.pos_60d)}% · ${esc(r.pos_label || "")}</span>`
+          ? `<span class="ds-pill ${r.pos_60d >= 75 ? "high" : (r.pos_60d <= 28 ? "low" : "")}">60日 ${Math.round(r.pos_60d)}%</span>`
           : "";
-        const burstTag = r.max_burst ? `<span class="badge warn" style="font-size:10.5px;">🔥 ${esc(r.burst_sector)} ${Number(r.max_burst).toFixed(1)}×</span>` : "";
-        const crowdTag = r.crowded ? `<span class="badge bear" style="font-size:10.5px;">⚠️ 5日已涨防追高</span>` : "";
+        const burstTag = r.max_burst ? `<span class="badge warn" style="font-size:10px;">🔥 ${Number(r.max_burst).toFixed(1)}×</span>` : "";
+        const crowdTag = r.crowded ? `<span class="badge bear" style="font-size:10px;">⚠️ 防追高</span>` : "";
         const firstReason = (r.reasons && r.reasons[0]) || r.macro_drivers || "";
         return `
-          <div class="mr-card${isOpen ? " active" : ""}" onclick="toggleMrDrawer('${esc(r.id)}')">
+          <div class="mr-card${isOpen ? " active" : ""}" onclick="toggleMrDrawer('${esc(r.id)}')" title="${esc(firstReason)}">
             <div class="mr-card-top">
-              <div>
-                <div class="mr-card-name">
-                  <span>${esc(r.icon)} ${esc(r.name)}</span>
-                  <span class="mr-style-tag">${esc(styleMap[r.style] || "均衡")}</span>
-                </div>
-                <div class="muted" style="font-size:11px;margin-top:2px;">${esc(r.plain || "")}</div>
+              <div class="mr-card-name">
+                <span>${esc(r.icon)} ${esc(r.name)}</span>
+                <span class="mr-style-tag">${esc(styleMap[r.style] || "均衡")}</span>
               </div>
               <div style="text-align:right;flex-shrink:0;">
                 <div class="mono ${pctCls(r.etf_1d)}" style="font-size:14.5px;font-weight:800;">${esc(fmtPct(r.etf_1d))}</div>
-                <div class="mono muted" style="font-size:10.5px;">${esc(r.primary_etf_name)} · 5日 ${esc(fmtPct(r.etf_5d))}</div>
+                <div class="mono muted" style="font-size:10.5px;">5日 ${esc(fmtPct(r.etf_5d))}</div>
               </div>
             </div>
             <div class="mr-horizon-pair">
               <div class="mr-hbox${pHl}">
-                <div class="mr-hbox-lbl"><span>⚡ 短线脉冲 (1~3日)</span></div>
+                <div class="mr-hbox-lbl"><span>⚡ 短线</span></div>
                 <div class="mr-hbox-val">
-                  <span class="${pctCls(r.pulse_score)}">${r.pulse_score >= 0 ? "+" : ""}${Number(r.pulse_score || 0).toFixed(1)}</span>
-                  <span class="badge ${esc(r.pulse_tone || "info")}" style="font-size:10.5px;">${esc(r.pulse_label || "")}</span>
+                  <span class="${pctCls(r.pulse_score)}">${r.pulse_score >= 0 ? "+" : ""}${Number(r.pulse_score || 0).toFixed(0)}</span>
+                  <span class="badge ${esc(r.pulse_tone || "info")}" style="font-size:10px;">${esc(r.pulse_label || "")}</span>
                 </div>
               </div>
               <div class="mr-hbox${sHl}">
-                <div class="mr-hbox-lbl"><span>🧭 波段轮动 (3~10日)</span></div>
+                <div class="mr-hbox-lbl"><span>🧭 波段</span></div>
                 <div class="mr-hbox-val">
-                  <span class="${pctCls(r.swing_score)}">${r.swing_score >= 0 ? "+" : ""}${Number(r.swing_score || 0).toFixed(1)}</span>
-                  <span class="badge ${esc(r.swing_tone || "info")}" style="font-size:10.5px;">${esc(r.swing_label || "")}</span>
+                  <span class="${pctCls(r.swing_score)}">${r.swing_score >= 0 ? "+" : ""}${Number(r.swing_score || 0).toFixed(0)}</span>
+                  <span class="badge ${esc(r.swing_tone || "info")}" style="font-size:10px;">${esc(r.swing_label || "")}</span>
                 </div>
               </div>
             </div>
-            <div class="mr-reason-line" title="${esc(firstReason)}">${esc(firstReason)}</div>
             <div class="mr-card-foot">
               <div class="grp" style="gap:4px;">${posBadge}${burstTag}${crowdTag}</div>
-              <span class="mono">美股映射 <strong class="${pctCls(r.us_spillover)}">${r.us_spillover >= 0 ? "+" : ""}${Number(r.us_spillover || 0).toFixed(0)}</strong> · ${isOpen ? "收起 ▴" : "穿透 ▾"}</span>
+              <span class="mono">${isOpen ? "收起 ▴" : "穿透 ▾"}</span>
             </div>
           </div>`;
       };
@@ -1647,20 +1677,27 @@
       if (dirEl) {
         if (favs.length || cauts.length) {
           dirEl.style.display = "grid";
+          const renderDirItem = (x, badgeCls) => {
+            const pctChip = x.etf_1d != null
+              ? `<span class="mono ${pctCls(x.etf_1d)}" style="font-size:11.5px;font-weight:800;">${esc(fmtPct(x.etf_1d))}</span>`
+              : "";
+            const reasonTxt = x.reason || x.plain || "";
+            return `
+              <div class="hero-dir-item" title="${esc(reasonTxt)}">
+                <strong>${esc(x.name)}</strong>
+                ${pctChip}
+                ${x.tag ? `<span class="badge ${badgeCls}" style="font-size:10px;padding:1px 6px;">${esc(x.tag)}</span>` : ""}
+                <span class="hero-dir-reason">${esc(reasonTxt)}</span>
+              </div>`;
+          };
           dirEl.innerHTML = `
             <div class="hero-dir-box fav">
               <div class="hero-dir-head">✨ 相对看好 / 重点关注</div>
-              ${favs.length ? favs.map(f => `
-                <div class="hero-dir-item">
-                  <strong>${esc(f.name)}</strong>${f.tag ? ` <span class="badge bull" style="font-size:10.5px;">${esc(f.tag)}</span>` : ""}：${esc(f.reason || f.plain || "")}
-                </div>`).join("") : `<div class="hero-dir-item">当前以均衡观察为主。</div>`}
+              ${favs.length ? favs.map(f => renderDirItem(f, "bull")).join("") : `<div class="hero-dir-item">当前以均衡观察为主</div>`}
             </div>
             <div class="hero-dir-box caut">
               <div class="hero-dir-head">🛡️ 短期谨慎 / 留意承压</div>
-              ${cauts.length ? cauts.map(c => `
-                <div class="hero-dir-item">
-                  <strong>${esc(c.name)}</strong>${c.tag ? ` <span class="badge warn" style="font-size:10.5px;">${esc(c.tag)}</span>` : ""}：${esc(c.reason || c.plain || "")}
-                </div>`).join("") : `<div class="hero-dir-item">当前未见明显系统性承压方向。</div>`}
+              ${cauts.length ? cauts.map(c => renderDirItem(c, "warn")).join("") : `<div class="hero-dir-item">当前未见明显承压方向</div>`}
             </div>`;
         } else {
           dirEl.style.display = "none";
@@ -1679,36 +1716,71 @@
         } else {
           togBtn.style.display = "inline-flex";
           const open = !STATE.heroStoryClosed;
-          togBtn.textContent = open ? "收起早报详情 ▴" : "展开早报全文 ▾";
+          togBtn.textContent = open ? "收起早报 ▴" : "早报全文 ▾";
           storyEl.style.display = open ? "flex" : "none";
           if (open) {
+            const noteLine = rep.session_note
+              ? `<div class="hero-story-note">🕒 ${esc(rep.session_note)}</div>`
+              : "";
             storyEl.innerHTML = sections.map(s => `
               <div class="hero-story-sec">
                 <div class="hero-story-kicker">${esc(s.kicker || "")}</div>
                 <p class="hero-story-body">${esc(s.body || "")}</p>
-              </div>`).join("");
+              </div>`).join("") + noteLine;
           }
         }
       }
 
-      const noteEl = document.getElementById("hero-session-note");
-      if (noteEl) {
-        if (rep.session_note) {
-          noteEl.style.display = "block";
-          noteEl.textContent = "🕒 " + rep.session_note;
-        } else {
-          noteEl.style.display = "none";
-        }
-      }
-
-      document.getElementById("hero-weather-hint").textContent = `🌤️ ${cnW.hint || ""}`;
-
       const tks = b.takeaways || [];
       document.getElementById("hero-takeaways").innerHTML = tks.map(tk => `
-        <div class="takeaway-pill ${esc(tk.kind || "")}">
+        <div class="takeaway-pill ${esc(tk.kind || "")}" title="${esc(tk.sub || "")}">
           <div class="tk-title">${esc(tk.icon || "")} ${esc(tk.title || "")}</div>
           <div class="tk-sub">${esc(tk.sub || "")}</div>
         </div>`).join("");
+    }
+
+    function renderNewsQuick() {
+      const sec = document.getElementById("news-quick-section");
+      const np = DATA.news_preview || {};
+      const pols = np.policy || [];
+      const wires = np.wire || [];
+      if (!sec || (!pols.length && !wires.length)) {
+        if (sec) sec.style.display = "none";
+        return;
+      }
+      sec.style.display = "grid";
+      const pBadge = document.getElementById("nq-policy-badge");
+      if (pBadge) pBadge.textContent = np.policy_total ? `${np.policy_total} 条 · ${np.ministries_count || 0} 部委` : `${pols.length} 条`;
+      const wBadge = document.getElementById("nq-wire-badge");
+      if (wBadge) wBadge.textContent = np.wire_total ? `近7日 ${np.wire_total} 条` : `${wires.length} 条`;
+
+      const pList = document.getElementById("nq-policy-list");
+      if (pList) {
+        pList.innerHTML = pols.length ? pols.map(it => {
+          const href = /^https?:\/\//i.test(String(it.u || "")) ? it.u : "./news.html?tab=policy";
+          const minTag = it.ministry || it.src_lbl || "部委";
+          return `
+            <a class="nq-row" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(it.s || "")}">
+              <span class="nq-ministry">${esc(minTag)}</span>
+              <span class="nq-text">${esc(it.s || "")}</span>
+              <span class="nq-ts">${esc(String(it.ts || "").slice(0, 5))}</span>
+            </a>`;
+        }).join("") : `<div class="empty">近 14 日暂无新抓取的国家部委政策</div>`;
+      }
+
+      const wList = document.getElementById("nq-wire-list");
+      if (wList) {
+        wList.innerHTML = wires.length ? wires.map(it => {
+          const href = /^https?:\/\//i.test(String(it.u || "")) ? it.u : "./news.html?tab=all";
+          return `
+            <a class="nq-row" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(it.s || "")}">
+              <span class="nq-dot ${esc(it.pol || "neutral")}"></span>
+              <span class="nq-text">${esc(it.s || "")}</span>
+              ${it.src_lbl ? `<span class="nq-src">${esc(it.src_lbl)}</span>` : ""}
+              <span class="nq-ts">${esc(String(it.ts || "").slice(6, 11) || String(it.ts || "").slice(0, 5))}</span>
+            </a>`;
+        }).join("") : `<div class="empty">当前窗口暂无重磅快讯</div>`;
+      }
     }
 
     /* ---------------- DUAL CLOUD (SQUARIFIED TREEMAP + WORD CLOUD) ---------------- */
@@ -2306,6 +2378,7 @@
     function renderAll() {
       const dm = currentDual();
       renderHero();
+      renderNewsQuick();
       renderMacroRotation();
       renderCloudSection();
       renderStructured();

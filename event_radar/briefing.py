@@ -856,19 +856,19 @@ def build_market_report(
 
     if composite >= 20.0:
         stance_code, stance_label, stance_icon, stance_tone = "bullish", "偏多看待", "📈", "up"
-        stance_phrase = "整体偏多看待，市场暖风较清晰"
+        stance_phrase = "市场暖风较清晰，顺势跟踪领涨主线"
     elif composite >= 7.0:
         stance_code, stance_label, stance_icon, stance_tone = "mild_bull", "震荡偏多", "🌤️", "up"
-        stance_phrase = "整体震荡偏多，结构性机会占优"
+        stance_phrase = "结构性机会占优，关注主线承接"
     elif composite > -10.0:
         stance_code, stance_label, stance_icon, stance_tone = "neutral", "中性震荡", "⚖️", "warn"
-        stance_phrase = "整体中性震荡，板块轮动分化为主"
+        stance_phrase = "板块轮动分化为主，控制节奏"
     elif composite > -24.0:
         stance_code, stance_label, stance_icon, stance_tone = "mild_bear", "震荡偏空", "🌧️", "down"
-        stance_phrase = "整体震荡偏空，防御情绪占上风"
+        stance_phrase = "防御情绪占上风，控制仓位为主"
     else:
         stance_code, stance_label, stance_icon, stance_tone = "bearish", "偏空防守", "🛡️", "down"
-        stance_phrase = "整体偏空承压，优先防守避险、不宜盲目追高"
+        stance_phrase = "优先防守避险，不宜盲目追高"
 
     # Hard overseas risk-off safety cap
     if gate_status == "risk_off" and stance_code in ("bullish", "mild_bull", "neutral"):
@@ -876,14 +876,18 @@ def build_market_report(
         stance_label = "偏空防守" if stance_code == "bearish" else "震荡偏空"
         stance_icon = "🛡️" if stance_code == "bearish" else "🌧️"
         stance_tone = "down"
-        stance_phrase = "海外风险闸门偏紧，整体以防守谨慎为主"
+        stance_phrase = "海外风险闸门偏紧，以防守谨慎为主"
     elif gate_status == "caution" and stance_code in ("bullish", "mild_bull"):
         stance_code, stance_label, stance_icon, stance_tone = "neutral", "中性震荡", "⚖️", "warn"
-        stance_phrase = "外盘略有扰动，整体按中性震荡、结构分化看待"
+        stance_phrase = "外盘略有扰动，按结构分化看待"
 
     # 2. Extract Favored (相对看好/重点关注) & Caution (短期谨慎/留意承压)
-    favored: list[dict[str, str]] = []
-    caution: list[dict[str, str]] = []
+    favored: list[dict[str, Any]] = []
+    caution: list[dict[str, Any]] = []
+    _neg_headline_re = re.compile(
+        r"同比降|环比降|同比下降|环比下降|下降\d|下滑|大跌|暴跌|重挫|亏损|负增长|缩水|跌超|减持|违约|被查|立案|处罚",
+        re.IGNORECASE,
+    )
 
     if super_rows:
         is_bear_tape = stance_code in ("mild_bear", "bearish")
@@ -922,18 +926,28 @@ def build_market_report(
                 r"美国最高法院.*苹果|Masimo|Apple\s*Watch|WhatsApp.*(?:SIM|Meta|印度)|美印签署贸易协议|津巴布韦|BancFirst|肯尼亚央行|香港学生宿位",
                 re.IGNORECASE,
             )
-            picked_ev = {}
-            for cand_ev in (r.get("top_events") or []):
+            # Strictly exclude negative polarity or decline-worded headlines from favored rationale
+            picked_ev: dict[str, Any] = {}
+            top_evs = r.get("top_events") or []
+            for cand_ev in top_evs:
                 s_cand = str(cand_ev.get("summary") or "")
-                if s_cand and not _weak_f_re.search(s_cand):
+                pol_c = str(cand_ev.get("polarity") or "neutral")
+                if pol_c == "positive" and s_cand and not _weak_f_re.search(s_cand) and not _neg_headline_re.search(s_cand):
                     picked_ev = cand_ev
                     break
-            if not picked_ev and (r.get("top_events") or []):
-                picked_ev = (r.get("top_events") or [{}])[0]
-            ev_sum = _trim_zh_clause(str(picked_ev.get("summary") or ""), 58)
-            r_clean = _clean_plain_reason(reasons[0]) if reasons else ""
+            if not picked_ev:
+                for cand_ev in top_evs:
+                    s_cand = str(cand_ev.get("summary") or "")
+                    pol_c = str(cand_ev.get("polarity") or "neutral")
+                    if pol_c != "negative" and s_cand and not _weak_f_re.search(s_cand) and not _neg_headline_re.search(s_cand):
+                        picked_ev = cand_ev
+                        break
+            ev_sum = _trim_zh_clause(str(picked_ev.get("summary") or ""), 36)
+            r_clean = _trim_zh_clause(_clean_plain_reason(reasons[0]), 36) if reasons else ""
+            if r_clean and _neg_headline_re.search(r_clean):
+                r_clean = ""
             r_text = ev_sum if (ev_sum and ("板块消息与产业催化较活跃" in r_clean or not r_clean)) else (
-                r_clean or _trim_zh_clause(str(r.get("macro_drivers") or "板块景气与关注度相对居前"), 64)
+                r_clean or _trim_zh_clause(str(r.get("macro_drivers") or "资金与景气度相对占优"), 36)
             )
             favored.append(
                 {
@@ -941,6 +955,8 @@ def build_market_report(
                     "plain": str(r.get("plain") or ""),
                     "tag": tag,
                     "reason": r_text,
+                    "etf_1d": r.get("etf_1d"),
+                    "pos_60d": r.get("pos_60d"),
                 }
             )
 
@@ -955,15 +971,30 @@ def build_market_report(
             if nm in fav_names and not crowded:
                 continue
             if p_sc <= -6.0:
-                ev0 = (r.get("top_events") or [{}])[0]
+                picked_neg: dict[str, Any] = {}
+                for cand_ev in (r.get("top_events") or []):
+                    if str(cand_ev.get("polarity") or "") == "negative" and cand_ev.get("summary"):
+                        picked_neg = cand_ev
+                        break
+                if not picked_neg:
+                    for cand_ev in (r.get("top_events") or []):
+                        if str(cand_ev.get("polarity") or "") != "positive" and cand_ev.get("summary"):
+                            picked_neg = cand_ev
+                            break
                 reasons = r.get("reasons") or []
-                r_text = _clean_plain_reason(reasons[0]) if reasons else _trim_zh_clause(str(ev0.get("summary") or "近期消息面或外盘映射偏冷"), 64)
+                r_text = (
+                    _trim_zh_clause(_clean_plain_reason(reasons[0]), 36)
+                    if reasons
+                    else _trim_zh_clause(str(picked_neg.get("summary") or "近期消息面或外盘映射偏冷"), 36)
+                )
                 caution.append(
                     {
                         "name": nm,
                         "plain": str(r.get("plain") or ""),
                         "tag": "短期承压",
                         "reason": r_text,
+                        "etf_1d": r.get("etf_1d"),
+                        "pos_60d": r.get("pos_60d"),
                     }
                 )
             elif crowded and r.get("etf_5d") is not None:
@@ -972,7 +1003,9 @@ def build_market_report(
                         "name": nm,
                         "plain": str(r.get("plain") or ""),
                         "tag": "连涨防追高",
-                        "reason": f"近 5 日已涨 {float(r['etf_5d']):+.1f}%，短线节奏偏快，宜等回踩消化。",
+                        "reason": f"近5日涨 {float(r['etf_5d']):+.1f}%，短线偏快宜等回踩",
+                        "etf_1d": r.get("etf_1d"),
+                        "pos_60d": r.get("pos_60d"),
                     }
                 )
     else:
@@ -982,12 +1015,15 @@ def build_market_report(
             chg = float(s["etf_change_1d_pct"])
             if chg >= 0.3 or not favored:
                 sec = str(s["sector"])
+                raw_lead = str(s.get("lead_summary") or "")
+                lead_safe = raw_lead if (raw_lead and not _neg_headline_re.search(raw_lead)) else "资金与板块表现相对靠前"
                 favored.append(
                     {
                         "name": sec,
                         "plain": SECTOR_PLAIN_NAMES.get(sec, ""),
                         "tag": f"盘面走强 {chg:+.1f}%" if chg >= 0.3 else "相对活跃",
-                        "reason": _trim_zh_clause(str(s.get("lead_summary") or "资金与板块表现相对靠前"), 60),
+                        "reason": _trim_zh_clause(lead_safe, 36),
+                        "etf_1d": chg,
                     }
                 )
         bears = sorted(
@@ -1001,7 +1037,8 @@ def build_market_report(
                     "name": sec,
                     "plain": SECTOR_PLAIN_NAMES.get(sec, ""),
                     "tag": "消息偏冷",
-                    "reason": _trim_zh_clause(str(s.get("lead_summary") or "负面或扰动消息偏集中，短期以观望为主"), 60),
+                    "reason": _trim_zh_clause(str(s.get("lead_summary") or "负面消息偏集中，短期观望"), 36),
+                    "etf_1d": s.get("etf_change_1d_pct"),
                 }
             )
 
@@ -1014,7 +1051,7 @@ def build_market_report(
                     "name": str(sh0.get("sector") or sh0.get("shock_label") or "突发扰动方向"),
                     "plain": SECTOR_PLAIN_NAMES.get(str(sh0.get("sector") or ""), ""),
                     "tag": "留意消息风险",
-                    "reason": _trim_zh_clause(str(sh0.get("summary") or sh0.get("title") or ""), 62),
+                    "reason": _trim_zh_clause(str(sh0.get("summary") or sh0.get("title") or ""), 36),
                 }
             )
 
@@ -1047,24 +1084,15 @@ def build_market_report(
                     rank_v,
                     {
                         "sector": r_name,
-                        "summary": _trim_zh_clause(s_txt, 60),
+                        "summary": _trim_zh_clause(s_txt, 46),
                     },
                 )
     if best_spot is not None:
         spotlight = best_spot[1]
 
-    # 3. Build punchy 1-sentence newspaper headline ("先一句话说清看多/看空 + 看好哪些 + 谨慎哪些")
-    fav_label_str = "」与「".join(f["name"] for f in favored[:2])
-    caut_label_str = "」与「".join(c["name"] for c in caution[:2])
+    # 3. Build crisp 1-line headline (zero repetition of stance or direction cards below)
     time_prefix = "今日盘前定调" if is_pre_open else ("当前定调" if edition["edition_code"] == "us_live_evening" else "今日定调")
-    h_parts = [f"{time_prefix}【{stance_label}】：{stance_phrase}"]
-    if fav_label_str:
-        verb = "优先关注偏防守的" if stance_code in ("mild_bear", "bearish") else "相对看好"
-        h_parts.append(f"，{verb}「{fav_label_str}」")
-    if caut_label_str:
-        h_parts.append(f"，短期对「{caut_label_str}」保持谨慎")
-    h_parts.append("。")
-    rule_headline = "".join(h_parts)
+    rule_headline = f"{time_prefix}【{stance_label}】：{stance_phrase}。"
 
     # 4. Build 3 natural, everyday-Chinese newspaper paragraphs
     p1_bits: list[str] = []
@@ -1354,15 +1382,14 @@ def build_plain_briefing(
     hot_src = top_gain[0] if (top_gain and float(top_gain[0]["etf_change_1d_pct"]) >= 0.4) else (top_bull_news[0] if top_bull_news else None)
     if hot_src:
         h_sec = hot_src["sector"]
-        h_plain = SECTOR_PLAIN_NAMES.get(h_sec, "")
         h_chg = _fmt_pct_zh(hot_src.get("etf_change_1d_pct"))
-        h_lead = _trim_zh_clause(str(hot_src.get("lead_summary") or "板块活跃度居前"), 54)
+        h_lead = _trim_zh_clause(str(hot_src.get("lead_summary") or "板块活跃度居前"), 30)
         takeaways.append(
             {
                 "kind": "hot",
                 "icon": "🔥",
-                "title": f"最热主线 · {h_sec}（{h_chg}）",
-                "sub": f"{h_plain}｜{h_lead}" if h_plain else h_lead,
+                "title": f"最热 · {h_sec} {h_chg}",
+                "sub": h_lead,
             }
         )
     else:
@@ -1370,8 +1397,8 @@ def build_plain_briefing(
             {
                 "kind": "hot",
                 "icon": "🔥",
-                "title": "最热主线 · 暂无明显领涨",
-                "sub": "当前窗口各板块表现均衡，暂无单一主线大幅领跑",
+                "title": "最热 · 均衡轮动",
+                "sub": "各板块暂未出现单一主线大幅领跑",
             }
         )
 
@@ -1382,23 +1409,23 @@ def build_plain_briefing(
         listed_shocks = [sh for sh in neg_shocks if sh.get("a_share_stocks") or sh.get("supply_chain_entity")]
         sh0 = listed_shocks[0] if listed_shocks else neg_shocks[0]
         r_lbl = sh0.get("shock_label") or sh0.get("sector") or "突发风险"
-        r_sum = _trim_zh_clause(str(sh0.get("summary") or sh0.get("title") or ""), 58)
+        r_sum = _trim_zh_clause(str(sh0.get("summary") or sh0.get("title") or ""), 30)
         takeaways.append(
             {
                 "kind": "risk",
                 "icon": "🛡️",
-                "title": f"风险留意 · {r_lbl}",
+                "title": f"留意 · {r_lbl}",
                 "sub": r_sum,
             }
         )
     elif top_bear_news:
         b0 = top_bear_news[0]
-        b_lead = _trim_zh_clause(str(b0.get("lead_summary") or "负面消息偏密集"), 58)
+        b_lead = _trim_zh_clause(str(b0.get("lead_summary") or "负面消息偏密集"), 30)
         takeaways.append(
             {
                 "kind": "risk",
                 "icon": "🛡️",
-                "title": f"承压观察 · {b0['sector']}（消息温度 {b0['sentiment_index']:+.0f}）",
+                "title": f"承压 · {b0['sector']} ({b0['sentiment_index']:+.0f})",
                 "sub": b_lead,
             }
         )
@@ -1407,8 +1434,8 @@ def build_plain_briefing(
             {
                 "kind": "risk",
                 "icon": "🛡️",
-                "title": "风险留意 · 暂无系统性冲击",
-                "sub": "当前窗口未监测到重大跨市场供应链中断或系统性黑天鹅",
+                "title": "风险 · 暂无系统性冲击",
+                "sub": "未监测到重大供应链中断或黑天鹅",
             }
         )
 
@@ -1422,12 +1449,12 @@ def build_plain_briefing(
         ret_f = float(ret)
         if s_idx <= -18.0 and ret_f >= 0.8:
             gap = abs(s_idx) + ret_f * 18.0
-            msg = f"消息偏冷({s_idx:+.0f})但实盘ETF涨{ret_f:+.2f}%，警惕利空消化或资金抢跑"
+            msg = f"消息冷({s_idx:+.0f})但ETF涨{ret_f:+.1f}%，资金逆势抢跑"
             if div_best is None or gap > div_best[0]:
                 div_best = (gap, s, msg)
         elif s_idx >= 20.0 and ret_f <= -0.5:
             gap = abs(s_idx) + abs(ret_f) * 18.0
-            msg = f"好消息偏多({s_idx:+.0f})但实盘ETF跌{ret_f:+.2f}%，留意利好兑现分歧"
+            msg = f"消息暖({s_idx:+.0f})但ETF跌{ret_f:+.1f}%，留意兑现分歧"
             if div_best is None or gap > div_best[0]:
                 div_best = (gap, s, msg)
 
@@ -1437,7 +1464,7 @@ def build_plain_briefing(
             {
                 "kind": "divergence",
                 "icon": "🔀",
-                "title": f"最大反差 · {ds['sector']}（ETF {_fmt_pct_zh(ds.get('etf_change_1d_pct'))}）",
+                "title": f"最大反差 · {ds['sector']} {_fmt_pct_zh(ds.get('etf_change_1d_pct'))}",
                 "sub": dmsg,
             }
         )
@@ -1447,8 +1474,8 @@ def build_plain_briefing(
             {
                 "kind": "divergence",
                 "icon": "☁️",
-                "title": "今日焦点热词",
-                "sub": (" · ".join(f"#{w}" for w in top_words)) if top_words else "行情与消息整体保持一致",
+                "title": "热词焦点",
+                "sub": (" · ".join(f"#{w}" for w in top_words)) if top_words else "行情与消息整体一致",
             }
         )
 
@@ -1600,8 +1627,11 @@ def polish_briefing_with_llm(
             "max_tokens": 2048,
             "response_format": {"type": "json_object"},
         }
+        is_gemini3_plus = ep.model.lower().startswith(("gemini-3", "gemini-4"))
         payload_fast = dict(payload_plain)
-        payload_fast["reasoning_effort"] = "none"
+        payload_fast["reasoning_effort"] = (
+            ep.reasoning_effort if ep.reasoning_effort in ("low", "high", "max") else "low"
+        ) if is_gemini3_plus else "none"
         variants = [payload_fast, payload_plain]
 
         timeout_s = min(max(ep.timeout_sec, 25), 40)

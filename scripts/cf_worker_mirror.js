@@ -14,6 +14,8 @@ const SHORT_ROUTE_MAP = new Map([
   ["/", "/index.html"],
   ["/index", "/index.html"],
   ["/index/", "/index.html"],
+  ["/news", "/news.html"],
+  ["/news/", "/news.html"],
   ["/outlook", "/outlook.html"],
   ["/outlook/", "/outlook.html"],
   ["/dashboard", "/dashboard.html"],
@@ -25,7 +27,7 @@ const SHORT_ROUTE_MAP = new Map([
 ]);
 
 const ALLOWED_PATH_RE =
-  /^\/(?:(?:index|outlook|dashboard|tracker|chains)\.html|meta\.json|chains\/[A-Za-z0-9_-]+\.html|api\/v1\/(?:manifest|latest|chains|pit_eval)\.json|api\/v1\/daily\/\d{4}-\d{2}-\d{2}\.json|api\/v1\/events_pit\/\d{4}-\d{2}\.jsonl)$/;
+  /^\/(?:(?:index|news|outlook|dashboard|tracker|chains)\.html|meta\.json|chains\/[A-Za-z0-9_-]+\.html|api\/v1\/(?:manifest|latest|chains|pit_eval)\.json|api\/v1\/daily\/\d{4}-\d{2}-\d{2}\.json|api\/v1\/events_pit\/\d{4}-\d{2}\.jsonl)$/;
 
 export function normalizeMirrorPath(rawPathname) {
   let pathname = String(rawPathname || "/").trim();

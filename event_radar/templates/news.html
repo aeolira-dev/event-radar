@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-color="cn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Event Radar · 政策与新闻中心</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='24' font-size='24'>📰</text></svg>" />
+  <style>
+    :root {
+      --bg: #faf8f4;
+      --paper: #f2eee6;
+      --card: #ffffff;
+      --border: #e5ded2;
+      --border-strong: #d3c9b7;
+      --text: #181a1f;
+      --text-2: #434954;
+      --muted: #76746e;
+      --accent: #c95628;
+      --accent-2: #1d5b96;
+      --accent-soft: rgba(201, 86, 40, 0.10);
+      --blue-soft: rgba(29, 91, 150, 0.10);
+      --warn: #b4690e;
+      --warn-soft: rgba(180, 105, 14, 0.13);
+      --up: #c8332b;
+      --up-soft: rgba(200, 51, 43, 0.11);
+      --down: #167948;
+      --down-soft: rgba(22, 121, 72, 0.11);
+      --shadow-sm: 0 2px 8px rgba(32, 26, 18, 0.05);
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    :root[data-color="intl"] {
+      --up: #15803d;
+      --up-soft: rgba(21, 128, 61, 0.11);
+      --down: #c2392d;
+      --down-soft: rgba(194, 57, 45, 0.11);
+    }
+    :root[data-theme="dark"] {
+      --bg: #0e1218;
+      --paper: #141a24;
+      --card: #18202c;
+      --border: #263244;
+      --border-strong: #374761;
+      --text: #f3f5f8;
+      --text-2: #c5cedb;
+      --muted: #8b96a8;
+      --accent: #e57a4d;
+      --accent-2: #60a5fa;
+      --accent-soft: rgba(229, 122, 77, 0.16);
+      --blue-soft: rgba(96, 165, 250, 0.16);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.16);
+      --up: #f87171;
+      --up-soft: rgba(248, 113, 113, 0.16);
+      --down: #34d399;
+      --down-soft: rgba(52, 211, 153, 0.15);
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.30);
+    }
+    :root[data-theme="dark"][data-color="intl"] {
+      --up: #34d399;
+      --up-soft: rgba(52, 211, 153, 0.15);
+      --down: #f87171;
+      --down-soft: rgba(248, 113, 113, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--sans); font-size: 14px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page { max-width: 1360px; margin: 0 auto; padding: 14px 18px 64px; display: flex; flex-direction: column; gap: 14px; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+    .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+
+    /* Unified Topbar (Pixel-Matched Across All 6 Pages) */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 4px 2px 10px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15.5px; letter-spacing: -0.015em; }
+    .brand-mark {
+      width: 30px; height: 30px; border-radius: 9px;
+      background: var(--card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 15px;
+    }
+    .nav-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .nav-capsule {
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
+      padding: 3px; border-radius: 999px; background: var(--paper); border: 1px solid var(--border);
+    }
+    .nav-tab {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+      color: var(--text-2); text-decoration: none; transition: all 0.14s ease; white-space: nowrap;
+    }
+    .nav-tab:hover { color: var(--text); background: rgba(128, 128, 128, 0.08); }
+    .nav-tab.active { background: var(--text); color: var(--bg); box-shadow: var(--shadow-sm); }
+    .nav-divider { width: 1px; height: 20px; background: var(--border-strong); }
+    @media (max-width: 860px) { .nav-divider { display: none; } }
+    @media (max-width: 760px) {
+      .topbar .nav-right { width: 100%; flex-direction: column; align-items: stretch; gap: 7px; }
+      .topbar .nav-capsule, .topbar .nav-right .grp { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      .topbar .nav-capsule { width: 100%; justify-content: space-between; }
+      .topbar .nav-capsule::-webkit-scrollbar, .topbar .nav-right .grp::-webkit-scrollbar { display: none; }
+      .topbar .nav-btn, .topbar .nav-tab { flex: 0 0 auto; }
+    }
+    .nav-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 31px; padding: 0 11px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
+      font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer;
+      box-shadow: var(--shadow-sm); transition: all 0.14s ease; white-space: nowrap;
+    }
+    .nav-btn:hover { border-color: var(--border-strong); color: var(--text); }
+    .nav-btn.on { background: var(--accent-soft); color: var(--accent); border-color: rgba(201, 86, 40, 0.40); }
+
+    /* Compact Filter Bar */
+    .filter-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 13px 16px; box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .cat-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .cat-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 13px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--paper); color: var(--text-2); font-size: 13px; font-weight: 700;
+      cursor: pointer; transition: all 0.14s ease; white-space: nowrap;
+    }
+    .cat-btn:hover { border-color: var(--accent); color: var(--text); }
+    .cat-btn.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+    .cat-cnt { font-family: var(--mono); font-size: 11px; opacity: 0.72; }
+
+    .sub-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding-top: 2px; }
+    .m-pill {
+      padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text-2); font-size: 11.5px; font-weight: 600;
+      cursor: pointer; transition: all 0.12s; white-space: nowrap;
+    }
+    .m-pill:hover { border-color: var(--accent); color: var(--text); }
+    .m-pill.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(201, 86, 40, 0.42); font-weight: 700; }
+
+    .ctrl-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .search-in {
+      flex: 1 1 240px; max-width: 360px; height: 32px; padding: 0 13px;
+      border-radius: 999px; border: 1px solid var(--border); background: var(--paper);
+      color: var(--text); font-size: 12.5px; outline: none;
+    }
+    .search-in:focus { border-color: var(--accent); background: var(--card); }
+    .seg {
+      display: inline-flex; align-items: center; padding: 2px; border-radius: 999px;
+      background: var(--paper); border: 1px solid var(--border); gap: 2px;
+    }
+    .seg button {
+      border: 0; background: transparent; color: var(--text-2);
+      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .seg button.active { background: var(--text); color: var(--bg); }
+
+    /* Scannable Wire Stream */
+    .feed-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 8px 16px 14px; box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column;
+    }
+    .day-sep {
+      display: flex; align-items: center; gap: 10px; padding: 12px 2px 6px;
+      font-size: 12px; font-weight: 800; color: var(--accent); letter-spacing: 0.02em;
+    }
+    .day-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+    .wire-row {
+      display: grid; grid-template-columns: 88px 14px minmax(0, 1fr) auto;
+      align-items: baseline; gap: 10px;
+      padding: 9px 6px; border-bottom: 1px solid var(--border);
+      transition: background 0.1s ease;
+    }
+    .wire-row:last-child { border-bottom: 0; }
+    .wire-row:hover { background: var(--paper); border-radius: 8px; }
+    .wire-ts { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .pol-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; transform: translateY(-1px); background: var(--muted); }
+    .pol-dot.positive { background: var(--up); }
+    .pol-dot.negative { background: var(--down); }
+    .pol-dot.mixed { background: var(--warn); }
+
+    .wire-main { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+    .wire-link {
+      color: var(--text); text-decoration: none; font-weight: 600; font-size: 13.8px; line-height: 1.48;
+      word-break: break-word;
+    }
+    .wire-link:hover { color: var(--accent); text-decoration: underline; }
+    .wire-meta { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; flex-shrink: 0; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: var(--paper); color: var(--text-2); white-space: nowrap;
+    }
+    .badge.official { background: var(--blue-soft); color: var(--accent-2); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.hot { background: var(--accent-soft); color: var(--accent); }
+    .badge.sec { background: var(--paper); color: var(--muted); border: 1px solid var(--border); }
+
+    .cal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-top: 8px; }
+    .cal-box {
+      padding: 10px 13px; border-radius: 12px; background: var(--paper); border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .cal-box-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+
+    .more-btn {
+      margin: 12px auto 0; padding: 6px 18px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--paper); color: var(--text-2);
+      font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+    .more-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .empty { padding: 28px; text-align: center; color: var(--muted); font-size: 13px; }
+    footer { text-align: center; font-size: 11.5px; color: var(--muted); padding-top: 6px; }
+
+    @media (max-width: 780px) {
+      .wire-row { grid-template-columns: 12px minmax(0, 1fr); gap: 6px 8px; padding: 9px 4px; }
+      .wire-ts { grid-column: 2; font-size: 11px; order: 2; }
+      .pol-dot { grid-row: 1; grid-column: 1; margin-top: 6px; }
+      .wire-main { grid-column: 2; grid-row: 1; }
+      .wire-meta { grid-column: 2; justify-content: flex-start; order: 3; }
+      .cal-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- Unified 5-Tab Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">📰</span>
+        <span>Event Radar · 政策与新闻</span>
+      </div>
+      <div class="nav-right">
+        <nav class="nav-capsule" aria-label="主导航">
+          <a class="nav-tab" href="./index.html">🧭 总览</a>
+          <a class="nav-tab active" href="./news.html" aria-current="page">📰 政策新闻</a>
+          <a class="nav-tab" href="./outlook.html">🔭 宏观导读</a>
+          <a class="nav-tab" href="./tracker.html">🌍 宏观星图</a>
+          <a class="nav-tab" href="./chains.html">🧬 产业链</a>
+        </nav>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div class="grp">
+          <button id="color-toggle" class="nav-btn" type="button" onclick="toggleColor()">🔴 红涨绿跌</button>
+          <button id="theme-toggle" class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色/深色主题">🌙</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Scannable Category & Ministry Filter Card -->
+    <section class="filter-card">
+      <div class="row">
+        <div id="cat-tabs" class="cat-tabs" role="tablist"></div>
+        <span id="meta-ts" class="mono muted" style="font-size:11.5px;">--</span>
+      </div>
+      <div id="ministry-bar" class="sub-pills" style="display:none;"></div>
+      <div class="ctrl-bar">
+        <input id="q-input" class="search-in" type="search" placeholder="🔍 搜部委 / 关键词 / 行业（如 央行、半导体、关税）" oninput="onSearch(this.value)" />
+        <div class="grp">
+          <button id="official-btn" class="nav-btn" type="button" onclick="toggleOfficial()">🏛️ 仅看官方一手</button>
+          <div id="pol-seg" class="seg">
+            <button type="button" data-pol="all" class="active" onclick="setPol('all')">全部方向</button>
+            <button type="button" data-pol="positive" onclick="setPol('positive')">偏多</button>
+            <button type="button" data-pol="negative" onclick="setPol('negative')">偏空</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Continuous Chronological Wire Feed -->
+    <section class="feed-card" id="feed-root"></section>
+
+    <footer>Event Radar · 严格 PIT 捕获时间排序 · 连续多日无硬截断 · 覆盖国家部委一手公文与全球财经专线</footer>
+  </div>
+
+  <script>
+    const DATA = __NEWS_PAGE_DATA__;
+
+    const STATE = {
+      tab: "policy",
+      ministry: "all",
+      query: "",
+      officialOnly: false,
+      pol: "all",
+      limit: 60,
+      color: "cn",
+    };
+
+    const esc = s => String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const safeUrl = u => {
+      const s = String(u || "").trim();
+      return (s.startsWith("http://") || s.startsWith("https://")) ? s : "#";
+    };
+
+    function applyTheme(t) {
+      const next = t === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      const b = document.getElementById("theme-toggle");
+      if (b) b.textContent = next === "dark" ? "☀️" : "🌙";
+      try { localStorage.setItem("event_radar_theme", next); } catch (e) {}
+    }
+    function toggleTheme() {
+      applyTheme((document.documentElement.getAttribute("data-theme") || "light") === "dark" ? "light" : "dark");
+    }
+    function applyColor(c) {
+      STATE.color = c === "intl" ? "intl" : "cn";
+      document.documentElement.setAttribute("data-color", STATE.color);
+      const b = document.getElementById("color-toggle");
+      if (b) b.textContent = STATE.color === "cn" ? "🔴 红涨绿跌" : "🟢 绿涨红跌";
+      try { localStorage.setItem("event_radar_color", STATE.color); } catch (e) {}
+    }
+    function toggleColor() {
+      applyColor(STATE.color === "cn" ? "intl" : "cn");
+    }
+
+    function setTab(tid) {
+      STATE.tab = tid;
+      STATE.ministry = "all";
+      STATE.limit = 60;
+      renderAll();
+    }
+    function setMinistry(m) {
+      STATE.ministry = m;
+      STATE.limit = 60;
+      renderAll();
+    }
+    function onSearch(v) {
+      STATE.query = String(v || "").trim().toLowerCase();
+      STATE.limit = 60;
+      renderFeed();
+    }
+    function toggleOfficial() {
+      STATE.officialOnly = !STATE.officialOnly;
+      document.getElementById("official-btn").classList.toggle("on", STATE.officialOnly);
+      renderFeed();
+    }
+    function setPol(p) {
+      STATE.pol = p;
+      document.querySelectorAll("#pol-seg button").forEach(b => b.classList.toggle("active", b.dataset.pol === p));
+      renderFeed();
+    }
+    function showMore() {
+      STATE.limit += 60;
+      renderFeed();
+    }
+
+    function filterItems(list) {
+      return (list || []).filter(it => {
+        if (STATE.tab === "policy" && STATE.ministry !== "all" && it.ministry !== STATE.ministry) return false;
+        if (STATE.officialOnly && it.tier !== "tier1_official") return false;
+        if (STATE.pol !== "all" && it.pol !== STATE.pol) return false;
+        if (STATE.query) {
+          const hay = `${it.s} ${it.src_lbl} ${it.ministry || ""} ${(it.secs || []).join(" ")}`.toLowerCase();
+          if (!hay.includes(STATE.query)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderTabs() {
+      const items = DATA.items || [];
+      const cal = DATA.calendar || [];
+      const cntPolicy = items.filter(x => x.is_policy).length;
+      const cntBreaking = items.filter(x => x.unexp).length;
+      const cntCn = items.filter(x => x.mkt === "cn").length;
+      const cntGlobal = items.filter(x => x.mkt === "global").length;
+      const tabs = [
+        { id: "policy", label: "🏛️ 国家政策", cnt: cntPolicy },
+        { id: "all", label: "🔥 全部精选", cnt: items.length },
+        { id: "breaking", label: "⚡ 重要突发", cnt: cntBreaking },
+        { id: "cn", label: "🇨🇳 国内财经", cnt: cntCn },
+        { id: "global", label: "🌍 海外与央行", cnt: cntGlobal },
+        { id: "calendar", label: "📅 未来日程", cnt: cal.length },
+      ];
+      document.getElementById("cat-tabs").innerHTML = tabs.map(t => `
+        <button type="button" class="cat-btn ${STATE.tab === t.id ? "active" : ""}" onclick="setTab('${t.id}')">
+          <span>${t.label}</span>
+          <span class="cat-cnt">${t.cnt}</span>
+        </button>`).join("");
+
+      const mBar = document.getElementById("ministry-bar");
+      if (STATE.tab === "policy") {
+        const mins = DATA.ministries || [];
+        if (mins.length) {
+          mBar.style.display = "flex";
+          mBar.innerHTML = `<button type="button" class="m-pill ${STATE.ministry === "all" ? "active" : ""}" onclick="setMinistry('all')">全部部委 (${cntPolicy})</button>`
+            + mins.map(m => `<button type="button" class="m-pill ${STATE.ministry === m.name ? "active" : ""}" onclick="setMinistry('${esc(m.name)}')">${esc(m.name)} (${m.count})</button>`).join("");
+        } else {
+          mBar.style.display = "none";
+        }
+      } else {
+        mBar.style.display = "none";
+      }
+    }
+
+    function renderFeed() {
+      const root = document.getElementById("feed-root");
+      if (STATE.tab === "calendar") {
+        const cal = (DATA.calendar || []).filter(it => {
+          if (!STATE.query) return true;
+          return `${it.title} ${it.category} ${it.watch_point}`.toLowerCase().includes(STATE.query);
+        });
+        if (!cal.length) {
+          root.innerHTML = `<div class="empty">未来 7 日暂无匹配的日程安排</div>`;
+          return;
+        }
+        root.innerHTML = `<div class="cal-grid">${cal.map(it => `
+          <div class="cal-box">
+            <div class="cal-box-top">
+              <span class="badge hot mono">${esc(it.date_label)}</span>
+              <span class="badge official">${esc(it.category)}</span>
+              <span>${esc(it.title)}</span>
+            </div>
+            ${it.watch_point ? `<div class="muted" style="font-size:12px;">${esc(it.watch_point)}</div>` : ""}
+          </div>`).join("")}</div>`;
+        return;
+      }
+
+      const all = DATA.items || [];
+      let base = all;
+      if (STATE.tab === "policy") base = all.filter(x => x.is_policy);
+      else if (STATE.tab === "breaking") base = all.filter(x => x.unexp);
+      else if (STATE.tab === "cn") base = all.filter(x => x.mkt === "cn");
+      else if (STATE.tab === "global") base = all.filter(x => x.mkt === "global");
+
+      const list = filterItems(base);
+      if (!list.length) {
+        root.innerHTML = `<div class="empty">当前筛选下暂无记录，可切换分类或清空搜索词。</div>`;
+        return;
+      }
+
+      const shown = list.slice(0, STATE.limit);
+      let lastDay = "";
+      const chunks = [];
+      for (const it of shown) {
+        const day = it.day || "";
+        if (day && day !== lastDay) {
+          lastDay = day;
+          const lbl = day === DATA.date ? `今日 · ${day}` : day;
+          chunks.push(`<div class="day-sep">${esc(lbl)}</div>`);
+        }
+        const tierCls = it.tier === "tier1_official" ? "official" : "";
+        const unexpTag = it.unexp ? `<span class="badge warn">⚡突发</span>` : "";
+        const cntTag = it.cnt > 1 ? `<span class="badge hot">${it.cnt}家</span>` : "";
+        const secTag = (it.secs && it.secs[0]) ? `<span class="badge sec">${esc(it.secs[0])}</span>` : "";
+        const numTag = (it.nums && it.nums[0]) ? `<span class="badge mono">${esc(it.nums[0])}</span>` : "";
+        chunks.push(`
+          <div class="wire-row">
+            <span class="wire-ts">${esc(it.ts)}</span>
+            <span class="pol-dot ${esc(it.pol)}" title="${it.pol === "positive" ? "偏多" : (it.pol === "negative" ? "偏空" : "中性")}"></span>
+            <div class="wire-main">
+              <a class="wire-link" href="${esc(safeUrl(it.u))}" target="_blank" rel="noopener noreferrer">${esc(it.s)}</a>
+              ${unexpTag}${cntTag}${numTag}
+            </div>
+            <div class="wire-meta">
+              <span class="badge ${tierCls}">${it.tier === "tier1_official" ? "🏛️ " : ""}${esc(it.src_lbl)}</span>
+              ${secTag}
+            </div>
+          </div>`);
+      }
+      if (list.length > shown.length) {
+        chunks.push(`<button type="button" class="more-btn" onclick="showMore()">加载更多（已显示 ${shown.length} / 共 ${list.length} 条）▾</button>`);
+      }
+      root.innerHTML = chunks.join("");
+    }
+
+    function renderAll() {
+      renderTabs();
+      renderFeed();
+    }
+
+    (function boot() {
+      try {
+        const t = localStorage.getItem("event_radar_theme");
+        if (t === "dark" || t === "light") applyTheme(t);
+        const c = localStorage.getItem("event_radar_color");
+        if (c === "cn" || c === "intl") applyColor(c);
+        const sp = new URLSearchParams(window.location.search);
+        const tab = sp.get("tab");
+        if (tab && ["policy", "all", "breaking", "cn", "global", "calendar"].includes(tab)) {
+          STATE.tab = tab;
+        }
+        const m = sp.get("ministry");
+        if (m) {
+          STATE.tab = "policy";
+          STATE.ministry = m;
+        }
+      } catch (e) {}
+      document.getElementById("meta-ts").textContent = "更新 " + String(DATA.generated_at || "").slice(5, 16).replace("T", " ");
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

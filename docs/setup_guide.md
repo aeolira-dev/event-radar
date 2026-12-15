@@ -22,10 +22,10 @@
 1. **必填配置**：
    - 在 **Variables** 或 **Secrets** 中添加 `DATA_REPO`：填写数据仓全名，例如 `aeolira-dev/event-radar-data`；
    - 在 **Secrets** 中添加 `DATA_REPO_TOKEN`：粘贴第 1 步生成的 Fine-grained PAT。
-2. **可选大模型配置（不配则自动走内置 `rule-fallback-v1` 规则引擎，0 成本照常运行）**：
-   - `LLM_BASE_URL`（如 DeepSeek: `https://api.deepseek.com/v1`，或任意 OpenAI 兼容网关）
-   - `LLM_API_KEY`
-   - `LLM_MODEL`（如 `deepseek-chat`）
+2. **可选大模型配置（不配则自动走内置 `rule-fallback-v2` 规则引擎，0 成本照常运行；支持最多 3 级自动故障切换 `LLM_PRIORITY_*` → `LLM_*` → `LLM_FALLBACK_*`）**：
+   - 第 1 优先级（可选最高顺位，如 Google Gemini）：`LLM_PRIORITY_BASE_URL`（如 `https://generativelanguage.googleapis.com/v1beta/openai`）、`LLM_PRIORITY_API_KEY`（Secret）、`LLM_PRIORITY_MODEL`（如 `gemini-3.5-flash-lite`）、`LLM_PRIORITY_REASONING_EFFORT`（默认 `low`）
+   - 第 2 优先级（默认主通道，如 DeepSeek）：`LLM_BASE_URL`（默认 `https://api.deepseek.com/v1`）、`LLM_API_KEY`（Secret）、`LLM_MODEL`（默认 `deepseek-flash`）
+   - 第 3 优先级（可选备用兜底通道）：`LLM_FALLBACK_BASE_URL`、`LLM_FALLBACK_API_KEY`（Secret）、`LLM_FALLBACK_MODEL`（支持 `auto`）
 3. **可选推送通道（按需配 1 个或多个，全不配则静默入库不推送）**：
    - 企业微信机器人：`WECOM_WEBHOOK_URL`
    - 飞书机器人：`FEISHU_WEBHOOK_URL`（可选加签密钥 `FEISHU_WEBHOOK_SECRET`）

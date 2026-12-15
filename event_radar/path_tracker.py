@@ -53,6 +53,7 @@ from event_radar.provenance import (
     classify_source_tier,
     compute_publish_lag_minutes,
     extract_origin_publisher,
+    human_source_label,
     is_non_financial_local_incident,
     is_official_policy_source,
     source_tier_label,
@@ -532,10 +533,12 @@ def _extract_signal_tags(
 
 
 def _provenance_fields(ev: L0Event) -> dict[str, Any]:
+    origin = extract_origin_publisher(ev.source, ev.title)
     return {
         "source_tier": classify_source_tier(ev.source),
         "source_tier_label": source_tier_label(ev.source),
-        "origin_publisher": extract_origin_publisher(ev.source, ev.title),
+        "origin_publisher": origin,
+        "source_label": origin or human_source_label(ev.source),
         "publish_lag_min": compute_publish_lag_minutes(ev.published_at, ev.captured_at),
     }
 

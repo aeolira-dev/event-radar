@@ -59,17 +59,18 @@
       font-family: var(--sans); font-size: 14px; line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
-    .page { max-width: 1320px; margin: 0 auto; padding: 16px 18px 68px; display: flex; flex-direction: column; gap: 20px; }
+    .page { max-width: 1360px; margin: 0 auto; padding: 14px 18px 64px; display: flex; flex-direction: column; gap: 18px; }
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+      padding: 4px 2px 10px; border-bottom: 1px solid var(--border);
     }
-    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15.5px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15.5px; letter-spacing: -0.015em; }
     .brand-mark {
       width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
       background: var(--card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm); font-size: 15px;
     }
-    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .nav-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .nav-capsule {
       display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
       padding: 3px; border-radius: 999px; background: var(--paper); border: 1px solid var(--border);
@@ -81,21 +82,30 @@
     }
     .nav-tab:hover { color: var(--text); background: rgba(128, 128, 128, 0.08); }
     .nav-tab.active { background: var(--text); color: var(--bg); box-shadow: var(--shadow-sm); }
-    .nav-btn, a.nav-btn {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
-      text-decoration: none; cursor: pointer; transition: all 0.14s ease; box-shadow: var(--shadow-sm);
+    .nav-divider { width: 1px; height: 20px; background: var(--border-strong); }
+    @media (max-width: 860px) { .nav-divider { display: none; } }
+    @media (max-width: 760px) {
+      .topbar .nav-right { width: 100%; flex-direction: column; align-items: stretch; gap: 7px; }
+      .topbar .nav-capsule, .topbar .nav-right .grp { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      .topbar .nav-capsule { width: 100%; justify-content: space-between; }
+      .topbar .nav-capsule::-webkit-scrollbar, .topbar .nav-right .grp::-webkit-scrollbar { display: none; }
+      .topbar .nav-btn, .topbar .nav-tab { flex: 0 0 auto; }
     }
-    .nav-btn:hover, a.nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn, a.nav-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 31px; padding: 0 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card); color: var(--text-2);
+      text-decoration: none; cursor: pointer; transition: all 0.14s ease; box-shadow: var(--shadow-sm); white-space: nowrap;
+    }
+    .nav-btn:hover, a.nav-btn:hover { border-color: var(--border-strong); color: var(--text); }
     .nav-btn.primary, span.nav-btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .muted { color: var(--muted); }
 
-    .hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 4px; }
-    .hero h1 { margin: 0; font-family: var(--serif); font-size: clamp(24px, 3.2vw, 35px); font-weight: 800; letter-spacing: -0.02em; }
+    .hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0 2px; }
+    .hero h1 { margin: 0; font-family: var(--serif); font-size: clamp(22px, 3vw, 32px); font-weight: 800; letter-spacing: -0.02em; }
     .hero h1 .accent { color: var(--accent); }
-    .hero p { margin: 0; max-width: 760px; color: var(--text-2); font-size: 13.5px; }
+    .hero p { margin: 0; max-width: 700px; color: var(--text-2); font-size: 13px; }
 
     .filter-bar {
       background: var(--card); border: 1px solid var(--border); border-radius: 16px;
@@ -175,20 +185,24 @@
         <span class="brand-mark">🧬</span>
         <span>Event Radar · 产业链手册</span>
       </div>
-      <div class="grp">
+      <div class="nav-right">
         <nav class="nav-capsule" aria-label="主导航">
           <a class="nav-tab" href="./index.html">🧭 总览</a>
+          <a class="nav-tab" href="./news.html">📰 政策新闻</a>
           <a class="nav-tab" href="./outlook.html">🔭 宏观导读</a>
           <a class="nav-tab" href="./tracker.html">🌍 宏观星图</a>
           <span class="nav-tab active">🧬 产业链</span>
         </nav>
-        <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div class="grp">
+          <button class="nav-btn" type="button" onclick="toggleTheme()" title="切换浅色 / 深色">🌓</button>
+        </div>
       </div>
     </header>
 
     <section class="hero">
       <h1>按行业大类，<span class="accent">拆解每一条核心产业链。</span></h1>
-      <p>每条特定产业链拥有独立深度介绍专页：完整呈现上中下游价值链、核心瓶颈与跟踪驱动、海内外与 A 股映射百科、实时基准行情，以及基于严格 PIT 不可变归档的交互式传导星图。</p>
+      <p>点击进入专属页面查看上中下游传导图、核心瓶颈、基准行情与 A 股映射。</p>
       <div id="hero-meta" class="muted mono" style="font-size:12px;"></div>
     </section>
 
@@ -296,14 +310,14 @@
                     ${c.top_events.slice(0, 2).map(ev => `
                       <div class="ev-mini">
                         <a href="${esc(safeUrl(ev.url))}" target="_blank" rel="noopener noreferrer">${esc(ev.summary)}</a>
-                        <span class="muted mono" style="font-size:11px;">${esc(ev.captured_at.slice(5, 16).replace("T"," "))} · ${esc(ev.source)}</span>
+                        <span class="muted mono" style="font-size:11px;">${esc(ev.captured_at.slice(5, 16).replace("T"," "))} · ${esc(ev.source_label || ev.source)}</span>
                       </div>
                     `).join("")}
                   </div>
                 ` : ""}
                 <div class="cc-actions">
                   <a class="cta-btn" href="${esc(c.page_href)}">📖 进入产业链深度介绍页 →</a>
-                  <a class="nav-btn" href="${esc(c.tracker_href)}" style="padding:5px 11px;font-size:12px;">🧭 宏观星图视图</a>
+                  <a class="nav-btn" href="${esc(c.tracker_href)}">🧭 宏观星图视图</a>
                 </div>
               </article>
             `).join("")}
