@@ -360,9 +360,10 @@ flowchart LR
     4. `api/v1/events_pit/{YYYY-MM}.jsonl`：按月分片的非噪音严格 PIT 事件流水（保留 `published_at`/`captured_at`、`source_tier`、`fact_polarity`、基于 `rules/sentiment_v1.toml` 派生的 `rule_weight`/`impact_weight`、`industries`/`chains`/`symbols`）；
     5. `api/v1/pit_eval.json`：客观 PIT 实证台核心指标、`scoring-v2` 重放 RankIC 与实证衰减曲线（附带防误用免责声明）；
   - **脱敏防泄漏守门（`assert_safe_public_export`）**：所有出口文件落盘前必须同时通过 `SecretLeakGuard` 与本机绝对路径正则拦截（阻断 `/home/`、`/Users/`、`/tmp/`、`C:\Users\` 等泄漏）。
-- **Phase 2：纯标准库双模只读 MCP 与插件封装（`radar_api.py`、`mcp_server.py`、`plugin.json`、`mcp_config.example.json`、`skills/event-radar/SKILL.md`）**：
+- **Phase 2：纯标准库双模只读 MCP 与 Antigravity 原生插件封装（`radar_api.py`、`mcp_server.py`、`scripts/run_mcp.py`、`plugin.json`、`mcp_config.json`、`assets/logo.svg`、`skills/event-radar/`、`rules/event-radar.md`、`agents/event-radar-analyst.md`）**：
   - `RadarApiReader` 支持**本地导出目录（`--api-dir` / `<data_dir>/views|docs/api/v1`）优先、公开静态基址 URL（`--api-base-url` / `EVENT_RADAR_API_BASE_URL`）纯标准库只读兜底**（内置短 TTL 内存缓存与路径穿越校验）；
-  - `event-radar mcp` 新增 `--read-only` 模式（屏蔽 `collect_now` 写入工具，仅暴露 6 个标准化只读工具）：`radar_get_snapshot`、`radar_get_industry_heat`、`radar_query_chains`、`radar_screen_portfolio_risk`（一次性输出跨申万行业隐性产业链拥挤穿透统计 + 近 N 日直属与链上排雷事件 + 海外风险总闸门与未来 7 日高重要性日历）、`radar_query_events_pit`（严格校验 `captured_at <= as_of_cutoff` 自动截断防未来函数）与 `radar_get_pit_stats`。
+  - `event-radar mcp` 与零安装启动器 `scripts/run_mcp.py` 新增统一数据源解析器 `resolve_mcp_runtime_config()`（`--data-source` / `EVENT_RADAR_DATA_SOURCE` + `--auto-source` + `--no-write`）：HTTPS URL 或独立 `api/v1` 目录自动切至 `--read-only`（仅暴露 **8 个标准化只读工具**：`radar_get_snapshot`、`radar_get_pre_open_forecast`、`radar_get_ai_judgment`、`radar_get_industry_heat`、`radar_query_chains`、`radar_screen_portfolio_risk`、`radar_query_events_pit`、`radar_get_pit_stats`），本地完整数据仓自动开放全部 18 个只读与研究工具并禁用 `collect_now` / `out_dir` 落盘写入；
+  - 严格对齐 Google Antigravity 原生插件规范（`plugin.json` 遵循 `https://antigravity.google/schemas/v1/plugin.json`、`mcp_config.json` 使用 `${PLUGIN_ROOT}` / `${PLUGIN_DATA}` 与 `variables` 弹窗配置、条件规则 `rules/event-radar.md` 与只读投研代理 `agents/event-radar-analyst.md`），支持 `agy plugin install https://github.com/aeolira-dev/event-radar` 免 `pip install` 开箱即用。
 
 ### 3.19 宏观经济导读与趋势前瞻专页、统一新闻式头条早报与 Cloudflare 国内访问镜像（`outlook_page.py`、`templates/outlook.html`、`templates/dashboard.html`、`briefing.py`、`quotes.py`、`sources/fact_builders.py`、`scripts/cf_worker_mirror.js`、`workers/site-mirror/`）
 - **独立移动端优先专页（`views/outlook.html` & `docs/outlook.html`，`outlook-v2`）**：

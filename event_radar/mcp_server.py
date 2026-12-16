@@ -378,9 +378,28 @@ RADAR_READONLY_TOOLS_SCHEMA: list[dict[str, Any]] = [
             "properties": {},
         },
     },
+    {
+        "name": "radar_get_pre_open_forecast",
+        "description": (
+            "Read the latest strict PIT pre-open broad-market & sector rotation forecast from standardized "
+            "api/v1/pre_open_forecast.json (5 broad indices, style tilt, intraday path, 7 macro super-sectors, "
+            "SW industry top picks, OOS accuracy scorecard, and live ledger)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "include_all_sw": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "Include all 27 SW industry rows (set false for compact top/bottom summary)",
+                },
+            },
+        },
+    },
 ]
 
 _RADAR_READONLY_NAMES = frozenset(t["name"] for t in RADAR_READONLY_TOOLS_SCHEMA)
+_WRITE_TOOL_NAMES = frozenset({"collect_now"})
 TOOLS_SCHEMA = [*TOOLS_SCHEMA, *RADAR_READONLY_TOOLS_SCHEMA]
 
 
@@ -395,6 +414,7 @@ class EventRadarMcpServer:
         api_dir: Path | None = None,
         api_base_url: str | None = None,
         read_only: bool = False,
+        allow_write: bool = True,
         remote_fetch: Any = None,
     ) -> None:
         from event_radar.radar_api import RadarApiReader
@@ -404,6 +424,7 @@ class EventRadarMcpServer:
         self.api_dir = Path(api_dir) if api_dir is not None else None
         self.api_base_url = api_base_url
         self.read_only = bool(read_only)
+        self.allow_write = bool(allow_write) and not self.read_only
         self.api_reader = RadarApiReader(
             data_dir=self.data_dir,
             api_dir=self.api_dir,
@@ -433,13 +454,20 @@ class EventRadarMcpServer:
             if method == "ping":
                 return _ok(req_id, {})
             if method == "tools/list":
-                active_tools = RADAR_READONLY_TOOLS_SCHEMA if self.read_only else TOOLS_SCHEMA
+                if self.read_only:
+                    active_tools = RADAR_READONLY_TOOLS_SCHEMA
+                elif not self.allow_write:
+                    active_tools = [t for t in TOOLS_SCHEMA if t["name"] not in _WRITE_TOOL_NAMES]
+                else:
+                    active_tools = TOOLS_SCHEMA
                 return _ok(req_id, {"tools": active_tools})
             if method == "tools/call":
                 tool_name = str(params.get("name", ""))
                 arguments = params.get("arguments") or {}
                 if self.read_only and tool_name not in _RADAR_READONLY_NAMES:
                     raise PermissionError(f"Tool {tool_name!r} is disabled in read-only MCP mode")
+                if not self.allow_write and tool_name in _WRITE_TOOL_NAMES:
+                    raise PermissionError(f"Tool {tool_name!r} is disabled in no-write MCP mode")
                 text_output = self._call_tool(tool_name, arguments)
                 return _ok(
                     req_id,
@@ -697,6 +725,10 @@ class EventRadarMcpServer:
             written_files: dict[str, str] = {}
             out_dir_raw = str(args.get("out_dir") or "").strip()
             if out_dir_raw:
+                if not self.allow_write:
+                    raise PermissionError(
+                        "Writing factor files via out_dir is disabled in no-write MCP mode; omit out_dir for in-memory JSON"
+                    )
                 out_dir = Path(out_dir_raw)
                 if gran in ("both", "sector"):
                     sec_p = out_dir / f"sector_factors.{fmt}"
@@ -814,6 +846,12 @@ class EventRadarMcpServer:
             res = self.api_reader.get_ai_judgment()
             return json.dumps(res, ensure_ascii=False, indent=2)
 
+        if name == "radar_get_pre_open_forecast":
+            res = self.api_reader.get_pre_open_forecast(
+                include_all_sw=bool(args.get("include_all_sw", True)),
+            )
+            return json.dumps(res, ensure_ascii=False, indent=2)
+
         raise ValueError(f"Unknown MCP tool: {name!r}")
 
 
@@ -823,6 +861,91 @@ def _ok(req_id: Any, result: dict[str, Any]) -> dict[str, Any]:
 
 def _error(req_id: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+
+
+def _clean_env_or_var(raw: str | None) -> str:
+    """Strip whitespace and ignore values containing unexpanded ${VAR} placeholders."""
+    val = str(raw or "").strip()
+    if "${" in val and "}" in val:
+        return ""
+    return val
+
+
+def resolve_mcp_runtime_config(
+    *,
+    data_source: str | None = None,
+    data_dir: str | Path | None = None,
+    state_dir: str | Path | None = None,
+    api_dir: str | Path | None = None,
+    api_base_url: str | None = None,
+    read_only: bool = False,
+    allow_write: bool = True,
+    auto_source: bool = False,
+    plugin_data_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Resolve unified EVENT_RADAR_DATA_SOURCE (HTTPS URL or local path) into server kwargs.
+
+    When `auto_source=True` (used by the native Antigravity plugin):
+    - HTTP(S) URL -> sets `api_base_url` and forces `read_only=True` (8 standardized `radar_*` tools).
+    - Local standalone `api/v1` dir -> sets `api_dir` and forces `read_only=True`.
+    - Local full archive repo (has `data/` subdir) -> sets `data_dir`, exposing all non-write
+      research tools (or strictly `radar_*` if `read_only=True` was explicitly requested).
+    """
+    src = _clean_env_or_var(data_source)
+    raw_data_dir = _clean_env_or_var(str(data_dir) if data_dir is not None else "")
+    raw_state_dir = _clean_env_or_var(str(state_dir) if state_dir is not None else "")
+    raw_api_dir = _clean_env_or_var(str(api_dir) if api_dir is not None else "")
+    raw_api_url = _clean_env_or_var(api_base_url)
+    raw_plugin_data = _clean_env_or_var(str(plugin_data_dir) if plugin_data_dir is not None else "")
+
+    resolved_data_dir = Path(raw_data_dir).expanduser() if raw_data_dir else Path("./_data_repo")
+    if raw_state_dir:
+        resolved_state_dir = Path(raw_state_dir).expanduser()
+    elif raw_plugin_data:
+        resolved_state_dir = Path(raw_plugin_data).expanduser() / "state"
+    else:
+        resolved_state_dir = Path("./.cache/event-radar-state")
+
+    resolved_api_dir: Path | None = Path(raw_api_dir).expanduser() if raw_api_dir else None
+    resolved_api_url: str | None = raw_api_url or None
+    resolved_read_only = bool(read_only)
+    resolved_allow_write = bool(allow_write)
+
+    if src:
+        if src.startswith(("http://", "https://")):
+            resolved_api_url = src
+            if auto_source:
+                resolved_read_only = True
+        else:
+            p = Path(src).expanduser()
+            is_pure_api_dir = (
+                ((p / "manifest.json").is_file() or (p / "latest.json").is_file())
+                and not (p / "data").is_dir()
+            )
+            if is_pure_api_dir:
+                resolved_api_dir = p
+                if auto_source:
+                    resolved_read_only = True
+            else:
+                resolved_data_dir = p
+                if auto_source and not (p / "data").is_dir():
+                    resolved_read_only = True
+    elif auto_source:
+        has_local_archive = (resolved_data_dir / "data").is_dir()
+        if not has_local_archive:
+            resolved_read_only = True
+
+    if resolved_read_only:
+        resolved_allow_write = False
+
+    return {
+        "data_dir": resolved_data_dir,
+        "state_dir": resolved_state_dir,
+        "api_dir": resolved_api_dir,
+        "api_base_url": resolved_api_url,
+        "read_only": resolved_read_only,
+        "allow_write": resolved_allow_write,
+    }
 
 
 def _read_message(stream: BinaryIO) -> tuple[dict[str, Any] | None, str]:
@@ -867,6 +990,7 @@ def run_mcp_stdio(
     api_dir: Path | None = None,
     api_base_url: str | None = None,
     read_only: bool = False,
+    allow_write: bool = True,
 ) -> None:
     """Serve MCP JSON-RPC 2.0 loop over STDIO."""
     server = EventRadarMcpServer(
@@ -875,6 +999,7 @@ def run_mcp_stdio(
         api_dir=api_dir,
         api_base_url=api_base_url,
         read_only=read_only,
+        allow_write=allow_write,
     )
     stdin_bin = in_stream or sys.stdin.buffer
     stdout_bin = out_stream or sys.stdout.buffer
@@ -888,13 +1013,21 @@ def run_mcp_stdio(
             _write_message(stdout_bin, response, framing=framing)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     import argparse
     import os
 
     parser = argparse.ArgumentParser(prog="event-radar-mcp")
+    parser.add_argument(
+        "--data-source",
+        default=os.environ.get("EVENT_RADAR_DATA_SOURCE", "") or None,
+        help="Unified source: public static api/v1 HTTPS URL OR local event-radar-data / api/v1 path",
+    )
     parser.add_argument("--data-dir", default=os.environ.get("EVENT_RADAR_DATA_DIR", "./_data_repo"))
-    parser.add_argument("--state-dir", default=os.environ.get("EVENT_RADAR_STATE_DIR", "./.cache/event-radar-state"))
+    parser.add_argument(
+        "--state-dir",
+        default=os.environ.get("EVENT_RADAR_STATE_DIR", "") or None,
+    )
     parser.add_argument("--api-dir", default=os.environ.get("EVENT_RADAR_API_DIR", "") or None)
     parser.add_argument("--api-base-url", default=os.environ.get("EVENT_RADAR_API_BASE_URL", "") or None)
     parser.add_argument(
@@ -902,12 +1035,36 @@ def main() -> int:
         action="store_true",
         default=os.environ.get("EVENT_RADAR_MCP_READ_ONLY", "").strip().lower() in ("1", "true", "yes"),
     )
-    args = parser.parse_args()
-    run_mcp_stdio(
-        data_dir=Path(args.data_dir),
-        state_dir=Path(args.state_dir),
-        api_dir=Path(args.api_dir) if args.api_dir else None,
-        api_base_url=args.api_base_url or None,
+    parser.add_argument(
+        "--no-write",
+        action="store_true",
+        default=os.environ.get("EVENT_RADAR_MCP_NO_WRITE", "").strip().lower() in ("1", "true", "yes"),
+        help="Disable mutating tools (collect_now & factor file output) while allowing read-only archive queries",
+    )
+    parser.add_argument(
+        "--auto-source",
+        action="store_true",
+        help="Auto-select read-only radar_* mode for URLs/api_dir and full non-write archive mode for local data repos",
+    )
+    args = parser.parse_args(argv)
+    cfg = resolve_mcp_runtime_config(
+        data_source=args.data_source,
+        data_dir=args.data_dir,
+        state_dir=args.state_dir,
+        api_dir=args.api_dir,
+        api_base_url=args.api_base_url,
         read_only=bool(args.read_only),
+        allow_write=not bool(args.no_write),
+        auto_source=bool(args.auto_source),
+        plugin_data_dir=os.environ.get("PLUGIN_DATA", "") or None,
+    )
+    run_mcp_stdio(
+        data_dir=cfg["data_dir"],
+        state_dir=cfg["state_dir"],
+        api_dir=cfg["api_dir"],
+        api_base_url=cfg["api_base_url"],
+        read_only=cfg["read_only"],
+        allow_write=cfg["allow_write"],
     )
     return 0
+

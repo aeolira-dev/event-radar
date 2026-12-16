@@ -49,7 +49,7 @@
 - `scripts/`：`vps_cron.sh`（个人低配云服务器 Cron 一键运行脚本）
 - `.github/workflows/`：`collect.yml`（每 15 分钟采集 + 早晚简报同步至 `DATA_REPO`）、`ci.yml`（PR/Push 离线测试与 Lint）
 - `tests/`：全量离线单元测试（不依赖外网）
-- `plugin.json` & `SKILL.md`：跨 AI 客户端（Antigravity / Claude Code / Codex / Cursor）MCP 接入清单
+- `plugin.json`、`mcp_config.json`、`assets/logo.svg`、`scripts/run_mcp.py`、`skills/event-radar/`、`rules/event-radar.md`、`agents/event-radar-analyst.md` & `SKILL.md`：Google Antigravity 原生插件包与跨 AI 客户端（Claude Code / Codex / Cursor）MCP 接入清单
 
 ---
 

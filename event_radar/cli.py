@@ -623,16 +623,26 @@ def _cmd_build_tracker(args: argparse.Namespace) -> int:
 
 
 def _cmd_mcp(args: argparse.Namespace) -> int:
-    from event_radar.mcp_server import run_mcp_stdio
+    from event_radar.mcp_server import resolve_mcp_runtime_config, run_mcp_stdio
 
-    api_dir_raw = getattr(args, "api_dir", None) or os.environ.get("EVENT_RADAR_API_DIR", "").strip()
-    api_url_raw = getattr(args, "api_base_url", None) or os.environ.get("EVENT_RADAR_API_BASE_URL", "").strip()
-    run_mcp_stdio(
-        data_dir=Path(args.data_dir),
-        state_dir=Path(args.state_dir),
-        api_dir=Path(api_dir_raw) if api_dir_raw else None,
-        api_base_url=api_url_raw or None,
+    cfg = resolve_mcp_runtime_config(
+        data_source=getattr(args, "data_source", None) or os.environ.get("EVENT_RADAR_DATA_SOURCE", "").strip() or None,
+        data_dir=args.data_dir,
+        state_dir=args.state_dir,
+        api_dir=getattr(args, "api_dir", None) or os.environ.get("EVENT_RADAR_API_DIR", "").strip() or None,
+        api_base_url=getattr(args, "api_base_url", None) or os.environ.get("EVENT_RADAR_API_BASE_URL", "").strip() or None,
         read_only=bool(getattr(args, "read_only", False)),
+        allow_write=not bool(getattr(args, "no_write", False)),
+        auto_source=bool(getattr(args, "auto_source", False)),
+        plugin_data_dir=os.environ.get("PLUGIN_DATA", "").strip() or None,
+    )
+    run_mcp_stdio(
+        data_dir=cfg["data_dir"],
+        state_dir=cfg["state_dir"],
+        api_dir=cfg["api_dir"],
+        api_base_url=cfg["api_base_url"],
+        read_only=cfg["read_only"],
+        allow_write=cfg["allow_write"],
     )
     return 0
 
@@ -755,6 +765,19 @@ def _cmd_doctor(_args: argparse.Namespace) -> int:
 
     for rel_prompt, status in validate_prompts().items():
         checks["configs"][rel_prompt] = status
+
+    for rel_json, required_key in (("plugin.json", "name"), ("mcp_config.json", "mcpServers")):
+        jpath = root / rel_json
+        if jpath.is_file():
+            try:
+                jobj = json.loads(jpath.read_text(encoding="utf-8"))
+                checks["configs"][rel_json] = (
+                    "ok" if isinstance(jobj, dict) and required_key in jobj else f"invalid: missing {required_key}"
+                )
+            except Exception as exc:  # noqa: BLE001
+                checks["configs"][rel_json] = f"invalid: {exc}"
+        else:
+            checks["configs"][rel_json] = "missing"
 
     llm_cfg = LlmConfig.from_env()
     aij_cfg = AiJudgmentLlmConfig.from_env()
@@ -1309,6 +1332,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     # mcp
     p_mcp = sub.add_parser("mcp", help="Run thin JSON-RPC 2.0 STDIO MCP server (supports local api/v1/ + URL fallback).")
+    p_mcp.add_argument(
+        "--data-source",
+        default=None,
+        help="Unified source: public static api/v1 HTTPS URL OR local event-radar-data / api/v1 path (or set EVENT_RADAR_DATA_SOURCE)",
+    )
     p_mcp.add_argument("--data-dir", default=default_data_dir)
     p_mcp.add_argument("--state-dir", default=default_state_dir)
     p_mcp.add_argument(
@@ -1325,6 +1353,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--read-only",
         action="store_true",
         help="Expose only read-only radar_* tools (disables collect_now write tool)",
+    )
+    p_mcp.add_argument(
+        "--no-write",
+        action="store_true",
+        help="Disable mutating tools (collect_now & factor file output) while allowing read-only archive queries",
+    )
+    p_mcp.add_argument(
+        "--auto-source",
+        action="store_true",
+        help="Auto-select read-only radar_* mode for URLs/api_dir and non-write archive mode for local data repos",
     )
     p_mcp.set_defaults(func=_cmd_mcp)
 

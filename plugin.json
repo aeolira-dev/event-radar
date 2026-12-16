@@ -1,40 +1,30 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "event-radar",
-  "version": "0.1.0",
-  "description": "Platform-agnostic 7x24 event collector, immutable PIT dual-timestamp JSONL archive (L0/L1/L2), standardized read-only api/v1 static export, and zero-dependency STDIO MCP plugin.",
-  "license": "MIT",
-  "repository": "https://github.com/aeolira-dev/event-radar",
-  "mcpServers": {
-    "event-radar": {
-      "command": "python3",
-      "args": [
-        "-m",
-        "event_radar",
-        "mcp",
-        "--data-dir",
-        "${EVENT_RADAR_DATA_DIR:-./_data_repo}"
-      ],
-      "env": {
-        "EVENT_RADAR_DATA_DIR": "${EVENT_RADAR_DATA_DIR:-./_data_repo}",
-        "EVENT_RADAR_STATE_DIR": "${EVENT_RADAR_STATE_DIR:-./.cache/event-radar-state}",
-        "EVENT_RADAR_API_DIR": "${EVENT_RADAR_API_DIR:-}",
-        "EVENT_RADAR_API_BASE_URL": "${EVENT_RADAR_API_BASE_URL:-}"
-      }
-    },
-    "event-radar-readonly": {
-      "command": "python3",
-      "args": [
-        "-m",
-        "event_radar",
-        "mcp",
-        "--read-only"
-      ],
-      "env": {
-        "EVENT_RADAR_API_DIR": "${EVENT_RADAR_API_DIR:-}",
-        "EVENT_RADAR_DATA_DIR": "${EVENT_RADAR_DATA_DIR:-./_data_repo}",
-        "EVENT_RADAR_API_BASE_URL": "${EVENT_RADAR_API_BASE_URL:-}"
-      }
-    }
+  "displayName": "Event Radar",
+  "version": "0.2.0",
+  "description": "PIT-safe global & A-share macro intelligence, 31-industry heat/divergence, 6 supply chains, portfolio crowding audit, and pre-open quantitative forecasts.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "做一次今日盘前全景体检：查看海外风险闸门、盘前量化预测、最新 AI 研判与消息-ETF 背离最大的行业",
+    "帮我排查一组观察标的的隐性产业链拥挤度、近 7 日直接与溢出风险事件，以及未来 7 日高重要性宏观日程",
+    "用严格 PIT 时间线复盘近期热门科技或宏观政策的官方事件，并分析上中下游传导与历史 L2 脉冲节奏"
+  ],
+  "author": {
+    "name": "aeolira-dev",
+    "url": "https://github.com/aeolira-dev"
   },
-  "skills": ["./SKILL.md", "./skills/event-radar/SKILL.md"]
+  "homepage": "https://github.com/aeolira-dev/event-radar",
+  "repository": "https://github.com/aeolira-dev/event-radar",
+  "license": "MIT",
+  "keywords": [
+    "event-radar",
+    "finance",
+    "macro",
+    "a-share",
+    "supply-chain",
+    "quant",
+    "pit",
+    "mcp"
+  ]
 }

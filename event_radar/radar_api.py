@@ -6,13 +6,15 @@ Resolution order (strictly zero side effects, zero write access):
 3. Public static HTTPS base URL (`EVENT_RADAR_API_BASE_URL` / `--api-base-url`) via pure-stdlib
    `urllib.request` with short in-memory TTL cache.
 
-Powers the 6 standardized read-only MCP tools (`radar_*`):
+Powers the 8 standardized read-only MCP tools (`radar_*`):
 - `radar_get_snapshot`
 - `radar_get_industry_heat`
 - `radar_query_chains`
 - `radar_screen_portfolio_risk`
 - `radar_query_events_pit`
 - `radar_get_pit_stats`
+- `radar_get_ai_judgment`
+- `radar_get_pre_open_forecast`
 """
 
 from __future__ import annotations
@@ -666,3 +668,44 @@ class RadarApiReader:
                 "missing_reason": "no_scheduled_ai_judgment_yet",
                 "judgment": None,
             }
+
+    def get_pre_open_forecast(self, *, include_all_sw: bool = True) -> dict[str, Any]:
+        """8. `radar_get_pre_open_forecast`: strict PIT pre-open broad-market & sector rotation forecast (read-only)."""
+        out: dict[str, Any] | None = None
+        try:
+            data, src = self.read_json("pre_open_forecast.json")
+            out = dict(data)
+            out["data_source"] = src
+        except FileNotFoundError:
+            if self.data_dir is not None:
+                cached_path = self.data_dir / "views" / "pre_open_forecast.json"
+                if cached_path.is_file():
+                    try:
+                        loaded = json.loads(cached_path.read_text(encoding="utf-8"))
+                        if isinstance(loaded, dict) and loaded.get("target_trade_date"):
+                            out = {
+                                "schema_version": API_SCHEMA_VERSION,
+                                "data_source": "local_views_fallback",
+                                "available": True,
+                                "missing_reason": None,
+                                "forecast": loaded,
+                            }
+                    except (OSError, ValueError):
+                        out = None
+        if out is None:
+            return {
+                "schema_version": API_SCHEMA_VERSION,
+                "data_source": "unavailable",
+                "available": False,
+                "missing_reason": "no_pre_open_forecast_yet",
+                "forecast": None,
+            }
+        if not include_all_sw and isinstance(out.get("forecast"), dict):
+            fc_copy = dict(out["forecast"])
+            if isinstance(fc_copy.get("sectors"), dict):
+                sec_copy = dict(fc_copy["sectors"])
+                sec_copy.pop("sw_sectors", None)
+                fc_copy["sectors"] = sec_copy
+            out["forecast"] = fc_copy
+        return out
+

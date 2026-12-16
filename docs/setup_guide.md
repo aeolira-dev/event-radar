@@ -120,20 +120,45 @@ python3 -m event_radar score-replay \
 
 ---
 
-## 四、在任意 AI 客户端中 1 分钟接入 MCP
+## 四、作为 Antigravity 原生插件安装（或任意 MCP 客户端接入）
 
-本仓库内置零依赖 STDIO MCP 服务，可在 Antigravity、Claude Code、Codex、Cursor 等客户端的 MCP 配置中添加：
+### 方式 1：Antigravity 原生插件一键安装（推荐，免 `pip install`）
+
+本仓库已按 Google Antigravity 原生插件规范封装 `plugin.json`、`mcp_config.json`、`scripts/run_mcp.py`、`skills/event-radar/`、`rules/event-radar.md`、`agents/event-radar-analyst.md` 与 `assets/logo.svg`：
+
+```bash
+# 1. 从 GitHub 仓库或本地目录直接安装为原生插件
+agy plugin install https://github.com/aeolira-dev/event-radar
+# 或本地开发校验与安装：
+agy plugin validate ./event-radar
+agy plugin install ./event-radar
+```
+
+安装后由于插件声明了数据源变量 `EVENT_RADAR_DATA_SOURCE`，默认处于待配置状态：
+1. 在 **Antigravity App** 左侧 **Customizations > Installed**（或 CLI `/plugin` 的 Installed 标签按空格）开启 `Event Radar`；
+2. 在弹窗中填入唯一的 **`EVENT_RADAR_DATA_SOURCE`**（二选一，支持自动识别模式）：
+   - **免克隆只读模式（推荐日常对话）**：填入你的公开静态站 `api/v1` 地址（如 `https://<your-owner>.github.io/<your-data-repo>/api/v1` 或自有镜像域名），自动暴露 8 个标准化只读 `radar_*` 工具（含盘前量化预测与定时 AI 研判）；
+   - **本地全量研究模式**：填入本地克隆的数据仓绝对路径（如 `~/event-radar-data`），自动开放全部 18 个只读与量化回测工具（`radar_*` + `score_replay` / `export_quant_factors` / `list_events` 等），并默认禁用写入类操作（`--no-write`）。
+3. 启用后即可在对话中直接提问、输入 `/event-radar` 调用技能，或在 Agents 列表中选用专属 `event-radar-analyst`（CLI：`agy --agent event-radar-analyst`）。
+
+### 方式 2：在任意 AI 客户端手动配置 STDIO MCP（Claude Code / Codex / Cursor 等）
+
+如不使用原生插件加载器，可参考 [mcp_config.example.json](../mcp_config.example.json)，在客户端 MCP 配置中添加（将路径替换为本机真实路径）：
 
 ```json
 {
   "mcpServers": {
     "event-radar": {
       "command": "python3",
-      "args": ["-m", "event_radar", "mcp", "--data-dir", "/path/to/event-radar-data"]
+      "args": ["/path/to/event-radar/scripts/run_mcp.py", "--auto-source", "--no-write"],
+      "env": {
+        "EVENT_RADAR_DATA_SOURCE": "https://<your-owner>.github.io/<your-data-repo>/api/v1"
+      }
     }
   }
 }
 ```
+
 
 ---
 

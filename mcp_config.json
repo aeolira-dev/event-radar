@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "event-radar": {
+      "command": "python3",
+      "args": [
+        "${PLUGIN_ROOT}/scripts/run_mcp.py",
+        "--auto-source",
+        "--no-write"
+      ],
+      "env": {
+        "EVENT_RADAR_DATA_SOURCE": "${EVENT_RADAR_DATA_SOURCE}",
+        "EVENT_RADAR_STATE_DIR": "${PLUGIN_DATA}/state"
+      },
+      "variables": [
+        {
+          "name": "EVENT_RADAR_DATA_SOURCE",
+          "title": "Event Radar Data Source (HTTPS URL or Local Path)",
+          "description": "Public static api/v1 HTTPS URL (e.g. https://<owner>.github.io/<data-repo>/api/v1) for zero-clone read-only mode, OR local path to your event-radar-data / api/v1 directory.",
+          "link": "https://github.com/aeolira-dev/event-radar/blob/main/docs/setup_guide.md"
+        }
+      ]
+    }
+  }
+}

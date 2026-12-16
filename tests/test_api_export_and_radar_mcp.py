@@ -4,6 +4,11 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import re
+import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -17,7 +22,7 @@ from event_radar.api_export import (
     normalize_security_symbol,
 )
 from event_radar.cli import main as cli_main
-from event_radar.mcp_server import EventRadarMcpServer, run_mcp_stdio
+from event_radar.mcp_server import EventRadarMcpServer, resolve_mcp_runtime_config, run_mcp_stdio
 from event_radar.models import UTC_PLUS_8, L0Event, L1Fact, L2ImpulseRecord, RawFeedItem
 from event_radar.security import SecretLeakGuard
 from event_radar.storage import JsonlArchiveStore
@@ -352,6 +357,7 @@ class TestApiExportAndRadarMcp(unittest.TestCase):
                     "radar_query_events_pit",
                     "radar_get_pit_stats",
                     "radar_get_ai_judgment",
+                    "radar_get_pre_open_forecast",
                 },
             )
             # Calling write tool `collect_now` in read-only mode MUST return error
@@ -459,6 +465,12 @@ class TestApiExportAndRadarMcp(unittest.TestCase):
             self.assertIn("anti_misuse_warning", stats)
             self.assertEqual(stats["l2_replay_v2"]["total_samples"], 1)
 
+            # Tool 8: radar_get_pre_open_forecast (via remote api/v1/pre_open_forecast.json)
+            fc_res = _call(srv_remote, 17, "radar_get_pre_open_forecast", {"include_all_sw": False})
+            self.assertEqual(fc_res["schema_version"], 1)
+            self.assertEqual(fc_res["data_source"], "remote_static_url")
+            self.assertIn("available", fc_res)
+
             # 3) Verify STDIO loop works end-to-end in read-only mode
             in_buf = io.BytesIO(
                 (json.dumps({"jsonrpc": "2.0", "id": 77, "method": "tools/list"}) + "\n").encode("utf-8")
@@ -473,17 +485,207 @@ class TestApiExportAndRadarMcp(unittest.TestCase):
                 read_only=True,
             )
             stdio_resp = json.loads(out_buf.getvalue().decode("utf-8").strip())
-            self.assertEqual(len(stdio_resp["result"]["tools"]), 7)
+            self.assertEqual(len(stdio_resp["result"]["tools"]), 8)
+
+            # 4) Verify no-write mode hides & blocks collect_now and factor out_dir writes
+            srv_nowrite = EventRadarMcpServer(
+                data_dir=data_dir,
+                state_dir=state_dir,
+                read_only=False,
+                allow_write=False,
+            )
+            nw_list = srv_nowrite.handle_request({"jsonrpc": "2.0", "id": 80, "method": "tools/list"})
+            assert nw_list is not None
+            nw_names = [t["name"] for t in nw_list["result"]["tools"]]
+            self.assertNotIn("collect_now", nw_names)
+            self.assertIn("score_replay", nw_names)
+            self.assertIn("radar_get_pre_open_forecast", nw_names)
+            nw_deny = srv_nowrite.handle_request(
+                {"jsonrpc": "2.0", "id": 81, "method": "tools/call", "params": {"name": "collect_now", "arguments": {}}}
+            )
+            assert nw_deny is not None
+            self.assertIn("PermissionError", nw_deny["error"]["message"])
+            nw_factor_deny = srv_nowrite.handle_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 82,
+                    "method": "tools/call",
+                    "params": {"name": "export_quant_factors", "arguments": {"out_dir": str(Path(tmp) / "blocked_out")}},
+                }
+            )
+            assert nw_factor_deny is not None
+            self.assertIn("PermissionError", nw_factor_deny["error"]["message"])
+
+    def test_resolve_mcp_runtime_config_and_native_launcher(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        launcher = root / "scripts" / "run_mcp.py"
+        self.assertTrue(launcher.is_file())
+        self.assertTrue(bool(launcher.stat().st_mode & stat.S_IXUSR), "scripts/run_mcp.py must be executable (0755)")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "data_repo"
+            state_dir = Path(tmp) / "state"
+            plugin_data = Path(tmp) / "plugin_data"
+            store = JsonlArchiveStore(data_dir=data_dir)
+            ev, fact = _mk_pair(
+                source="cninfo:announcements",
+                url="https://static.cninfo.com.cn/finalpage/2026-12-10/601138.PDF",
+                title="工业富联(601138.SH)公告：AI服务器订单落地",
+                snippet="工业富联宣布新增AI服务器订单。",
+                published_at="2026-12-10T08:10:00+08:00",
+                captured_at="2026-12-10T08:12:00+08:00",
+                event_type="major_order",
+                fact_polarity="positive",
+                sectors=["电子"],
+                linked_targets=["601138.SH", "电子"],
+            )
+            store.append_l0([ev])
+            store.append_l1([fact], event_dates={ev.event_id: ev.captured_at[:10]})
+            export_static_api_v1(store=store, now_dt=datetime(2026, 12, 11, 10, 0, tzinfo=UTC_PLUS_8))
+            api_dir = data_dir / "docs" / "api" / "v1"
+
+            # Case 1: HTTPS URL auto-switches to read_only (8 radar_* tools)
+            cfg_url = resolve_mcp_runtime_config(
+                data_source="https://example.github.io/radar-data/api/v1",
+                auto_source=True,
+                allow_write=False,
+                plugin_data_dir=plugin_data,
+            )
+            self.assertTrue(cfg_url["read_only"])
+            self.assertFalse(cfg_url["allow_write"])
+            self.assertEqual(cfg_url["api_base_url"], "https://example.github.io/radar-data/api/v1")
+            self.assertEqual(cfg_url["state_dir"], plugin_data / "state")
+
+            # Case 2: Standalone api/v1 directory auto-switches to read_only
+            cfg_api = resolve_mcp_runtime_config(
+                data_source=str(api_dir),
+                auto_source=True,
+                allow_write=False,
+            )
+            self.assertTrue(cfg_api["read_only"])
+            self.assertEqual(cfg_api["api_dir"], api_dir)
+
+            # Case 3: Full local data repo enables all non-write archive + radar_* tools
+            cfg_local = resolve_mcp_runtime_config(
+                data_source=str(data_dir),
+                auto_source=True,
+                allow_write=False,
+            )
+            self.assertFalse(cfg_local["read_only"])
+            self.assertFalse(cfg_local["allow_write"])
+            self.assertEqual(cfg_local["data_dir"], data_dir)
+
+            # Case 4: Unexpanded ${VAR} placeholder safely ignored -> read_only fallback
+            cfg_unexpanded = resolve_mcp_runtime_config(
+                data_source="${EVENT_RADAR_DATA_SOURCE}",
+                state_dir="${PLUGIN_DATA}/state",
+                auto_source=True,
+                allow_write=False,
+                plugin_data_dir=plugin_data,
+            )
+            self.assertTrue(cfg_unexpanded["read_only"])
+            self.assertEqual(cfg_unexpanded["state_dir"], plugin_data / "state")
+
+            # Case 5: Subprocess launch from an unrelated working directory WITHOUT PYTHONPATH
+            clean_env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+            clean_env["EVENT_RADAR_DATA_SOURCE"] = str(api_dir)
+            clean_env["EVENT_RADAR_STATE_DIR"] = str(state_dir)
+            req_payload = (
+                json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+                + "\n"
+                + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+                + "\n"
+                + json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "tools/call",
+                        "params": {"name": "radar_get_pre_open_forecast", "arguments": {}},
+                    }
+                )
+                + "\n"
+            )
+            proc = subprocess.run(
+                [sys.executable, str(launcher), "--auto-source", "--no-write"],
+                input=req_payload,
+                text=True,
+                capture_output=True,
+                cwd=tmp,
+                env=clean_env,
+                timeout=15,
+                check=True,
+            )
+            lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
+            self.assertEqual(len(lines), 3)
+            self.assertEqual(lines[0]["result"]["serverInfo"]["name"], "event-radar")
+            self.assertEqual(len(lines[1]["result"]["tools"]), 8)
+            fc_payload = json.loads(lines[2]["result"]["content"][0]["text"])
+            self.assertEqual(fc_payload["schema_version"], 1)
 
     def test_plugin_manifests_valid_and_sanitized(self) -> None:
         root = Path(__file__).resolve().parents[1]
         guard = SecretLeakGuard()
-        for rel in ("plugin.json", "mcp_config.example.json"):
-            txt = (root / rel).read_text(encoding="utf-8")
-            assert_safe_public_export(txt, guard=guard, context=rel)
-            obj = json.loads(txt)
-            self.assertIn("mcpServers", obj)
-        self.assertTrue((root / "skills" / "event-radar" / "SKILL.md").is_file())
+
+        # 1) Official Antigravity native plugin.json schema checks (`additionalProperties: false`)
+        plugin_txt = (root / "plugin.json").read_text(encoding="utf-8")
+        assert_safe_public_export(plugin_txt, guard=guard, context="plugin.json")
+        plugin = json.loads(plugin_txt)
+        allowed_plugin_keys = {
+            "$schema",
+            "name",
+            "displayName",
+            "description",
+            "version",
+            "disabled",
+            "logo",
+            "suggestedPrompts",
+            "skills",
+            "author",
+            "homepage",
+            "repository",
+            "license",
+            "keywords",
+            "extensions",
+        }
+        self.assertTrue(set(plugin.keys()).issubset(allowed_plugin_keys), f"Disallowed keys: {set(plugin) - allowed_plugin_keys}")
+        self.assertEqual(plugin.get("$schema"), "https://antigravity.google/schemas/v1/plugin.json")
+        self.assertRegex(plugin["name"], r"^[a-z0-9]+(-[a-z0-9]+)*$")
+        self.assertTrue(plugin.get("displayName"))
+        self.assertTrue(plugin.get("version"))
+        self.assertLessEqual(len(plugin.get("suggestedPrompts") or []), 3)
+        logo_path = root / plugin["logo"]
+        self.assertTrue(logo_path.is_file(), f"Missing plugin logo: {logo_path}")
+        self.assertTrue(logo_path.read_text(encoding="utf-8").lstrip().startswith("<svg"))
+
+        # 2) Native mcp_config.json checks (PLUGIN_ROOT, PLUGIN_DATA, server-scoped variables)
+        mcp_txt = (root / "mcp_config.json").read_text(encoding="utf-8")
+        assert_safe_public_export(mcp_txt, guard=guard, context="mcp_config.json")
+        mcp_cfg = json.loads(mcp_txt)
+        self.assertIn("mcpServers", mcp_cfg)
+        self.assertNotIn("variables", mcp_cfg)  # variables MUST live inside server entry
+        srv_cfg = mcp_cfg["mcpServers"]["event-radar"]
+        self.assertEqual(srv_cfg["command"], "python3")
+        self.assertTrue(any("${PLUGIN_ROOT}/scripts/run_mcp.py" in a for a in srv_cfg["args"]))
+        self.assertNotIn("PLUGIN_ROOT", srv_cfg.get("env", {}))
+        self.assertNotIn("PLUGIN_DATA", srv_cfg.get("env", {}))
+        self.assertTrue(any(v.get("name") == "EVENT_RADAR_DATA_SOURCE" for v in srv_cfg.get("variables", [])))
+
+        # 3) Standalone manual mcp_config.example.json remains valid & sanitized
+        ex_txt = (root / "mcp_config.example.json").read_text(encoding="utf-8")
+        assert_safe_public_export(ex_txt, guard=guard, context="mcp_config.example.json")
+        self.assertIn("mcpServers", json.loads(ex_txt))
+
+        # 4) Native Antigravity skill, reference, rule, and agent components
+        skill_txt = (root / "skills" / "event-radar" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertTrue(re.search(r"(?m)^name:\s*event-radar\s*$", skill_txt))
+        self.assertTrue((root / "skills" / "event-radar" / "references" / "workflows.md").is_file())
+
+        rule_txt = (root / "rules" / "event-radar.md").read_text(encoding="utf-8")
+        self.assertTrue(re.search(r"(?m)^trigger:\s*model_decision\s*$", rule_txt))
+
+        agent_txt = (root / "agents" / "event-radar-analyst.md").read_text(encoding="utf-8")
+        self.assertTrue(re.search(r"(?m)^name:\s*event-radar-analyst\s*$", agent_txt))
+        self.assertTrue(re.search(r"(?m)^inheritMcp:\s*true\s*$", agent_txt))
 
 
 if __name__ == "__main__":

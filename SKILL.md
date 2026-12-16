@@ -60,9 +60,10 @@ python3 -m event_radar ai-judge --data-dir /path/to/event-radar-data --window au
 python3 -m event_radar prompts --list
 ```
 
-## MCP Tools (via `python3 -m event_radar mcp [--read-only] [--api-dir ...] [--api-base-url ...]`)
-### Standardized Read-Only Tools (exposed in `--read-only` mode & full mode)
+## MCP Tools (via `python3 scripts/run_mcp.py --auto-source --no-write` or `python3 -m event_radar mcp [--read-only]`)
+### Standardized Read-Only Tools (8 tools, exposed in `--read-only` & remote URL mode)
 - `radar_get_snapshot`: overseas risk gate (10 indicators), market weather, 7 macro super-sectors & 7-day calendar.
+- `radar_get_pre_open_forecast`: strict PIT pre-open broad-market & sector rotation forecast (`api/v1/pre_open_forecast.json`) with OOS accuracy scorecard & live ledger.
 - `radar_get_industry_heat`: 31 SW industries ranked by news-vs-ETF divergence, heat multiplier, sentiment, or ETF return.
 - `radar_query_chains`: O(1) reverse lookup by standardized code (`600000.SH`/`000001.SZ`/`NVDA`) or full 6-chain structure.
 - `radar_screen_portfolio_risk`: hidden chain-crowding penetration + N-day negative/shock risk screening + macro gate & calendar.

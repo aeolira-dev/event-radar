@@ -48,8 +48,19 @@ python3 -m event_radar export-factors --data-dir /path/to/event-radar-data --out
 # 5. 导出标准化只读静态契约 api/v1/（build-views 收尾也会自动增量写入 docs/api/v1）
 python3 -m event_radar export-api --data-dir /path/to/event-radar-data --mirror-dir /path/to/shared
 
-# 6. 启动零依赖只读 STDIO MCP（本地目录优先 + 公开静态站 URL 兜底，参见 mcp_config.example.json）
-python3 -m event_radar mcp --read-only --api-dir /path/to/event-radar-data/docs/api/v1 --api-base-url https://<owner>.github.io/<data-repo>/api/v1
+# 6. 启动零依赖只读 STDIO MCP（本地目录优先 + 公开静态站 URL 兜底，参见 mcp_config.json / mcp_config.example.json）
+python3 scripts/run_mcp.py --auto-source --no-write --data-source https://<owner>.github.io/<data-repo>/api/v1
 ```
+
+## Antigravity 原生插件一键安装
+
+本仓库已按 Google Antigravity 原生插件规范打包（`plugin.json` + `mcp_config.json` + `skills/event-radar/` + `rules/event-radar.md` + `agents/event-radar-analyst.md`），无需 `pip install` 即可直接安装使用：
+
+```bash
+agy plugin install https://github.com/aeolira-dev/event-radar
+```
+
+在 Antigravity 的 **Customizations > Installed**（或 CLI `/plugin`）开启 `Event Radar` 后，填入 `EVENT_RADAR_DATA_SOURCE`（公开静态 `api/v1` HTTPS URL 或本地 `event-radar-data` 目录路径）即可启用全部只读投研工具、`/event-radar` 技能与 `event-radar-analyst` 专属代理。详见 [docs/setup_guide.md](docs/setup_guide.md)。
+
 
 

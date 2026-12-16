@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="er-bg" x1="14" y1="14" x2="114" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141C2F"/>
+      <stop offset="100%" stop-color="#0B1120"/>
+    </linearGradient>
+    <linearGradient id="er-sweep" x1="64" y1="64" x2="100" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.52"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="104" height="104" rx="24" fill="url(#er-bg)" stroke="#334155" stroke-width="2"/>
+  <circle cx="64" cy="64" r="36" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="2"/>
+  <circle cx="64" cy="64" r="24" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="2"/>
+  <circle cx="64" cy="64" r="12" stroke="#F59E0B" stroke-opacity="0.7" stroke-width="2"/>
+  <line x1="28" y1="64" x2="100" y2="64" stroke="#94A3B8" stroke-opacity="0.22" stroke-width="1.5"/>
+  <line x1="64" y1="28" x2="64" y2="100" stroke="#94A3B8" stroke-opacity="0.22" stroke-width="1.5"/>
+  <path d="M64 64 L64 28 A36 36 0 0 1 95.2 46 Z" fill="url(#er-sweep)"/>
+  <line x1="64" y1="64" x2="89.5" y2="38.5" stroke="#F59E0B" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="64" cy="64" r="4.5" fill="#F8FAFC"/>
+  <circle cx="83" cy="45" r="4" fill="#F59E0B"/>
+  <circle cx="44" cy="52" r="3" fill="#38BDF8"/>
+  <circle cx="74" cy="83" r="3" fill="#34D399"/>
+</svg>
