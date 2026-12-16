@@ -645,15 +645,31 @@ def build_judgment_context(
         "high_open_fade_rate_pct": pit_ov.get("high_open_fade_rate_pct"),
     }
 
-    # 9. Strictly PIT calibrated pre-open broad-market & sector forecast summary (zero LLM)
+    # 9. Strictly PIT calibrated pre-open broad-market & sector forecast summary (zero LLM).
+    # In morning/pre_open window, prefer the frozen same-day `views/pre_open_forecast.json`
+    # written by `forecast --record --write-views` so AI judgment interprets the exact live forecast
+    # without redundant recomputation or drift.
     pre_open_fc_summary: dict[str, Any] | None = None
-    if price_history and "CSI300" in price_history:
-        try:
-            from event_radar.pre_open_forecast import (
-                build_pre_open_forecast,
-                compact_forecast_summary,
-            )
+    try:
+        from event_radar.pre_open_forecast import (
+            build_pre_open_forecast,
+            compact_forecast_summary,
+        )
 
+        fc_raw: dict[str, Any] | None = None
+        if resolved_window == "morning":
+            cached_fc_path = store.data_dir / "views" / "pre_open_forecast.json"
+            if cached_fc_path.is_file():
+                try:
+                    loaded_fc = json.loads(cached_fc_path.read_text(encoding="utf-8"))
+                    if isinstance(loaded_fc, dict):
+                        fc_td = str(loaded_fc.get("target_trade_date") or "").strip()
+                        if fc_td == target_date:
+                            fc_raw = loaded_fc
+                except (OSError, ValueError):
+                    fc_raw = None
+
+        if fc_raw is None and price_history and "CSI300" in price_history:
             fc_date = target_date if resolved_window == "morning" else None
             fc_raw = build_pre_open_forecast(
                 store=store,
@@ -665,9 +681,11 @@ def build_judgment_context(
                 precomputed_pairs=recent_pairs,
                 include_oos_backtest=True,
             )
+
+        if isinstance(fc_raw, dict):
             pre_open_fc_summary = compact_forecast_summary(fc_raw)
-        except Exception:  # noqa: BLE001
-            pre_open_fc_summary = None
+    except Exception:  # noqa: BLE001
+        pre_open_fc_summary = None
 
     rep = briefing.get("report") or {}
     risk_gate = macro_signals.get("risk_gate") or {}
@@ -713,6 +731,7 @@ def build_judgment_context(
         "risks_count": len(risk_alerts),
         "quotes_available": len(global_anchors) + len(cn_benchmarks),
         "l2_samples": int(pit_ref["total_samples"]),
+        "pre_open_forecast_ready": 1 if pre_open_fc_summary is not None else 0,
     }
     return context, stats, target_date, resolved_window
 

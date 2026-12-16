@@ -488,6 +488,129 @@ class TestPromptSystemAndAiJudgment(unittest.TestCase):
             self.assertEqual(_effective_max_tokens(eps[0], 16384), 16384)
             self.assertEqual(_effective_max_tokens(eps[1], 16384), 8192)
 
+    def test_morning_ai_judgment_consumes_matching_pre_open_forecast_view(self) -> None:
+        from event_radar.ai_judgment import build_judgment_context
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "data_repo"
+            state_dir = Path(tmp) / "state"
+            run_collect_pipeline(
+                data_dir=data_dir,
+                state_dir=state_dir,
+                dry_run=True,
+                offline_fixture=True,
+            )
+            store = JsonlArchiveStore(data_dir=data_dir)
+            target_date = store.list_dates("l0")[-1]
+
+            # Seed frozen views/pre_open_forecast.json matching target_date (NO price_history.json needed!)
+            sample_fc = {
+                "schema_version": "pre_open_forecast.v1",
+                "target_trade_date": target_date,
+                "generated_at": f"{target_date}T08:28:05+08:00",
+                "session_phase": "pre_open_morning",
+                "session_badge": "盘前定稿",
+                "calibration_mode": "walk_forward_ridge",
+                "china_adr_enabled": True,
+                "a50_barometer": {"price": 12720.5, "change_pct": 0.45, "trade_date": target_date},
+                "summary_zh": "沪深300偏低开看承接，大盘蓝筹占优。",
+                "broad_market": {
+                    "primary_key": "CSI300",
+                    "primary": {
+                        "key": "CSI300",
+                        "name": "沪深300",
+                        "stance_label": "震荡分化",
+                        "gap": {"pred_pct": -0.32, "prob_up_pct": 28.5},
+                        "c2c": {"pred_pct": 0.12, "prob_up_pct": 54.0, "confidence": "medium"},
+                        "o2c": {"pred_pct": 0.44, "prob_up_pct": 62.0},
+                        "intraday_scenario": {"label": "低开看承接修复", "hint": "关注前30分钟承接"},
+                    },
+                    "indices": [
+                        {
+                            "key": k,
+                            "name": nm,
+                            "gap": {"pred_pct": -0.3, "prob_up_pct": 30.0},
+                            "c2c": {"pred_pct": 0.1, "prob_up_pct": 53.0, "confidence": "medium"},
+                            "intraday_scenario": {"label": "低开看承接修复"},
+                        }
+                        for k, nm in (
+                            ("CSI300", "沪深300"),
+                            ("SHCOMP", "上证指数"),
+                            ("CYB", "创业板指"),
+                            ("CSI1000", "中证1000"),
+                            ("STAR50", "科创50"),
+                        )
+                    ],
+                    "style_preference": {"code": "large_value", "label": "大盘蓝筹/红利防御占优"},
+                    "drivers": [
+                        {"key": "china_overnight", "label": "中概/海外A股隔夜盘中", "raw_pct": -0.55, "contrib_pct": -0.13},
+                        {"key": "a50_fut", "label": "富时A50期货", "raw_pct": 0.45, "contrib_pct": 0.11},
+                    ],
+                },
+                "sectors": {
+                    "super_sectors": [
+                        {
+                            "id": f"sec_{i}",
+                            "name": f"宏观板块{i}",
+                            "etf_symbol": f"51000{i}.SH",
+                            "gap_excess_pct": round(0.4 - 0.12 * i, 2),
+                            "o2c_excess_pct": round(0.35 - 0.11 * i, 2),
+                            "c2c_excess_pct": round(0.5 - 0.15 * i, 2),
+                            "fwd3_excess_pct": round(0.6 - 0.18 * i, 2),
+                            "signal_label": "偏强" if i < 3 else "谨慎",
+                            "resonance_label": "共振",
+                        }
+                        for i in range(7)
+                    ],
+                },
+                "oos_scorecard": {
+                    "broad_market": {
+                        "CSI300": {
+                            "gap": {"n": 128, "all_hit_pct": 70.3, "high_conf_hit_pct": 81.7},
+                            "c2c": {"n": 128, "all_hit_pct": 66.4, "high_conf_hit_pct": 70.4, "base_up_pct": 51.0},
+                        }
+                    },
+                    "super_sectors": {"gap": {"rank_ic": 0.392}, "o2c": {"rank_ic": 0.164, "ls_spread_pct": 0.42}},
+                    "sw_sectors": {"gap": {"rank_ic": 0.308}, "o2c": {"rank_ic": 0.074}, "fwd3": {"rank_ic": 0.088}},
+                },
+                "live_ledger": {"total_recorded": 5, "graded_count": 4, "gap_hit_pct": 75.0, "c2c_hit_pct": 50.0, "rows": [{"date": "2026-12-01"}]},
+            }
+            fc_path = data_dir / "views" / "pre_open_forecast.json"
+            fc_path.parent.mkdir(parents=True, exist_ok=True)
+            fc_path.write_text(json.dumps(sample_fc, ensure_ascii=False), encoding="utf-8")
+
+            # 1) Morning / pre_open window loads matching frozen views/pre_open_forecast.json cleanly
+            ctx, ctx_stats, r_date, r_win = build_judgment_context(
+                store=store,
+                date_str=target_date,
+                window="pre_open",
+            )
+            self.assertEqual(r_date, target_date)
+            self.assertEqual(r_win, "morning")
+            self.assertEqual(ctx_stats["pre_open_forecast_ready"], 1)
+            fc_ctx = ctx["pre_open_forecast"]
+            self.assertIsNotNone(fc_ctx)
+            self.assertEqual(len(fc_ctx["indices"]), 5)
+            self.assertEqual(fc_ctx["style_preference"], "大盘蓝筹/红利防御占优")
+            self.assertEqual(len(fc_ctx["top_bullish_super"]), 3)
+            self.assertEqual(len(fc_ctx["top_caution_super"]), 3)
+            self.assertEqual(fc_ctx["top_caution_super"][0]["name"], "宏观板块6")
+            self.assertEqual(fc_ctx["a50_barometer"]["change_pct"], 0.45)
+            self.assertTrue(len(fc_ctx["china_adr_signals"]) >= 1)
+            self.assertEqual(fc_ctx["oos_highlights"]["csi300_gap_hit_pct"], 70.3)
+            self.assertNotIn("rows", fc_ctx["live_ledger"])
+
+            # 2) Stale views/pre_open_forecast.json (wrong date) is NOT silently fed into morning AI judgment
+            stale_fc = dict(sample_fc, target_trade_date="2020-01-02")
+            fc_path.write_text(json.dumps(stale_fc, ensure_ascii=False), encoding="utf-8")
+            ctx_stale, stats_stale, _, _ = build_judgment_context(
+                store=store,
+                date_str=target_date,
+                window="morning",
+            )
+            self.assertIsNone(ctx_stale["pre_open_forecast"])
+            self.assertEqual(stats_stale["pre_open_forecast_ready"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

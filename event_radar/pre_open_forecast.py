@@ -2096,8 +2096,44 @@ def compact_forecast_summary(forecast: dict[str, Any]) -> dict[str, Any]:
     csi_oos = (oos.get("broad_market") or {}).get("CSI300") or {}
     sup_oos = oos.get("super_sectors") or {}
     sw_oos = oos.get("sw_sectors") or {}
+    all_super = [r for r in (secs.get("super_sectors") or []) if isinstance(r, dict)]
+
+    # Top 3 and Bottom 3 macro super-sectors (weakest-first for bottom 3)
+    top_bull_super = [r for r in (secs.get("top_bullish_super") or []) if isinstance(r, dict)][:3]
+    if len(top_bull_super) < 3 and all_super:
+        top_bull_super = all_super[:3]
+
+    if len(all_super) >= 3:
+        bottom_super = list(reversed(all_super[-3:]))
+    else:
+        bottom_super = [r for r in (secs.get("top_caution_super") or []) if isinstance(r, dict)][:3]
+
+    drivers = [d for d in (bm.get("drivers") or []) if isinstance(d, dict)]
+    china_adr_drivers = [
+        {
+            "key": d.get("key", ""),
+            "label": d.get("label", ""),
+            "raw_pct": d.get("raw_pct"),
+            "contrib_pct": d.get("contrib_pct"),
+        }
+        for d in drivers
+        if str(d.get("key") or "") in ("china_overnight", "a50_fut", "us_ashr", "us_fxi")
+        or any(tok in str(d.get("label") or "") for tok in ("A50", "中概", "ASHR", "FXI", "海外中国"))
+    ]
+    a50 = forecast.get("a50_barometer")
+    a50_compact = (
+        {
+            "price": a50.get("price"),
+            "change_pct": a50.get("change_pct"),
+            "trade_date": a50.get("trade_date"),
+        }
+        if isinstance(a50, dict)
+        else None
+    )
+
     return {
         "target_trade_date": forecast.get("target_trade_date", ""),
+        "generated_at": forecast.get("generated_at", ""),
         "session_phase": forecast.get("session_phase", ""),
         "session_badge": forecast.get("session_badge", ""),
         "calibration_mode": forecast.get("calibration_mode", ""),
@@ -2105,6 +2141,8 @@ def compact_forecast_summary(forecast: dict[str, Any]) -> dict[str, Any]:
         "overnight_us_date": forecast.get("overnight_us_date", ""),
         "cn_prev_date": forecast.get("cn_prev_date", ""),
         "summary_zh": forecast.get("summary_zh", ""),
+        "a50_barometer": a50_compact,
+        "china_adr_signals": china_adr_drivers,
         "primary_index": {
             "key": pri.get("key", "CSI300"),
             "name": pri.get("name", "沪深300"),
@@ -2120,63 +2158,79 @@ def compact_forecast_summary(forecast: dict[str, Any]) -> dict[str, Any]:
         },
         "indices": [
             {
-                "key": r["key"],
-                "name": r["name"],
-                "gap_pred_pct": r["gap"]["pred_pct"],
-                "gap_prob_up_pct": r["gap"]["prob_up_pct"],
-                "c2c_pred_pct": r["c2c"]["pred_pct"],
-                "c2c_prob_up_pct": r["c2c"]["prob_up_pct"],
-                "confidence": r["c2c"]["confidence"],
-                "scenario": r["intraday_scenario"]["label"],
+                "key": r.get("key", ""),
+                "name": r.get("name", ""),
+                "gap_pred_pct": (r.get("gap") or {}).get("pred_pct"),
+                "gap_prob_up_pct": (r.get("gap") or {}).get("prob_up_pct"),
+                "c2c_pred_pct": (r.get("c2c") or {}).get("pred_pct"),
+                "c2c_prob_up_pct": (r.get("c2c") or {}).get("prob_up_pct"),
+                "confidence": (r.get("c2c") or {}).get("confidence"),
+                "scenario": (r.get("intraday_scenario") or {}).get("label", ""),
             }
             for r in (bm.get("indices") or [])
+            if isinstance(r, dict)
         ],
         "style_preference": (bm.get("style_preference") or {}).get("label", ""),
         "top_drivers": [
-            {"label": d["label"], "raw_pct": d["raw_pct"], "contrib_pct": d["contrib_pct"]}
-            for d in (bm.get("drivers") or [])[:4]
+            {
+                "label": d.get("label", ""),
+                "raw_pct": d.get("raw_pct"),
+                "contrib_pct": d.get("contrib_pct"),
+            }
+            for d in drivers[:4]
         ],
         "top_bullish_super": [
             {
-                "name": r["name"],
-                "etf_symbol": r["etf_symbol"],
-                "gap_excess_pct": r["gap_excess_pct"],
-                "o2c_excess_pct": r["o2c_excess_pct"],
-                "c2c_excess_pct": r["c2c_excess_pct"],
-                "fwd3_excess_pct": r["fwd3_excess_pct"],
-                "signal_label": r["signal_label"],
-                "resonance_label": r["resonance_label"],
+                "name": r.get("name", ""),
+                "etf_symbol": r.get("etf_symbol", ""),
+                "gap_excess_pct": r.get("gap_excess_pct"),
+                "o2c_excess_pct": r.get("o2c_excess_pct"),
+                "c2c_excess_pct": r.get("c2c_excess_pct"),
+                "fwd3_excess_pct": r.get("fwd3_excess_pct"),
+                "signal_label": r.get("signal_label", ""),
+                "resonance_label": r.get("resonance_label", ""),
             }
-            for r in (secs.get("top_bullish_super") or [])[:3]
+            for r in top_bull_super
         ],
         "top_caution_super": [
             {
-                "name": r["name"],
-                "etf_symbol": r["etf_symbol"],
-                "gap_excess_pct": r["gap_excess_pct"],
-                "o2c_excess_pct": r["o2c_excess_pct"],
-                "c2c_excess_pct": r["c2c_excess_pct"],
-                "signal_label": r["signal_label"],
+                "name": r.get("name", ""),
+                "etf_symbol": r.get("etf_symbol", ""),
+                "gap_excess_pct": r.get("gap_excess_pct"),
+                "o2c_excess_pct": r.get("o2c_excess_pct"),
+                "c2c_excess_pct": r.get("c2c_excess_pct"),
+                "signal_label": r.get("signal_label", ""),
             }
-            for r in (secs.get("top_caution_super") or [])[:2]
+            for r in bottom_super
         ],
         "intraday_best_super": [
-            {"name": r["name"], "etf_symbol": r["etf_symbol"], "o2c_excess_pct": r["o2c_excess_pct"]}
+            {
+                "name": r.get("name", ""),
+                "etf_symbol": r.get("etf_symbol", ""),
+                "o2c_excess_pct": r.get("o2c_excess_pct"),
+            }
             for r in (secs.get("intraday_best_super") or [])[:3]
+            if isinstance(r, dict)
         ],
         "top_bullish_sw": [
             {
-                "name": r["name"],
-                "etf_symbol": r["etf_symbol"],
-                "o2c_excess_pct": r["o2c_excess_pct"],
-                "fwd3_excess_pct": r["fwd3_excess_pct"],
-                "signal_label": r["signal_label"],
+                "name": r.get("name", ""),
+                "etf_symbol": r.get("etf_symbol", ""),
+                "o2c_excess_pct": r.get("o2c_excess_pct"),
+                "fwd3_excess_pct": r.get("fwd3_excess_pct"),
+                "signal_label": r.get("signal_label", ""),
             }
             for r in (secs.get("top_bullish_sw") or [])[:5]
+            if isinstance(r, dict)
         ],
         "top_caution_sw": [
-            {"name": r["name"], "etf_symbol": r["etf_symbol"], "o2c_excess_pct": r["o2c_excess_pct"]}
+            {
+                "name": r.get("name", ""),
+                "etf_symbol": r.get("etf_symbol", ""),
+                "o2c_excess_pct": r.get("o2c_excess_pct"),
+            }
             for r in (secs.get("top_caution_sw") or [])[:5]
+            if isinstance(r, dict)
         ],
         "oos_highlights": {
             "csi300_gap_hit_pct": (csi_oos.get("gap") or {}).get("all_hit_pct"),

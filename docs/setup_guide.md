@@ -134,23 +134,43 @@ agy plugin validate ./event-radar
 agy plugin install ./event-radar
 ```
 
-安装后由于插件声明了数据源变量 `EVENT_RADAR_DATA_SOURCE`，默认处于待配置状态：
+安装后由于插件声明了数据源变量 `EVENT_RADAR_DATA_SOURCE`，默认处于待配置状态（插件默认使用跨平台 `uv run --no-project python` 启动 `scripts/run_mcp.py`，Windows / macOS / Linux 三端一致且无需 `pip install`）：
 1. 在 **Antigravity App** 左侧 **Customizations > Installed**（或 CLI `/plugin` 的 Installed 标签按空格）开启 `Event Radar`；
 2. 在弹窗中填入唯一的 **`EVENT_RADAR_DATA_SOURCE`**（二选一，支持自动识别模式）：
-   - **免克隆只读模式（推荐日常对话）**：填入你的公开静态站 `api/v1` 地址（如 `https://<your-owner>.github.io/<your-data-repo>/api/v1` 或自有镜像域名），自动暴露 8 个标准化只读 `radar_*` 工具（含盘前量化预测与定时 AI 研判）；
-   - **本地全量研究模式**：填入本地克隆的数据仓绝对路径（如 `~/event-radar-data`），自动开放全部 18 个只读与量化回测工具（`radar_*` + `score_replay` / `export_quant_factors` / `list_events` 等），并默认禁用写入类操作（`--no-write`）。
+   - **免克隆只读模式（推荐日常对话）**：填入你的公开静态站 `api/v1` 地址（如 `https://<your-owner>.github.io/<your-data-repo>/api/v1` 或自有镜像域名），自动暴露 **9 个**标准化只读 `radar_*` 工具（含 3–6 KB 极速盘前汇总 `radar_get_pre_open_brief`、盘前量化预测与定时 AI 研判）；
+   - **本地全量研究模式**：填入本地克隆的数据仓绝对路径（如 `~/event-radar-data`），自动开放全部 **19 个**只读与量化回测工具（`radar_*` + `score_replay` / `export_quant_factors` / `list_events` 等），并默认禁用写入类操作（`--no-write`）。
 3. 启用后即可在对话中直接提问、输入 `/event-radar` 调用技能，或在 Agents 列表中选用专属 `event-radar-analyst`（CLI：`agy --agent event-radar-analyst`）。
 
 ### 方式 2：在任意 AI 客户端手动配置 STDIO MCP（Claude Code / Codex / Cursor 等）
 
-如不使用原生插件加载器，可参考 [mcp_config.example.json](../mcp_config.example.json)，在客户端 MCP 配置中添加（将路径替换为本机真实路径）：
+如不使用原生插件加载器，可参考 [mcp_config.example.json](../mcp_config.example.json)，在客户端 MCP 配置中添加（将路径替换为本机真实路径）。
+
+**推荐（三端一致，需已安装 `uv`）**：
 
 ```json
 {
   "mcpServers": {
     "event-radar": {
-      "command": "python3",
-      "args": ["/path/to/event-radar/scripts/run_mcp.py", "--auto-source", "--no-write"],
+      "command": "uv",
+      "args": ["run", "--no-project", "python", "/path/to/event-radar/scripts/run_mcp.py", "--auto-source", "--no-write"],
+      "env": {
+        "EVENT_RADAR_DATA_SOURCE": "https://<your-owner>.github.io/<your-data-repo>/api/v1"
+      }
+    }
+  }
+}
+```
+
+**无 `uv` 环境的纯 Python 替代写法（零第三方依赖）**：
+- **macOS / Linux**：将 `"command"` 改为 `"python3"`，`"args"` 改为 `["/path/to/event-radar/scripts/run_mcp.py", "--auto-source", "--no-write"]`；
+- **Windows（无 `python3` 别名时）**：将 `"command"` 改为 `"python"`，`"args"` 改为 `["C:\\path\\to\\event-radar\\scripts\\run_mcp.py", "--auto-source", "--no-write"]`：
+
+```json
+{
+  "mcpServers": {
+    "event-radar": {
+      "command": "python",
+      "args": ["C:\\path\\to\\event-radar\\scripts\\run_mcp.py", "--auto-source", "--no-write"],
       "env": {
         "EVENT_RADAR_DATA_SOURCE": "https://<your-owner>.github.io/<your-data-repo>/api/v1"
       }

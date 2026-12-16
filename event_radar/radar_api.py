@@ -6,7 +6,8 @@ Resolution order (strictly zero side effects, zero write access):
 3. Public static HTTPS base URL (`EVENT_RADAR_API_BASE_URL` / `--api-base-url`) via pure-stdlib
    `urllib.request` with short in-memory TTL cache.
 
-Powers the 8 standardized read-only MCP tools (`radar_*`):
+Powers the 9 standardized read-only MCP tools (`radar_*`):
+- `radar_get_pre_open_brief`
 - `radar_get_snapshot`
 - `radar_get_industry_heat`
 - `radar_query_chains`
@@ -197,7 +198,7 @@ class RadarApiReader:
             return build_chains_api_payload(sector_map=self._get_sector_map()), "local_rules_fallback"
 
     # =========================================================================
-    # 6 Standardized Read-Only MCP Query Implementations (`radar_*`)
+    # 9 Standardized Read-Only MCP Query Implementations (`radar_*`)
     # =========================================================================
 
     def get_snapshot(
@@ -231,11 +232,14 @@ class RadarApiReader:
         *,
         date_str: str | None = None,
         sort_by: str = "divergence_abs",
+        top_n: int = 10,
+        compact: bool = True,
     ) -> dict[str, Any]:
-        """2. `radar_get_industry_heat`: 31 SW industries heat, ETF pct_chg & news-vs-tape divergence."""
+        """2. `radar_get_industry_heat`: SW industries ranked by divergence/heat/sentiment/ETF return."""
         daily, src = self._load_daily(date_str)
         rows = list(daily.get("sw_industries") or [])
         key_norm = str(sort_by or "divergence_abs").strip().lower()
+        eff_top_n = max(1, min(31, int(top_n if top_n is not None else 10)))
 
         def _sort_key(r: dict[str, Any]) -> tuple[int, float, str]:
             name = str(r.get("sw_name") or "")
@@ -265,13 +269,48 @@ class RadarApiReader:
             )
 
         rows.sort(key=_sort_key)
+        selected = rows[:eff_top_n]
+
+        if compact:
+            out_rows: list[dict[str, Any]] = []
+            for r in selected:
+                titles: list[str] = []
+                for ev in (r.get("top_events") or []):
+                    if not isinstance(ev, dict):
+                        continue
+                    t = str(ev.get("title") or ev.get("summary") or "").strip()
+                    if t:
+                        titles.append(t[:72] + ("…" if len(t) > 72 else ""))
+                    if len(titles) >= 2:
+                        break
+                entry: dict[str, Any] = {
+                    "sw_name": r.get("sw_name"),
+                    "sw_code": r.get("sw_code"),
+                    "etf_symbol": r.get("etf_symbol"),
+                    "etf_name": r.get("etf_name"),
+                    "etf_pct_chg": r.get("etf_pct_chg"),
+                    "heat_multiplier": r.get("news_heat_mult"),
+                    "sentiment": r.get("sentiment_score"),
+                    "divergence": r.get("divergence_score"),
+                    "event_count": r.get("event_count", 0),
+                    "top_titles": titles,
+                }
+                if r.get("missing_reason"):
+                    entry["missing_reason"] = r.get("missing_reason")
+                out_rows.append(entry)
+        else:
+            out_rows = selected
+
         return {
             "schema_version": daily.get("schema_version", API_SCHEMA_VERSION),
             "data_source": src,
             "as_of_date": daily.get("as_of_date"),
             "sort_by": key_norm,
-            "industry_count": len(rows),
-            "industries": rows,
+            "top_n": eff_top_n,
+            "compact": bool(compact),
+            "total_industry_count": len(rows),
+            "industry_count": len(out_rows),
+            "industries": out_rows,
         }
 
     def query_chains(
@@ -437,6 +476,7 @@ class RadarApiReader:
         symbols: list[str],
         date_str: str | None = None,
         lookback_days: int = 7,
+        compact: bool = False,
     ) -> dict[str, Any]:
         """4. `radar_screen_portfolio_risk`: hidden chain crowding + N-day negative/shock screen + macro gate."""
         if not symbols:
@@ -603,11 +643,45 @@ class RadarApiReader:
         cal_all = list(daily.get("upcoming_calendar_7d") or [])
         cal_high = [c for c in cal_all if c.get("importance") == "high"]
 
+        def _compact_direct_risk(ev: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "event_id": ev.get("event_id"),
+                "title": ev.get("title") or ev.get("summary") or "",
+                "event_type": ev.get("event_type"),
+                "confirmation_level": ev.get("confirmation_level"),
+                "published_at": ev.get("published_at"),
+                "captured_at": ev.get("captured_at"),
+                "matched_symbols": list(ev.get("matched_symbols") or []),
+            }
+
+        def _compact_spillover_risk(ev: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "event_id": ev.get("event_id"),
+                "title": ev.get("title") or ev.get("summary") or "",
+                "event_type": ev.get("event_type"),
+                "confirmation_level": ev.get("confirmation_level"),
+                "published_at": ev.get("published_at"),
+                "captured_at": ev.get("captured_at"),
+                "matched_chains": list(ev.get("matched_chains") or []),
+            }
+
+        direct_out = (
+            [_compact_direct_risk(e) for e in direct_risks[:25]]
+            if compact
+            else direct_risks[:25]
+        )
+        spillover_out = (
+            [_compact_spillover_risk(e) for e in chain_spillover_risks[:15]]
+            if compact
+            else chain_spillover_risks[:15]
+        )
+
         return {
             "schema_version": API_SCHEMA_VERSION,
             "data_source": daily_src or chains_src,
             "as_of_date": as_of_date,
             "lookback_days": lb_days,
+            "compact": bool(compact),
             "input_count": len(symbols),
             "normalized_symbols": normalized,
             "invalid_inputs": invalid_inputs,
@@ -621,8 +695,8 @@ class RadarApiReader:
             "risk_screening": {
                 "direct_risk_count": len(direct_risks),
                 "chain_spillover_risk_count": len(chain_spillover_risks),
-                "direct_risk_events": direct_risks[:25],
-                "chain_spillover_risks": chain_spillover_risks[:15],
+                "direct_risk_events": direct_out,
+                "chain_spillover_risks": spillover_out,
             },
             "overseas_risk_gate": daily.get("overseas_risk_gate") or {"missing_reason": "daily_snapshot_unavailable"},
             "upcoming_high_importance_calendar_7d": cal_high,
@@ -669,8 +743,200 @@ class RadarApiReader:
                 "judgment": None,
             }
 
-    def get_pre_open_forecast(self, *, include_all_sw: bool = True) -> dict[str, Any]:
+    @staticmethod
+    def _compact_forecast_payload(
+        fc: dict[str, Any],
+        *,
+        include_all_sw: bool = False,
+    ) -> dict[str, Any]:
+        """Slim `pre_open_forecast` to < 15 KB while retaining all core trading decision fields."""
+        bm = fc.get("broad_market") or {}
+        secs = fc.get("sectors") or {}
+        oos = fc.get("oos_scorecard") or {}
+        ledger = fc.get("live_ledger") or {}
+
+        def _pack_index(r: dict[str, Any]) -> dict[str, Any]:
+            gap = r.get("gap") or {}
+            c2c = r.get("c2c") or {}
+            o2c = r.get("o2c") or {}
+            scen = r.get("intraday_scenario") or {}
+            return {
+                "key": r.get("key"),
+                "name": r.get("name"),
+                "stance_label": r.get("stance_label"),
+                "gap": {
+                    "pred_pct": gap.get("pred_pct"),
+                    "prob_up_pct": gap.get("prob_up_pct"),
+                    "direction": gap.get("direction"),
+                    "confidence": gap.get("confidence"),
+                },
+                "c2c": {
+                    "pred_pct": c2c.get("pred_pct"),
+                    "prob_up_pct": c2c.get("prob_up_pct"),
+                    "direction": c2c.get("direction"),
+                    "confidence": c2c.get("confidence"),
+                },
+                "o2c": {
+                    "pred_pct": o2c.get("pred_pct"),
+                    "prob_up_pct": o2c.get("prob_up_pct"),
+                },
+                "intraday_scenario": {
+                    "code": scen.get("code"),
+                    "label": scen.get("label"),
+                    "hint": scen.get("hint"),
+                },
+            }
+
+        def _pack_sector_row(r: dict[str, Any], *, is_super: bool = False) -> dict[str, Any]:
+            item: dict[str, Any] = {
+                "name": r.get("name"),
+                "etf_symbol": r.get("etf_symbol"),
+                "rank": r.get("rank"),
+                "gap_excess_pct": r.get("gap_excess_pct"),
+                "o2c_excess_pct": r.get("o2c_excess_pct"),
+                "c2c_excess_pct": r.get("c2c_excess_pct"),
+                "fwd3_excess_pct": r.get("fwd3_excess_pct"),
+                "signal_label": r.get("signal_label"),
+                "resonance_label": r.get("resonance_label"),
+            }
+            if is_super:
+                item["id"] = r.get("id")
+                item["style"] = r.get("style")
+                item["etf_name"] = r.get("etf_name")
+                item["sentiment_index"] = r.get("sentiment_index")
+                item["pre_5d_ret_pct"] = r.get("pre_5d_ret_pct")
+                item["pos_60d_pct"] = r.get("pos_60d_pct")
+                item["crowded_5d"] = bool(r.get("crowded_5d", False))
+                item["gap_fade_warning"] = bool(r.get("gap_fade_warning", False))
+            return item
+
+        style_pref = bm.get("style_preference")
+        style_out = (
+            {"code": style_pref.get("code"), "label": style_pref.get("label")}
+            if isinstance(style_pref, dict)
+            else style_pref
+        )
+
+        compact_sectors: dict[str, Any] = {
+            "super_sectors": [
+                _pack_sector_row(r, is_super=True)
+                for r in (secs.get("super_sectors") or [])
+                if isinstance(r, dict)
+            ],
+            "top_bullish_sw": [
+                _pack_sector_row(r)
+                for r in (secs.get("top_bullish_sw") or [])[:5]
+                if isinstance(r, dict)
+            ],
+            "top_caution_sw": [
+                _pack_sector_row(r)
+                for r in (secs.get("top_caution_sw") or [])[:5]
+                if isinstance(r, dict)
+            ],
+        }
+        if include_all_sw:
+            compact_sectors["sw_sectors"] = [
+                _pack_sector_row(r)
+                for r in (secs.get("sw_sectors") or [])
+                if isinstance(r, dict)
+            ]
+
+        # Core OOS summary metrics only (strip daily curves / verbose distributions)
+        bm_oos_compact: dict[str, Any] = {}
+        for idx_key, idx_stats in (oos.get("broad_market") or {}).items():
+            if not isinstance(idx_stats, dict):
+                continue
+            g = idx_stats.get("gap") or {}
+            c = idx_stats.get("c2c") or {}
+            o = idx_stats.get("o2c") or {}
+            bm_oos_compact[idx_key] = {
+                "n": c.get("n") or g.get("n"),
+                "gap_hit_pct": g.get("all_hit_pct"),
+                "gap_hc_hit_pct": g.get("high_conf_hit_pct"),
+                "c2c_hit_pct": c.get("all_hit_pct"),
+                "c2c_hc_hit_pct": c.get("high_conf_hit_pct"),
+                "o2c_hit_pct": o.get("all_hit_pct"),
+            }
+
+        sup_oos = oos.get("super_sectors") or {}
+        sw_oos = oos.get("sw_sectors") or {}
+        oos_compact: dict[str, Any] = {
+            "broad_market": bm_oos_compact,
+            "intraday_path": oos.get("intraday_path") or {},
+            "super_sectors": {
+                "n_days": (sup_oos.get("gap") or {}).get("n_days"),
+                "gap_ic": (sup_oos.get("gap") or {}).get("rank_ic"),
+                "o2c_ic": (sup_oos.get("o2c") or {}).get("rank_ic"),
+                "c2c_ic": (sup_oos.get("c2c") or {}).get("rank_ic"),
+                "o2c_ls_pct": (sup_oos.get("o2c") or {}).get("ls_spread_pct"),
+                "top_beats_bot_pct": (sup_oos.get("gap") or {}).get("top_beats_bot_pct"),
+            },
+            "sw_sectors": {
+                "n_days": (sw_oos.get("gap") or {}).get("n_days"),
+                "gap_ic": (sw_oos.get("gap") or {}).get("rank_ic"),
+                "o2c_ic": (sw_oos.get("o2c") or {}).get("rank_ic"),
+                "c2c_ic": (sw_oos.get("c2c") or {}).get("rank_ic"),
+                "fwd3_ic": (sw_oos.get("fwd3") or {}).get("rank_ic"),
+                "o2c_ls_pct": (sw_oos.get("o2c") or {}).get("ls_spread_pct"),
+            },
+        }
+
+        ledger_compact: dict[str, Any] = {
+            "total_recorded": ledger.get("total_recorded", 0),
+            "graded_count": ledger.get("graded_count", 0),
+            "gap_hit_pct": ledger.get("gap_hit_pct"),
+            "c2c_hit_pct": ledger.get("c2c_hit_pct"),
+            "sector_ls_mean_pct": ledger.get("sector_ls_mean_pct"),
+            "sector_win_pct": ledger.get("sector_win_pct"),
+        }
+
+        return {
+            "schema_version": fc.get("schema_version"),
+            "rules_version": fc.get("rules_version"),
+            "generated_at": fc.get("generated_at"),
+            "as_of_utc8": fc.get("as_of_utc8"),
+            "target_trade_date": fc.get("target_trade_date"),
+            "session_phase": fc.get("session_phase"),
+            "session_badge": fc.get("session_badge"),
+            "calibration_mode": fc.get("calibration_mode"),
+            "china_adr_enabled": bool(fc.get("china_adr_enabled", False)),
+            "train_days_available": fc.get("train_days_available"),
+            "overnight_us_date": fc.get("overnight_us_date"),
+            "cn_prev_date": fc.get("cn_prev_date"),
+            "summary_zh": fc.get("summary_zh"),
+            "a50_barometer": fc.get("a50_barometer"),
+            "broad_market": {
+                "primary_key": bm.get("primary_key", "CSI300"),
+                "style_preference": style_out,
+                "indices": [
+                    _pack_index(r)
+                    for r in (bm.get("indices") or [])
+                    if isinstance(r, dict)
+                ],
+                "top_drivers": [
+                    {
+                        "label": d.get("label"),
+                        "raw_pct": d.get("raw_pct"),
+                        "contrib_pct": d.get("contrib_pct"),
+                    }
+                    for d in (bm.get("drivers") or [])[:4]
+                    if isinstance(d, dict)
+                ],
+            },
+            "sectors": compact_sectors,
+            "oos_scorecard": oos_compact,
+            "live_ledger": ledger_compact,
+            "disclaimer": fc.get("disclaimer"),
+        }
+
+    def get_pre_open_forecast(
+        self,
+        *,
+        include_all_sw: bool | None = None,
+        compact: bool = True,
+    ) -> dict[str, Any]:
         """8. `radar_get_pre_open_forecast`: strict PIT pre-open broad-market & sector rotation forecast (read-only)."""
+        eff_include_all_sw = bool(include_all_sw) if include_all_sw is not None else (not compact)
         out: dict[str, Any] | None = None
         try:
             data, src = self.read_json("pre_open_forecast.json")
@@ -698,14 +964,53 @@ class RadarApiReader:
                 "data_source": "unavailable",
                 "available": False,
                 "missing_reason": "no_pre_open_forecast_yet",
+                "compact": bool(compact),
                 "forecast": None,
             }
-        if not include_all_sw and isinstance(out.get("forecast"), dict):
-            fc_copy = dict(out["forecast"])
-            if isinstance(fc_copy.get("sectors"), dict):
-                sec_copy = dict(fc_copy["sectors"])
-                sec_copy.pop("sw_sectors", None)
-                fc_copy["sectors"] = sec_copy
-            out["forecast"] = fc_copy
+        out["compact"] = bool(compact)
+        if isinstance(out.get("forecast"), dict):
+            if compact:
+                out["forecast"] = self._compact_forecast_payload(
+                    out["forecast"],
+                    include_all_sw=eff_include_all_sw,
+                )
+            elif not eff_include_all_sw:
+                fc_copy = dict(out["forecast"])
+                if isinstance(fc_copy.get("sectors"), dict):
+                    sec_copy = dict(fc_copy["sectors"])
+                    sec_copy.pop("sw_sectors", None)
+                    fc_copy["sectors"] = sec_copy
+                out["forecast"] = fc_copy
         return out
+
+    def get_pre_open_brief(self) -> dict[str, Any]:
+        """9. `radar_get_pre_open_brief`: ultra-compact (3-6 KB) pre-open brief from `api/v1/pre_open_brief.json`."""
+        try:
+            data, src = self.read_json("pre_open_brief.json")
+            out = dict(data)
+            out["data_source"] = src
+            out.setdefault("available", True)
+            out.setdefault("missing_reason", None)
+            return out
+        except FileNotFoundError:
+            return {
+                "schema_version": API_SCHEMA_VERSION,
+                "data_source": "unavailable",
+                "available": False,
+                "missing_reason": "pre_open_brief_not_generated_yet",
+                "meta": {
+                    "schema_version": API_SCHEMA_VERSION,
+                    "as_of_date": None,
+                    "generated_at": None,
+                    "us_market_closed": None,
+                    "forecast_ready": False,
+                    "ai_judgment_ready": False,
+                    "forecast_generated_at": None,
+                    "ai_judgment_generated_at": None,
+                },
+                "overseas_gate": None,
+                "forecast_summary": None,
+                "ai_pre_open_summary": None,
+                "risk_and_divergence": None,
+            }
 

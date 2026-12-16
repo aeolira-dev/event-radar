@@ -1,5 +1,19 @@
 {
   "mcpServers": {
+    "event-radar-uv": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--no-project",
+        "python",
+        "/path/to/event-radar/scripts/run_mcp.py",
+        "--auto-source",
+        "--no-write"
+      ],
+      "env": {
+        "EVENT_RADAR_DATA_SOURCE": "https://<owner>.github.io/<data-repo>/api/v1"
+      }
+    },
     "event-radar-readonly": {
       "command": "python3",
       "args": [
@@ -11,6 +25,17 @@
       "env": {
         "EVENT_RADAR_API_DIR": "/path/to/shared/api/v1",
         "EVENT_RADAR_API_BASE_URL": "https://<owner>.github.io/<data-repo>/api/v1"
+      }
+    },
+    "event-radar-readonly-windows-python": {
+      "command": "python",
+      "args": [
+        "C:\\path\\to\\event-radar\\scripts\\run_mcp.py",
+        "--auto-source",
+        "--no-write"
+      ],
+      "env": {
+        "EVENT_RADAR_DATA_SOURCE": "https://<owner>.github.io/<data-repo>/api/v1"
       }
     },
     "event-radar-full": {

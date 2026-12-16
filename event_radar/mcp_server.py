@@ -258,6 +258,19 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
 
 RADAR_READONLY_TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
+        "name": "radar_get_pre_open_brief",
+        "description": (
+            "Read the ultra-compact (3-6 KB) pre-aggregated pre-open brief (`api/v1/pre_open_brief.json`) "
+            "designed for latency-sensitive morning reviews: readiness gate (`meta`), overseas risk gate & "
+            "overnight quotes, 5-index & sector forecast summary, AI pre-open summary, top 5 divergent "
+            "industries, top 5 24h breaking risks (dual timestamps), and top 5 high-importance 7-day calendar."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
         "name": "radar_get_snapshot",
         "description": (
             "Read standardized api/v1 snapshot: overseas risk gate (10 global indicators), "
@@ -275,8 +288,9 @@ RADAR_READONLY_TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "name": "radar_get_industry_heat",
         "description": (
-            "Read all 31 Shenwan Level-1 industries with news heat multiplier, real ETF % change, "
-            "multi-horizon sentiment, and news-vs-tape divergence ranking (explicit null when quote missing)."
+            "Read Shenwan Level-1 industries ranked by news-vs-tape divergence, heat multiplier, sentiment, "
+            "ETF return, or event count (defaults to compact top 10 < 12 KB; pass top_n=31, compact=false "
+            "for the full 31-industry structure)."
         ),
         "inputSchema": {
             "type": "object",
@@ -294,6 +308,18 @@ RADAR_READONLY_TOOLS_SCHEMA: list[dict[str, Any]] = [
                         "event_count",
                     ],
                     "default": "divergence_abs",
+                },
+                "top_n": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 31,
+                    "default": 10,
+                    "description": "Number of ranked SW industries to return (1..31; pass 31 for all industries)",
+                },
+                "compact": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "Return compact core scalar fields + up to 2 representative titles (< 12 KB); false returns full legacy objects",
                 },
             },
         },
@@ -330,6 +356,11 @@ RADAR_READONLY_TOOLS_SCHEMA: list[dict[str, Any]] = [
                 },
                 "date": {"type": "string", "description": "Optional YYYY-MM-DD (defaults to latest)"},
                 "lookback_days": {"type": "integer", "default": 7, "description": "Lookback days for risk screening (1..60)"},
+                "compact": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "When true, trim direct/spillover risk events to core metadata & dual timestamps for fast trading windows",
+                },
             },
         },
     },
@@ -382,16 +413,21 @@ RADAR_READONLY_TOOLS_SCHEMA: list[dict[str, Any]] = [
         "name": "radar_get_pre_open_forecast",
         "description": (
             "Read the latest strict PIT pre-open broad-market & sector rotation forecast from standardized "
-            "api/v1/pre_open_forecast.json (5 broad indices, style tilt, intraday path, 7 macro super-sectors, "
-            "SW industry top picks, OOS accuracy scorecard, and live ledger)."
+            "api/v1/pre_open_forecast.json (defaults to compact < 15 KB summary with 5 indices, style tilt, "
+            "intraday path, 7 macro sectors, SW top/bottom summary & core OOS metrics; set compact=false for full raw object)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "include_all_sw": {
+                "compact": {
                     "type": "boolean",
                     "default": True,
-                    "description": "Include all 27 SW industry rows (set false for compact top/bottom summary)",
+                    "description": "Strip daily OOS curves, long factor attribution arrays, and full ledger rows (< 15 KB); false returns full original object",
+                },
+                "include_all_sw": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Include all 27 SW industry rows (defaults to false in compact mode)",
                 },
             },
         },
@@ -790,6 +826,10 @@ class EventRadarMcpServer:
                 return json.dumps(fc, ensure_ascii=False, indent=2)
             return render_pre_open_forecast_markdown(fc, include_backtest=include_bt)
 
+        if name == "radar_get_pre_open_brief":
+            res = self.api_reader.get_pre_open_brief()
+            return json.dumps(res, ensure_ascii=False, separators=(",", ":"))
+
         if name == "radar_get_snapshot":
             res = self.api_reader.get_snapshot(
                 date_str=args.get("date"),
@@ -798,10 +838,15 @@ class EventRadarMcpServer:
             return json.dumps(res, ensure_ascii=False, indent=2)
 
         if name == "radar_get_industry_heat":
+            compact_flag = bool(args.get("compact", True))
             res = self.api_reader.get_industry_heat(
                 date_str=args.get("date"),
                 sort_by=str(args.get("sort_by") or "divergence_abs"),
+                top_n=int(args.get("top_n", 10)),
+                compact=compact_flag,
             )
+            if compact_flag:
+                return json.dumps(res, ensure_ascii=False, separators=(",", ":"))
             return json.dumps(res, ensure_ascii=False, indent=2)
 
         if name == "radar_query_chains":
@@ -815,11 +860,15 @@ class EventRadarMcpServer:
             raw_syms = args.get("symbols")
             if not isinstance(raw_syms, list) or not raw_syms:
                 raise ValueError("radar_screen_portfolio_risk requires a non-empty 'symbols' array")
+            compact_flag = bool(args.get("compact", False))
             res = self.api_reader.screen_portfolio_risk(
                 symbols=[str(s) for s in raw_syms],
                 date_str=args.get("date"),
                 lookback_days=int(args.get("lookback_days", 7)),
+                compact=compact_flag,
             )
+            if compact_flag:
+                return json.dumps(res, ensure_ascii=False, separators=(",", ":"))
             return json.dumps(res, ensure_ascii=False, indent=2)
 
         if name == "radar_query_events_pit":
@@ -847,9 +896,14 @@ class EventRadarMcpServer:
             return json.dumps(res, ensure_ascii=False, indent=2)
 
         if name == "radar_get_pre_open_forecast":
+            compact_flag = bool(args.get("compact", True))
+            raw_inc_sw = args.get("include_all_sw")
             res = self.api_reader.get_pre_open_forecast(
-                include_all_sw=bool(args.get("include_all_sw", True)),
+                include_all_sw=None if raw_inc_sw is None else bool(raw_inc_sw),
+                compact=compact_flag,
             )
+            if compact_flag:
+                return json.dumps(res, ensure_ascii=False, separators=(",", ":"))
             return json.dumps(res, ensure_ascii=False, indent=2)
 
         raise ValueError(f"Unknown MCP tool: {name!r}")
@@ -886,7 +940,7 @@ def resolve_mcp_runtime_config(
     """Resolve unified EVENT_RADAR_DATA_SOURCE (HTTPS URL or local path) into server kwargs.
 
     When `auto_source=True` (used by the native Antigravity plugin):
-    - HTTP(S) URL -> sets `api_base_url` and forces `read_only=True` (8 standardized `radar_*` tools).
+    - HTTP(S) URL -> sets `api_base_url` and forces `read_only=True` (9 standardized `radar_*` tools).
     - Local standalone `api/v1` dir -> sets `api_dir` and forces `read_only=True`.
     - Local full archive repo (has `data/` subdir) -> sets `data_dir`, exposing all non-write
       research tools (or strictly `radar_*` if `read_only=True` was explicitly requested).

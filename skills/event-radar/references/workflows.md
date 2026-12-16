@@ -2,10 +2,11 @@
 
 ## 1. Pre-Open 3-Minute Market Checkup
 Recommended tool sequence:
-1. `radar_get_snapshot(include_calendar=true)` — establish overseas risk gate (10 global pricing anchors), market weather, and 7-day high-importance calendar.
-2. `radar_get_pre_open_forecast(include_all_sw=false)` — read strict PIT broad-market opening gap / full-day / intraday path expectations, style tilt, 7 macro super-sectors, and OOS scorecard.
-3. `radar_get_ai_judgment()` — inspect scheduled deep AI research stance, core themes, expectation gaps, and falsifiable watchpoints.
-4. `radar_get_industry_heat(sort_by="divergence_abs")` — identify top 3 Shenwan Level-1 industries where news heat/sentiment diverges most sharply from actual ETF tape.
+1. `radar_get_pre_open_brief()` — one-shot ultra-compact (3–6 KB) pre-open checkup: verify `meta.forecast_ready` & `meta.ai_judgment_ready`, read overseas risk gate & overnight quotes, 5-index/sector forecast summary, AI pre-open summary, top-5 divergent industries, top-5 24h risks, and high-importance 7-day calendar.
+2. Drill down only if deeper detail is needed:
+   - `radar_get_pre_open_forecast(compact=true, include_all_sw=false)` — full 5-index intraday path, 7 macro super-sectors, SW top/bottom summary, and OOS scorecard (< 15 KB).
+   - `radar_get_ai_judgment()` — full scheduled deep AI research stance, core themes, expectation gaps, and falsifiable watchpoints.
+   - `radar_get_industry_heat(sort_by="divergence_abs", top_n=10, compact=true)` — top 10 Shenwan Level-1 industries where news heat/sentiment diverges most sharply from actual ETF tape (< 12 KB).
 
 Output checklist:
 - Overseas risk gate state and overnight macro anchor moves (explicitly note any `null` / `missing_reason`).

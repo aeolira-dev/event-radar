@@ -13,20 +13,31 @@ test("normalizeMirrorPath maps short aliases and blocks traversal", () => {
   assert.equal(normalizeMirrorPath("/tracker"), "/tracker.html");
   assert.equal(normalizeMirrorPath("/chains"), "/chains.html");
   assert.equal(normalizeMirrorPath("/chains/nvidia_ai_chain.html"), "/chains/nvidia_ai_chain.html");
+  assert.equal(normalizeMirrorPath("/api/v1/manifest.json"), "/api/v1/manifest.json");
   assert.equal(normalizeMirrorPath("/api/v1/latest.json"), "/api/v1/latest.json");
   assert.equal(normalizeMirrorPath("/api/v1/ai_judgment.json"), "/api/v1/ai_judgment.json");
+  assert.equal(normalizeMirrorPath("/api/v1/pre_open_forecast.json"), "/api/v1/pre_open_forecast.json");
+  assert.equal(normalizeMirrorPath("/api/v1/pre_open_brief.json"), "/api/v1/pre_open_brief.json");
+  assert.equal(normalizeMirrorPath("/api/v1/future_contract-v2.json"), "/api/v1/future_contract-v2.json");
   assert.equal(normalizeMirrorPath("/api/v1/daily/2026-12-14.json"), "/api/v1/daily/2026-12-14.json");
   assert.equal(normalizeMirrorPath("/api/v1/events_pit/2026-12.jsonl"), "/api/v1/events_pit/2026-12.jsonl");
 
-  // Traversal & arbitrary paths are rejected
+  // Traversal, subdirectories, dotfiles & arbitrary paths are rejected
   assert.equal(normalizeMirrorPath("/../secret.txt"), null);
   assert.equal(normalizeMirrorPath("/%2e%2e/data/l0/2026/2026-12-14.jsonl"), null);
+  assert.equal(normalizeMirrorPath("/api/v1/../latest.json"), null);
+  assert.equal(normalizeMirrorPath("/api/v1/%2e%2e/meta.json"), null);
+  assert.equal(normalizeMirrorPath("/api/v1/sub/pre_open_brief.json"), null);
+  assert.equal(normalizeMirrorPath("/api/v1/.hidden.json"), null);
+  assert.equal(normalizeMirrorPath("/api/v1/pre_open_brief.jsonl"), null);
   assert.equal(normalizeMirrorPath("/etc/passwd"), null);
   assert.equal(normalizeMirrorPath("/random.html"), null);
 });
 
 test("inferContentType returns strict UTF-8 MIME types", () => {
+  assert.equal(inferContentType("/news.html"), "text/html; charset=utf-8");
   assert.equal(inferContentType("/outlook.html"), "text/html; charset=utf-8");
+  assert.equal(inferContentType("/api/v1/pre_open_brief.json"), "application/json; charset=utf-8");
   assert.equal(inferContentType("/api/v1/latest.json"), "application/json; charset=utf-8");
   assert.equal(inferContentType("/api/v1/events_pit/2026-12.jsonl"), "application/x-ndjson; charset=utf-8");
 });

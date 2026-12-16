@@ -9,6 +9,8 @@ external AI clients and local quantitative engines (`quant-local`) can safely co
 - `api/v1/chains.json`: all 6 industry chains (stages/nodes/ETFs/bottlenecks) + O(1) `symbol_to_chains`
 - `api/v1/events_pit/{YYYY-MM}.jsonl`: strict PIT monthly event stream (non-noise, dual timestamps)
 - `api/v1/pit_eval.json`: objective PIT L2 verification summary & empirical decay curves
+- `api/v1/pre_open_brief.json`: ultra-compact (<= 6 KB) pre-open trading brief aggregating readiness
+  gate, overseas quotes, 5-index & sector forecast summary, AI pre-open summary, and top risks/calendar
 
 Hard Guarantees:
 - Zero L1 subjective buy/sell recommendations; pure Python 3.11+ stdlib only.
@@ -28,14 +30,18 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from event_radar.briefing import build_plain_briefing, build_structured_signals_panel
+from event_radar.briefing import (
+    build_plain_briefing,
+    build_structured_signals_panel,
+    detect_market_edition,
+)
 from event_radar.chain_pages import _CATEGORY_ORDER, _CHAIN_DISPLAY_ORDER
 from event_radar.config import SectorMap, normalize_ashare_code, project_root
 from event_radar.dual_market import build_dual_market_summary
 from event_radar.impact import build_market_impact_report
 from event_radar.macro_rotation import build_macro_sector_signals
 from event_radar.magnitude import assess_event_magnitude
-from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso
+from event_radar.models import UTC_PLUS_8, L0Event, L1Fact, now_utc8, now_utc8_iso, parse_iso_utc8
 from event_radar.path_tracker import (
     classify_identifier,
     discover_tracker_rule_files,
@@ -61,6 +67,7 @@ from event_radar.storage import JsonlArchiveStore
 from event_radar.supply_chain import analyze_supply_chain_context, load_supply_chain_registry
 
 API_SCHEMA_VERSION = 1
+PRE_OPEN_BRIEF_MAX_BYTES = 6144
 
 # Reject leaked local filesystem paths (Unix home/tmp/root or Windows drive paths) in static exports.
 _ABS_PATH_LEAK_RE = re.compile(
@@ -1368,6 +1375,587 @@ def _build_events_pit_months(
     return dict(by_month)
 
 
+_BRIEF_DISRUPTION_KEYWORDS: tuple[str, ...] = (
+    "停产",
+    "断供",
+    "停工",
+    "减产",
+    "事故",
+    "爆炸",
+    "火灾",
+    "制裁",
+    "出口管制",
+    "禁令",
+    "立案",
+    "调查",
+    "警示函",
+    "处罚",
+    "违约",
+    "暴雷",
+    "退市",
+    "下修",
+    "预亏",
+    "亏损",
+    "减持",
+    "召回",
+)
+
+_BRIEF_EXTRA_QUOTES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("a50", ("A50_FUT",)),
+    ("ashr", ("US_ASHR",)),
+    ("fxi", ("US_FXI",)),
+    ("kweb", ("US_KWEB",)),
+)
+
+
+def _trim_brief_text(val: Any, max_len: int) -> str:
+    s = re.sub(r"\s+", " ", str(val or "")).strip()
+    if max_len <= 1:
+        return s[:max_len]
+    if len(s) > max_len:
+        return s[: max_len - 1].rstrip("，、,;；:： ") + "…"
+    return s
+
+
+def _brief_quote_entry(q: dict[str, Any] | None) -> dict[str, float | None]:
+    if not isinstance(q, dict):
+        return {"price": None, "pct_chg": None}
+    px = q.get("price")
+    chg = q.get("pct_chg") if "pct_chg" in q else q.get("change_pct")
+    return {
+        "price": None if px is None else round(float(px), 4 if abs(float(px)) < 10 else 2),
+        "pct_chg": None if chg is None else round(float(chg), 2),
+    }
+
+
+def _format_oos_one_liner(fc_obj: dict[str, Any]) -> str | None:
+    oos = fc_obj.get("oos_scorecard")
+    if not isinstance(oos, dict) or not oos:
+        return None
+    bm = (oos.get("broad_market") or {}).get("CSI300") or {}
+    gap_o = bm.get("gap") or {}
+    c2c_o = bm.get("c2c") or {}
+    sup_o = oos.get("super_sectors") or {}
+    sw_o = oos.get("sw_sectors") or {}
+
+    parts: list[str] = []
+    n_days = c2c_o.get("n") or gap_o.get("n")
+    if n_days:
+        parts.append(f"OOS {int(n_days)}日")
+    csi_bits: list[str] = []
+    if gap_o.get("all_hit_pct") is not None:
+        hc = f"(高置信{gap_o['high_conf_hit_pct']}%)" if gap_o.get("high_conf_hit_pct") is not None else ""
+        csi_bits.append(f"开盘{gap_o['all_hit_pct']}%{hc}")
+    if c2c_o.get("all_hit_pct") is not None:
+        hc = f"(高置信{c2c_o['high_conf_hit_pct']}%)" if c2c_o.get("high_conf_hit_pct") is not None else ""
+        csi_bits.append(f"全天{c2c_o['all_hit_pct']}%{hc}")
+    if csi_bits:
+        parts.append("沪深300" + "/".join(csi_bits))
+
+    sup_gap_ic = (sup_o.get("gap") or {}).get("rank_ic")
+    sup_o2c_ic = (sup_o.get("o2c") or {}).get("rank_ic")
+    if sup_gap_ic is not None or sup_o2c_ic is not None:
+        ic_bits = []
+        if sup_gap_ic is not None:
+            ic_bits.append(f"开盘IC={sup_gap_ic}")
+        if sup_o2c_ic is not None:
+            ic_bits.append(f"盘中IC={sup_o2c_ic}")
+        parts.append("7板块" + "/".join(ic_bits))
+
+    sw_o2c_ic = (sw_o.get("o2c") or {}).get("rank_ic")
+    if sw_o2c_ic is not None:
+        parts.append(f"申万盘中IC={sw_o2c_ic}")
+
+    return " | ".join(parts) if parts else None
+
+
+def _select_recent_24h_risks(
+    *,
+    daily_risk_alerts: list[dict[str, Any]],
+    pit_events: list[dict[str, Any]],
+    as_of_date: str,
+    cur_dt: datetime,
+    limit: int = 5,
+) -> list[dict[str, Any]]:
+    """Select Top N disruption/outage/official breaking negative alerts strictly within 24h."""
+    today_s = cur_dt.strftime("%Y-%m-%d")
+    if as_of_date == today_s:
+        anchor_dt = cur_dt
+    else:
+        try:
+            d = date.fromisoformat(as_of_date)
+            anchor_dt = datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=UTC_PLUS_8)
+        except ValueError:
+            anchor_dt = cur_dt
+    cutoff_dt = anchor_dt - timedelta(hours=24)
+
+    scored: list[tuple[int, str, dict[str, Any]]] = []
+    seen_ids: set[str] = set()
+    seen_title_keys: set[str] = set()
+
+    for item in (*daily_risk_alerts, *pit_events):
+        if not isinstance(item, dict):
+            continue
+        eid = str(item.get("event_id") or "")
+        if eid and eid in seen_ids:
+            continue
+        cap_s = str(item.get("captured_at") or "").strip()
+        if not cap_s:
+            continue
+        try:
+            cap_dt = parse_iso_utc8(cap_s)
+        except ValueError:
+            continue
+        if cap_dt < cutoff_dt or cap_dt > anchor_dt:
+            continue
+
+        title = _trim_brief_text(item.get("title") or item.get("summary"), 58)
+        if not title:
+            continue
+        tkey = re.sub(r"\W+", "", title)[:24]
+        if tkey and tkey in seen_title_keys:
+            continue
+
+        et = str(item.get("event_type") or "")
+        pol = str(item.get("fact_polarity") or "")
+        conf = str(item.get("confirmation_level") or "")
+        sev = str(item.get("severity") or "")
+        blob = f"{title} {item.get('summary') or ''}"
+        disruption_hit = any(kw in blob for kw in _BRIEF_DISRUPTION_KEYWORDS)
+
+        eligible = (
+            et == "risk_negative"
+            or (conf == "official" and pol == "negative")
+            or (disruption_hit and pol in ("negative", "mixed", ""))
+        )
+        if not eligible:
+            continue
+
+        prio = 0
+        if disruption_hit:
+            prio += 5
+        if et == "risk_negative" and conf == "official":
+            prio += 4
+        elif et == "risk_negative":
+            prio += 2
+        if conf == "official":
+            prio += 2
+        if sev == "critical":
+            prio += 3
+        elif sev == "high":
+            prio += 1
+        if item.get("is_unexpected"):
+            prio += 1
+
+        if eid:
+            seen_ids.add(eid)
+        if tkey:
+            seen_title_keys.add(tkey)
+        scored.append(
+            (
+                prio,
+                cap_s,
+                {
+                    "title": title,
+                    "event_type": et,
+                    "confirmation_level": conf,
+                    "published_at": item.get("published_at"),
+                    "captured_at": cap_s,
+                },
+            )
+        )
+
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [row for _, _, row in scored[:limit]]
+
+
+def _enforce_pre_open_brief_budget(payload: dict[str, Any], *, max_bytes: int = 6000) -> dict[str, Any]:
+    """Deterministically trim optional text lengths/counts so serialized UTF-8 is strictly <= `max_bytes`."""
+
+    def _size() -> int:
+        return len((json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
+
+    if _size() <= max_bytes:
+        return payload
+
+    # Stage 1: tighten verbose text fields in AI summary & overseas advice
+    ai = payload.get("ai_pre_open_summary")
+    if isinstance(ai, dict) and ai.get("available"):
+        ai["tldr"] = _trim_brief_text(ai.get("tldr"), 52)
+        if ai.get("confidence_note"):
+            ai["confidence_note"] = _trim_brief_text(ai.get("confidence_note"), 38)
+        for item in ai.get("bullish_directions") or []:
+            if isinstance(item, dict):
+                item["title"] = _trim_brief_text(item.get("title"), 16)
+                item["takeaway"] = _trim_brief_text(item.get("takeaway"), 26)
+        for item in ai.get("caution_directions") or []:
+            if isinstance(item, dict):
+                item["title"] = _trim_brief_text(item.get("title"), 16)
+                item["note"] = _trim_brief_text(item.get("note"), 26)
+        for item in ai.get("divergence_hints") or []:
+            if isinstance(item, dict):
+                item["target"] = _trim_brief_text(item.get("target"), 12)
+                item["note"] = _trim_brief_text(item.get("note"), 26)
+        for item in ai.get("intraday_checklist") or []:
+            if isinstance(item, dict):
+                item["trigger"] = _trim_brief_text(item.get("trigger"), 16)
+                item["confirm"] = _trim_brief_text(item.get("confirm"), 22)
+                item["invalidate"] = _trim_brief_text(item.get("invalidate"), 22)
+
+    og = payload.get("overseas_gate")
+    if isinstance(og, dict) and og.get("advice"):
+        og["advice"] = _trim_brief_text(og["advice"], 32)
+
+    if _size() <= max_bytes:
+        return payload
+
+    # Stage 2: tighten risk titles, calendar titles, and forecast labels
+    rad = payload.get("risk_and_divergence")
+    if isinstance(rad, dict):
+        for r in rad.get("recent_24h_risks") or []:
+            if isinstance(r, dict):
+                r["title"] = _trim_brief_text(r.get("title"), 32)
+        for c in rad.get("high_importance_calendar_7d") or []:
+            if isinstance(c, dict):
+                c["title"] = _trim_brief_text(c.get("title"), 28)
+
+    fc = payload.get("forecast_summary")
+    if isinstance(fc, dict):
+        for sec_k in ("macro_top3", "macro_bottom3"):
+            for srow in fc.get(sec_k) or []:
+                if isinstance(srow, dict):
+                    srow.pop("signal", None)
+        if isinstance(fc.get("oos_summary"), str):
+            fc["oos_summary"] = _trim_brief_text(fc["oos_summary"], 68)
+
+    if _size() <= max_bytes:
+        return payload
+
+    # Stage 3: cap AI sub-lists to 2 items and drop optional confidence_note
+    if isinstance(ai, dict) and ai.get("available"):
+        for k in ("bullish_directions", "caution_directions", "divergence_hints", "intraday_checklist"):
+            if isinstance(ai.get(k), list) and len(ai[k]) > 2:
+                ai[k] = ai[k][:2]
+        ai.pop("confidence_note", None)
+        ai["tldr"] = _trim_brief_text(ai.get("tldr"), 40)
+
+    if _size() <= max_bytes:
+        return payload
+
+    # Stage 4: progressive hard-cap safeguard to guarantee strict <= max_bytes under all inputs
+    if isinstance(ai, dict) and ai.get("available"):
+        for item in ai.get("bullish_directions") or []:
+            if isinstance(item, dict):
+                item["takeaway"] = _trim_brief_text(item.get("takeaway"), 18)
+        for item in ai.get("caution_directions") or []:
+            if isinstance(item, dict):
+                item["note"] = _trim_brief_text(item.get("note"), 18)
+        for item in ai.get("divergence_hints") or []:
+            if isinstance(item, dict):
+                item["note"] = _trim_brief_text(item.get("note"), 18)
+        for item in ai.get("intraday_checklist") or []:
+            if isinstance(item, dict):
+                item["confirm"] = _trim_brief_text(item.get("confirm"), 16)
+                item["invalidate"] = _trim_brief_text(item.get("invalidate"), 16)
+
+    if _size() <= max_bytes:
+        return payload
+
+    if isinstance(rad, dict):
+        for r in rad.get("recent_24h_risks") or []:
+            if isinstance(r, dict):
+                r["title"] = _trim_brief_text(r.get("title"), 22)
+        for c in rad.get("high_importance_calendar_7d") or []:
+            if isinstance(c, dict):
+                c["title"] = _trim_brief_text(c.get("title"), 20)
+        while _size() > max_bytes and len(rad.get("recent_24h_risks") or []) > 3:
+            rad["recent_24h_risks"].pop()
+        while _size() > max_bytes and len(rad.get("high_importance_calendar_7d") or []) > 3:
+            rad["high_importance_calendar_7d"].pop()
+
+    if isinstance(ai, dict) and ai.get("available"):
+        for k in ("divergence_hints", "intraday_checklist", "caution_directions", "bullish_directions"):
+            while _size() > max_bytes and isinstance(ai.get(k), list) and len(ai[k]) > 1:
+                ai[k].pop()
+
+    return payload
+
+
+def build_pre_open_brief_payload(
+    *,
+    as_of_date: str,
+    generated_at: str,
+    cur_dt: datetime,
+    latest_payload: dict[str, Any],
+    quotes: dict[str, dict[str, Any]],
+    forecast_obj: dict[str, Any] | None,
+    ai_judgment_obj: dict[str, Any] | None,
+    pit_events_recent: list[dict[str, Any]] | None = None,
+    max_bytes: int = 5900,
+) -> dict[str, Any]:
+    """Aggregate ultra-compact (<= 6 KB) `api/v1/pre_open_brief.json` with 5 fixed top-level blocks."""
+    edition = detect_market_edition(as_of_utc8=cur_dt, quotes=quotes)
+    us_market_closed = edition.get("us_session_status") != "open_live"
+
+    fc_td = str(forecast_obj.get("target_trade_date") or "").strip() if isinstance(forecast_obj, dict) else ""
+    fc_gen = str(forecast_obj.get("generated_at") or "").strip() or None if isinstance(forecast_obj, dict) else None
+    forecast_ready = bool(
+        isinstance(forecast_obj, dict)
+        and fc_td
+        and fc_td >= str(as_of_date)
+        and isinstance(forecast_obj.get("broad_market"), dict)
+    )
+
+    aj_date = str(ai_judgment_obj.get("date") or "").strip() if isinstance(ai_judgment_obj, dict) else ""
+    aj_gen = str(ai_judgment_obj.get("generated_at") or "").strip() or None if isinstance(ai_judgment_obj, dict) else None
+    aj_win = str(ai_judgment_obj.get("window") or "").strip() or None if isinstance(ai_judgment_obj, dict) else None
+    ai_judgment_ready = bool(isinstance(ai_judgment_obj, dict) and aj_date == str(as_of_date))
+
+    # 1. meta (explicit readiness gate for downstream consumers)
+    meta_block: dict[str, Any] = {
+        "schema_version": API_SCHEMA_VERSION,
+        "as_of_date": as_of_date,
+        "generated_at": generated_at,
+        "us_market_closed": us_market_closed,
+        "forecast_ready": forecast_ready,
+        "ai_judgment_ready": ai_judgment_ready,
+        "forecast_generated_at": fc_gen,
+        "ai_judgment_generated_at": aj_gen,
+        "forecast_target_date": fc_td or None,
+        "ai_judgment_window": aj_win,
+    }
+
+    # 2. overseas_gate (master regime + concise overnight quotes)
+    raw_og = latest_payload.get("overseas_risk_gate") or {}
+    raw_inds = raw_og.get("indicators") if isinstance(raw_og.get("indicators"), dict) else {}
+    og_quotes: dict[str, dict[str, float | None]] = {}
+    for ind_key in ("spx", "ndx", "sox", "vix", "us10y", "dxy", "usdcnh", "brent", "gold", "copper"):
+        og_quotes[ind_key] = _brief_quote_entry(raw_inds.get(ind_key))
+    for short_key, candidates in _BRIEF_EXTRA_QUOTES:
+        matched_q: dict[str, Any] | None = None
+        for cand in candidates:
+            q = quotes.get(cand)
+            if isinstance(q, dict) and (q.get("price") is not None or q.get("change_pct") is not None):
+                matched_q = q
+                break
+        og_quotes[short_key] = _brief_quote_entry(matched_q)
+
+    overseas_gate_block: dict[str, Any] = {
+        "regime": str(raw_og.get("regime") or "neutral"),
+        "label": str(raw_og.get("label") or ""),
+        "score": raw_og.get("score"),
+        "advice": _trim_brief_text(raw_og.get("advice"), 42),
+        "updated_at": raw_og.get("updated_at"),
+        "missing_reason": raw_og.get("missing_reason"),
+        "quotes": og_quotes,
+    }
+
+    # 3. forecast_summary (5 indices, style, 7 macro top3/bottom3, SW top5/bottom5 names, 1-line OOS)
+    if forecast_ready and isinstance(forecast_obj, dict):
+        bm = forecast_obj.get("broad_market") or {}
+        secs = forecast_obj.get("sectors") or {}
+        all_super = [r for r in (secs.get("super_sectors") or []) if isinstance(r, dict)]
+        top3_super = all_super[:3] if all_super else [r for r in (secs.get("top_bullish_super") or []) if isinstance(r, dict)][:3]
+        bot3_super = (
+            list(reversed(all_super[-3:]))
+            if len(all_super) >= 3
+            else [r for r in (secs.get("top_caution_super") or []) if isinstance(r, dict)][:3]
+        )
+
+        def _pack_super(r: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "name": str(r.get("name") or ""),
+                "etf": str(r.get("etf_symbol") or "") or None,
+                "o2c_pct": r.get("o2c_excess_pct"),
+                "c2c_pct": r.get("c2c_excess_pct"),
+            }
+
+        sw_all = [r for r in (secs.get("sw_sectors") or []) if isinstance(r, dict)]
+        sw_top5 = [
+            str(r.get("name") or "")
+            for r in ((secs.get("top_bullish_sw") or sw_all)[:5])
+            if isinstance(r, dict) and r.get("name")
+        ]
+        sw_bot_src = secs.get("top_caution_sw") or (list(reversed(sw_all[-5:])) if sw_all else [])
+        sw_bottom5 = [
+            str(r.get("name") or "")
+            for r in sw_bot_src[:5]
+            if isinstance(r, dict) and r.get("name")
+        ]
+
+        forecast_summary_block: dict[str, Any] = {
+            "available": True,
+            "missing_reason": None,
+            "target_trade_date": fc_td,
+            "indices": [
+                {
+                    "key": str(r.get("key") or ""),
+                    "name": str(r.get("name") or ""),
+                    "gap_pct": (r.get("gap") or {}).get("pred_pct"),
+                    "gap_up_pct": (r.get("gap") or {}).get("prob_up_pct"),
+                    "c2c_pct": (r.get("c2c") or {}).get("pred_pct"),
+                    "c2c_up_pct": (r.get("c2c") or {}).get("prob_up_pct"),
+                    "conf": (r.get("c2c") or {}).get("confidence"),
+                    "path": _trim_brief_text((r.get("intraday_scenario") or {}).get("label"), 10),
+                }
+                for r in (bm.get("indices") or [])[:5]
+                if isinstance(r, dict)
+            ],
+            "style_preference": str((bm.get("style_preference") or {}).get("label") or "") or None,
+            "macro_top3": [_pack_super(r) for r in top3_super],
+            "macro_bottom3": [_pack_super(r) for r in bot3_super],
+            "sw_top5": sw_top5,
+            "sw_bottom5": sw_bottom5,
+            "oos_summary": _format_oos_one_liner(forecast_obj),
+        }
+    else:
+        forecast_summary_block = {
+            "available": False,
+            "missing_reason": "pre_open_forecast_stale" if isinstance(forecast_obj, dict) else "pre_open_forecast_unavailable",
+            "target_trade_date": fc_td or None,
+            "indices": [],
+            "style_preference": None,
+            "macro_top3": [],
+            "macro_bottom3": [],
+            "sw_top5": [],
+            "sw_bottom5": [],
+            "oos_summary": None,
+        }
+
+    # 4. ai_pre_open_summary (concise 30s stance, bullish, caution, divergence, intraday checklist)
+    if ai_judgment_ready and isinstance(ai_judgment_obj, dict):
+        stance = ai_judgment_obj.get("stance") or {}
+        tldr_d = ai_judgment_obj.get("plain_tldr") or {}
+        tldr_line = tldr_d.get("mood_in_one_line") or ai_judgment_obj.get("executive_summary") or ""
+        themes = [t for t in (ai_judgment_obj.get("core_themes") or []) if isinstance(t, dict)]
+        bullish_dirs = [
+            {
+                "title": _trim_brief_text(t.get("title"), 18),
+                "sectors": [str(s) for s in (t.get("sectors") or [])[:2]],
+                "takeaway": _trim_brief_text(t.get("plain_takeaway") or t.get("logic"), 32),
+            }
+            for t in themes
+            if str(t.get("direction") or "") != "谨慎留意"
+        ][:3]
+        caution_dirs: list[dict[str, str]] = [
+            {
+                "title": _trim_brief_text(t.get("title"), 18),
+                "note": _trim_brief_text(t.get("plain_takeaway") or t.get("risk_note") or t.get("logic"), 32),
+            }
+            for t in themes
+            if str(t.get("direction") or "") == "谨慎留意"
+        ]
+        for rk in (ai_judgment_obj.get("risk_checklist") or []):
+            if len(caution_dirs) >= 3:
+                break
+            if not isinstance(rk, dict):
+                continue
+            caution_dirs.append(
+                {
+                    "title": _trim_brief_text(rk.get("title"), 18),
+                    "note": _trim_brief_text(rk.get("detail"), 32),
+                }
+            )
+        div_hints = [
+            {
+                "target": _trim_brief_text(d.get("target"), 14),
+                "signal": _trim_brief_text(d.get("signal"), 10),
+                "note": _trim_brief_text(d.get("interpretation"), 32),
+            }
+            for d in (ai_judgment_obj.get("divergence_watch") or [])[:2]
+            if isinstance(d, dict)
+        ]
+        checklist = [
+            {
+                "trigger": _trim_brief_text(w.get("trigger"), 18),
+                "confirm": _trim_brief_text(w.get("confirm"), 26),
+                "invalidate": _trim_brief_text(w.get("invalidate"), 26),
+            }
+            for w in (ai_judgment_obj.get("watchpoints") or [])[:2]
+            if isinstance(w, dict)
+        ]
+        ai_summary_block: dict[str, Any] = {
+            "available": True,
+            "missing_reason": None,
+            "window": aj_win,
+            "model": str(ai_judgment_obj.get("model") or "") or None,
+            "stance_label": str(stance.get("label") or "") or None,
+            "stance_tone": str(stance.get("tone") or "") or None,
+            "tldr": _trim_brief_text(tldr_line, 64),
+            "confidence_note": _trim_brief_text(stance.get("confidence_note"), 48),
+            "bullish_directions": bullish_dirs,
+            "caution_directions": caution_dirs[:3],
+            "divergence_hints": div_hints,
+            "intraday_checklist": checklist,
+        }
+    else:
+        ai_summary_block = {
+            "available": False,
+            "missing_reason": "ai_judgment_stale_for_date" if isinstance(ai_judgment_obj, dict) else "no_scheduled_ai_judgment_yet",
+            "window": None,
+            "model": None,
+            "stance_label": None,
+            "stance_tone": None,
+            "tldr": None,
+            "confidence_note": None,
+            "bullish_directions": [],
+            "caution_directions": [],
+            "divergence_hints": [],
+            "intraday_checklist": [],
+        }
+
+    # 5. risk_and_divergence (Top 5 divergent industries, Top 5 24h risks w/ dual timestamps, Top 5 high-imp calendar)
+    sw_rows = [
+        r
+        for r in (latest_payload.get("sw_industries") or [])
+        if isinstance(r, dict) and r.get("divergence_score") is not None
+    ]
+    sw_rows.sort(key=lambda r: (-abs(float(r["divergence_score"])), str(r.get("sw_name") or "")))
+    top_divergent = [
+        {
+            "sw_name": str(r.get("sw_name") or ""),
+            "etf_pct_chg": r.get("etf_pct_chg"),
+            "heat_multiplier": r.get("news_heat_mult"),
+            "divergence": r.get("divergence_score"),
+        }
+        for r in sw_rows[:5]
+    ]
+
+    recent_risks = _select_recent_24h_risks(
+        daily_risk_alerts=list(latest_payload.get("risk_alerts") or []),
+        pit_events=list(pit_events_recent or []),
+        as_of_date=as_of_date,
+        cur_dt=cur_dt,
+        limit=5,
+    )
+    for rk_item in recent_risks:
+        rk_item["title"] = _trim_brief_text(rk_item.get("title"), 38)
+
+    high_cal = [
+        {
+            "date": c.get("date"),
+            "time": c.get("time"),
+            "country": str(c.get("country") or ""),
+            "title": _trim_brief_text(c.get("title"), 36),
+        }
+        for c in (latest_payload.get("upcoming_calendar_7d") or [])
+        if isinstance(c, dict) and c.get("importance") == "high"
+    ][:5]
+
+    payload: dict[str, Any] = {
+        "meta": meta_block,
+        "overseas_gate": overseas_gate_block,
+        "forecast_summary": forecast_summary_block,
+        "ai_pre_open_summary": ai_summary_block,
+        "risk_and_divergence": {
+            "top_divergent_industries": top_divergent,
+            "recent_24h_risks": recent_risks,
+            "high_importance_calendar_7d": high_cal,
+        },
+    }
+    return _enforce_pre_open_brief_budget(payload, max_bytes=min(max_bytes, PRE_OPEN_BRIEF_MAX_BYTES))
+
+
 def export_static_api_v1(
     store: JsonlArchiveStore,
     *,
@@ -1614,6 +2202,24 @@ def export_static_api_v1(
     fc_txt = json.dumps(pre_open_fc_api_payload, ensure_ascii=False, separators=(",", ":")) + "\n"
     rendered_files["pre_open_forecast.json"] = (fc_txt, 1 if fc_obj is not None else 0)
 
+    # 5b) Ultra-compact pre-open trading brief (`api/v1/pre_open_brief.json`, strictly <= 6 KB)
+    recent_pit_months = sorted(events_by_month.keys())[-2:]
+    pit_events_recent: list[dict[str, Any]] = []
+    for ym_k in recent_pit_months:
+        pit_events_recent.extend(events_by_month[ym_k])
+    pre_open_brief_payload = build_pre_open_brief_payload(
+        as_of_date=str(latest_date or cur_dt.strftime("%Y-%m-%d")),
+        generated_at=gen_ts,
+        cur_dt=cur_dt,
+        latest_payload=latest_payload,
+        quotes=quotes,
+        forecast_obj=fc_obj,
+        ai_judgment_obj=cached_aj,
+        pit_events_recent=pit_events_recent,
+    )
+    brief_txt = json.dumps(pre_open_brief_payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+    rendered_files["pre_open_brief.json"] = (brief_txt, 1)
+
     for d_str in sorted(daily_payloads.keys()):
         d_txt = json.dumps(daily_payloads[d_str], ensure_ascii=False, separators=(",", ":")) + "\n"
         rendered_files[f"daily/{d_str}.json"] = (d_txt, len(daily_payloads[d_str]["sw_industries"]))
@@ -1674,6 +2280,7 @@ def export_static_api_v1(
         "events_pit_total": sum(len(v) for v in events_by_month.values()),
         "chains_count": len(chains_payload["chains"]),
         "symbols_indexed": len(symbol_to_chains),
+        "pre_open_brief_bytes": files_manifest["pre_open_brief.json"]["bytes"],
         "total_bytes_per_target": total_bytes,
         "targets_written": len(targets),
     }

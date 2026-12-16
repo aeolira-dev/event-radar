@@ -60,13 +60,14 @@ python3 -m event_radar ai-judge --data-dir /path/to/event-radar-data --window au
 python3 -m event_radar prompts --list
 ```
 
-## MCP Tools (via `python3 scripts/run_mcp.py --auto-source --no-write` or `python3 -m event_radar mcp [--read-only]`)
-### Standardized Read-Only Tools (8 tools, exposed in `--read-only` & remote URL mode)
+## MCP Tools (via `uv run --no-project python scripts/run_mcp.py --auto-source --no-write` or `python3 -m event_radar mcp [--read-only]`)
+### Standardized Read-Only Tools (9 tools, exposed in `--read-only` & remote URL mode)
+- `radar_get_pre_open_brief`: ultra-compact (3–6 KB) pre-aggregated pre-open brief (`api/v1/pre_open_brief.json`) with readiness gate, overseas quotes, 5-index/sector forecast summary, AI pre-open summary, top-5 divergent industries, top-5 24h risks (dual timestamps), and top-5 high-importance 7d calendar.
 - `radar_get_snapshot`: overseas risk gate (10 indicators), market weather, 7 macro super-sectors & 7-day calendar.
-- `radar_get_pre_open_forecast`: strict PIT pre-open broad-market & sector rotation forecast (`api/v1/pre_open_forecast.json`) with OOS accuracy scorecard & live ledger.
-- `radar_get_industry_heat`: 31 SW industries ranked by news-vs-ETF divergence, heat multiplier, sentiment, or ETF return.
+- `radar_get_pre_open_forecast`: strict PIT pre-open broad-market & sector rotation forecast (`api/v1/pre_open_forecast.json`, defaults to `compact=true, include_all_sw=false` < 15 KB; set `compact=false` for full raw object).
+- `radar_get_industry_heat`: Shenwan Level-1 industries ranked by news-vs-ETF divergence, heat multiplier, sentiment, or ETF return (defaults to `top_n=10, compact=true` < 12 KB; pass `top_n=31, compact=false` for full 31-industry structure).
 - `radar_query_chains`: O(1) reverse lookup by standardized code (`600000.SH`/`000001.SZ`/`NVDA`) or full 6-chain structure.
-- `radar_screen_portfolio_risk`: hidden chain-crowding penetration + N-day negative/shock risk screening + macro gate & calendar.
+- `radar_screen_portfolio_risk`: hidden chain-crowding penetration + N-day negative/shock risk screening + macro gate & calendar (optional `compact=true` trims verbose risk snippets for fast trading windows).
 - `radar_query_events_pit`: strict PIT (`captured_at <= as_of_cutoff`) monthly event stream query with zero lookahead.
 - `radar_get_pit_stats`: objective PIT L2 empirical accuracy & return stats with anti-misuse warning.
 - `radar_get_ai_judgment`: latest scheduled deep AI research judgment (stance, core themes, policy transmission, divergence watch, risk checklist & falsifiable watchpoints).

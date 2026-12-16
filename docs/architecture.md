@@ -427,5 +427,20 @@ flowchart LR
   - 修正 `rules/macro_rotation_v1.toml` 中 `cn_fin_dividend_infra`（银行红利）对 `US10Y` 的实证方向符号（`-1.0 → +1.0`）并接入 `US_ASHR`/`US_FXI`；在 `scoring.py` 的 `score-replay` 报表同步暴露 `t1_gap_excess`（T1 跳空超额）与 `t1_close_excess`（T1 收盘超额）RankIC；
   - 新增 CLI `event-radar forecast [--date] [--record] [--write-views] [--format md|json] [--no-backtest]`、MCP 工具 `get_pre_open_forecast` 与 `doctor` 规则校验；GitHub Actions `collect.yml` 在每日 `morning`/`pre_open` 早报流自动冻存盘前账本并生成 `views/pre_open_forecast.{json,md}`；首页 `dashboard.html` 首屏内嵌紧凑可展开预测卡（含因子归因、7 板块全表与实时 OOS 记分卡），同步接入 Markdown/Telegram 早报、`ai_judgment.py`（+ `prompts/ai_research_judgment.toml` 盘前场景）与 `api/v1/pre_open_forecast.json`（含 Cloudflare 边缘镜像白名单）。
 
+### 3.24 跨平台原生插件兼容、盘前极简契约 `api/v1/pre_open_brief.json`、只读工具瘦身与边缘镜像白名单泛化（`mcp_config.json`、`ai_judgment.py`、`api_export.py`、`radar_api.py`、`mcp_server.py`、`scripts/cf_worker_mirror.js`）
+- **Windows / macOS / Linux 三端一致零依赖插件启动（`mcp_config.json`、`mcp_config.example.json`、`docs/setup_guide.md`）**：
+  - 将 `mcp_config.json` 中 `mcpServers["event-radar"]` 启动方式切换为 `uv run --no-project python ${PLUGIN_ROOT}/scripts/run_mcp.py --auto-source --no-write`，解决 Windows 默认缺少 `python3` 别名导致的原生插件启动失败，同时保持零 `pip install` 零第三方依赖；在 `mcp_config.example.json` 与 `docs/setup_guide.md` 中完整保留无 `uv` 环境的 `python`（Windows）/ `python3`（macOS/Linux）替代配置。
+- **盘前预测融入 08:28 AI 研判与 3–6 KB 盘前预汇总契约（`pre_open_forecast.py`、`ai_judgment.py`、`prompts/ai_research_judgment.toml`、`api_export.py`）**：
+  - `build_judgment_context()` 在盘前窗口（`morning` / `pre_open`）优先读取当日同日冻存的 `views/pre_open_forecast.json` 并通过增强版 `compact_forecast_summary()` 注入 5 大宽基概率、风格偏向、7 大宏观板块前 3 / 后 3、A50/中概校准信号与 OOS 胜率摘要，让盘前 AI 总结一次调用同步输出量化预测解读、一致点与分歧/风险提醒（不增加额外 LLM 调用次数）；
+  - `export_static_api_v1()` 新增确定性聚合静态契约 `docs/api/v1/pre_open_brief.json`（登记至 `api/v1/manifest.json`，内建确定性体积预算守卫严格控制在 **<= 6 KB**），包含 5 个固定顶层区块：`meta`（含 `us_market_closed`、`forecast_ready`、`ai_judgment_ready` 及生成时间门禁字段）、`overseas_gate`、`forecast_summary`（绝不含逐日 OOS 曲线或历史账本明细）、`ai_pre_open_summary` 与 `risk_and_divergence`（Top 5 背离行业 4 标量、24 小时双时间戳突发利空 Top 5、未来 7 日高重要性宏观日程 Top 5）。
+- **第 9 个只读工具 `radar_get_pre_open_brief` 与大体积工具瘦身（`radar_api.py`、`mcp_server.py`）**：
+  - 标准化只读工具集 `RADAR_READONLY_TOOLS_SCHEMA` 增至 **9 个**，新增 `radar_get_pre_open_brief` 直读 `api/v1/pre_open_brief.json`（远端缺失时优雅回退 `available: false` 与明确 `missing_reason`，零异常）；
+  - `radar_get_industry_heat` 新增 `top_n: int = 10`（`1..31`）与 `compact: bool = True`（默认压缩至 `< 12 KB`，`compact=False` 完整兼容旧结构）；
+  - `radar_get_pre_open_forecast` 新增 `compact: bool = True` 且将 `include_all_sw` 默认改为 `False`（默认剥离长因子归因、逐日 OOS 细节与历史账本行，压缩至 `< 15 KB`，`compact=False` 返回完整原始对象）；
+  - `radar_screen_portfolio_risk` 新增可选 `compact: bool = False`（开启时单条直接/溢出风险事件仅保留核心元数据、双时间戳与匹配代码/产业链）。
+- **Cloudflare 边缘镜像白名单泛化（`scripts/cf_worker_mirror.js`、`tests/test_cf_worker_mirror.mjs`）**：
+  - `ALLOWED_PATH_RE` 将 `api/v1/*.json` 静态文件名枚举泛化为 `api\/v1\/[A-Za-z0-9_-]+\.json`，自动放行 `pre_open_brief.json` 及未来同级标准 JSON 契约，同时严格禁止路径穿越与任意子目录。
+
+
 
 
