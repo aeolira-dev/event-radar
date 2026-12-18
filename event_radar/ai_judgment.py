@@ -44,6 +44,7 @@ from event_radar.extractor import (
 )
 from event_radar.impact import build_market_impact_report
 from event_radar.macro_rotation import build_macro_sector_signals
+from event_radar.magnitude import is_frontier_tech_milestone
 from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso
 from event_radar.prompts import PromptSpec, load_prompt
 from event_radar.provenance import is_official_policy_source
@@ -537,24 +538,53 @@ def build_judgment_context(
     policies = [_pack_event(ev, f, cnt) for ev, f, cnt in policy_cands[:6]]
     policy_ids = {ev.event_id for ev, _f, _c in policy_cands[:6]}
 
+    def _is_frontier_ms(ev: L0Event, fact: L1Fact) -> bool:
+        return is_frontier_tech_milestone(
+            f"{fact.fact_summary} {ev.title} {ev.snippet}",
+            event_type=fact.event_type,
+            confirmation_level=fact.confirmation_level,
+        )
+
     catalyst_cands = [
         item
         for item in clustered
         if item[0].event_id not in policy_ids
         and not item[0].source.startswith(_routine_struct_prefixes)
-        and (item[1].is_unexpected or item[1].a_share_link_level != "theme_only" or item[2] >= 2)
+        and (
+            item[1].is_unexpected
+            or _is_frontier_ms(item[0], item[1])
+            or item[1].a_share_link_level != "theme_only"
+            or item[2] >= 2
+        )
     ]
     catalyst_cands.sort(
         key=lambda item: (
             1 if item[0].captured_at >= fresh_cutoff_str else 0,
             1 if item[1].model_version != "struct-v1" else 0,
-            1 if item[1].is_unexpected else 0,
+            1 if (item[1].is_unexpected or _is_frontier_ms(item[0], item[1])) else 0,
             min(item[2], 6),
             item[0].captured_at,
         ),
         reverse=True,
     )
-    catalysts = [_pack_event(ev, f, cnt) for ev, f, cnt in catalyst_cands[:10]]
+    selected_cands = list(catalyst_cands[:10])
+    selected_ids = {ev.event_id for ev, _f, _c in selected_cands}
+    # Ensure up to 2 fresh frontier AI/chip milestone launches are always visible to AI judgment
+    fresh_ft_cands = [
+        item
+        for item in catalyst_cands
+        if item[0].captured_at >= fresh_cutoff_str and _is_frontier_ms(item[0], item[1])
+    ]
+    existing_ft = sum(1 for ev, f, _c in selected_cands if _is_frontier_ms(ev, f))
+    for item in fresh_ft_cands:
+        if existing_ft >= 2 or len(selected_cands) >= 12:
+            break
+        if item[0].event_id in selected_ids:
+            continue
+        selected_cands.append(item)
+        selected_ids.add(item[0].event_id)
+        existing_ft += 1
+    catalysts = [_pack_event(ev, f, cnt) for ev, f, cnt in selected_cands]
 
     # 5. Risk alerts & supply chain shocks
     risk_alerts: list[dict[str, Any]] = []

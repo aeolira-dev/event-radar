@@ -45,19 +45,75 @@ _ROUTINE_SMALL_PCT_RE = re.compile(r"([+-]?\d+(?:\.\d+)?)\s*%")
 
 # Objective frontier AI / semiconductor / strategic tech leader + flagship milestone patterns
 _FRONTIER_TECH_LEADER_RE = re.compile(
-    r"(?:deepseek|深度求索|openai|anthropic|claude|gemini|deepmind|英伟达|nvidia|华为|昇腾|ascend|"
-    r"台积电|tsmc|asml|寒武纪|海光|中芯国际|宇树|特斯拉|tesla|通义千问|qwen|豆包|智谱|kimi)",
+    r"(?:deepseek|深度求索|openai|\bgpt\b|anthropic|claude|google|谷歌|gemini|deepmind|gemma|alphafold|"
+    r"\bmeta\b|llama|\bxai\b|grok|mistral|英伟达|nvidia|微软|microsoft|苹果|apple|亚马逊|\baws\b|"
+    r"\bamd\b|博通|broadcom|台积电|tsmc|asml|美光|micron|海力士|sk\s*hynix|英特尔|intel|"
+    r"华为|昇腾|ascend|寒武纪|海光|中芯国际|沐曦|摩尔线程|宇树|特斯拉|tesla|"
+    r"阿里|通义千问|通义|qwen|happywan|腾讯|混元|字节|豆包|火山引擎|seedance|智谱|kimi|月之暗面|minimax|可灵|百度|文心)",
     re.IGNORECASE,
 )
 _FRONTIER_TECH_MILESTONE_RE = re.compile(
-    r"(?:大模型|基础模型|旗舰模型|\bV[3-9](?:\.\d+)?\b|\bR[1-9]\b|GPT-[4-9]|Claude\s*[3-9]|Gemini\s*[2-9]|"
-    r"联合训练|开源发布|新一代|量产|昇腾\s*9\d{2}|blackwell|rubin|agent|操控电脑|操作电脑|具身智能|光刻机|全栈国产|万亿参数)",
+    r"(?:大模型|基础模型|旗舰模型|推理模型|多模态模型|语音大模型|语音模型|视频生成模型|视频模型|"
+    r"图像生成模型|网络安全模型|安全模型|决策模型|科学模型|生物医学.{0,8}模型|开源模型|世界模型|全双工|AI模型|"
+    r"\bV[3-9](?:\.\d+)?\b|\bR[1-9]\b|GPT-[4-9](?:\.\d+)?|"
+    r"Claude\s*(?:[3-9]|Opus|Sonnet|Haiku|Conjectures)|"
+    r"Gemini\s*(?:[2-9]|Live|Titanium|Decision|Pro|Flash|Ultra|Duplex|Embedding)|"
+    r"EmbeddingGemma|Gemma\s*[2-9]|AlphaFold|Genie\s*[2-9]|Veo\s*[2-9]|Lyria\s*[2-9]|"
+    r"Llama\s*[3-9]|Muse\s*(?:Video|Image|Realtime)|Grok\s*[2-9]|Mistral\s*[3-9]|Qwen\s*[2-9]|"
+    r"Hy\s*Image|HappyWan|Seedance|HBM[3-9]|"
+    r"联合训练|开源发布|新一代|量产|昇腾\s*9\d{2}|blackwell|rubin|vera\s*rubin|"
+    r"agent|智能体|操控电脑|操作电脑|具身智能|人形机器人|光刻机|2纳米|\b2nm\b|全栈国产|万亿参数|端侧推理|LiteRT)",
+    re.IGNORECASE,
+)
+_FRONTIER_TECH_NOISE_GUARD_RE = re.compile(
+    r"(?:OrcaRouter|渲染图|曝光|停产产品列表|该发布哪一个|该选哪个|隐藏的预处理成本|究竟是模型还是|"
+    r"对比.{0,12}(?:[:：]|折扣|成本|速度)|强推.{0,8}儿童|隐私.{0,8}质询|被罚|罚款|传唤|起诉|诉讼|"
+    r"舞台剧|脱口秀|小品|复刻)",
+    re.IGNORECASE,
+)
+_FRONTIER_TECH_TOPIC_RE = re.compile(
+    r"(?:DeepSeek|深度求索|昇腾|大模型|AI模型|语音模型|视频模型|网络安全模型|OpenAI|Anthropic|Claude|"
+    r"Google|谷歌|Gemini|DeepMind|Gemma|AlphaFold|\bMeta\b|Llama|Muse\s*(?:Video|Image|Realtime)|"
+    r"\bxAI\b|Grok|Mistral|英伟达|NVIDIA|台积电|TSMC|ASML|美光|Micron|HBM\d*|国产算力|半导体|芯片|光刻机|"
+    r"人形机器人|具身智能|华为云|通义千问|Qwen|HappyWan|混元|豆包|火山引擎|Seedance|智谱|Kimi|MiniMax|可灵)",
     re.IGNORECASE,
 )
 _MAJOR_LAUNCH_SIGNAL_RE = re.compile(
     r"(?:正式发布|首发|量产下线|新一代|开源|大模型|旗舰芯片|正式上线|重大突破)",
     re.IGNORECASE,
 )
+
+
+def is_frontier_tech_topic(text: str) -> bool:
+    """True when text mentions major frontier AI, semiconductor, or compute leaders/topics."""
+    raw = str(text or "")
+    if not raw or _FRONTIER_TECH_NOISE_GUARD_RE.search(raw):
+        return False
+    return bool(_FRONTIER_TECH_TOPIC_RE.search(raw))
+
+
+def is_frontier_tech_milestone(
+    text: str,
+    *,
+    event_type: str = "",
+    confirmation_level: str = "",
+) -> bool:
+    """True when text describes an objective frontier AI / chip / compute milestone release."""
+    raw = str(text or "")
+    if not raw or _FRONTIER_TECH_NOISE_GUARD_RE.search(raw):
+        return False
+    if confirmation_level == "rumor_or_commentary":
+        return False
+    if event_type and event_type not in (
+        "product_launch",
+        "industry_supply",
+        "major_order",
+        "policy_macro",
+        "earnings_surprise",
+    ):
+        return False
+    return bool(_FRONTIER_TECH_LEADER_RE.search(raw) and _FRONTIER_TECH_MILESTONE_RE.search(raw))
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,7 +282,7 @@ def assess_event_magnitude(
             tier, reason = "blockbuster", (
                 f"供需幅度{max_pct:.1f}%" if (max_pct is not None and max_pct >= 15.0) else f"扩产/规模{max_yi:.0f}亿"
             )
-        elif _FRONTIER_TECH_LEADER_RE.search(text) and _FRONTIER_TECH_MILESTONE_RE.search(text):
+        elif is_frontier_tech_milestone(text, confirmation_level=fact.confirmation_level):
             tier, reason = "blockbuster", "头部科技/算力突破"
         elif (max_pct is not None and max_pct >= 5.0) or (max_yi is not None and max_yi >= 10.0):
             if tier != "blockbuster":
@@ -235,7 +291,7 @@ def assess_event_magnitude(
                 )
 
     elif et == "product_launch":
-        if _FRONTIER_TECH_LEADER_RE.search(text) and _FRONTIER_TECH_MILESTONE_RE.search(text):
+        if is_frontier_tech_milestone(text, confirmation_level=fact.confirmation_level):
             tier, reason = "blockbuster", "头部AI/算力里程碑"
         elif (
             (max_yi is not None and max_yi >= 10.0)

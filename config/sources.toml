@@ -735,9 +735,9 @@ url = "https://news.google.com/rss/search?q=(DeepSeek+OR+ChatGPT+OR+Gemini+OR+%E
 origin_market = "Global_macro"
 lang = "zh"
 timeout_sec = 12
-max_items = 12
+max_items = 15
 max_age_hours = 24
-exclude_keywords = ["优惠券", "立减", "到手价", "评测", "开箱", "壁纸", "手游"]
+exclude_keywords = ["优惠券", "立减", "到手价", "评测", "开箱", "壁纸", "手游", "OrcaRouter"]
 
 # 已停用：归属已归档的 archive/price-wall-v1 民生价格墙，投资关联度仅 3.6%、噪音 45%
 [[sources]]

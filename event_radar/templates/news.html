@@ -263,7 +263,7 @@
       </div>
       <div id="ministry-bar" class="sub-pills" style="display:none;"></div>
       <div class="ctrl-bar">
-        <input id="q-input" class="search-in" type="search" placeholder="🔍 搜部委 / 关键词 / 行业（如 央行、半导体、关税）" oninput="onSearch(this.value)" />
+        <input id="q-input" class="search-in" type="search" placeholder="🔍 搜部委 / 模型 / 关键词 / 行业（如 央行、Gemini、半导体、关税）" oninput="onSearch(this.value)" />
         <div class="grp">
           <button id="official-btn" class="nav-btn" type="button" onclick="toggleOfficial()">🏛️ 仅看官方一手</button>
           <div id="pol-seg" class="seg">
@@ -371,11 +371,13 @@
       const items = DATA.items || [];
       const cal = DATA.calendar || [];
       const cntPolicy = items.filter(x => x.is_policy).length;
+      const cntTech = items.filter(x => x.is_tech).length;
       const cntBreaking = items.filter(x => x.unexp).length;
       const cntCn = items.filter(x => x.mkt === "cn").length;
       const cntGlobal = items.filter(x => x.mkt === "global").length;
       const tabs = [
         { id: "policy", label: "🏛️ 国家政策", cnt: cntPolicy },
+        { id: "tech", label: "🤖 科技前沿", cnt: cntTech },
         { id: "all", label: "🔥 全部精选", cnt: items.length },
         { id: "breaking", label: "⚡ 重要突发", cnt: cntBreaking },
         { id: "cn", label: "🇨🇳 国内财经", cnt: cntCn },
@@ -429,6 +431,7 @@
       const all = DATA.items || [];
       let base = all;
       if (STATE.tab === "policy") base = all.filter(x => x.is_policy);
+      else if (STATE.tab === "tech") base = all.filter(x => x.is_tech);
       else if (STATE.tab === "breaking") base = all.filter(x => x.unexp);
       else if (STATE.tab === "cn") base = all.filter(x => x.mkt === "cn");
       else if (STATE.tab === "global") base = all.filter(x => x.mkt === "global");
@@ -450,6 +453,7 @@
           chunks.push(`<div class="day-sep">${esc(lbl)}</div>`);
         }
         const tierCls = it.tier === "tier1_official" ? "official" : "";
+        const techTag = it.tech_ms ? `<span class="badge official">🤖前沿</span>` : "";
         const unexpTag = it.unexp ? `<span class="badge warn">⚡突发</span>` : "";
         const cntTag = it.cnt > 1 ? `<span class="badge hot">${it.cnt}家</span>` : "";
         const secTag = (it.secs && it.secs[0]) ? `<span class="badge sec">${esc(it.secs[0])}</span>` : "";
@@ -460,7 +464,7 @@
             <span class="pol-dot ${esc(it.pol)}" title="${it.pol === "positive" ? "偏多" : (it.pol === "negative" ? "偏空" : "中性")}"></span>
             <div class="wire-main">
               <a class="wire-link" href="${esc(safeUrl(it.u))}" target="_blank" rel="noopener noreferrer">${esc(it.s)}</a>
-              ${unexpTag}${cntTag}${numTag}
+              ${techTag}${unexpTag}${cntTag}${numTag}
             </div>
             <div class="wire-meta">
               <span class="badge ${tierCls}">${it.tier === "tier1_official" ? "🏛️ " : ""}${esc(it.src_lbl)}</span>
@@ -487,7 +491,7 @@
         if (c === "cn" || c === "intl") applyColor(c);
         const sp = new URLSearchParams(window.location.search);
         const tab = sp.get("tab");
-        if (tab && ["policy", "all", "breaking", "cn", "global", "calendar"].includes(tab)) {
+        if (tab && ["policy", "tech", "all", "breaking", "cn", "global", "calendar"].includes(tab)) {
           STATE.tab = tab;
         }
         const m = sp.get("ministry");

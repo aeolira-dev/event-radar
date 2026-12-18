@@ -26,6 +26,7 @@ from event_radar.config import SectorMap
 from event_radar.dual_market import build_dual_market_summary
 from event_radar.impact import build_market_impact_report
 from event_radar.macro_rotation import build_macro_sector_signals
+from event_radar.magnitude import is_frontier_tech_milestone, is_frontier_tech_topic
 from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso, parse_iso_utc8
 from event_radar.provenance import (
     is_non_financial_local_incident,
@@ -449,7 +450,10 @@ _COMMODITY_NEWS_RE = re.compile(
     re.IGNORECASE,
 )
 _FRONTIER_TECH_NEWS_RE = re.compile(
-    r"DeepSeek|深度求索|昇腾|大模型|OpenAI|Anthropic|英伟达|NVIDIA|国产算力|半导体|芯片|光刻机|人形机器人|具身智能|华为云",
+    r"DeepSeek|深度求索|昇腾|大模型|AI模型|语音模型|视频模型|网络安全模型|OpenAI|Anthropic|Claude|"
+    r"Google|谷歌|Gemini|DeepMind|Gemma|AlphaFold|\bMeta\b|Llama|Muse\s*(?:Video|Image|Realtime)|"
+    r"\bxAI\b|Grok|Mistral|英伟达|NVIDIA|台积电|TSMC|ASML|美光|Micron|HBM\d*|国产算力|半导体|芯片|光刻机|"
+    r"人形机器人|具身智能|华为云|通义千问|Qwen|HappyWan|混元|豆包|火山引擎|Seedance|智谱|Kimi|MiniMax|可灵",
     re.IGNORECASE,
 )
 _MINOR_NOISE_NEWS_RE = re.compile(
@@ -1305,7 +1309,12 @@ def curate_macro_news(
             continue
 
         is_foreign_gov = bool(_FOREIGN_GOV_OR_CB_RE.search(blob)) and not bool(_CN_EXPLICIT_RE.search(blob))
-        is_frontier_tech = bool(_FRONTIER_TECH_NEWS_RE.search(blob))
+        is_frontier_tech = bool(_FRONTIER_TECH_NEWS_RE.search(blob)) and is_frontier_tech_topic(blob)
+        is_tech_milestone = is_frontier_tech_milestone(
+            blob,
+            event_type=fact.event_type,
+            confirmation_level=fact.confirmation_level,
+        )
 
         bucket = ""
         if _CN_POLICY_NEWS_RE.search(blob) and not is_foreign_gov and fact.impact_scope in ("macro", "industry"):
@@ -1317,8 +1326,11 @@ def curate_macro_news(
         ):
             bucket = "commodity"
         elif (
-            is_frontier_tech
-            and fact.impact_scope in ("macro", "industry")
+            (is_frontier_tech or is_tech_milestone)
+            and (
+                fact.impact_scope in ("macro", "industry")
+                or (is_tech_milestone and fact.confirmation_level == "official" and fact.event_type == "product_launch")
+            )
             and fact.confirmation_level in ("official", "media_reported")
             and fact.event_type in ("product_launch", "industry_supply", "policy_macro", "major_order", "earnings_surprise")
         ):
@@ -1345,6 +1357,8 @@ def curate_macro_news(
             score += 5.0
         elif fact.impact_scope == "industry":
             score += 3.0
+        elif is_tech_milestone and fact.confirmation_level == "official":
+            score += 2.0
         else:
             score -= 6.0
         if re.search(r"减持|轮候冻结|质押|大宗交易|解禁|份额净赎回|份额净申购", summary):
@@ -1355,8 +1369,10 @@ def curate_macro_news(
             score += 6.0
         if bucket == "global_macro" and re.search(r"美联储|FOMC|美债|美国.*(?:CPI|非农|GDP)|欧央行|日央行|关税", summary):
             score += 6.0
-        if bucket == "market" and is_frontier_tech and fact.event_type in ("product_launch", "industry_supply"):
+        if bucket == "market" and (is_frontier_tech or is_tech_milestone) and fact.event_type in ("product_launch", "industry_supply"):
             score += 7.5
+            if is_tech_milestone:
+                score += 4.5
         if fact.key_numbers:
             score += 2.0
         tier_rank = source_tier_rank(ev.source)

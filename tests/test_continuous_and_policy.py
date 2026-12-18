@@ -655,6 +655,179 @@ class TestPolicyNewsCenterAndPolish(unittest.TestCase):
             for tab_lbl in ("总览", "政策新闻", "宏观导读", "宏观星图", "产业链"):
                 self.assertIn(tab_lbl, html, f"{name} missing nav tab {tab_lbl}")
 
+    def test_frontier_tech_google_models_surface_across_magnitude_news_outlook_and_ai_judgment(self) -> None:
+        import tempfile
+
+        from event_radar.ai_judgment import build_judgment_context
+        from event_radar.magnitude import assess_event_magnitude, is_frontier_tech_milestone
+        from event_radar.news_page import build_homepage_news_preview, build_news_page
+        from event_radar.outlook_page import curate_macro_news
+        from event_radar.provenance import human_source_label, is_official_tech_source
+        from event_radar.storage import JsonlArchiveStore
+
+        # 1. Source provenance labels & helper for official tech feeds
+        self.assertEqual(human_source_label("rss:google_deepmind"), "DeepMind官方")
+        self.assertEqual(human_source_label("rss:google_blog"), "Google官方")
+        self.assertEqual(human_source_label("rss:openai"), "OpenAI官方")
+        self.assertEqual(human_source_label("rss:nvidia"), "NVIDIA官方")
+        self.assertTrue(is_official_tech_source("rss:google_deepmind"))
+        self.assertFalse(is_official_tech_source("flash:cls"))
+
+        # 2. Magnitude recognizes named Google/Gemini/Gemma/Mistral/HBM launches while blocking SEO/privacy noise
+        def _mk_fact(
+            eid: str,
+            summary: str,
+            *,
+            et: str = "product_launch",
+            conf: str = "official",
+            scope: str = "industry",
+        ) -> L1Fact:
+            return L1Fact(
+                event_id=eid,
+                extracted_at="2026-12-18T01:05:00+08:00",
+                model_version="gemini-4-hydrogen",
+                schema_version="l1.v2",
+                is_noise=False,
+                event_type=et,
+                is_unexpected=False,
+                origin_market="US_tech",
+                fact_summary=summary,
+                sectors=["计算机"],
+                tags=["大模型发布"],
+                fact_polarity="positive",
+                confirmation_level=conf,
+                impact_scope=scope,
+                entities=["Google", "Gemini"],
+                a_share_link_level="theme_only",
+                linked_targets=["计算机"],
+                key_numbers=[],
+            )
+
+        for eid, title in (
+            ("g_ti", "谷歌推出前沿网络安全模型Gemini Titanium"),
+            ("g_live", "谷歌发布Gemini Live 1和Gemini Live Duplex 1，推进自然实时音视频对话"),
+            ("g_gemma", "谷歌推出面向生物医学的EmbeddingGemma模型"),
+            ("m5", "Mistral AI与英伟达联合推出Mistral 5 Nano和Flash模型"),
+            ("hbm5", "美光科技宣布启动首个定制HBM5项目"),
+        ):
+            mag = assess_event_magnitude(_mk_fact(eid, title), title=title)
+            self.assertEqual(mag.tier, "blockbuster", f"Expected blockbuster for: {title}")
+
+        # Negative guards: SEO comparison spam, privacy penalty, and hobbyist fluff must NOT be milestones
+        for bad_title, conf in (
+            ("OrcaRouter探讨Gemini Titanium与MAI Cyber 1.1 Flash究竟是模型还是配置文件", "rumor_or_commentary"),
+            ("谷歌因儿童隐私违规被罚10亿美元", "media_reported"),
+            ("上海虹桥艺术中心举行人形机器人舞台剧演出", "media_reported"),
+            ("开发者在三星手机上复刻OpenAI交互功能", "media_reported"),
+        ):
+            self.assertFalse(
+                is_frontier_tech_milestone(bad_title, event_type="product_launch", confirmation_level=conf),
+                f"Should not classify as frontier milestone: {bad_title}",
+            )
+
+        # 3. Protected Frontier Tech quota on news.html survives a flood of 320 newer finance wires
+        as_of = datetime(2026, 12, 18, 9, 5, 0, tzinfo=UTC_PLUS_8)
+        pairs: list[tuple[L0Event, L1Fact]] = []
+        base_topics = [
+            "原油期货库存变化引发炼化报价调整",
+            "欧洲天然气储气库注气进度高于五年均值",
+            "港口集装箱吞吐量周度环比温和改善",
+            "电解铝社会库存连续三周小幅去化",
+            "商业银行同业存单发行利率小幅波动",
+            "国内煤化工装置年度例行检修安排公布",
+            "跨境航运即期运价指数呈现窄幅震荡",
+            "国内生猪现货出栏均价小幅回落整理",
+        ]
+        for i in range(320):
+            ts = (as_of - timedelta(minutes=i + 1)).isoformat(timespec="seconds")
+            pairs.append(
+                _mk_pair(
+                    f"ev_flood_{i}",
+                    source="flash:sina",
+                    title=f"{base_topics[i % len(base_topics)]}，样本第{i + 1}条跟踪记录（批次{chr(65 + i % 26)}{i}）",
+                    published_at=ts,
+                    captured_at=ts,
+                    event_type="industry_supply",
+                    impact_scope="industry",
+                    confirmation_level="media_reported",
+                    is_unexpected=(i < 15),
+                )
+            )
+        # Overnight Google releases 8h and 17h earlier (would previously be truncated past rank #200!)
+        g_gemma_ts = "2026-12-18T01:03:00+08:00"
+        g_duplex_ts = "2026-12-17T16:35:00+08:00"
+        pairs.append(
+            _mk_pair(
+                "ev_google_gemma",
+                source="rss:google_blog",
+                title="谷歌推出面向生物医学的EmbeddingGemma模型，支持多模态检索与分类",
+                published_at="2026-12-17T01:00:00+08:00",
+                captured_at=g_gemma_ts,
+                event_type="product_launch",
+                impact_scope="company",
+                confirmation_level="official",
+                is_unexpected=False,
+            )
+        )
+        pairs.append(
+            _mk_pair(
+                "ev_google_duplex",
+                source="rss:google_deepmind",
+                title="谷歌DeepMind推出Gemini Live 1和Gemini Live Duplex 1，首次实现边看边听边说",
+                published_at="2026-12-17T04:03:00+08:00",
+                captured_at=g_duplex_ts,
+                event_type="product_launch",
+                impact_scope="industry",
+                confirmation_level="official",
+                is_unexpected=False,
+            )
+        )
+
+        # Verify news.html preserves both Google launches in the Frontier Tech bucket
+        with tempfile.TemporaryDirectory() as tmp:
+            store = JsonlArchiveStore(Path(tmp) / "data")
+            info = build_news_page(store, precomputed_pairs=pairs)
+            self.assertGreaterEqual(info["tech_count"], 2)
+            html = (store.data_dir / "docs" / "news.html").read_text(encoding="utf-8")
+            self.assertIn("科技前沿", html)
+            self.assertIn("EmbeddingGemma", html)
+            self.assertIn("Gemini Live Duplex 1", html)
+            self.assertIn("Google官方", html)
+            self.assertIn("DeepMind官方", html)
+
+            # Verify homepage preview surfaces fresh frontier tech milestone
+            preview = build_homepage_news_preview(pairs, as_of_utc8=as_of, max_policy=5, max_wire=5)
+            self.assertGreaterEqual(preview["tech_total"], 2)
+            self.assertTrue(any(it.get("tech_ms") for it in preview["wire"]))
+
+            # Verify outlook_page routes Google releases into market bucket even without "大模型"
+            out_news = curate_macro_news(pairs, target_date="2026-12-18", as_of_utc8=as_of)
+            mkt_texts = [x["summary"] for x in out_news["market"]]
+            self.assertTrue(any("EmbeddingGemma" in s for s in mkt_texts))
+            self.assertTrue(any("Gemini Live Duplex 1" in s for s in mkt_texts))
+
+            # Verify ai_judgment guarantees fresh frontier tech milestones even under 15 unexpected wires
+            import dataclasses
+            import hashlib
+
+            valid_l0 = [
+                dataclasses.replace(ev, content_sha256=hashlib.sha256(ev.event_id.encode()).hexdigest())
+                for ev, _ in pairs
+            ]
+            store.append_l0(valid_l0)
+            store.append_l1(
+                [f for _, f in pairs],
+                {ev.event_id: ev.date_shard() for ev in valid_l0},
+            )
+            ctx, _stats, _d, _w = build_judgment_context(
+                store,
+                date_str="2026-12-18",
+                window="morning",
+                as_of_utc8=as_of,
+            )
+            cat_blob = " ".join(c["summary"] for c in ctx.get("key_catalysts", []))
+            self.assertTrue("EmbeddingGemma" in cat_blob or "Gemini Live Duplex 1" in cat_blob)
+
 
 if __name__ == "__main__":
     unittest.main()

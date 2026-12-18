@@ -1062,7 +1062,9 @@ def build_market_report(
     # 2.5 Detect overnight blockbuster domestic/tech catalyst even when US headwinds cap that super-sector
     spotlight: dict[str, str] | None = None
     _spot_milestone_re = re.compile(
-        r"DeepSeek|深度求索|昇腾|大模型|OpenAI|英伟达|光刻机|国产算力|具身智能|逆回购|降息|降准",
+        r"DeepSeek|深度求索|昇腾|大模型|OpenAI|Anthropic|Claude|Google|谷歌|Gemini|DeepMind|Gemma|"
+        r"Mistral|Llama|Grok|通义|Qwen|混元|豆包|英伟达|台积电|美光|HBM|光刻机|国产算力|具身智能|"
+        r"语音模型|视频模型|网络安全模型|逆回购|降息|降准",
         re.IGNORECASE,
     )
     fav_reason_blob = " ".join(f.get("reason", "") for f in favored)

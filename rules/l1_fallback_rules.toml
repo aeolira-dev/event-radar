@@ -197,7 +197,7 @@ catalog = [
   { tag = "货币宽松", patterns = ["降准", "降息", "LPR下调", "\\brate cut\\b"] },
   { tag = "国内产业政策", patterns = ["国务院", "国常会", "发改委", "工信部", "以旧换新", "设备更新", "反内卷", "财政补贴"] },
   { tag = "原油石化链", patterns = ["原油", "布伦特", "OPEC", "EIA", "炼化", "煤化工", "聚丙烯", "聚乙烯", "塑胶", "PTA", "霍尔木兹", "\\bcrude oil\\b", "\\bbrent\\b", "\\bnaphtha\\b"] },
-  { tag = "大模型发布", patterns = ["大模型", "开源发布", "GPT-", "Claude", "DeepSeek", "Gemini"] },
+  { tag = "大模型发布", patterns = ["大模型", "开源发布", "GPT-", "Claude", "DeepSeek", "Gemini", "Gemma", "DeepMind", "Llama", "Mistral", "Grok", "Qwen", "通义千问", "混元", "豆包", "AlphaFold", "Muse Video"] },
   { tag = "AI算力硬件", patterns = ["Blackwell", "GB200", "GB300", "光模块", "CPO", "液冷", "1\\.6T", "800G", "HBM"] },
   { tag = "服务器代工", patterns = ["鸿海", "富士康", "工业富联", "广达", "纬颖", "纬创", "服务器代工", "\\bfoxconn\\b", "\\bhon hai\\b", "\\bquanta\\b", "\\bwiwynn\\b"] },
   { tag = "网络安全", patterns = ["网络攻击", "黑客", "勒索软件", "数据泄露", "网络安全", "\\bcyberattack\\b", "\\bransomware\\b", "\\bdata breach\\b"] },
@@ -225,7 +225,7 @@ patterns = [
 known = [
   "NVIDIA", "英伟达", "OpenAI", "Anthropic", "Apple", "苹果", "TSMC", "台积电",
   "鸿海精密", "鸿海", "富士康", "Foxconn", "Hon Hai", "广达", "纬颖", "纬创", "日月光", "台光电子", "台达电子", "安费诺", "White Armor",
-  "ASML", "Microsoft", "微软", "Google", "DeepMind", "Meta", "Amazon", "Tesla", "特斯拉",
+  "ASML", "Microsoft", "微软", "Google", "谷歌", "DeepMind", "Meta", "Mistral", "xAI", "Amazon", "Tesla", "特斯拉",
   "AMD", "Intel", "Broadcom", "博通", "Micron", "美光", "SK Hynix", "海力士",
   "DeepSeek", "华为", "腾讯", "阿里巴巴", "字节跳动", "小米", "比亚迪", "宁德时代",
   "中芯国际", "北方华创", "寒武纪", "中际旭创", "新易盛", "工业富联", "立讯精密", "浪潮信息",
@@ -233,7 +233,7 @@ known = [
   "三花智控", "恒瑞医药", "药明康德", "阳光电源", "隆基绿能", "贵州茅台",
   "中国海油", "中国石油", "中国石化", "荣盛石化", "恒力石化", "宝丰能源", "卫星化学",
   "万华化学", "金发科技", "桐昆股份", "华鲁恒升", "东华能源", "中远海能", "福斯特", "美的集团",
-  "GTA 6", "Blackwell", "GB200", "GB300", "Claude", "GPT-5", "Gemini", "iPhone", "Optimus",
+  "GTA 6", "Blackwell", "GB200", "GB300", "Claude", "GPT-5", "Gemini", "Gemma", "Grok", "Qwen", "通义千问", "豆包", "混元", "iPhone", "Optimus",
   "美联储", "欧洲央行", "日本央行", "央行", "国务院", "证监会", "工信部", "发改委", "财政部", "商务部",
   "OPEC", "EIA", "SEC", "港交所",
   "Bitcoin", "BTC", "Ethereum", "ETH", "USDT", "USDC", "Coinbase", "BlackRock", "IBIT", "Polymarket"

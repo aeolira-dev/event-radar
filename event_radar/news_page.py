@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from event_radar.config import SectorMap
+from event_radar.magnitude import is_frontier_tech_milestone, is_frontier_tech_topic
 from event_radar.models import L0Event, L1Fact, now_utc8, now_utc8_iso, parse_iso_utc8
 from event_radar.outlook_page import parse_upcoming_calendar_entries
 from event_radar.provenance import (
@@ -18,6 +19,7 @@ from event_radar.provenance import (
     is_non_financial_local_incident,
     is_non_market_entertainment_noise,
     is_official_policy_source,
+    is_official_tech_source,
     is_routine_it_patch_or_recovery,
 )
 from event_radar.sources.structured import STRUCT_MODEL_VERSION, fact_kind_from_url
@@ -140,16 +142,38 @@ def _is_policy_item(ev: L0Event, fact: L1Fact) -> bool:
     return False
 
 
+def _classify_tech_item(ev: L0Event, fact: L1Fact, blob: str) -> tuple[bool, bool]:
+    """Return ``(is_tech, is_tech_milestone)`` for frontier AI / semiconductor / compute releases."""
+    if fact.model_version == STRUCT_MODEL_VERSION:
+        return False, False
+    is_ms = is_frontier_tech_milestone(
+        blob,
+        event_type=fact.event_type,
+        confirmation_level=fact.confirmation_level,
+    )
+    if is_ms:
+        return True, True
+    if fact.event_type not in ("product_launch", "industry_supply", "major_order"):
+        return False, False
+    if fact.confirmation_level not in ("official", "media_reported"):
+        return False, False
+    if not is_frontier_tech_topic(blob):
+        return False, False
+    if is_official_tech_source(ev.source) or fact.impact_scope in ("macro", "industry"):
+        return True, False
+    return False, False
+
+
 def _collect_news_items(
     pairs: list[tuple[L0Event, L1Fact | None]],
     *,
     as_of_utc8: datetime,
-    max_items: int = 380,
+    max_items: int = 600,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Build clean deduplicated chronological news & national policy items (continuous, zero midnight cutoff)."""
-    candidates: list[tuple[str, int, L0Event, L1Fact, bool, str]] = []
+    """Build clean deduplicated chronological news, frontier tech & national policy items (zero midnight cutoff)."""
+    candidates: list[tuple[str, int, L0Event, L1Fact, bool, bool, bool, str]] = []
     seen_ids: set[str] = set()
-    max_age_general_h = 168.0  # 7 days continuous wire stream
+    max_age_general_h = 168.0  # 7 days continuous wire & tech stream
     max_age_policy_h = 336.0   # 14 days continuous ministry policy retention
 
     for ev, fact in pairs:
@@ -190,14 +214,16 @@ def _collect_news_items(
         ):
             continue
 
-        # Keep clean high-signal wire items (all policy items + macro/industry/unexpected wires)
-        if not is_pol and fact.impact_scope == "company" and not fact.is_unexpected:
+        is_tech, is_tech_ms = _classify_tech_item(ev, fact, blob)
+
+        # Keep clean high-signal wire items (all policy + frontier tech milestones + macro/industry/unexpected wires)
+        if not is_pol and not is_tech_ms and fact.impact_scope == "company" and not fact.is_unexpected:
             continue
 
         ministry = _infer_ministry_group(ev.source, f"{ev.title} {summary}") if is_pol else ""
         tier = classify_source_tier(ev.source)
         tier_prio = 0 if tier == TIER1_OFFICIAL else (1 if tier == "tier2_wire" else 2)
-        candidates.append((cap_dt.isoformat(), tier_prio, ev, fact, is_pol, ministry))
+        candidates.append((cap_dt.isoformat(), tier_prio, ev, fact, is_pol, is_tech, is_tech_ms, ministry))
 
     # Newest first; prefer higher authority when timestamps tie
     candidates.sort(key=lambda x: (x[0], -x[1]), reverse=True)
@@ -206,25 +232,39 @@ def _collect_news_items(
     deduped: list[dict[str, Any]] = []
     seen_prefix: dict[str, int] = {}
     recent_grams: list[tuple[int, set[str]]] = []
-    policy_cap = max(80, min(180, max_items // 2))
-    wire_cap = max(80, max_items - policy_cap)
+    policy_cap = max(80, min(180, max_items // 3))
+    tech_cap = max(60, min(140, max_items // 4))
+    wire_cap = max(80, max_items - policy_cap - tech_cap)
     pol_kept = 0
+    tech_kept = 0
     wire_kept = 0
 
-    for _cap_iso, _tp, ev, fact, is_pol, ministry in candidates:
-        if is_pol and pol_kept >= policy_cap:
+    for _cap_iso, _tp, ev, fact, is_pol, is_tech, is_tech_ms, ministry in candidates:
+        if is_pol:
+            if pol_kept >= policy_cap:
+                continue
+        elif is_tech:
+            if tech_kept >= tech_cap and wire_kept >= wire_cap:
+                continue
+        elif wire_kept >= wire_cap:
             continue
-        if not is_pol and wire_kept >= wire_cap:
-            continue
+
         summary = re.sub(r"\s+", " ", (fact.fact_summary or ev.title).strip())[:105]
         clean = _SIM_CLEAN_RE.sub("", summary.lower())
         pref = clean[:22]
         if pref and pref in seen_prefix:
-            deduped[seen_prefix[pref]]["cnt"] += 1
-            if is_pol and not deduped[seen_prefix[pref]]["is_policy"]:
-                deduped[seen_prefix[pref]]["is_policy"] = True
-                if ministry and not deduped[seen_prefix[pref]]["ministry"]:
-                    deduped[seen_prefix[pref]]["ministry"] = ministry
+            prev = deduped[seen_prefix[pref]]
+            prev["cnt"] += 1
+            if is_pol and not prev["is_policy"]:
+                prev["is_policy"] = True
+                if ministry and not prev["ministry"]:
+                    prev["ministry"] = ministry
+            if is_tech:
+                prev["is_tech"] = True
+            if is_tech_ms:
+                prev["tech_ms"] = True
+            if fact.is_unexpected:
+                prev["unexp"] = True
             continue
         grams = {clean[i : i + 2] for i in range(max(0, len(clean) - 1))} if len(clean) >= 8 else set()
         dup_idx: int | None = None
@@ -235,11 +275,18 @@ def _collect_news_items(
                     dup_idx = prev_idx
                     break
         if dup_idx is not None:
-            deduped[dup_idx]["cnt"] += 1
-            if is_pol and not deduped[dup_idx]["is_policy"]:
-                deduped[dup_idx]["is_policy"] = True
-                if ministry and not deduped[dup_idx]["ministry"]:
-                    deduped[dup_idx]["ministry"] = ministry
+            prev = deduped[dup_idx]
+            prev["cnt"] += 1
+            if is_pol and not prev["is_policy"]:
+                prev["is_policy"] = True
+                if ministry and not prev["ministry"]:
+                    prev["ministry"] = ministry
+            if is_tech:
+                prev["is_tech"] = True
+            if is_tech_ms:
+                prev["tech_ms"] = True
+            if fact.is_unexpected:
+                prev["unexp"] = True
             continue
 
         cap_dt = parse_iso_utc8(ev.captured_at)
@@ -265,6 +312,8 @@ def _collect_news_items(
                 "pol": fact.fact_polarity or "neutral",
                 "unexp": bool(fact.is_unexpected),
                 "is_policy": bool(is_pol),
+                "is_tech": bool(is_tech),
+                "tech_ms": bool(is_tech_ms),
                 "ministry": ministry,
                 "tier": tier,
                 "src_lbl": human_source_label(ev.source),
@@ -276,9 +325,11 @@ def _collect_news_items(
         )
         if is_pol:
             pol_kept += 1
+        elif is_tech and tech_kept < tech_cap:
+            tech_kept += 1
         else:
             wire_kept += 1
-        if pol_kept >= policy_cap and wire_kept >= wire_cap:
+        if pol_kept >= policy_cap and tech_kept >= tech_cap and wire_kept >= wire_cap:
             break
 
     policy_counts = Counter(it["ministry"] for it in deduped if it["is_policy"] and it["ministry"])
@@ -296,9 +347,9 @@ def build_homepage_news_preview(
     max_policy: int = 5,
     max_wire: int = 5,
 ) -> dict[str, Any]:
-    """Return a compact, scannable policy + breaking news preview for the homepage (`index.html`)."""
+    """Return a compact, scannable policy + breaking/tech news preview for the homepage (`index.html`)."""
     clock = as_of_utc8 or now_utc8()
-    items, ministries = _collect_news_items(pairs, as_of_utc8=clock, max_items=240)
+    items, ministries = _collect_news_items(pairs, as_of_utc8=clock, max_items=360)
     policy_all = [it for it in items if it["is_policy"]]
     # Prefer Chinese national ministries first on homepage policy column
     policy_sorted = sorted(
@@ -316,17 +367,61 @@ def build_homepage_news_preview(
         wire_all,
         key=lambda it: (
             it["day"],
-            1 if it["unexp"] else 0,
+            1 if (it["unexp"] or it.get("tech_ms")) else 0,
+            1 if (it["unexp"] and it.get("tech_ms")) else 0,
+            min(3, int(it["cnt"])),
+            1 if it["tier"] == TIER1_OFFICIAL else 0,
+            it["ts"],
+        ),
+        reverse=True,
+    )
+    # Guarantee up to 2 fresh frontier tech milestones (within 36h) appear in homepage wire preview without crowding out macro wires
+    recent_days = {clock.strftime("%Y-%m-%d"), (clock - timedelta(days=1)).strftime("%Y-%m-%d")}
+    tech_ms_recent = [it for it in wire_sorted if it.get("tech_ms") and it["day"] in recent_days]
+    selected_wire: list[dict[str, Any]] = []
+    seen_wids: set[str] = set()
+    tech_reserved = min(2, max(0, max_wire // 2), len(tech_ms_recent))
+    non_tech_slots = max(0, max_wire - tech_reserved)
+
+    for it in wire_sorted:
+        if len(selected_wire) >= non_tech_slots:
+            break
+        if it.get("tech_ms"):
+            continue
+        selected_wire.append(it)
+        seen_wids.add(it["id"])
+    for it in tech_ms_recent:
+        if len(selected_wire) >= max_wire:
+            break
+        if it["id"] in seen_wids:
+            continue
+        selected_wire.append(it)
+        seen_wids.add(it["id"])
+    for it in wire_sorted:
+        if len(selected_wire) >= max_wire:
+            break
+        if it["id"] in seen_wids:
+            continue
+        selected_wire.append(it)
+        seen_wids.add(it["id"])
+
+    selected_wire.sort(
+        key=lambda it: (
+            it["day"],
+            1 if (it["unexp"] or it.get("tech_ms")) else 0,
             min(3, int(it["cnt"])),
             it["ts"],
         ),
         reverse=True,
     )
+
+    tech_all = [it for it in items if it.get("is_tech")]
     return {
         "policy": policy_sorted[:max_policy],
-        "wire": wire_sorted[:max_wire],
+        "wire": selected_wire[:max_wire],
         "policy_total": len(policy_all),
         "wire_total": len(wire_all),
+        "tech_total": len(tech_all),
         "ministries_count": len(ministries),
     }
 
@@ -361,7 +456,7 @@ def build_news_page(
     if latest_date != live_now.strftime("%Y-%m-%d"):
         latest_cap = parse_iso_utc8(f"{latest_date}T23:59:59+08:00")
 
-    items, ministries = _collect_news_items(pairs, as_of_utc8=latest_cap, max_items=380)
+    items, ministries = _collect_news_items(pairs, as_of_utc8=latest_cap, max_items=600)
     cal = parse_upcoming_calendar_entries(pairs, max_items=12)
 
     payload = {
@@ -386,6 +481,7 @@ def build_news_page(
         "date": latest_date,
         "items_count": len(items),
         "policy_count": sum(1 for x in items if x["is_policy"]),
+        "tech_count": sum(1 for x in items if x.get("is_tech")),
         "ministries_count": len(ministries),
         "views_news": str(views_path),
         "pages_news": str(docs_path),

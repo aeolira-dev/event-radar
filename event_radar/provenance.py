@@ -138,11 +138,29 @@ _SOURCE_HUMAN_LABELS: dict[str, str] = {
     "rss:ft_markets": "金融时报",
     "rss:cnbc_tech": "CNBC",
     "rss:cnbc_world": "CNBC",
+    "rss:nvidia": "NVIDIA官方",
+    "rss:openai": "OpenAI官方",
+    "rss:google_deepmind": "DeepMind官方",
+    "rss:google_blog": "Google官方",
+    "rss:apple": "Apple官方",
+    "rss:gnews_consumer_tech": "AI与科技",
+    "rss:gnews_semiconductor_ai": "芯片与AI",
+    "rss:gnews_nvidia_ai_chain": "AI算力链",
     "rss:gnews_cn_ministries_extra": "部委动态",
     "rss:36kr_tech": "36氪",
     "rss:ithome_supply": "IT之家",
     "tushare:news": "财经专线",
 }
+
+_OFFICIAL_TECH_EXACT = frozenset(
+    {
+        "rss:nvidia",
+        "rss:openai",
+        "rss:google_deepmind",
+        "rss:google_blog",
+        "rss:apple",
+    }
+)
 
 _TIER1_PREFIXES = ("gov_cn:", "cninfo:", "sec_edgar:", "sec:", "sse:", "nbs:", "us_treasury:", "bls:", "shfe:", "backfill:cninfo:")
 
@@ -209,6 +227,12 @@ def is_official_policy_source(source_id: str) -> bool:
     """True for primary government ministry, statistics bureau, or central-bank policy portals."""
     sid = str(source_id or "").strip().lower()
     return sid in _OFFICIAL_POLICY_EXACT or sid.startswith(_OFFICIAL_POLICY_PREFIXES)
+
+
+def is_official_tech_source(source_id: str) -> bool:
+    """True for primary frontier AI / semiconductor / big-tech official release feeds."""
+    sid = str(source_id or "").strip().lower()
+    return sid in _OFFICIAL_TECH_EXACT
 
 
 def human_source_label(source_id: str) -> str:
